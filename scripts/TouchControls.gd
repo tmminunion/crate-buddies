@@ -6,11 +6,13 @@ signal build_pressed
 signal switch_pressed
 signal order_toggled
 signal mute_toggled
+signal bgm_toggled
 signal menu_requested
 signal start_match_requested(map_name: String, difficulty: String)
 signal restart_pressed
 
 var joystick_vector: Vector2 = Vector2.ZERO
+var _fire_held: bool = false
 var _menu_open: bool = true
 var _selected_map: String = "island"
 var _selected_diff: String = "normal"
@@ -20,6 +22,14 @@ var _joy_center: Vector2 = Vector2(150, 560)
 var _joy_knob_pos: Vector2 = Vector2(150, 560)
 var _joy_radius: float = 82.0
 
+# Minimap state (world X in [-23, 23], Z in [-16, 16])
+var _mm_rect: Rect2 = Rect2(540, 575, 200, 128)
+var _mm_blue_units: Array = []
+var _mm_red_units: Array = []
+var _mm_crates: Array = []
+var _mm_player_pos: Vector2 = Vector2.ZERO
+var _mm_has_player: bool = false
+
 var _timer_label: Label
 var _blue_hp_label: Label
 var _red_hp_label: Label
@@ -27,10 +37,12 @@ var _weapon_label: Label
 var _banner_label: Label
 var _order_btn: Button
 var _mute_btn: Button
+var _bgm_btn: Button
 var _menu_btn: Button
 var _action_anchor: Control
 var _end_panel: PanelContainer
 var _end_title: Label
+var _end_stats: Label
 var _setup_panel: PanelContainer
 var _map_btns: Dictionary = {}
 var _diff_btns: Dictionary = {}
@@ -43,6 +55,9 @@ func _ready() -> void:
 	_reposition_joystick()
 	set_menu_visible(true)
 
+func is_fire_held() -> bool:
+	return _fire_held and not _menu_open
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
 		_reposition_joystick()
@@ -54,6 +69,10 @@ func _reposition_joystick() -> void:
 	_joy_center = Vector2(155.0, vp.y - 155.0)
 	if _joy_touch_id == -1:
 		_joy_knob_pos = _joy_center
+
+	var mm_w := clampf(vp.x * 0.165, 165.0, 220.0)
+	var mm_h := mm_w * 0.68
+	_mm_rect = Rect2((vp.x - mm_w) * 0.5, vp.y - mm_h - 14.0, mm_w, mm_h)
 	queue_redraw()
 
 func _build_hud() -> void:
@@ -84,22 +103,28 @@ func _build_hud() -> void:
 	_red_hp_label = _make_pill_label("MERAH: 500 HP | 2", Color(0.88, 0.18, 0.18, 0.88))
 	top_bar.add_child(_red_hp_label)
 
-	# Sub-row top-left: AI order + Mute + Menu
-	_order_btn = _make_action_btn("AI: KUMPUL PETI", Color(0.12, 0.25, 0.45, 0.92), 16)
+	# Sub-row top-left: AI order + SFX + BGM + Menu
+	_order_btn = _make_action_btn("AI: KUMPUL PETI", Color(0.12, 0.25, 0.45, 0.92), 15)
 	_order_btn.position = Vector2(18, 76)
-	_order_btn.size = Vector2(175, 42)
+	_order_btn.size = Vector2(168, 42)
 	_order_btn.pressed.connect(func(): order_toggled.emit())
 	add_child(_order_btn)
 
-	_mute_btn = _make_action_btn("SFX ON", Color(0.12, 0.38, 0.3, 0.92), 15)
-	_mute_btn.position = Vector2(202, 76)
-	_mute_btn.size = Vector2(92, 42)
+	_mute_btn = _make_action_btn("SFX ON", Color(0.12, 0.38, 0.3, 0.92), 14)
+	_mute_btn.position = Vector2(194, 76)
+	_mute_btn.size = Vector2(82, 42)
 	_mute_btn.pressed.connect(func(): mute_toggled.emit())
 	add_child(_mute_btn)
 
-	_menu_btn = _make_action_btn("MENU", Color(0.24, 0.26, 0.34, 0.92), 15)
-	_menu_btn.position = Vector2(302, 76)
-	_menu_btn.size = Vector2(82, 42)
+	_bgm_btn = _make_action_btn("BGM ON", Color(0.16, 0.32, 0.56, 0.92), 14)
+	_bgm_btn.position = Vector2(284, 76)
+	_bgm_btn.size = Vector2(86, 42)
+	_bgm_btn.pressed.connect(func(): bgm_toggled.emit())
+	add_child(_bgm_btn)
+
+	_menu_btn = _make_action_btn("MENU", Color(0.24, 0.26, 0.34, 0.92), 14)
+	_menu_btn.position = Vector2(378, 76)
+	_menu_btn.size = Vector2(78, 42)
 	_menu_btn.pressed.connect(func(): menu_requested.emit())
 	add_child(_menu_btn)
 
@@ -113,8 +138,8 @@ func _build_hud() -> void:
 
 	_banner_label = _make_pill_label("", Color(0.05, 0.45, 0.4, 0.94))
 	_banner_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_banner_label.offset_left = -240
-	_banner_label.offset_right = 240
+	_banner_label.offset_left = -260
+	_banner_label.offset_right = 260
 	_banner_label.offset_top = 80
 	_banner_label.offset_bottom = 124
 	_banner_label.visible = false
@@ -132,7 +157,12 @@ func _build_hud() -> void:
 	var btn_fire := _make_action_btn("TEMBAK", Color(0.92, 0.22, 0.18, 0.92), 20)
 	btn_fire.position = Vector2(175, 130)
 	btn_fire.size = Vector2(126, 118)
-	btn_fire.pressed.connect(func(): fire_pressed.emit())
+	btn_fire.button_down.connect(func():
+		_fire_held = true
+		fire_pressed.emit()
+	)
+	btn_fire.button_up.connect(func(): _fire_held = false)
+	btn_fire.mouse_exited.connect(func(): _fire_held = false)
 	_action_anchor.add_child(btn_fire)
 
 	var btn_crate := _make_action_btn("PETI", Color(0.92, 0.68, 0.08, 0.92), 18)
@@ -153,32 +183,42 @@ func _build_hud() -> void:
 	btn_switch.pressed.connect(func(): switch_pressed.emit())
 	_action_anchor.add_child(btn_switch)
 
-	# End-of-match panel
+	# End-of-match panel with scoreboard
 	_end_panel = PanelContainer.new()
 	_end_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_end_panel.offset_left = -240
-	_end_panel.offset_right = 240
-	_end_panel.offset_top = -125
-	_end_panel.offset_bottom = 125
+	_end_panel.offset_left = -260
+	_end_panel.offset_right = 260
+	_end_panel.offset_top = -155
+	_end_panel.offset_bottom = 155
 	_end_panel.visible = false
 	var pstyle := StyleBoxFlat.new()
-	pstyle.bg_color = Color(0.06, 0.09, 0.16, 0.95)
+	pstyle.bg_color = Color(0.06, 0.09, 0.16, 0.96)
 	pstyle.border_color = Color(0.0, 0.88, 1.0)
 	pstyle.set_border_width_all(3)
 	pstyle.set_corner_radius_all(20)
+	pstyle.content_margin_left = 22
+	pstyle.content_margin_right = 22
+	pstyle.content_margin_top = 18
+	pstyle.content_margin_bottom = 18
 	_end_panel.add_theme_stylebox_override("panel", pstyle)
 	add_child(_end_panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 12)
 	_end_panel.add_child(vbox)
 
 	_end_title = Label.new()
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_title.add_theme_font_size_override("font_size", 30)
-	_end_title.add_theme_color_override("font_color", Color(1, 1, 1))
+	_end_title.add_theme_font_size_override("font_size", 28)
+	_end_title.add_theme_color_override("font_color", Color(0.0, 0.95, 1.0))
 	vbox.add_child(_end_title)
+
+	_end_stats = Label.new()
+	_end_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_stats.add_theme_font_size_override("font_size", 16)
+	_end_stats.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
+	vbox.add_child(_end_stats)
 
 	var end_btns := HBoxContainer.new()
 	end_btns.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -314,10 +354,12 @@ func set_menu_visible(vis: bool) -> void:
 	_setup_panel.visible = vis
 	_action_anchor.visible = not vis
 	_order_btn.visible = not vis
+	_bgm_btn.visible = not vis
 	_menu_btn.visible = not vis
 	_weapon_label.visible = not vis
 	if vis:
 		_end_panel.visible = false
+		_fire_held = false
 		_joy_touch_id = -1
 		joystick_vector = Vector2.ZERO
 		_joy_knob_pos = _joy_center
@@ -326,6 +368,23 @@ func set_menu_visible(vis: bool) -> void:
 func set_muted(is_muted: bool) -> void:
 	_mute_btn.text = "SFX OFF" if is_muted else "SFX ON"
 	_recolor_btn(_mute_btn, Color(0.45, 0.18, 0.2, 0.92) if is_muted else Color(0.12, 0.38, 0.3, 0.92))
+
+func set_bgm_muted(is_muted: bool) -> void:
+	_bgm_btn.text = "BGM OFF" if is_muted else "BGM ON"
+	_recolor_btn(_bgm_btn, Color(0.45, 0.18, 0.2, 0.92) if is_muted else Color(0.16, 0.32, 0.56, 0.92))
+
+func update_minimap(blue_units: Array, red_units: Array, crates: Array, player_pos: Vector2, has_player: bool) -> void:
+	_mm_blue_units = blue_units
+	_mm_red_units = red_units
+	_mm_crates = crates
+	_mm_player_pos = player_pos
+	_mm_has_player = has_player
+	queue_redraw()
+
+func _world_to_mm(wx: float, wz: float) -> Vector2:
+	var nx := clampf((wx + 23.0) / 46.0, 0.03, 0.97)
+	var nz := clampf((wz + 16.0) / 32.0, 0.04, 0.96)
+	return Vector2(_mm_rect.position.x + nx * _mm_rect.size.x, _mm_rect.position.y + nz * _mm_rect.size.y)
 
 func _make_pill_label(txt: String, bg: Color) -> Label:
 	var lbl := Label.new()
@@ -369,7 +428,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var ev := event as InputEventScreenTouch
 		if ev.pressed:
-			if _joy_touch_id == -1 and ev.position.x < vp.x * 0.45 and ev.position.y > vp.y * 0.3:
+			if _joy_touch_id == -1 and ev.position.x < vp.x * 0.42 and ev.position.y > vp.y * 0.3:
 				_joy_touch_id = ev.index
 				_update_joystick(ev.position)
 		else:
@@ -394,10 +453,57 @@ func _update_joystick(pos: Vector2) -> void:
 func _draw() -> void:
 	if _menu_open:
 		return
+
+	# Virtual Joystick
 	draw_circle(_joy_center, _joy_radius, Color(0.06, 0.1, 0.18, 0.48))
 	draw_arc(_joy_center, _joy_radius, 0.0, TAU, 36, Color(0.0, 0.9, 1.0, 0.72), 3.0)
 	draw_circle(_joy_knob_pos, 34.0, Color(0.0, 0.9, 1.0, 0.82))
 	draw_circle(_joy_knob_pos, 18.0, Color(1.0, 1.0, 1.0, 0.6))
+
+	# Tactical Minimap (Bottom-Center)
+	draw_rect(_mm_rect, Color(0.04, 0.07, 0.13, 0.76), true)
+	draw_rect(_mm_rect, Color(0.0, 0.85, 1.0, 0.65), false, 2.0)
+
+	# Center line
+	var mid_x := _mm_rect.position.x + _mm_rect.size.x * 0.5
+	draw_line(
+		Vector2(mid_x, _mm_rect.position.y + 4),
+		Vector2(mid_x, _mm_rect.position.y + _mm_rect.size.y - 4),
+		Color(1.0, 1.0, 1.0, 0.18),
+		1.0
+	)
+
+	# Bases & Stacking Pads
+	var b_base := _world_to_mm(-18.5, 0.0)
+	var r_base := _world_to_mm(18.5, 0.0)
+	draw_rect(Rect2(b_base - Vector2(6, 9), Vector2(12, 18)), Color(0.15, 0.55, 1.0, 0.95), true)
+	draw_rect(Rect2(r_base - Vector2(6, 9), Vector2(12, 18)), Color(0.95, 0.22, 0.22, 0.95), true)
+
+	var b_pad := _world_to_mm(-13.5, 0.0)
+	var r_pad := _world_to_mm(13.5, 0.0)
+	draw_rect(Rect2(b_pad - Vector2(4, 4), Vector2(8, 8)), Color(0.0, 0.9, 1.0, 0.8), false, 1.5)
+	draw_rect(Rect2(r_pad - Vector2(4, 4), Vector2(8, 8)), Color(1.0, 0.5, 0.2, 0.8), false, 1.5)
+
+	# Free Crates (yellow squares)
+	for cp in _mm_crates:
+		var pt := _world_to_mm(cp.x, cp.y)
+		draw_rect(Rect2(pt - Vector2(2.5, 2.5), Vector2(5, 5)), Color(1.0, 0.85, 0.15, 0.95), true)
+
+	# Red Units
+	for rp in _mm_red_units:
+		var pt := _world_to_mm(rp.x, rp.y)
+		draw_circle(pt, 4.0, Color(1.0, 0.28, 0.25, 0.95))
+
+	# Blue Units
+	for bp in _mm_blue_units:
+		var pt := _world_to_mm(bp.x, bp.y)
+		draw_circle(pt, 4.0, Color(0.25, 0.72, 1.0, 0.95))
+
+	# Active Player Indicator
+	if _mm_has_player:
+		var pp := _world_to_mm(_mm_player_pos.x, _mm_player_pos.y)
+		draw_circle(pp, 5.2, Color(1.0, 1.0, 1.0, 1.0))
+		draw_arc(pp, 7.5, 0.0, TAU, 16, Color(0.0, 1.0, 0.85, 0.95), 1.8)
 
 func update_hud(time_left: float, blue_hp: float, red_hp: float, blue_units: int, red_units: int, weapon_name: String, ammo: int, order_attack: bool) -> void:
 	var mins := int(time_left) / 60
@@ -423,6 +529,8 @@ func show_banner(msg: String) -> void:
 	tw.tween_interval(2.0)
 	tw.tween_callback(func(): _banner_label.visible = false)
 
-func show_match_result(title: String) -> void:
+func show_match_result(title: String, stats_text: String = "") -> void:
+	_fire_held = false
 	_end_title.text = title
+	_end_stats.text = stats_text
 	_end_panel.visible = true

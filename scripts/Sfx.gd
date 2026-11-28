@@ -1,8 +1,12 @@
 extends Node
 
 var muted: bool = false
+var bgm_muted: bool = false
+
 var _streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
+var _bgm_player: AudioStreamPlayer
+var _bgm_stream: AudioStreamWAV
 var _next_idx: int = 0
 
 const SAMPLE_RATE: int = 22050
@@ -14,7 +18,14 @@ func _ready() -> void:
 		p.volume_db = -6.0
 		add_child(p)
 		_players.append(p)
+
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.volume_db = -14.0
+	add_child(_bgm_player)
+
 	_generate_all_sfx()
+	_bgm_stream = _make_retro_bgm()
+	_bgm_player.stream = _bgm_stream
 
 func _generate_all_sfx() -> void:
 	_streams["pistol"] = _make_sweep(0.11, 780.0, 220.0, 0.25, 0.55)
@@ -42,7 +53,22 @@ func play(sfx_name: String, volume_offset_db: float = 0.0) -> void:
 	p.pitch_scale = randf_range(0.95, 1.06)
 	p.play()
 
-func _make_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+func set_bgm_active(active: bool) -> void:
+	if _bgm_player == null:
+		return
+	if active and not bgm_muted:
+		if not _bgm_player.playing:
+			_bgm_player.play()
+	else:
+		if _bgm_player.playing:
+			_bgm_player.stop()
+
+func toggle_bgm_mute(match_active: bool) -> bool:
+	bgm_muted = not bgm_muted
+	set_bgm_active(match_active)
+	return bgm_muted
+
+func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
 	var n := samples.size()
 	var bytes := PackedByteArray()
 	bytes.resize(n * 2)
@@ -55,7 +81,69 @@ func _make_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	wav.mix_rate = SAMPLE_RATE
 	wav.stereo = false
 	wav.data = bytes
+	if loop:
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = n
 	return wav
+
+func _make_retro_bgm() -> AudioStreamWAV:
+	# 32-step upbeat PS1/arcade loop at 136 BPM (~7.05 sec seamless loop)
+	var step_sec: float = 60.0 / 136.0 / 2.0 # eighth note
+	var step_samples: int = int(step_sec * SAMPLE_RATE)
+	var lead_notes: Array = [
+		523.25, 0.0, 659.25, 783.99, 659.25, 587.33, 523.25, 0.0,
+		587.33, 0.0, 659.25, 783.99, 880.0, 783.99, 659.25, 0.0,
+		698.46, 0.0, 880.0, 783.99, 659.25, 587.33, 523.25, 587.33,
+		659.25, 783.99, 659.25, 587.33, 523.25, 0.0, 392.0, 0.0,
+	]
+	var bass_notes: Array = [
+		130.81, 130.81, 196.0, 130.81, 130.81, 196.0, 130.81, 146.83,
+		146.83, 146.83, 220.0, 146.83, 146.83, 220.0, 146.83, 164.81,
+		174.61, 174.61, 261.63, 174.61, 164.81, 164.81, 246.94, 164.81,
+		146.83, 196.0, 196.0, 146.83, 130.81, 130.81, 196.0, 130.81,
+	]
+
+	var total := step_samples * lead_notes.size()
+	var buf := PackedFloat32Array()
+	buf.resize(total)
+
+	var lead_phase := 0.0
+	var bass_phase := 0.0
+	for step in range(lead_notes.size()):
+		var lf: float = float(lead_notes[step])
+		var bf: float = float(bass_notes[step])
+		var has_kick := (step % 4 == 0)
+		var has_hat := (step % 2 == 1)
+
+		for j in range(step_samples):
+			var lt := float(j) / float(max(step_samples - 1, 1))
+			var sample := 0.0
+
+			# Square-ish arcade lead
+			if lf > 1.0:
+				lead_phase += TAU * lf / float(SAMPLE_RATE)
+				var env_l := pow(1.0 - lt, 0.65)
+				var sq := 1.0 if sin(lead_phase) >= 0.0 else -1.0
+				sample += (sq * 0.5 + sin(lead_phase) * 0.5) * env_l * 0.22
+
+			# Punchy triangle/sine bass
+			bass_phase += TAU * bf / float(SAMPLE_RATE)
+			var env_b := 1.0 - lt * 0.45
+			sample += sin(bass_phase) * env_b * 0.34
+
+			# Light retro drum pulse
+			if has_kick and lt < 0.35:
+				var kt := lt / 0.35
+				var kfreq := lerpf(130.0, 42.0, kt)
+				sample += sin(TAU * kfreq * (lt * step_sec)) * (1.0 - kt) * 0.32
+			elif has_hat and lt < 0.18:
+				var ht := lt / 0.18
+				sample += randf_range(-1.0, 1.0) * (1.0 - ht) * 0.08
+
+			buf[step * step_samples + j] = clampf(sample, -0.95, 0.95)
+
+	return _make_wav(buf, true)
 
 func _make_sweep(duration: float, f_start: float, f_end: float, noise_mix: float, gain: float) -> AudioStreamWAV:
 	var count := int(duration * SAMPLE_RATE)

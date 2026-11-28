@@ -15,7 +15,14 @@
 - [x] Efek visual ledakan (shockwave ring + debris kubus), screen shake kamera, floating damage numbers & animasi jalan
 - [x] Menu pilih 3 arena (**Island**, **Canyon**, **Factory**) & tingkat kesulitan AI (**Easy**, **Normal**, **Hard**)
 
-## Phase 3: Blender Assets & Multiplayer (Next)
-- [ ] Model 3D `.glb` kustom dari Blender (karakter, bazooka, tank mini, lingkungan)
-- [ ] Musik latar (BGM) retro chiptune/arcade
-- [ ] Mode Multiplayer LAN / Online
+## Phase 3: Tactical HUD, BGM, Airdrop FX & Blender Pipeline (Done)
+- [x] **Tactical Minimap** live di HUD (posisi markas, stacking pad, peti, pasukan Biru/Merah & indikator player)
+- [x] **Musik Latar (BGM) Retro Chiptune** prosedural looping otomatis + tombol `BGM ON/OFF`
+- [x] **Airdrop Parachute & Drop-Zone Ring** untuk peti jatuh + animasi memantul saat mendarat
+- [x] **Hold-to-Fire** pada tombol `TEMBAK` + **Scoreboard** statistik akhir match (Eliminasi, Peti, Tank, HP Markas)
+- [x] Dekorasi lingkungan spesifik tiap peta (laut & pohon di Island, batu & kaktus di Canyon, barel neon di Factory)
+- [x] Skrip generator aset 3D Blender Python (`tools/generate_blender_assets.py` → `.glb`)
+
+## Phase 4: Multiplayer & Play Store Release (Next)
+- [ ] Mode Multiplayer LAN (ENet) / Online Room
+- [ ] Signed Release AAB & publikasi ke Google Play Store

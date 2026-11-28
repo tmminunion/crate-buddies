@@ -75,6 +75,9 @@ func add_crate(crate: Node3D) -> bool:
 	crate.pad_owner = self
 	crate.global_position = global_position + SLOT_OFFSETS[idx]
 	_update_label()
+	var main_node := get_tree().current_scene
+	if team == 0 and main_node != null and main_node.has_method("record_blue_crate"):
+		main_node.record_blue_crate()
 	return true
 
 func remove_crate(crate: Node3D) -> void:
@@ -147,6 +150,8 @@ func try_build(builder: Node3D) -> String:
 	else:
 		# 4 Crates (Full 2x2) -> MINI TANK!
 		builder.equip_weapon("tank")
+		if team == 0 and main_node != null and main_node.has_method("record_blue_tank"):
+			main_node.record_blue_tank()
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("tank_build", 1.5)
 		if main_node != null and main_node.has_method("add_camera_shake"):
