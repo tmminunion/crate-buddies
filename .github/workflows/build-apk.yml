@@ -1,0 +1,142 @@
+name: Build Crate Buddies 3D Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: build-crate-buddies-apk-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  GODOT_VERSION: 4.3-stable
+  GODOT_TEMPLATE_DIR: 4.3.stable
+
+jobs:
+  build-apk:
+    name: Export Godot 4 Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Compute Version Metadata
+        id: meta
+        run: |
+          VER_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          VER_CODE="${GITHUB_RUN_NUMBER}"
+          echo "version_name=${VER_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VER_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: v${VER_NAME} (code ${VER_CODE})"
+
+      - name: Cache Godot Engine & Export Templates
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-android-templates-v1
+
+      - name: Download Godot 4 Headless & Android Export Templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/godot-bin ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}
+          curl -fSL -o /tmp/godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot-bin
+          chmod +x /tmp/godot-bin/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64
+
+          curl -fSL -o /tmp/templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${{ env.GODOT_VERSION }}/Godot_v${{ env.GODOT_VERSION }}_export_templates.tpz"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl_extract
+          mv /tmp/tpl_extract/templates/* ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}/
+          rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/tpl_extract
+
+      - name: Configure Android SDK, Keystore & Godot Editor Settings
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          echo "Using Android SDK: ${SDK_DIR}"
+
+          mkdir -p ~/.android ~/.config/godot build
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          cat <<EOF > ~/.config/godot/editor_settings-4.3.tres
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "${SDK_DIR}"
+          export/android/debug_keystore = "${HOME}/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+          # Patch version code & name in export_presets.cfg
+          sed -i "s|^version/code=.*|version/code=${{ steps.meta.outputs.version_code }}|" export_presets.cfg
+          sed -i "s|^version/name=.*|version/name=\"${{ steps.meta.outputs.version_name }}\"|" export_presets.cfg
+
+      - name: Import Assets & Export Android APK
+        run: |
+          GODOT="/tmp/godot-bin/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64"
+          APK_NAME="Crate-Buddies-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk"
+
+          "$GODOT" --headless --path . --import || true
+          "$GODOT" --headless --path . --export-debug "Android" "$APK_NAME"
+
+          ls -lh "$APK_NAME"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}
+          name: Crate Buddies 3D v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})
+          body: |
+            Build otomatis Android APK untuk **Crate Buddies 3D** (`id.nufat.cratebuddies`, `v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}`).
+            Unduh file `.apk` di bawah untuk langsung install dan mainkan lawan AI di HP Android!
+          files: Crate-Buddies-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk
+          make_latest: true
+
+      - name: Send APK Link to Telegram
+        if: always()
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          APK_FILE: "Crate-Buddies-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk"
+          RELEASE_URL: "https://github.com/${{ github.repository }}/releases/tag/v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}"
+          APK_URL: "https://github.com/${{ github.repository }}/releases/download/v${{ steps.meta.outputs.version_name }}%2B${{ steps.meta.outputs.version_code }}/Crate-Buddies-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk"
+        run: |
+          if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then
+            echo "Secret Telegram belum diset; melewati notifikasi."
+            exit 0
+          fi
+
+          if [ -f "$APK_FILE" ]; then
+            APK_MB=$(awk "BEGIN {printf \"%.2f\", $(wc -c < "$APK_FILE")/1048576}")
+            MSG=$(printf "🎮 Crate Buddies 3D v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }}) berhasil dibuild!\n📱 APK: %s (%s MB)\n⬇️ Direct Download: %s\n📥 Release: %s" "${APK_FILE}" "${APK_MB}" "${APK_URL}" "${RELEASE_URL}")
+          else
+            MSG="❌ Build Crate Buddies 3D v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }}) gagal menghasilkan file APK."
+          fi
+
+          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT_ID}" \
+            --data-urlencode "text=${MSG}" \
+            --data-urlencode "disable_web_page_preview=true" > /dev/null
