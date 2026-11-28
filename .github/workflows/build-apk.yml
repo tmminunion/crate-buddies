@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: build-crate-buddies-apk-${{ github.event_name }}
+  group: build-the-cup-tip-apk-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
@@ -110,7 +110,7 @@ jobs:
           tag_name: v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}
           name: The Cup Tip v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})
           body: |
-            Build otomatis Android APK untuk **The Cup Tip** (`id.nufat.cratebuddies`, `v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}`).
+            Build otomatis Android APK untuk **The Cup Tip** (`id.nufat.thecuptip`, `v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}`).
             Unduh file `.apk` di bawah untuk langsung install dan mainkan lawan AI di HP Android!
           files: The-Cup-Tip-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk
           make_latest: true

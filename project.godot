@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="The Cup Tip"
-config/description="Low-poly 3D action-strategy game inspired by Team Buddies: collect crates, stack on base pad, build weapons & squad, and defeat the enemy AI."
+config/description="Low-poly 3D action-strategy arena game: collect crates, stack on your base pad, build weapons, mini tanks & squad, and defeat the enemy AI."
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 boot_splash/bg_color=Color(0.04, 0.1, 0.27, 1)

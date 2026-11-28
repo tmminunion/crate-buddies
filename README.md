@@ -1,6 +1,6 @@
 # The Cup Tip (Godot 4 Android)
 
-Game 3D *low-poly action-strategy* bergaya retro PS1 (*Team Buddies-inspired*) untuk Android — **Single-Player lawan AI**.
+Game 3D *low-poly action-strategy* bergaya retro arcade untuk Android — **Single-Player lawan AI**.
 
 ## Cara Bermain
 1. **Gerak:** Gunakan *Virtual Joystick* di sisi kiri layar.
