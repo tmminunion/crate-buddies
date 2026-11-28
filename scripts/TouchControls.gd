@@ -25,6 +25,7 @@ var _radar_rect: Rect2 = Rect2(1070, 126, 190, 128)
 var _radar_units: Array = []
 var _radar_crates: Array = []
 
+var _top_bar: HBoxContainer
 var _timer_label: Label
 var _blue_hp_label: Label
 var _red_hp_label: Label
@@ -35,17 +36,20 @@ var _mute_btn: Button
 var _bgm_btn: Button
 var _menu_btn: Button
 var _action_anchor: Control
+var _end_center: CenterContainer
 var _end_panel: PanelContainer
 var _end_title: Label
+var _setup_center: CenterContainer
 var _setup_panel: PanelContainer
 var _map_btns: Dictionary = {}
 var _diff_btns: Dictionary = {}
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_build_hud()
 	_build_setup_menu()
+	get_viewport().size_changed.connect(_reposition_layout)
 	_reposition_layout()
 	set_menu_visible(true)
 
@@ -57,6 +61,9 @@ func _reposition_layout() -> void:
 	var vp := get_viewport_rect().size
 	if vp.x <= 0 or vp.y <= 0:
 		return
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	position = Vector2.ZERO
+	size = vp
 	_joy_center = Vector2(155.0, vp.y - 155.0)
 	if _joy_touch_id == -1:
 		_joy_knob_pos = _joy_center
@@ -64,32 +71,32 @@ func _reposition_layout() -> void:
 	queue_redraw()
 
 func _build_hud() -> void:
-	var top_bar := HBoxContainer.new()
-	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_left = 18
-	top_bar.offset_right = -18
-	top_bar.offset_top = 14
-	top_bar.offset_bottom = 66
-	top_bar.add_theme_constant_override("separation", 12)
-	add_child(top_bar)
+	_top_bar = HBoxContainer.new()
+	_top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_top_bar.offset_left = 18
+	_top_bar.offset_right = -18
+	_top_bar.offset_top = 14
+	_top_bar.offset_bottom = 66
+	_top_bar.add_theme_constant_override("separation", 12)
+	add_child(_top_bar)
 
 	_blue_hp_label = _make_pill_label("BIRU: 500 HP | 2", Color(0.1, 0.45, 0.95, 0.88))
-	top_bar.add_child(_blue_hp_label)
+	_top_bar.add_child(_blue_hp_label)
 
 	var spacer1 := Control.new()
 	spacer1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_bar.add_child(spacer1)
+	_top_bar.add_child(spacer1)
 
 	_timer_label = _make_pill_label("05:00", Color(0.08, 0.1, 0.16, 0.9))
 	_timer_label.add_theme_font_size_override("font_size", 24)
-	top_bar.add_child(_timer_label)
+	_top_bar.add_child(_timer_label)
 
 	var spacer2 := Control.new()
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_bar.add_child(spacer2)
+	_top_bar.add_child(spacer2)
 
 	_red_hp_label = _make_pill_label("MERAH: 500 HP | 2", Color(0.88, 0.18, 0.18, 0.88))
-	top_bar.add_child(_red_hp_label)
+	_top_bar.add_child(_red_hp_label)
 
 	# Sub-row top-left: AI order + SFX + BGM + Menu
 	_order_btn = _make_action_btn("AI: KUMPUL PETI", Color(0.12, 0.25, 0.45, 0.92), 15)
@@ -117,7 +124,7 @@ func _build_hud() -> void:
 	add_child(_menu_btn)
 
 	_weapon_label = _make_pill_label("SENJATA: TANGAN", Color(0.12, 0.15, 0.24, 0.88))
-	_weapon_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_weapon_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_weapon_label.offset_left = -265
 	_weapon_label.offset_right = -18
 	_weapon_label.offset_top = 76
@@ -125,7 +132,7 @@ func _build_hud() -> void:
 	add_child(_weapon_label)
 
 	_banner_label = _make_pill_label("", Color(0.05, 0.45, 0.4, 0.94))
-	_banner_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_banner_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_banner_label.offset_left = -255
 	_banner_label.offset_right = 255
 	_banner_label.offset_top = 126
@@ -135,7 +142,7 @@ func _build_hud() -> void:
 
 	# Right-side Android Action Cluster
 	_action_anchor = Control.new()
-	_action_anchor.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_action_anchor.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	_action_anchor.offset_left = -330
 	_action_anchor.offset_top = -280
 	_action_anchor.offset_right = -16
@@ -166,25 +173,30 @@ func _build_hud() -> void:
 	btn_switch.pressed.connect(func(): switch_pressed.emit())
 	_action_anchor.add_child(btn_switch)
 
-	# End-of-match panel
+	# End-of-match centered overlay
+	_end_center = CenterContainer.new()
+	_end_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_end_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_center.visible = false
+	add_child(_end_center)
+
 	_end_panel = PanelContainer.new()
-	_end_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_end_panel.offset_left = -240
-	_end_panel.offset_right = 240
-	_end_panel.offset_top = -125
-	_end_panel.offset_bottom = 125
-	_end_panel.visible = false
+	_end_panel.custom_minimum_size = Vector2(480, 220)
 	var pstyle := StyleBoxFlat.new()
 	pstyle.bg_color = Color(0.06, 0.09, 0.16, 0.95)
 	pstyle.border_color = Color(0.0, 0.88, 1.0)
 	pstyle.set_border_width_all(3)
 	pstyle.set_corner_radius_all(20)
+	pstyle.content_margin_left = 24
+	pstyle.content_margin_right = 24
+	pstyle.content_margin_top = 20
+	pstyle.content_margin_bottom = 20
 	_end_panel.add_theme_stylebox_override("panel", pstyle)
-	add_child(_end_panel)
+	_end_center.add_child(_end_panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 18)
 	_end_panel.add_child(vbox)
 
 	_end_title = Label.new()
@@ -209,12 +221,13 @@ func _build_hud() -> void:
 	end_btns.add_child(back_menu_btn)
 
 func _build_setup_menu() -> void:
+	_setup_center = CenterContainer.new()
+	_setup_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_setup_center.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_setup_center)
+
 	_setup_panel = PanelContainer.new()
-	_setup_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_setup_panel.offset_left = -310
-	_setup_panel.offset_right = 310
-	_setup_panel.offset_top = -225
-	_setup_panel.offset_bottom = 225
+	_setup_panel.custom_minimum_size = Vector2(620, 420)
 	var pstyle := StyleBoxFlat.new()
 	pstyle.bg_color = Color(0.05, 0.08, 0.15, 0.94)
 	pstyle.border_color = Color(0.0, 0.88, 1.0, 0.9)
@@ -225,7 +238,7 @@ func _build_setup_menu() -> void:
 	pstyle.content_margin_top = 20
 	pstyle.content_margin_bottom = 20
 	_setup_panel.add_theme_stylebox_override("panel", pstyle)
-	add_child(_setup_panel)
+	_setup_center.add_child(_setup_panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -324,7 +337,8 @@ func _recolor_btn(btn: Button, col: Color) -> void:
 
 func set_menu_visible(vis: bool) -> void:
 	_menu_open = vis
-	_setup_panel.visible = vis
+	_setup_center.visible = vis
+	_top_bar.visible = not vis
 	_action_anchor.visible = not vis
 	_order_btn.visible = not vis
 	_mute_btn.visible = not vis
@@ -332,7 +346,7 @@ func set_menu_visible(vis: bool) -> void:
 	_menu_btn.visible = not vis
 	_weapon_label.visible = not vis
 	if vis:
-		_end_panel.visible = false
+		_end_center.visible = false
 		_joy_touch_id = -1
 		joystick_vector = Vector2.ZERO
 		_joy_knob_pos = _joy_center
@@ -498,4 +512,4 @@ func show_banner(msg: String) -> void:
 
 func show_match_result(title: String) -> void:
 	_end_title.text = title
-	_end_panel.visible = true
+	_end_center.visible = true
