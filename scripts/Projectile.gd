@@ -7,6 +7,7 @@ var damage: float = 18.0
 var splash_radius: float = 0.0
 var lifetime: float = 2.2
 var color: Color = Color(1.0, 0.9, 0.2)
+var is_tank_shell: bool = false
 
 var _age: float = 0.0
 
@@ -19,9 +20,16 @@ func _build_visual() -> void:
 	mat.albedo_color = color
 	mat.emission_enabled = true
 	mat.emission = color
-	mat.emission_energy_multiplier = 1.6
+	mat.emission_energy_multiplier = 2.0 if is_tank_shell else 1.6
 
-	if splash_radius > 0.1:
+	if is_tank_shell:
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.22
+		cyl.bottom_radius = 0.28
+		cyl.height = 1.15
+		mesh.mesh = cyl
+		mesh.rotation.x = PI * 0.5
+	elif splash_radius > 0.1:
 		var cyl := CylinderMesh.new()
 		cyl.top_radius = 0.16
 		cyl.bottom_radius = 0.22
@@ -53,8 +61,9 @@ func _physics_process(delta: float) -> void:
 			continue
 		if unit.team == team:
 			continue
+		var hit_rad := 1.45 if unit.is_tank else 1.15
 		var dist := Vector2(global_position.x - unit.global_position.x, global_position.z - unit.global_position.z).length()
-		if dist < 1.15:
+		if dist < hit_rad:
 			_explode_and_damage(unit)
 			return
 
@@ -65,7 +74,7 @@ func _physics_process(delta: float) -> void:
 		if base_node.get_meta("team", -1) == team:
 			continue
 		var bdist := Vector2(global_position.x - base_node.global_position.x, global_position.z - base_node.global_position.z).length()
-		if bdist < 2.2:
+		if bdist < 2.3:
 			var main_node := get_tree().current_scene
 			if main_node != null and main_node.has_method("damage_base"):
 				main_node.damage_base(base_node.get_meta("team", 1), damage)
@@ -78,6 +87,7 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 
 func _explode_and_damage(direct_target: Node3D) -> void:
+	var main_node := get_tree().current_scene
 	if splash_radius > 0.1:
 		for unit in get_tree().get_nodes_in_group("units"):
 			if not is_instance_valid(unit) or unit.is_dead:
@@ -87,33 +97,92 @@ func _explode_and_damage(direct_target: Node3D) -> void:
 			var d := global_position.distance_to(unit.global_position)
 			if d <= splash_radius:
 				var falloff := 1.0 - clampf(d / (splash_radius + 0.5), 0.0, 0.55)
-				unit.take_damage(damage * falloff, direction * 8.0)
+				var kb := 11.0 if is_tank_shell else 8.0
+				unit.take_damage(damage * falloff, direction * kb)
+		if main_node != null and main_node.has_method("play_sfx"):
+			main_node.play_sfx("explosion", 1.5 if is_tank_shell else 0.0)
+		if main_node != null and main_node.has_method("add_camera_shake"):
+			main_node.add_camera_shake(0.65 if is_tank_shell else 0.38)
 	else:
 		direct_target.take_damage(damage, direction * 3.5)
+		if main_node != null and main_node.has_method("play_sfx"):
+			main_node.play_sfx("hit", -2.0)
 
 	_spawn_hit_fx()
 	queue_free()
 
 func _spawn_hit_fx() -> void:
+	var root := get_tree().current_scene
+	if root == null:
+		return
+
+	# Core fireball sphere
 	var fx := MeshInstance3D.new()
 	var sph := SphereMesh.new()
-	var rad := 1.6 if splash_radius > 0.1 else 0.55
+	var rad := 2.2 if is_tank_shell else (1.6 if splash_radius > 0.1 else 0.55)
 	sph.radius = rad
 	sph.height = rad * 2.0
 	fx.mesh = sph
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.55, 0.1, 0.85)
+	mat.albedo_color = Color(1.0, 0.6, 0.12, 0.9)
 	mat.emission_enabled = true
 	mat.emission = Color(1.0, 0.45, 0.05)
-	mat.emission_energy_multiplier = 2.0
+	mat.emission_energy_multiplier = 2.4
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fx.material_override = mat
 
-	get_tree().current_scene.add_child(fx)
+	root.add_child(fx)
 	fx.global_position = global_position
 
 	var tw := fx.create_tween()
-	tw.tween_property(fx, "scale", Vector3(1.5, 1.5, 1.5), 0.18)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.18)
+	tw.tween_property(fx, "scale", Vector3(1.65, 1.65, 1.65), 0.22)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.22)
 	tw.tween_callback(fx.queue_free)
+
+	# Shockwave ring + flying low-poly debris for explosions
+	if splash_radius > 0.1:
+		var ring := MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.65
+		torus.outer_radius = 0.95
+		ring.mesh = torus
+		var rmat := StandardMaterial3D.new()
+		rmat.albedo_color = Color(1.0, 0.85, 0.3, 0.85)
+		rmat.emission_enabled = true
+		rmat.emission = Color(1.0, 0.65, 0.1)
+		rmat.emission_energy_multiplier = 1.8
+		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ring.material_override = rmat
+		root.add_child(ring)
+		ring.global_position = Vector3(global_position.x, 0.15, global_position.z)
+
+		var rtw := ring.create_tween()
+		var end_scale := 3.8 if is_tank_shell else 2.6
+		rtw.tween_property(ring, "scale", Vector3(end_scale, 1.0, end_scale), 0.28)
+		rtw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.28)
+		rtw.tween_callback(ring.queue_free)
+
+		var debris_count := 8 if is_tank_shell else 5
+		for i in range(debris_count):
+			var d := MeshInstance3D.new()
+			var db := BoxMesh.new()
+			var sz := randf_range(0.22, 0.42)
+			db.size = Vector3(sz, sz, sz)
+			d.mesh = db
+			var dmat := StandardMaterial3D.new()
+			dmat.albedo_color = Color(1.0, randf_range(0.35, 0.85), 0.1)
+			dmat.emission_enabled = true
+			dmat.emission = dmat.albedo_color
+			dmat.emission_energy_multiplier = 1.4
+			d.material_override = dmat
+			root.add_child(d)
+			d.global_position = global_position
+
+			var ang := randf() * TAU
+			var dist := randf_range(1.6, 3.8 if is_tank_shell else 2.6)
+			var target := global_position + Vector3(cos(ang) * dist, randf_range(0.8, 2.4), sin(ang) * dist)
+			var dtw := d.create_tween()
+			dtw.tween_property(d, "global_position", target, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			dtw.parallel().tween_property(d, "scale", Vector3(0.05, 0.05, 0.05), 0.32)
+			dtw.tween_callback(d.queue_free)

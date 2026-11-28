@@ -33,7 +33,6 @@ func _build_visual() -> void:
 	pad_mesh.material_override = mat
 	add_child(pad_mesh)
 
-	# 4 glowing grid markers
 	var tile_mat := StandardMaterial3D.new()
 	tile_mat.albedo_color = team_col
 	tile_mat.emission_enabled = true
@@ -51,7 +50,7 @@ func _build_visual() -> void:
 
 	_label = Label3D.new()
 	_label.text = "PAD 0/4"
-	_label.position = Vector3(0, 2.3, 0)
+	_label.position = Vector3(0, 2.35, 0)
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.font_size = 42
 	_label.modulate = Color(1, 1, 1)
@@ -104,8 +103,10 @@ func _update_label() -> void:
 		recipe = " [PISTOL]"
 	elif n == 2:
 		recipe = " [BUDDY / BAZOOKA]"
-	elif n >= 3:
+	elif n == 3:
 		recipe = " [HEAVY + BUDDY]"
+	elif n >= 4:
+		recipe = " [MINI TANK!]"
 	_label.text = "PAD %d/4%s" % [n, recipe]
 
 func try_build(builder: Node3D) -> String:
@@ -123,8 +124,12 @@ func try_build(builder: Node3D) -> String:
 	var main_node := get_tree().current_scene
 	if count == 1:
 		builder.equip_weapon("pistol")
+		if main_node != null and main_node.has_method("play_sfx"):
+			main_node.play_sfx("build")
 		return "PISTOL SIAP!"
 	elif count == 2:
+		if main_node != null and main_node.has_method("play_sfx"):
+			main_node.play_sfx("build")
 		if main_node != null and main_node.has_method("get_team_unit_count") and main_node.get_team_unit_count(team) < 4:
 			main_node.spawn_unit(team, global_position + Vector3(0, 0, 2.5 if team == 0 else -2.5), false)
 			builder.equip_weapon("pistol")
@@ -132,8 +137,18 @@ func try_build(builder: Node3D) -> String:
 		else:
 			builder.equip_weapon("bazooka")
 			return "BAZOOKA SIAP!"
-	else:
+	elif count == 3:
 		builder.equip_weapon("heavy")
+		if main_node != null and main_node.has_method("play_sfx"):
+			main_node.play_sfx("build")
 		if main_node != null and main_node.has_method("get_team_unit_count") and main_node.get_team_unit_count(team) < 4:
 			main_node.spawn_unit(team, global_position + Vector3(0, 0, 2.5 if team == 0 else -2.5), false)
 		return "HEAVY CANNON + PASUKAN!"
+	else:
+		# 4 Crates (Full 2x2) -> MINI TANK!
+		builder.equip_weapon("tank")
+		if main_node != null and main_node.has_method("play_sfx"):
+			main_node.play_sfx("tank_build", 1.5)
+		if main_node != null and main_node.has_method("add_camera_shake"):
+			main_node.add_camera_shake(0.35)
+		return "MINI TANK SIAP TEMPUR!"

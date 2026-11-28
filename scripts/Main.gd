@@ -4,30 +4,47 @@ const UnitScript = preload("res://scripts/Unit.gd")
 const CrateScript = preload("res://scripts/Crate.gd")
 const StackingPadScript = preload("res://scripts/StackingPad.gd")
 const TouchControlsScript = preload("res://scripts/TouchControls.gd")
+const SfxScript = preload("res://scripts/Sfx.gd")
 
 var match_time: float = 300.0
 var match_over: bool = false
+var match_started: bool = false
+var current_map: String = "island"
+var current_difficulty: String = "normal"
+
 var blue_base_hp: float = 500.0
 var red_base_hp: float = 500.0
 var blue_order_attack: bool = false
 
 var _crate_timer: float = 2.0
 var _camera: Camera3D
+var _world_env: WorldEnvironment
 var _hud: Control
+var _sfx: Node
+var _arena_root: Node3D
+var _entities_root: Node3D
+
 var _active_player: Node3D = null
 var _blue_pad: Node3D = null
 var _red_pad: Node3D = null
+var _shake_strength: float = 0.0
+var _menu_orbit_angle: float = 0.0
 
 func _ready() -> void:
 	randomize()
+	_sfx = Node.new()
+	_sfx.set_script(SfxScript)
+	add_child(_sfx)
+
 	_setup_environment()
-	_build_arena()
+	_arena_root = Node3D.new()
+	add_child(_arena_root)
+	_entities_root = Node3D.new()
+	add_child(_entities_root)
+
 	_setup_camera()
 	_setup_hud()
-	_spawn_initial_teams()
-	for i in range(4):
-		_spawn_crate()
-	show_banner("KUMPULKAN PETI KE PAD BIRU -> BUILD!")
+	_build_arena(current_map)
 
 func _setup_environment() -> void:
 	var env := Environment.new()
@@ -37,9 +54,9 @@ func _setup_environment() -> void:
 	env.ambient_light_color = Color(0.85, 0.9, 1.0)
 	env.ambient_light_energy = 0.72
 
-	var world_env := WorldEnvironment.new()
-	world_env.environment = env
-	add_child(world_env)
+	_world_env = WorldEnvironment.new()
+	_world_env.environment = env
+	add_child(_world_env)
 
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-52, 32, 0)
@@ -47,8 +64,39 @@ func _setup_environment() -> void:
 	sun.shadow_enabled = true
 	add_child(sun)
 
-func _build_arena() -> void:
-	# Main green island ground (PS1 Team Buddies vibrant palette)
+func _clear_node_children(node: Node) -> void:
+	for child in node.get_children():
+		child.queue_free()
+
+func _build_arena(map_key: String) -> void:
+	_clear_node_children(_arena_root)
+
+	var sky_col := Color(0.32, 0.68, 0.96)
+	var ground_col := Color(0.18, 0.72, 0.22)
+	var road_col := Color(0.58, 0.52, 0.48)
+	var center_col := Color(0.75, 0.65, 0.3)
+	var wall_col := Color(0.35, 0.38, 0.44)
+	var pillar_col := Color(0.48, 0.46, 0.42)
+
+	if map_key == "canyon":
+		sky_col = Color(0.95, 0.66, 0.42)
+		ground_col = Color(0.76, 0.44, 0.24)
+		road_col = Color(0.56, 0.34, 0.22)
+		center_col = Color(0.88, 0.62, 0.24)
+		wall_col = Color(0.46, 0.24, 0.16)
+		pillar_col = Color(0.62, 0.32, 0.18)
+	elif map_key == "factory":
+		sky_col = Color(0.1, 0.14, 0.22)
+		ground_col = Color(0.24, 0.27, 0.32)
+		road_col = Color(0.16, 0.18, 0.22)
+		center_col = Color(0.92, 0.72, 0.12)
+		wall_col = Color(0.14, 0.16, 0.2)
+		pillar_col = Color(0.85, 0.62, 0.12)
+
+	if _world_env != null and _world_env.environment != null:
+		_world_env.environment.background_color = sky_col
+
+	# Main ground
 	var ground_body := StaticBody3D.new()
 	var gcol := CollisionShape3D.new()
 	var gshape := BoxShape3D.new()
@@ -63,22 +111,22 @@ func _build_arena() -> void:
 	gmesh.mesh = gbox
 	gmesh.position = Vector3(0, -0.5, 0)
 	var grass_mat := StandardMaterial3D.new()
-	grass_mat.albedo_color = Color(0.18, 0.72, 0.22)
-	grass_mat.roughness = 0.88
+	grass_mat.albedo_color = ground_col
+	grass_mat.roughness = 0.85
 	gmesh.material_override = grass_mat
 	ground_body.add_child(gmesh)
-	add_child(ground_body)
+	_arena_root.add_child(ground_body)
 
-	# Central cobblestone lane
+	# Central lane
 	var road := MeshInstance3D.new()
 	var rbox := BoxMesh.new()
 	rbox.size = Vector3(38, 0.06, 6.5)
 	road.mesh = rbox
 	road.position = Vector3(0, 0.03, 0)
 	var road_mat := StandardMaterial3D.new()
-	road_mat.albedo_color = Color(0.58, 0.52, 0.48)
+	road_mat.albedo_color = road_col
 	road.material_override = road_mat
-	add_child(road)
+	_arena_root.add_child(road)
 
 	# Center drop zone platform
 	var center_pad := MeshInstance3D.new()
@@ -89,13 +137,39 @@ func _build_arena() -> void:
 	center_pad.mesh = cbox
 	center_pad.position = Vector3(0, 0.08, 0)
 	var cmat := StandardMaterial3D.new()
-	cmat.albedo_color = Color(0.75, 0.65, 0.3)
+	cmat.albedo_color = center_col
 	center_pad.material_override = cmat
-	add_child(center_pad)
+	_arena_root.add_child(center_pad)
 
-	# Perimeter low-poly stone walls
+	# Map-specific low-poly cover landmarks (4 symmetrical blocks)
+	var pillar_mat := StandardMaterial3D.new()
+	pillar_mat.albedo_color = pillar_col
+	pillar_mat.roughness = 0.7
+	var cover_positions := [
+		Vector3(-6.0, 0.9, -8.5),
+		Vector3(6.0, 0.9, -8.5),
+		Vector3(-6.0, 0.9, 8.5),
+		Vector3(6.0, 0.9, 8.5),
+	]
+	for cp in cover_positions:
+		var obs := StaticBody3D.new()
+		obs.position = cp
+		var ocol := CollisionShape3D.new()
+		var oshape := BoxShape3D.new()
+		oshape.size = Vector3(2.4, 1.8, 2.4)
+		ocol.shape = oshape
+		obs.add_child(ocol)
+		var om := MeshInstance3D.new()
+		var ob := BoxMesh.new()
+		ob.size = Vector3(2.4, 1.8, 2.4)
+		om.mesh = ob
+		om.material_override = pillar_mat
+		obs.add_child(om)
+		_arena_root.add_child(obs)
+
+	# Perimeter walls
 	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color(0.35, 0.38, 0.44)
+	wall_mat.albedo_color = wall_col
 	var borders := [
 		[Vector3(0, 0.6, -15.5), Vector3(45, 1.2, 1.2)],
 		[Vector3(0, 0.6, 15.5), Vector3(45, 1.2, 1.2)],
@@ -109,24 +183,23 @@ func _build_arena() -> void:
 		wm.mesh = wb
 		wm.position = b[0]
 		wm.material_override = wall_mat
-		add_child(wm)
+		_arena_root.add_child(wm)
 
-	# Blue Base (Left) & Red Base (Right)
+	# Bases & Stacking Pads
 	_create_base_core(0, Vector3(-18.5, 0, 0))
 	_create_base_core(1, Vector3(18.5, 0, 0))
 
-	# Stacking Pads (2x2) near each base
 	_blue_pad = Node3D.new()
 	_blue_pad.set_script(StackingPadScript)
 	_blue_pad.team = 0
 	_blue_pad.position = Vector3(-13.5, 0, 0)
-	add_child(_blue_pad)
+	_arena_root.add_child(_blue_pad)
 
 	_red_pad = Node3D.new()
 	_red_pad.set_script(StackingPadScript)
 	_red_pad.team = 1
 	_red_pad.position = Vector3(13.5, 0, 0)
-	add_child(_red_pad)
+	_arena_root.add_child(_red_pad)
 
 func _create_base_core(team_id: int, pos: Vector3) -> void:
 	var base := Node3D.new()
@@ -167,13 +240,13 @@ func _create_base_core(team_id: int, pos: Vector3) -> void:
 	lbl.outline_size = 10
 	base.add_child(lbl)
 
-	add_child(base)
+	_arena_root.add_child(base)
 
 func _setup_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 52.0
-	_camera.position = Vector3(-10, 17, 15)
-	_camera.look_at(Vector3(-10, 0, 0), Vector3.UP)
+	_camera.position = Vector3(0, 18, 18)
+	_camera.look_at(Vector3.ZERO, Vector3.UP)
 	add_child(_camera)
 
 func _setup_hud() -> void:
@@ -189,7 +262,32 @@ func _setup_hud() -> void:
 	_hud.build_pressed.connect(_on_build_pressed)
 	_hud.switch_pressed.connect(_on_switch_pressed)
 	_hud.order_toggled.connect(_on_order_toggled)
-	_hud.restart_pressed.connect(_on_restart_pressed)
+	_hud.mute_toggled.connect(_on_mute_toggled)
+	_hud.menu_requested.connect(_on_menu_requested)
+	_hud.start_match_requested.connect(_start_new_match)
+	_hud.restart_pressed.connect(func(): _start_new_match(current_map, current_difficulty))
+
+func _start_new_match(map_key: String, difficulty: String) -> void:
+	current_map = map_key
+	current_difficulty = difficulty
+	match_time = 300.0
+	match_over = false
+	match_started = true
+	blue_base_hp = 500.0
+	red_base_hp = 500.0
+	blue_order_attack = false
+	_crate_timer = 2.5
+	_active_player = null
+
+	_clear_node_children(_entities_root)
+	_build_arena(current_map)
+	_spawn_initial_teams()
+	for i in range(5):
+		_spawn_crate()
+
+	_hud.set_menu_visible(false)
+	play_sfx("build")
+	show_banner("ARENA %s (%s) — KUMPUL 4 PETI = MINI TANK!" % [map_key.to_upper(), difficulty.to_upper()])
 
 func _spawn_initial_teams() -> void:
 	_active_player = spawn_unit(0, Vector3(-11.0, 0, 2.5), true)
@@ -197,44 +295,61 @@ func _spawn_initial_teams() -> void:
 
 	spawn_unit(1, Vector3(11.0, 0, 2.5), false)
 	spawn_unit(1, Vector3(11.0, 0, -2.5), false)
+	if current_difficulty == "hard":
+		spawn_unit(1, Vector3(13.0, 0, 5.0), false)
 
 func spawn_unit(team_id: int, pos: Vector3, player_ctrl: bool) -> Node3D:
 	var unit := CharacterBody3D.new()
 	unit.set_script(UnitScript)
 	unit.team = team_id
 	unit.is_player_controlled = player_ctrl
-	add_child(unit)
+	_entities_root.add_child(unit)
 	unit.global_position = pos
 	return unit
 
 func _spawn_crate() -> void:
-	if get_tree().get_nodes_in_group("crates").size() >= 10:
+	if get_tree().get_nodes_in_group("crates").size() >= 12:
 		return
 	var crate := Node3D.new()
 	crate.set_script(CrateScript)
-	add_child(crate)
+	_entities_root.add_child(crate)
 	var rx := randf_range(-10.5, 10.5)
 	var rz := randf_range(-10.0, 10.0)
 	crate.global_position = Vector3(rx, 14.0, rz)
 
 func _process(delta: float) -> void:
+	if _shake_strength > 0.01:
+		_shake_strength = lerpf(_shake_strength, 0.0, 9.0 * delta)
+	else:
+		_shake_strength = 0.0
+
+	if not match_started:
+		_menu_orbit_angle += delta * 0.25
+		_camera.position = Vector3(sin(_menu_orbit_angle) * 20.0, 17.5, cos(_menu_orbit_angle) * 20.0)
+		_camera.look_at(Vector3.ZERO, Vector3.UP)
+		return
+
 	if match_over:
 		return
 
 	match_time = maxf(0.0, match_time - delta)
 	if match_time <= 0.0:
-		_finish_match("MENANG!" if blue_base_hp >= red_base_hp else "KALAH!")
+		_finish_match("MENANG!" if blue_base_hp >= red_base_hp else "KALAH!", blue_base_hp >= red_base_hp)
 		return
 
 	_crate_timer -= delta
 	if _crate_timer <= 0.0:
-		_crate_timer = 5.5
+		_crate_timer = 5.0
 		_spawn_crate()
 
-	# Smooth top-down follow camera on active player
 	if _active_player != null and is_instance_valid(_active_player):
-		var target_cam := Vector3(_active_player.global_position.x, 16.5, _active_player.global_position.z + 13.5)
-		_camera.position = _camera.position.lerp(target_cam, 5.5 * delta)
+		var shake_off := Vector3(
+			randf_range(-_shake_strength, _shake_strength),
+			randf_range(-_shake_strength * 0.6, _shake_strength * 0.6),
+			randf_range(-_shake_strength, _shake_strength)
+		)
+		var target_cam := Vector3(_active_player.global_position.x, 16.5, _active_player.global_position.z + 13.5) + shake_off
+		_camera.position = _camera.position.lerp(target_cam, 6.0 * delta)
 		_camera.look_at(_active_player.global_position + Vector3(0, 0.5, 0), Vector3.UP)
 
 	var weapon_name := "none"
@@ -253,6 +368,45 @@ func _process(delta: float) -> void:
 		ammo,
 		blue_order_attack
 	)
+
+func is_match_active() -> bool:
+	return match_started and not match_over
+
+func get_ai_speed_mult() -> float:
+	if current_difficulty == "easy":
+		return 0.78
+	elif current_difficulty == "hard":
+		return 1.15
+	return 1.0
+
+func get_ai_fire_mult() -> float:
+	if current_difficulty == "easy":
+		return 1.4
+	elif current_difficulty == "hard":
+		return 0.78
+	return 1.0
+
+func play_sfx(sfx_name: String, vol_offset_db: float = 0.0) -> void:
+	if _sfx != null and _sfx.has_method("play"):
+		_sfx.play(sfx_name, vol_offset_db)
+
+func add_camera_shake(amount: float) -> void:
+	_shake_strength = minf(_shake_strength + amount, 1.2)
+
+func spawn_damage_popup(world_pos: Vector3, amount: int, color: Color) -> void:
+	var lbl := Label3D.new()
+	lbl.text = "-%d" % amount
+	lbl.font_size = 44
+	lbl.outline_size = 8
+	lbl.modulate = color
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(lbl)
+	lbl.global_position = world_pos
+
+	var tw := lbl.create_tween()
+	tw.tween_property(lbl, "global_position", world_pos + Vector3(0, 1.5, 0), 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.55)
+	tw.tween_callback(lbl.queue_free)
 
 func get_joystick_vector() -> Vector2:
 	if _hud != null:
@@ -273,33 +427,37 @@ func get_team_unit_count(team_id: int) -> int:
 	return count
 
 func damage_base(team_id: int, amount: float) -> void:
-	if match_over:
+	if match_over or not match_started:
 		return
+	add_camera_shake(0.32)
+	play_sfx("explosion", -2.0)
+	var base_pos := Vector3(-18.5, 4.5, 0) if team_id == 0 else Vector3(18.5, 4.5, 0)
+	spawn_damage_popup(base_pos, int(roundf(amount)), Color(1.0, 0.55, 0.15))
+
 	if team_id == 0:
 		blue_base_hp -= amount
 		if blue_base_hp <= 0.0:
 			blue_base_hp = 0.0
-			_finish_match("MARKAS HANCUR - KALAH!")
+			_finish_match("MARKAS HANCUR - KALAH!", false)
 	else:
 		red_base_hp -= amount
 		if red_base_hp <= 0.0:
 			red_base_hp = 0.0
-			_finish_match("KEMENANGAN TIM BIRU!")
+			_finish_match("KEMENANGAN TIM BIRU!", true)
 
 func on_unit_died(unit: Node3D) -> void:
-	if match_over:
+	if match_over or not match_started:
 		return
 	var team_id: int = unit.team
 	if unit == _active_player:
 		_active_player = null
 		_assign_next_blue_player()
 
-	# Respawn reinforcement at base after 4s if team has 0 units left
 	if get_team_unit_count(team_id) <= 1:
 		var tw := create_tween()
 		tw.tween_interval(3.5)
 		tw.tween_callback(func():
-			if match_over:
+			if match_over or not match_started:
 				return
 			var spawn_pos := Vector3(-15.5, 0, 3.0) if team_id == 0 else Vector3(15.5, 0, -3.0)
 			var make_player := (team_id == 0 and (_active_player == null or not is_instance_valid(_active_player)))
@@ -340,20 +498,31 @@ func _on_switch_pressed() -> void:
 	var next_u: Node3D = blues[(idx + 1) % blues.size()]
 	next_u.is_player_controlled = true
 	_active_player = next_u
+	play_sfx("switch")
 	show_banner("GANTI KARAKTER")
 
 func _on_order_toggled() -> void:
 	blue_order_attack = not blue_order_attack
+	play_sfx("switch")
 	show_banner("AI REKAN: SERANG!" if blue_order_attack else "AI REKAN: KUMPUL PETI!")
 
-func _on_restart_pressed() -> void:
-	get_tree().reload_current_scene()
+func _on_mute_toggled() -> void:
+	if _sfx != null:
+		_sfx.muted = not _sfx.muted
+		_hud.set_muted(_sfx.muted)
+
+func _on_menu_requested() -> void:
+	match_started = false
+	match_over = false
+	_clear_node_children(_entities_root)
+	_hud.set_menu_visible(true)
 
 func show_banner(msg: String) -> void:
 	if _hud != null:
 		_hud.show_banner(msg)
 
-func _finish_match(title: String) -> void:
+func _finish_match(title: String, player_won: bool) -> void:
 	match_over = true
+	play_sfx("victory" if player_won else "defeat", 1.0)
 	if _hud != null:
 		_hud.show_match_result(title)

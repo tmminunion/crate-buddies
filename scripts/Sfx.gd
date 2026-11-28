@@ -1,0 +1,105 @@
+extends Node
+
+var muted: bool = false
+var _streams: Dictionary = {}
+var _players: Array[AudioStreamPlayer] = []
+var _next_idx: int = 0
+
+const SAMPLE_RATE: int = 22050
+const POOL_SIZE: int = 10
+
+func _ready() -> void:
+	for i in range(POOL_SIZE):
+		var p := AudioStreamPlayer.new()
+		p.volume_db = -6.0
+		add_child(p)
+		_players.append(p)
+	_generate_all_sfx()
+
+func _generate_all_sfx() -> void:
+	_streams["pistol"] = _make_sweep(0.11, 780.0, 220.0, 0.25, 0.55)
+	_streams["bazooka"] = _make_sweep(0.26, 260.0, 55.0, 0.65, 0.72)
+	_streams["tank"] = _make_sweep(0.32, 190.0, 42.0, 0.78, 0.85)
+	_streams["explosion"] = _make_explosion(0.45)
+	_streams["hit"] = _make_sweep(0.09, 320.0, 110.0, 0.4, 0.45)
+	_streams["pickup"] = _make_arpeggio([440.0, 620.0], 0.055, 0.45)
+	_streams["drop"] = _make_sweep(0.10, 240.0, 95.0, 0.25, 0.45)
+	_streams["build"] = _make_arpeggio([392.0, 523.25, 659.25, 783.99], 0.065, 0.55)
+	_streams["tank_build"] = _make_arpeggio([261.63, 329.63, 392.0, 523.25, 659.25], 0.075, 0.65)
+	_streams["switch"] = _make_arpeggio([520.0, 740.0], 0.04, 0.35)
+	_streams["victory"] = _make_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.11, 0.6)
+	_streams["defeat"] = _make_arpeggio([392.0, 349.23, 311.13, 261.63], 0.14, 0.6)
+
+func play(sfx_name: String, volume_offset_db: float = 0.0) -> void:
+	if muted:
+		return
+	if not _streams.has(sfx_name):
+		return
+	var p: AudioStreamPlayer = _players[_next_idx]
+	_next_idx = (_next_idx + 1) % _players.size()
+	p.stream = _streams[sfx_name]
+	p.volume_db = -6.0 + volume_offset_db
+	p.pitch_scale = randf_range(0.95, 1.06)
+	p.play()
+
+func _make_wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var n := samples.size()
+	var bytes := PackedByteArray()
+	bytes.resize(n * 2)
+	for i in range(n):
+		var s := clampi(int(samples[i] * 32767.0), -32768, 32767)
+		bytes[i * 2] = s & 0xFF
+		bytes[i * 2 + 1] = (s >> 8) & 0xFF
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = SAMPLE_RATE
+	wav.stereo = false
+	wav.data = bytes
+	return wav
+
+func _make_sweep(duration: float, f_start: float, f_end: float, noise_mix: float, gain: float) -> AudioStreamWAV:
+	var count := int(duration * SAMPLE_RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(count)
+	var phase := 0.0
+	for i in range(count):
+		var t := float(i) / float(max(count - 1, 1))
+		var freq := lerpf(f_start, f_end, t)
+		phase += TAU * freq / float(SAMPLE_RATE)
+		var osc := 1.0 if sin(phase) >= 0.0 else -1.0
+		var noise := randf_range(-1.0, 1.0)
+		var env := pow(1.0 - t, 1.6)
+		buf[i] = (osc * (1.0 - noise_mix) + noise * noise_mix) * env * gain
+	return _make_wav(buf)
+
+func _make_explosion(duration: float) -> AudioStreamWAV:
+	var count := int(duration * SAMPLE_RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(count)
+	var lp := 0.0
+	var phase := 0.0
+	for i in range(count):
+		var t := float(i) / float(max(count - 1, 1))
+		var raw_noise := randf_range(-1.0, 1.0)
+		lp = lerpf(lp, raw_noise, 0.16)
+		var sub_freq := lerpf(110.0, 28.0, t)
+		phase += TAU * sub_freq / float(SAMPLE_RATE)
+		var env := pow(1.0 - t, 1.9)
+		buf[i] = clampf((lp * 0.72 + sin(phase) * 0.45) * env * 0.95, -1.0, 1.0)
+	return _make_wav(buf)
+
+func _make_arpeggio(notes: Array, step_sec: float, gain: float) -> AudioStreamWAV:
+	var step_samples := int(step_sec * SAMPLE_RATE)
+	var total := step_samples * notes.size()
+	var buf := PackedFloat32Array()
+	buf.resize(total)
+	for idx in range(notes.size()):
+		var freq: float = float(notes[idx])
+		var phase := 0.0
+		for j in range(step_samples):
+			var lt := float(j) / float(max(step_samples - 1, 1))
+			phase += TAU * freq / float(SAMPLE_RATE)
+			var env := (1.0 - lt * 0.55)
+			var sample := (sin(phase) * 0.65 + (0.35 if sin(phase) >= 0.0 else -0.35)) * env * gain
+			buf[idx * step_samples + j] = sample
+	return _make_wav(buf)

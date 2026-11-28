@@ -5,9 +5,15 @@ signal crate_pressed
 signal build_pressed
 signal switch_pressed
 signal order_toggled
+signal mute_toggled
+signal menu_requested
+signal start_match_requested(map_name: String, difficulty: String)
 signal restart_pressed
 
 var joystick_vector: Vector2 = Vector2.ZERO
+var _menu_open: bool = true
+var _selected_map: String = "island"
+var _selected_diff: String = "normal"
 
 var _joy_touch_id: int = -1
 var _joy_center: Vector2 = Vector2(150, 560)
@@ -20,14 +26,22 @@ var _red_hp_label: Label
 var _weapon_label: Label
 var _banner_label: Label
 var _order_btn: Button
+var _mute_btn: Button
+var _menu_btn: Button
+var _action_anchor: Control
 var _end_panel: PanelContainer
 var _end_title: Label
+var _setup_panel: PanelContainer
+var _map_btns: Dictionary = {}
+var _diff_btns: Dictionary = {}
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_build_hud()
+	_build_setup_menu()
 	_reposition_joystick()
+	set_menu_visible(true)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
@@ -43,14 +57,13 @@ func _reposition_joystick() -> void:
 	queue_redraw()
 
 func _build_hud() -> void:
-	# Top HUD bar
 	var top_bar := HBoxContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_bar.offset_left = 18
 	top_bar.offset_right = -18
 	top_bar.offset_top = 14
 	top_bar.offset_bottom = 66
-	top_bar.add_theme_constant_override("separation", 14)
+	top_bar.add_theme_constant_override("separation", 12)
 	add_child(top_bar)
 
 	_blue_hp_label = _make_pill_label("BIRU: 500 HP | 2", Color(0.1, 0.45, 0.95, 0.88))
@@ -71,14 +84,25 @@ func _build_hud() -> void:
 	_red_hp_label = _make_pill_label("MERAH: 500 HP | 2", Color(0.88, 0.18, 0.18, 0.88))
 	top_bar.add_child(_red_hp_label)
 
-	# AI Command toggle button top-left under Blue HP
-	_order_btn = _make_action_btn("AI: KUMPUL PETI", Color(0.12, 0.25, 0.45, 0.92), 18)
+	# Sub-row top-left: AI order + Mute + Menu
+	_order_btn = _make_action_btn("AI: KUMPUL PETI", Color(0.12, 0.25, 0.45, 0.92), 16)
 	_order_btn.position = Vector2(18, 76)
-	_order_btn.size = Vector2(195, 44)
+	_order_btn.size = Vector2(175, 42)
 	_order_btn.pressed.connect(func(): order_toggled.emit())
 	add_child(_order_btn)
 
-	# Weapon / Ammo indicator top-right under Red HP
+	_mute_btn = _make_action_btn("SFX ON", Color(0.12, 0.38, 0.3, 0.92), 15)
+	_mute_btn.position = Vector2(202, 76)
+	_mute_btn.size = Vector2(92, 42)
+	_mute_btn.pressed.connect(func(): mute_toggled.emit())
+	add_child(_mute_btn)
+
+	_menu_btn = _make_action_btn("MENU", Color(0.24, 0.26, 0.34, 0.92), 15)
+	_menu_btn.position = Vector2(302, 76)
+	_menu_btn.size = Vector2(82, 42)
+	_menu_btn.pressed.connect(func(): menu_requested.emit())
+	add_child(_menu_btn)
+
 	_weapon_label = _make_pill_label("SENJATA: TANGAN", Color(0.12, 0.15, 0.24, 0.88))
 	_weapon_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_weapon_label.offset_left = -265
@@ -87,56 +111,55 @@ func _build_hud() -> void:
 	_weapon_label.offset_bottom = 118
 	add_child(_weapon_label)
 
-	# Center notification banner
-	_banner_label = _make_pill_label("", Color(0.05, 0.45, 0.4, 0.92))
+	_banner_label = _make_pill_label("", Color(0.05, 0.45, 0.4, 0.94))
 	_banner_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_banner_label.offset_left = -220
-	_banner_label.offset_right = 220
+	_banner_label.offset_left = -240
+	_banner_label.offset_right = 240
 	_banner_label.offset_top = 80
 	_banner_label.offset_bottom = 124
 	_banner_label.visible = false
 	add_child(_banner_label)
 
-	# Right-side Android Action Cluster (Bottom-Right)
-	var btn_anchor := Control.new()
-	btn_anchor.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	btn_anchor.offset_left = -330
-	btn_anchor.offset_top = -280
-	btn_anchor.offset_right = -16
-	btn_anchor.offset_bottom = -16
-	add_child(btn_anchor)
+	# Right-side Android Action Cluster
+	_action_anchor = Control.new()
+	_action_anchor.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_action_anchor.offset_left = -330
+	_action_anchor.offset_top = -280
+	_action_anchor.offset_right = -16
+	_action_anchor.offset_bottom = -16
+	add_child(_action_anchor)
 
 	var btn_fire := _make_action_btn("TEMBAK", Color(0.92, 0.22, 0.18, 0.92), 20)
 	btn_fire.position = Vector2(175, 130)
 	btn_fire.size = Vector2(126, 118)
 	btn_fire.pressed.connect(func(): fire_pressed.emit())
-	btn_anchor.add_child(btn_fire)
+	_action_anchor.add_child(btn_fire)
 
 	var btn_crate := _make_action_btn("PETI", Color(0.92, 0.68, 0.08, 0.92), 18)
 	btn_crate.position = Vector2(36, 148)
 	btn_crate.size = Vector2(118, 96)
 	btn_crate.pressed.connect(func(): crate_pressed.emit())
-	btn_anchor.add_child(btn_crate)
+	_action_anchor.add_child(btn_crate)
 
 	var btn_build := _make_action_btn("BUILD", Color(0.04, 0.72, 0.85, 0.92), 18)
 	btn_build.position = Vector2(175, 22)
 	btn_build.size = Vector2(126, 88)
 	btn_build.pressed.connect(func(): build_pressed.emit())
-	btn_anchor.add_child(btn_build)
+	_action_anchor.add_child(btn_build)
 
 	var btn_switch := _make_action_btn("GANTI", Color(0.24, 0.44, 0.92, 0.92), 16)
 	btn_switch.position = Vector2(46, 40)
 	btn_switch.size = Vector2(108, 74)
 	btn_switch.pressed.connect(func(): switch_pressed.emit())
-	btn_anchor.add_child(btn_switch)
+	_action_anchor.add_child(btn_switch)
 
-	# End-of-match overlay panel
+	# End-of-match panel
 	_end_panel = PanelContainer.new()
 	_end_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_end_panel.offset_left = -220
-	_end_panel.offset_right = 220
-	_end_panel.offset_top = -110
-	_end_panel.offset_bottom = 110
+	_end_panel.offset_left = -240
+	_end_panel.offset_right = 240
+	_end_panel.offset_top = -125
+	_end_panel.offset_bottom = 125
 	_end_panel.visible = false
 	var pstyle := StyleBoxFlat.new()
 	pstyle.bg_color = Color(0.06, 0.09, 0.16, 0.95)
@@ -148,20 +171,161 @@ func _build_hud() -> void:
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 18)
+	vbox.add_theme_constant_override("separation", 14)
 	_end_panel.add_child(vbox)
 
 	_end_title = Label.new()
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_title.add_theme_font_size_override("font_size", 32)
+	_end_title.add_theme_font_size_override("font_size", 30)
 	_end_title.add_theme_color_override("font_color", Color(1, 1, 1))
 	vbox.add_child(_end_title)
 
-	var restart_btn := _make_action_btn("MAIN LAGI", Color(0.0, 0.82, 0.45, 0.98), 22)
-	restart_btn.custom_minimum_size = Vector2(220, 56)
-	restart_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var end_btns := HBoxContainer.new()
+	end_btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	end_btns.add_theme_constant_override("separation", 14)
+	vbox.add_child(end_btns)
+
+	var restart_btn := _make_action_btn("MAIN LAGI", Color(0.0, 0.82, 0.45, 0.98), 20)
+	restart_btn.custom_minimum_size = Vector2(180, 52)
 	restart_btn.pressed.connect(func(): restart_pressed.emit())
-	vbox.add_child(restart_btn)
+	end_btns.add_child(restart_btn)
+
+	var back_menu_btn := _make_action_btn("PILIH ARENA", Color(0.2, 0.42, 0.88, 0.98), 18)
+	back_menu_btn.custom_minimum_size = Vector2(165, 52)
+	back_menu_btn.pressed.connect(func(): menu_requested.emit())
+	end_btns.add_child(back_menu_btn)
+
+func _build_setup_menu() -> void:
+	_setup_panel = PanelContainer.new()
+	_setup_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_setup_panel.offset_left = -310
+	_setup_panel.offset_right = 310
+	_setup_panel.offset_top = -225
+	_setup_panel.offset_bottom = 225
+	var pstyle := StyleBoxFlat.new()
+	pstyle.bg_color = Color(0.05, 0.08, 0.15, 0.94)
+	pstyle.border_color = Color(0.0, 0.88, 1.0, 0.9)
+	pstyle.set_border_width_all(3)
+	pstyle.set_corner_radius_all(24)
+	pstyle.content_margin_left = 26
+	pstyle.content_margin_right = 26
+	pstyle.content_margin_top = 20
+	pstyle.content_margin_bottom = 20
+	_setup_panel.add_theme_stylebox_override("panel", pstyle)
+	add_child(_setup_panel)
+
+	var vbox := VBoxContainer.new()
+	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	vbox.add_theme_constant_override("separation", 14)
+	_setup_panel.add_child(vbox)
+
+	var title := Label.new()
+	title.text = "CRATE BUDDIES 3D"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", Color(0.0, 0.92, 1.0))
+	vbox.add_child(title)
+
+	var sub := Label.new()
+	sub.text = "1 Peti: Pistol  |  2 Peti: Buddy/Bazooka  |  3 Peti: Heavy  |  4 Peti: MINI TANK!"
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 14)
+	sub.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0))
+	vbox.add_child(sub)
+
+	var map_lbl := Label.new()
+	map_lbl.text = "PILIH ARENA"
+	map_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	map_lbl.add_theme_font_size_override("font_size", 16)
+	map_lbl.add_theme_color_override("font_color", Color(0.65, 0.78, 0.92))
+	vbox.add_child(map_lbl)
+
+	var map_row := HBoxContainer.new()
+	map_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	map_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(map_row)
+
+	for m in [["island", "ISLAND"], ["canyon", "CANYON"], ["factory", "FACTORY"]]:
+		var key: String = m[0]
+		var b := _make_action_btn(m[1], Color(0.14, 0.2, 0.34, 0.95), 17)
+		b.custom_minimum_size = Vector2(160, 48)
+		b.pressed.connect(func():
+			_selected_map = key
+			_refresh_setup_highlights()
+		)
+		map_row.add_child(b)
+		_map_btns[key] = b
+
+	var diff_lbl := Label.new()
+	diff_lbl.text = "LEVEL AI LAWAN"
+	diff_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	diff_lbl.add_theme_font_size_override("font_size", 16)
+	diff_lbl.add_theme_color_override("font_color", Color(0.65, 0.78, 0.92))
+	vbox.add_child(diff_lbl)
+
+	var diff_row := HBoxContainer.new()
+	diff_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	diff_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(diff_row)
+
+	for d in [["easy", "EASY"], ["normal", "NORMAL"], ["hard", "HARD"]]:
+		var key: String = d[0]
+		var b := _make_action_btn(d[1], Color(0.14, 0.2, 0.34, 0.95), 17)
+		b.custom_minimum_size = Vector2(160, 48)
+		b.pressed.connect(func():
+			_selected_diff = key
+			_refresh_setup_highlights()
+		)
+		diff_row.add_child(b)
+		_diff_btns[key] = b
+
+	var start_btn := _make_action_btn("MULAI PERTEMPURAN!", Color(0.0, 0.82, 0.45, 0.98), 22)
+	start_btn.custom_minimum_size = Vector2(300, 58)
+	start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	start_btn.pressed.connect(func(): start_match_requested.emit(_selected_map, _selected_diff))
+	vbox.add_child(start_btn)
+
+	_refresh_setup_highlights()
+
+func _refresh_setup_highlights() -> void:
+	for k in _map_btns.keys():
+		var b: Button = _map_btns[k]
+		var col := Color(0.04, 0.68, 0.88, 0.98) if k == _selected_map else Color(0.14, 0.2, 0.32, 0.9)
+		_recolor_btn(b, col)
+	for k in _diff_btns.keys():
+		var b: Button = _diff_btns[k]
+		var col := Color(0.92, 0.56, 0.08, 0.98) if k == _selected_diff else Color(0.14, 0.2, 0.32, 0.9)
+		_recolor_btn(b, col)
+
+func _recolor_btn(btn: Button, col: Color) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(16)
+	sb.border_color = Color(1, 1, 1, 0.5)
+	sb.set_border_width_all(2)
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", sb)
+	var sbp := sb.duplicate() as StyleBoxFlat
+	sbp.bg_color = col.darkened(0.2)
+	btn.add_theme_stylebox_override("pressed", sbp)
+
+func set_menu_visible(vis: bool) -> void:
+	_menu_open = vis
+	_setup_panel.visible = vis
+	_action_anchor.visible = not vis
+	_order_btn.visible = not vis
+	_menu_btn.visible = not vis
+	_weapon_label.visible = not vis
+	if vis:
+		_end_panel.visible = false
+		_joy_touch_id = -1
+		joystick_vector = Vector2.ZERO
+		_joy_knob_pos = _joy_center
+	queue_redraw()
+
+func set_muted(is_muted: bool) -> void:
+	_mute_btn.text = "SFX OFF" if is_muted else "SFX ON"
+	_recolor_btn(_mute_btn, Color(0.45, 0.18, 0.2, 0.92) if is_muted else Color(0.12, 0.38, 0.3, 0.92))
 
 func _make_pill_label(txt: String, bg: Color) -> Label:
 	var lbl := Label.new()
@@ -188,7 +352,7 @@ func _make_action_btn(txt: String, bg: Color, font_sz: int) -> Button:
 	btn.add_theme_color_override("font_color", Color(1, 1, 1))
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.set_corner_radius_all(22)
+	sb.set_corner_radius_all(20)
 	sb.border_color = Color(1, 1, 1, 0.35)
 	sb.set_border_width_all(2)
 	btn.add_theme_stylebox_override("normal", sb)
@@ -199,6 +363,8 @@ func _make_action_btn(txt: String, bg: Color, font_sz: int) -> Button:
 	return btn
 
 func _input(event: InputEvent) -> void:
+	if _menu_open:
+		return
 	var vp := get_viewport_rect().size
 	if event is InputEventScreenTouch:
 		var ev := event as InputEventScreenTouch
@@ -226,7 +392,8 @@ func _update_joystick(pos: Vector2) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	# Virtual joystick outer ring & thumb knob
+	if _menu_open:
+		return
 	draw_circle(_joy_center, _joy_radius, Color(0.06, 0.1, 0.18, 0.48))
 	draw_arc(_joy_center, _joy_radius, 0.0, TAU, 36, Color(0.0, 0.9, 1.0, 0.72), 3.0)
 	draw_circle(_joy_knob_pos, 34.0, Color(0.0, 0.9, 1.0, 0.82))
@@ -240,8 +407,13 @@ func update_hud(time_left: float, blue_hp: float, red_hp: float, blue_units: int
 	_red_hp_label.text = "MERAH: %d HP | %d" % [int(maxf(red_hp, 0)), red_units]
 	if weapon_name == "none":
 		_weapon_label.text = "SENJATA: TANGAN"
+		_weapon_label.add_theme_color_override("font_color", Color(1, 1, 1))
+	elif weapon_name == "tank":
+		_weapon_label.text = "MINI TANK (%d)" % ammo
+		_weapon_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.2))
 	else:
 		_weapon_label.text = "%s (%d)" % [weapon_name.to_upper(), ammo]
+		_weapon_label.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	_order_btn.text = "AI: SERANG!" if order_attack else "AI: KUMPUL PETI"
 
 func show_banner(msg: String) -> void:
