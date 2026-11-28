@@ -62,7 +62,6 @@ func _build_visual() -> void:
 	var visor_mat := StandardMaterial3D.new()
 	visor_mat.albedo_color = Color(0.96, 0.96, 0.98)
 
-	# Blocky pill torso (Team Buddies style)
 	var torso := MeshInstance3D.new()
 	var tm := CylinderMesh.new()
 	tm.top_radius = 0.48
@@ -132,7 +131,7 @@ func _build_visual() -> void:
 	_weapon_mesh.visible = false
 	_soldier_group.add_child(_weapon_mesh)
 
-	# Mini Tank 3D Vehicle Mesh (shown when is_tank == true)
+	# Mini Tank 3D Vehicle Mesh
 	_tank_group = Node3D.new()
 	_tank_group.visible = false
 	_body_root.add_child(_tank_group)
@@ -150,7 +149,6 @@ func _build_visual() -> void:
 	gold_mat.albedo_color = Color(0.98, 0.8, 0.18)
 	gold_mat.metallic = 0.5
 
-	# Tank tracks (left & right)
 	for tx in [-0.88, 0.88]:
 		var tread := MeshInstance3D.new()
 		var trb := BoxMesh.new()
@@ -160,7 +158,6 @@ func _build_visual() -> void:
 		tread.material_override = tread_mat
 		_tank_group.add_child(tread)
 
-	# Armored hull
 	var hull := MeshInstance3D.new()
 	var hb := BoxMesh.new()
 	hb.size = Vector3(1.55, 0.68, 2.05)
@@ -169,7 +166,6 @@ func _build_visual() -> void:
 	hull.material_override = hull_mat
 	_tank_group.add_child(hull)
 
-	# Turret dome
 	var turret := MeshInstance3D.new()
 	var turm := CylinderMesh.new()
 	turm.top_radius = 0.62
@@ -180,7 +176,6 @@ func _build_visual() -> void:
 	turret.material_override = body_mat
 	_tank_group.add_child(turret)
 
-	# Thick cannon barrel facing -Z
 	var barrel := MeshInstance3D.new()
 	var barm := CylinderMesh.new()
 	barm.top_radius = 0.14
@@ -192,7 +187,6 @@ func _build_visual() -> void:
 	barrel.material_override = dark_mat
 	_tank_group.add_child(barrel)
 
-	# Glowing barrel tip ring
 	var muzzle := MeshInstance3D.new()
 	var mzm := CylinderMesh.new()
 	mzm.top_radius = 0.2
@@ -204,7 +198,6 @@ func _build_visual() -> void:
 	muzzle.material_override = gold_mat
 	_tank_group.add_child(muzzle)
 
-	# Active player selection ring on ground
 	_select_ring = MeshInstance3D.new()
 	var ring := TorusMesh.new()
 	ring.inner_radius = 0.62
@@ -219,7 +212,6 @@ func _build_visual() -> void:
 	_select_ring.material_override = rmat
 	add_child(_select_ring)
 
-	# Overhead HP bar
 	var hp_bg := MeshInstance3D.new()
 	var bgm := BoxMesh.new()
 	bgm.size = Vector3(1.2, 0.13, 0.08)
@@ -385,13 +377,14 @@ func _run_ai(delta: float) -> Vector3:
 		to_pad.y = 0.0
 		if to_pad.length() < 2.2:
 			action_crate()
-			if pad.crates.size() >= 4 or (pad.crates.size() >= 2 and randf() < 0.65) or (weapon == "none" and pad.crates.size() >= 1 and randf() < 0.45):
+			var pwr: int = pad.get_effective_power()
+			if pwr >= 4 or (pwr >= 2 and randf() < 0.65) or (weapon == "none" and pwr >= 1 and randf() < 0.45):
 				action_build()
 			return Vector3.ZERO
 		return to_pad.normalized()
 
 	# 2. If pad has crates ready and unit is unarmed -> trigger build
-	if pad != null and weapon == "none" and pad.crates.size() >= 2:
+	if pad != null and weapon == "none" and pad.get_effective_power() >= 2:
 		var to_pad2 := pad.global_position - global_position
 		to_pad2.y = 0.0
 		if to_pad2.length() < 2.5:
@@ -433,7 +426,7 @@ func _run_ai(delta: float) -> Vector3:
 				return Vector3.ZERO
 			return to_enemy.normalized()
 
-	# 4. Collect nearest free crate (if not driving a tank)
+	# 4. Collect nearest free crate (prioritize Golden Crate if nearby)
 	if not is_tank and pad != null and pad.has_space():
 		var crate := _find_nearest_free_crate()
 		if crate != null:
@@ -453,13 +446,14 @@ func _run_ai(delta: float) -> Vector3:
 
 func _find_nearest_free_crate() -> Node3D:
 	var best: Node3D = null
-	var best_d := 999.0
+	var best_score := 999.0
 	for c in get_tree().get_nodes_in_group("crates"):
 		if not is_instance_valid(c) or c.is_carried or c.is_on_pad or c.is_falling:
 			continue
 		var d := global_position.distance_to(c.global_position)
-		if d < best_d:
-			best_d = d
+		var score := d - (4.0 if c.is_golden else 0.0)
+		if score < best_score:
+			best_score = score
 			best = c
 	return best
 
@@ -480,6 +474,36 @@ func _find_enemy_base() -> Node3D:
 		if is_instance_valid(b) and b.get_meta("team", -1) != team:
 			return b
 	return null
+
+func _auto_aim_for_player() -> void:
+	var max_range := 14.5 if is_tank else 12.5
+	var best_pos := Vector3.ZERO
+	var best_dist := max_range
+	var found := false
+
+	for u in get_tree().get_nodes_in_group("units"):
+		if not is_instance_valid(u) or u.is_dead or u.team == team:
+			continue
+		var d := global_position.distance_to(u.global_position)
+		if d < best_dist:
+			best_dist = d
+			best_pos = u.global_position
+			found = true
+
+	if not found:
+		var ebase := _find_enemy_base()
+		if ebase != null:
+			var bd := global_position.distance_to(ebase.global_position)
+			if bd < max_range + 1.5:
+				best_pos = ebase.global_position
+				found = true
+
+	if found:
+		var dir := best_pos - global_position
+		dir.y = 0.0
+		if dir.length_squared() > 0.01:
+			_facing = dir.normalized()
+			_body_root.rotation.y = atan2(-_facing.x, -_facing.z)
 
 func action_crate() -> void:
 	if is_dead or is_tank:
@@ -518,8 +542,12 @@ func action_crate() -> void:
 	if nearest != null:
 		nearest.pick_up(self)
 		carried_crate = nearest
+		if nearest.is_golden:
+			hp = minf(max_hp, hp + 30.0)
+			if team == 0 and main_node != null and main_node.has_method("show_banner"):
+				main_node.show_banner("GOLDEN CRATE! (+30 HP & 2x POWER DI PAD)")
 		if main_node != null and main_node.has_method("play_sfx"):
-			main_node.play_sfx("pickup")
+			main_node.play_sfx("pickup", 1.5 if nearest.is_golden else 0.0)
 		_update_visual_state()
 
 func action_build() -> void:
@@ -544,6 +572,9 @@ func action_fire() -> void:
 		action_crate()
 		return
 
+	if is_player_controlled:
+		_auto_aim_for_player()
+
 	var cd_mult := 1.0
 	if not is_player_controlled and team == 1 and main_node != null and main_node.has_method("get_ai_fire_mult"):
 		cd_mult = main_node.get_ai_fire_mult()
@@ -551,13 +582,13 @@ func action_fire() -> void:
 	if weapon == "none" or ammo <= 0:
 		fire_cooldown = 0.55 * cd_mult
 		var enemy := _find_nearest_enemy_unit()
-		if enemy != null and global_position.distance_to(enemy.global_position) < 2.5:
+		if enemy != null and global_position.distance_to(enemy.global_position) < 2.6:
 			enemy.take_damage(16.0, _facing * 5.0)
 			if main_node != null and main_node.has_method("play_sfx"):
 				main_node.play_sfx("hit")
 			return
 		var ebase := _find_enemy_base()
-		if ebase != null and global_position.distance_to(ebase.global_position) < 3.2:
+		if ebase != null and global_position.distance_to(ebase.global_position) < 3.4:
 			if main_node != null and main_node.has_method("damage_base"):
 				main_node.damage_base(ebase.get_meta("team", 1), 15.0)
 			if main_node != null and main_node.has_method("play_sfx"):
@@ -634,7 +665,6 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO) -> void:
 		)
 
 	if hp <= 0.0:
-		# If driving a Mini Tank, destroy the tank and eject buddy with 45 HP!
 		if is_tank:
 			is_tank = false
 			weapon = "none"

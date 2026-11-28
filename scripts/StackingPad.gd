@@ -57,9 +57,16 @@ func _build_visual() -> void:
 	_label.outline_size = 8
 	add_child(_label)
 
+func get_effective_power() -> int:
+	_prune_invalid()
+	var power := 0
+	for c in crates:
+		power += 2 if c.is_golden else 1
+	return mini(power, MAX_CRATES)
+
 func has_space() -> bool:
 	_prune_invalid()
-	return crates.size() < MAX_CRATES
+	return crates.size() < MAX_CRATES and get_effective_power() < MAX_CRATES
 
 func add_crate(crate: Node3D) -> bool:
 	_prune_invalid()
@@ -73,11 +80,9 @@ func add_crate(crate: Node3D) -> bool:
 	crate.velocity = Vector3.ZERO
 	crate.is_on_pad = true
 	crate.pad_owner = self
+	crate.rotation.y = 0.0
 	crate.global_position = global_position + SLOT_OFFSETS[idx]
 	_update_label()
-	var main_node := get_tree().current_scene
-	if team == 0 and main_node != null and main_node.has_method("record_blue_crate"):
-		main_node.record_blue_crate()
 	return true
 
 func remove_crate(crate: Node3D) -> void:
@@ -100,7 +105,7 @@ func _prune_invalid() -> void:
 func _update_label() -> void:
 	if _label == null:
 		return
-	var n := crates.size()
+	var n := get_effective_power()
 	var recipe := ""
 	if n == 1:
 		recipe = " [PISTOL]"
@@ -114,8 +119,8 @@ func _update_label() -> void:
 
 func try_build(builder: Node3D) -> String:
 	_prune_invalid()
-	var count := crates.size()
-	if count == 0:
+	var power := get_effective_power()
+	if power == 0:
 		return ""
 
 	for c in crates:
@@ -125,12 +130,12 @@ func try_build(builder: Node3D) -> String:
 	_update_label()
 
 	var main_node := get_tree().current_scene
-	if count == 1:
+	if power == 1:
 		builder.equip_weapon("pistol")
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("build")
 		return "PISTOL SIAP!"
-	elif count == 2:
+	elif power == 2:
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("build")
 		if main_node != null and main_node.has_method("get_team_unit_count") and main_node.get_team_unit_count(team) < 4:
@@ -140,7 +145,7 @@ func try_build(builder: Node3D) -> String:
 		else:
 			builder.equip_weapon("bazooka")
 			return "BAZOOKA SIAP!"
-	elif count == 3:
+	elif power == 3:
 		builder.equip_weapon("heavy")
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("build")
@@ -148,10 +153,8 @@ func try_build(builder: Node3D) -> String:
 			main_node.spawn_unit(team, global_position + Vector3(0, 0, 2.5 if team == 0 else -2.5), false)
 		return "HEAVY CANNON + PASUKAN!"
 	else:
-		# 4 Crates (Full 2x2) -> MINI TANK!
+		# Power >= 4 -> MINI TANK!
 		builder.equip_weapon("tank")
-		if team == 0 and main_node != null and main_node.has_method("record_blue_tank"):
-			main_node.record_blue_tank()
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("tank_build", 1.5)
 		if main_node != null and main_node.has_method("add_camera_shake"):

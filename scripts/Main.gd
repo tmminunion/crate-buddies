@@ -16,12 +16,9 @@ var blue_base_hp: float = 500.0
 var red_base_hp: float = 500.0
 var blue_order_attack: bool = false
 
-# Match scoreboard stats
-var red_kills_by_blue: int = 0
-var blue_crates_stacked: int = 0
-var blue_tanks_built: int = 0
-
 var _crate_timer: float = 2.0
+var _crate_spawn_count: int = 0
+var _radar_timer: float = 0.0
 var _camera: Camera3D
 var _world_env: WorldEnvironment
 var _hud: Control
@@ -101,7 +98,6 @@ func _build_arena(map_key: String) -> void:
 	if _world_env != null and _world_env.environment != null:
 		_world_env.environment.background_color = sky_col
 
-	# Main ground
 	var ground_body := StaticBody3D.new()
 	var gcol := CollisionShape3D.new()
 	var gshape := BoxShape3D.new()
@@ -122,7 +118,6 @@ func _build_arena(map_key: String) -> void:
 	ground_body.add_child(gmesh)
 	_arena_root.add_child(ground_body)
 
-	# Central lane
 	var road := MeshInstance3D.new()
 	var rbox := BoxMesh.new()
 	rbox.size = Vector3(38, 0.06, 6.5)
@@ -133,7 +128,6 @@ func _build_arena(map_key: String) -> void:
 	road.material_override = road_mat
 	_arena_root.add_child(road)
 
-	# Center drop zone platform
 	var center_pad := MeshInstance3D.new()
 	var cbox := CylinderMesh.new()
 	cbox.top_radius = 3.2
@@ -146,7 +140,6 @@ func _build_arena(map_key: String) -> void:
 	center_pad.material_override = cmat
 	_arena_root.add_child(center_pad)
 
-	# Map-specific low-poly cover landmarks (4 symmetrical blocks)
 	var pillar_mat := StandardMaterial3D.new()
 	pillar_mat.albedo_color = pillar_col
 	pillar_mat.roughness = 0.7
@@ -172,10 +165,6 @@ func _build_arena(map_key: String) -> void:
 		obs.add_child(om)
 		_arena_root.add_child(obs)
 
-	# Map-specific decorative environment props along outer perimeter
-	_build_map_props(map_key)
-
-	# Perimeter walls
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = wall_col
 	var borders := [
@@ -193,7 +182,6 @@ func _build_arena(map_key: String) -> void:
 		wm.material_override = wall_mat
 		_arena_root.add_child(wm)
 
-	# Bases & Stacking Pads
 	_create_base_core(0, Vector3(-18.5, 0, 0))
 	_create_base_core(1, Vector3(18.5, 0, 0))
 
@@ -208,112 +196,6 @@ func _build_arena(map_key: String) -> void:
 	_red_pad.team = 1
 	_red_pad.position = Vector3(13.5, 0, 0)
 	_arena_root.add_child(_red_pad)
-
-func _build_map_props(map_key: String) -> void:
-	var prop_spots := [
-		Vector3(-19.5, 0, -12.5), Vector3(-10.0, 0, -13.2), Vector3(0.0, 0, -13.4),
-		Vector3(10.0, 0, -13.2), Vector3(19.5, 0, -12.5),
-		Vector3(-19.5, 0, 12.5), Vector3(-10.0, 0, 13.2), Vector3(0.0, 0, 13.4),
-		Vector3(10.0, 0, 13.2), Vector3(19.5, 0, 12.5),
-	]
-
-	if map_key == "island":
-		# Surrounding ocean rim
-		var sea := MeshInstance3D.new()
-		var sbox := BoxMesh.new()
-		sbox.size = Vector3(95, 0.4, 75)
-		sea.mesh = sbox
-		sea.position = Vector3(0, -0.85, 0)
-		var smat := StandardMaterial3D.new()
-		smat.albedo_color = Color(0.06, 0.42, 0.78)
-		smat.roughness = 0.25
-		sea.material_override = smat
-		_arena_root.add_child(sea)
-
-		var trunk_mat := StandardMaterial3D.new()
-		trunk_mat.albedo_color = Color(0.46, 0.28, 0.12)
-		var leaf_mat := StandardMaterial3D.new()
-		leaf_mat.albedo_color = Color(0.1, 0.58, 0.18)
-
-		for p in prop_spots:
-			var trunk := MeshInstance3D.new()
-			var tm := CylinderMesh.new()
-			tm.top_radius = 0.24
-			tm.bottom_radius = 0.34
-			tm.height = 2.0
-			trunk.mesh = tm
-			trunk.position = p + Vector3(0, 1.0, 0)
-			trunk.material_override = trunk_mat
-			_arena_root.add_child(trunk)
-
-			var crown := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.1
-			cm.bottom_radius = 1.35
-			cm.height = 2.1
-			crown.mesh = cm
-			crown.position = p + Vector3(0, 2.7, 0)
-			crown.material_override = leaf_mat
-			_arena_root.add_child(crown)
-
-	elif map_key == "canyon":
-		var rock_mat := StandardMaterial3D.new()
-		rock_mat.albedo_color = Color(0.58, 0.28, 0.15)
-		var cactus_mat := StandardMaterial3D.new()
-		cactus_mat.albedo_color = Color(0.18, 0.56, 0.22)
-
-		for i in range(prop_spots.size()):
-			var p: Vector3 = prop_spots[i]
-			if i % 2 == 0:
-				var rock := MeshInstance3D.new()
-				var rm := BoxMesh.new()
-				rm.size = Vector3(2.2, 2.2, 2.0)
-				rock.mesh = rm
-				rock.position = p + Vector3(0, 1.1, 0)
-				rock.rotation.y = float(i) * 0.6
-				rock.material_override = rock_mat
-				_arena_root.add_child(rock)
-			else:
-				var cac := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.3
-				cm.bottom_radius = 0.34
-				cm.height = 2.2
-				cac.mesh = cm
-				cac.position = p + Vector3(0, 1.1, 0)
-				cac.material_override = cactus_mat
-				_arena_root.add_child(cac)
-
-	elif map_key == "factory":
-		var barrel_mat := StandardMaterial3D.new()
-		barrel_mat.albedo_color = Color(0.88, 0.32, 0.1)
-		barrel_mat.metallic = 0.4
-		var neon_mat := StandardMaterial3D.new()
-		neon_mat.albedo_color = Color(0.0, 0.9, 1.0)
-		neon_mat.emission_enabled = true
-		neon_mat.emission = Color(0.0, 0.9, 1.0)
-		neon_mat.emission_energy_multiplier = 1.6
-
-		for p in prop_spots:
-			var barrel := MeshInstance3D.new()
-			var bm := CylinderMesh.new()
-			bm.top_radius = 0.55
-			bm.bottom_radius = 0.55
-			bm.height = 1.5
-			barrel.mesh = bm
-			barrel.position = p + Vector3(0, 0.75, 0)
-			barrel.material_override = barrel_mat
-			_arena_root.add_child(barrel)
-
-			var cap := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.58
-			cm.bottom_radius = 0.58
-			cm.height = 0.14
-			cap.mesh = cm
-			cap.position = p + Vector3(0, 1.48, 0)
-			cap.material_override = neon_mat
-			_arena_root.add_child(cap)
 
 func _create_base_core(team_id: int, pos: Vector3) -> void:
 	var base := Node3D.new()
@@ -391,23 +273,21 @@ func _start_new_match(map_key: String, difficulty: String) -> void:
 	blue_base_hp = 500.0
 	red_base_hp = 500.0
 	blue_order_attack = false
-	red_kills_by_blue = 0
-	blue_crates_stacked = 0
-	blue_tanks_built = 0
 	_crate_timer = 2.5
+	_crate_spawn_count = 0
 	_active_player = null
 
 	_clear_node_children(_entities_root)
 	_build_arena(current_map)
 	_spawn_initial_teams()
 	for i in range(5):
-		_spawn_crate()
+		_spawn_crate(i == 4)
 
 	_hud.set_menu_visible(false)
 	if _sfx != null and _sfx.has_method("set_bgm_active"):
 		_sfx.set_bgm_active(true)
 	play_sfx("build")
-	show_banner("ARENA %s (%s) — KUMPUL 4 PETI = MINI TANK!" % [map_key.to_upper(), difficulty.to_upper()])
+	show_banner("ARENA %s (%s) — GOLDEN CRATE = 2x POWER!" % [map_key.to_upper(), difficulty.to_upper()])
 
 func _spawn_initial_teams() -> void:
 	_active_player = spawn_unit(0, Vector3(-11.0, 0, 2.5), true)
@@ -427,15 +307,25 @@ func spawn_unit(team_id: int, pos: Vector3, player_ctrl: bool) -> Node3D:
 	unit.global_position = pos
 	return unit
 
-func _spawn_crate() -> void:
+func _spawn_crate(force_golden: bool = false) -> void:
 	if get_tree().get_nodes_in_group("crates").size() >= 12:
 		return
+	_crate_spawn_count += 1
+	var make_golden := force_golden or (_crate_spawn_count % 4 == 0)
+
 	var crate := Node3D.new()
 	crate.set_script(CrateScript)
+	crate.is_golden = make_golden
 	_entities_root.add_child(crate)
-	var rx := randf_range(-10.5, 10.5)
-	var rz := randf_range(-10.0, 10.0)
-	crate.global_position = Vector3(rx, 15.0, rz)
+
+	if make_golden:
+		crate.global_position = Vector3(randf_range(-2.2, 2.2), 16.0, randf_range(-2.2, 2.2))
+		if match_started and not force_golden:
+			show_banner("GOLDEN CRATE JATUH DI TENGAH ARENA!")
+	else:
+		var rx := randf_range(-10.5, 10.5)
+		var rz := randf_range(-10.0, 10.0)
+		crate.global_position = Vector3(rx, 14.0, rz)
 
 func _process(delta: float) -> void:
 	if _shake_strength > 0.01:
@@ -461,10 +351,6 @@ func _process(delta: float) -> void:
 	if _crate_timer <= 0.0:
 		_crate_timer = 5.0
 		_spawn_crate()
-
-	# Continuous hold-to-fire support
-	if _hud != null and _hud.is_fire_held() and _active_player != null and is_instance_valid(_active_player):
-		_active_player.action_fire()
 
 	if _active_player != null and is_instance_valid(_active_player):
 		var shake_off := Vector3(
@@ -492,35 +378,32 @@ func _process(delta: float) -> void:
 		ammo,
 		blue_order_attack
 	)
-	_push_minimap_state()
 
-func _push_minimap_state() -> void:
-	if _hud == null:
-		return
-	var blues: Array = []
-	var reds: Array = []
-	var crates: Array = []
-	var ppos := Vector2.ZERO
-	var has_p := false
+	_radar_timer -= delta
+	if _radar_timer <= 0.0:
+		_radar_timer = 0.08
+		_push_radar_snapshot()
 
+func _push_radar_snapshot() -> void:
+	var udata: Array = []
 	for u in get_tree().get_nodes_in_group("units"):
-		if not is_instance_valid(u) or u.is_dead:
-			continue
-		var pt := Vector2(u.global_position.x, u.global_position.z)
-		if u == _active_player:
-			ppos = pt
-			has_p = true
-		elif u.team == 0:
-			blues.append(pt)
-		else:
-			reds.append(pt)
-
+		if is_instance_valid(u) and not u.is_dead:
+			udata.append({
+				"x": u.global_position.x,
+				"z": u.global_position.z,
+				"team": u.team,
+				"tank": u.is_tank,
+				"player": u == _active_player,
+			})
+	var cdata: Array = []
 	for c in get_tree().get_nodes_in_group("crates"):
-		if not is_instance_valid(c) or c.is_carried or c.is_on_pad:
-			continue
-		crates.append(Vector2(c.global_position.x, c.global_position.z))
-
-	_hud.update_minimap(blues, reds, crates, ppos, has_p)
+		if is_instance_valid(c) and not c.is_carried and not c.is_on_pad:
+			cdata.append({
+				"x": c.global_position.x,
+				"z": c.global_position.z,
+				"golden": c.is_golden,
+			})
+	_hud.update_radar(udata, cdata)
 
 func is_match_active() -> bool:
 	return match_started and not match_over
@@ -538,12 +421,6 @@ func get_ai_fire_mult() -> float:
 	elif current_difficulty == "hard":
 		return 0.78
 	return 1.0
-
-func record_blue_crate() -> void:
-	blue_crates_stacked += 1
-
-func record_blue_tank() -> void:
-	blue_tanks_built += 1
 
 func play_sfx(sfx_name: String, vol_offset_db: float = 0.0) -> void:
 	if _sfx != null and _sfx.has_method("play"):
@@ -608,9 +485,6 @@ func on_unit_died(unit: Node3D) -> void:
 	if match_over or not match_started:
 		return
 	var team_id: int = unit.team
-	if team_id == 1:
-		red_kills_by_blue += 1
-
 	if unit == _active_player:
 		_active_player = null
 		_assign_next_blue_player()
@@ -675,8 +549,8 @@ func _on_mute_toggled() -> void:
 
 func _on_bgm_toggled() -> void:
 	if _sfx != null and _sfx.has_method("toggle_bgm_mute"):
-		var now_muted: bool = _sfx.toggle_bgm_mute(is_match_active())
-		_hud.set_bgm_muted(now_muted)
+		var is_muted: bool = _sfx.toggle_bgm_mute(is_match_active())
+		_hud.set_bgm_muted(is_muted)
 
 func _on_menu_requested() -> void:
 	match_started = false
@@ -695,11 +569,5 @@ func _finish_match(title: String, player_won: bool) -> void:
 	if _sfx != null and _sfx.has_method("set_bgm_active"):
 		_sfx.set_bgm_active(false)
 	play_sfx("victory" if player_won else "defeat", 1.0)
-	var stats := "Eliminasi Musuh: %d   |   Peti Ditumpuk: %d\nMini Tank Dibangun: %d   |   HP Markas Biru: %d" % [
-		red_kills_by_blue,
-		blue_crates_stacked,
-		blue_tanks_built,
-		int(maxf(blue_base_hp, 0)),
-	]
 	if _hud != null:
-		_hud.show_match_result(title, stats)
+		_hud.show_match_result(title)
