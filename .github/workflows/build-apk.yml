@@ -120,23 +120,41 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          JOB_STATUS: ${{ job.status }}
           APK_FILE: "Crate-Buddies-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk"
           RELEASE_URL: "https://github.com/${{ github.repository }}/releases/tag/v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}"
           APK_URL: "https://github.com/${{ github.repository }}/releases/download/v${{ steps.meta.outputs.version_name }}%2B${{ steps.meta.outputs.version_code }}/Crate-Buddies-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk"
+          RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          VERSION_LABEL: "v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})"
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           if [ -z "$BOT_TOKEN" ] || [ -z "$CHAT_ID" ]; then
-            echo "Secret Telegram belum diset; melewati notifikasi."
+            echo "::warning::Secret TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID belum diset di repo ini; notifikasi Telegram TIDAK dikirim."
             exit 0
           fi
 
-          if [ -f "$APK_FILE" ]; then
-            APK_MB=$(awk "BEGIN {printf \"%.2f\", $(wc -c < "$APK_FILE")/1048576}")
-            MSG=$(printf "🎮 Crate Buddies 3D v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }}) berhasil dibuild!\n📱 APK: %s (%s MB)\n⬇️ Direct Download: %s\n📥 Release: %s" "${APK_FILE}" "${APK_MB}" "${APK_URL}" "${RELEASE_URL}")
-          else
-            MSG="❌ Build Crate Buddies 3D v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }}) gagal menghasilkan file APK."
+          # Build dibatalkan (mis. digantikan push lebih baru): jangan kirim apa-apa
+          if [ "$JOB_STATUS" = "cancelled" ]; then
+            echo "Build dibatalkan; melewati notifikasi."
+            exit 0
           fi
 
-          curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+          FIRST_LINE=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-120)
+
+          if [ "$JOB_STATUS" = "success" ] && [ -f "$APK_FILE" ]; then
+            APK_MB=$(awk "BEGIN {printf \"%.2f\", $(wc -c < "$APK_FILE")/1048576}")
+            MSG=$(printf "🎮 Crate Buddies 3D %s berhasil dibuild!\n📝 %s\n📱 APK: %s (%s MB)\n⬇️ Direct Download: %s\n📥 Release: %s" "$VERSION_LABEL" "$FIRST_LINE" "$APK_FILE" "$APK_MB" "$APK_URL" "$RELEASE_URL")
+          else
+            MSG=$(printf "❌ Build Crate Buddies 3D %s GAGAL (status: %s).\n📝 %s\n🔎 Lihat log: %s" "$VERSION_LABEL" "$JOB_STATUS" "$FIRST_LINE" "$RUN_URL")
+          fi
+
+          RESP=$(curl -s --max-time 20 --retry 2 --retry-all-errors -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
             --data-urlencode "chat_id=${CHAT_ID}" \
             --data-urlencode "text=${MSG}" \
-            --data-urlencode "disable_web_page_preview=true" > /dev/null
+            --data-urlencode "disable_web_page_preview=true")
+          if printf '%s' "$RESP" | grep -q '"ok":true'; then
+            echo "Notifikasi Telegram terkirim."
+          else
+            DESC=$(printf '%s' "$RESP" | grep -o '"description":"[^"]*' | cut -d'"' -f4)
+            echo "::warning::Notifikasi Telegram GAGAL dikirim: ${DESC:-tidak ada respons}"
+          fi
