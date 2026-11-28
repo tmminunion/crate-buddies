@@ -1,4 +1,4 @@
-# Crate Buddies 3D (Godot 4 Android)
+# The Cup Tip (Godot 4 Android)
 
 Game 3D *low-poly action-strategy* bergaya retro PS1 (*Team Buddies-inspired*) untuk Android — **Single-Player lawan AI**.
 

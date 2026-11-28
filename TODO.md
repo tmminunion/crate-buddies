@@ -1,4 +1,4 @@
-# TODO — Crate Buddies 3D (Godot 4 Android)
+# TODO — The Cup Tip (Godot 4 Android)
 
 ## Phase 1: MVP Single-Player vs AI (Done)
 - [x] Inisialisasi proyek Godot 4.3 (`project.godot`, `export_presets.cfg`, ikon)

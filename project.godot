@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="Crate Buddies 3D"
+config/name="The Cup Tip"
 config/description="Low-poly 3D action-strategy game inspired by Team Buddies: collect crates, stack on base pad, build weapons & squad, and defeat the enemy AI."
 run/main_scene="res://scenes/Main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")

@@ -233,10 +233,10 @@ func _build_setup_menu() -> void:
 	_setup_panel.add_child(vbox)
 
 	var title := Label.new()
-	title.text = "CRATE BUDDIES 3D"
+	title.text = "THE CUP TIP"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 34)
-	title.add_theme_color_override("font_color", Color(0.0, 0.92, 1.0))
+	title.add_theme_color_override("font_color", Color(1.0, 0.78, 0.14))
 	vbox.add_child(title)
 
 	var sub := Label.new()

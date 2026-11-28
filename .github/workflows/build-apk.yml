@@ -1,4 +1,4 @@
-name: Build Crate Buddies 3D Android APK
+name: Build The Cup Tip Android APK
 
 on:
   push:
@@ -97,7 +97,7 @@ jobs:
       - name: Import Assets & Export Android APK
         run: |
           GODOT="/tmp/godot-bin/Godot_v${{ env.GODOT_VERSION }}_linux.x86_64"
-          APK_NAME="Crate-Buddies-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk"
+          APK_NAME="The-Cup-Tip-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk"
 
           "$GODOT" --headless --path . --import || true
           "$GODOT" --headless --path . --export-debug "Android" "$APK_NAME"
@@ -108,11 +108,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}
-          name: Crate Buddies 3D v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})
+          name: The Cup Tip v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})
           body: |
-            Build otomatis Android APK untuk **Crate Buddies 3D** (`id.nufat.cratebuddies`, `v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}`).
+            Build otomatis Android APK untuk **The Cup Tip** (`id.nufat.cratebuddies`, `v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}`).
             Unduh file `.apk` di bawah untuk langsung install dan mainkan lawan AI di HP Android!
-          files: Crate-Buddies-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk
+          files: The-Cup-Tip-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk
           make_latest: true
 
       - name: Send APK Link to Telegram
@@ -121,9 +121,9 @@ jobs:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           JOB_STATUS: ${{ job.status }}
-          APK_FILE: "Crate-Buddies-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk"
+          APK_FILE: "The-Cup-Tip-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk"
           RELEASE_URL: "https://github.com/${{ github.repository }}/releases/tag/v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}"
-          APK_URL: "https://github.com/${{ github.repository }}/releases/download/v${{ steps.meta.outputs.version_name }}%2B${{ steps.meta.outputs.version_code }}/Crate-Buddies-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk"
+          APK_URL: "https://github.com/${{ github.repository }}/releases/download/v${{ steps.meta.outputs.version_name }}%2B${{ steps.meta.outputs.version_code }}/The-Cup-Tip-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}.apk"
           RUN_URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           VERSION_LABEL: "v${{ steps.meta.outputs.version_name }} (Build ${{ steps.meta.outputs.version_code }})"
           COMMIT_MSG: ${{ github.event.head_commit.message }}
@@ -143,9 +143,9 @@ jobs:
 
           if [ "$JOB_STATUS" = "success" ] && [ -f "$APK_FILE" ]; then
             APK_MB=$(awk "BEGIN {printf \"%.2f\", $(wc -c < "$APK_FILE")/1048576}")
-            MSG=$(printf "🎮 Crate Buddies 3D %s berhasil dibuild!\n📝 %s\n📱 APK: %s (%s MB)\n⬇️ Direct Download: %s\n📥 Release: %s" "$VERSION_LABEL" "$FIRST_LINE" "$APK_FILE" "$APK_MB" "$APK_URL" "$RELEASE_URL")
+            MSG=$(printf "🎮 The Cup Tip %s berhasil dibuild!\n📝 %s\n📱 APK: %s (%s MB)\n⬇️ Direct Download: %s\n📥 Release: %s" "$VERSION_LABEL" "$FIRST_LINE" "$APK_FILE" "$APK_MB" "$APK_URL" "$RELEASE_URL")
           else
-            MSG=$(printf "❌ Build Crate Buddies 3D %s GAGAL (status: %s).\n📝 %s\n🔎 Lihat log: %s" "$VERSION_LABEL" "$JOB_STATUS" "$FIRST_LINE" "$RUN_URL")
+            MSG=$(printf "❌ Build The Cup Tip %s GAGAL (status: %s).\n📝 %s\n🔎 Lihat log: %s" "$VERSION_LABEL" "$JOB_STATUS" "$FIRST_LINE" "$RUN_URL")
           fi
 
           RESP=$(curl -s --max-time 20 --retry 2 --retry-all-errors -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
