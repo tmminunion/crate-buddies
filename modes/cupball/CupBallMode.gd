@@ -5,6 +5,7 @@ extends Node3D
 const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
+const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 
 signal exit_requested
 signal restart_requested
@@ -58,8 +59,7 @@ var _timer_lbl: Label
 var _round_lbl: Label
 var _banner_lbl: Label
 var _banner_t: float = 0.0
-var _joy_bg: Control
-var _joy_knob: Control
+var _touch_pad: Control
 var _end_overlay: Control
 var _end_title: Label
 var _end_sub: Label
@@ -551,7 +551,7 @@ func _process(delta: float) -> void:
 		_finish_match()
 		return
 
-	var move_in := _joy_vec
+	var move_in: Vector2 = _touch_pad.joystick_vector if _touch_pad != null else Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		move_in.y -= 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
@@ -818,62 +818,24 @@ func _build_hud() -> void:
 	_banner_lbl.visible = false
 	root.add_child(_banner_lbl)
 
-	# Virtual Joystick Kiri Bawah
-	_joy_bg = Panel.new()
-	_joy_bg.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_joy_bg.offset_left = 36
-	_joy_bg.offset_bottom = -28
-	_joy_bg.offset_top = -176
-	_joy_bg.offset_right = 184
-	_joy_bg.add_theme_stylebox_override("panel", _make_box(Color(0.08, 0.14, 0.26, 0.55), 74, Color(0.22, 0.86, 1.0, 0.7), 3))
-	root.add_child(_joy_bg)
-	_joy_knob = Panel.new()
-	_joy_knob.size = Vector2(58, 58)
-	_joy_knob.position = Vector2(45, 45)
-	_joy_knob.add_theme_stylebox_override("panel", _make_box(Color(0.22, 0.86, 1.0, 0.90), 29, Color(1, 1, 1), 3))
-	_joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_joy_bg.add_child(_joy_knob)
-	_joy_bg.gui_input.connect(_on_joy_input)
-
-	# Tombol Tendang & Dash Kanan Bawah
-	var act := HBoxContainer.new()
-	act.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	act.offset_right = -28
-	act.offset_bottom = -28
-	act.offset_left = -280
-	act.offset_top = -146
-	act.add_theme_constant_override("separation", 16)
-	root.add_child(act)
-
-	var dash_btn := Button.new()
-	dash_btn.text = "DASH\n⚡"
-	dash_btn.focus_mode = Control.FOCUS_NONE
-	dash_btn.custom_minimum_size = Vector2(106, 106)
-	dash_btn.add_theme_font_size_override("font_size", 20)
-	dash_btn.add_theme_stylebox_override("normal", _make_box(Color(0.18, 0.62, 0.96, 0.90), 53, Color(1, 1, 1), 4))
-	dash_btn.pressed.connect(func():
+	# Kontrol Sentuh Multi-Touch seragam gaya Deathmatch
+	_touch_pad = UnifiedTouchPad.new()
+	root.add_child(_touch_pad)
+	_touch_pad.setup_buttons([
+		{"id": "kick", "icon": "kick", "col": Color(0.14, 0.82, 0.44), "r": 58.0, "off": Vector2(-112.0, -118.0)},
+		{"id": "dash", "icon": "dash", "col": Color(0.16, 0.72, 0.96), "r": 46.0, "off": Vector2(-244.0, -104.0)},
+	], true)
+	_touch_pad.button_pressed.connect(func(btn_id: String):
 		var p: Dictionary = _players[0]
-		if float(p["dash_cd"]) <= 0.0:
+		if btn_id == "kick" and float(p["kick_cd"]) <= 0.0:
+			p["kick_cd"] = 0.38
+			_kick_ball_from(p, 30.0)
+		elif btn_id == "dash" and float(p["dash_cd"]) <= 0.0:
 			var d := Vector3(sin(float(p["yaw"])), 0.0, cos(float(p["yaw"])))
 			p["pos"] = (p["pos"] as Vector3) + d * 4.8
 			p["dash_cd"] = 1.6
 			_play_sfx("switch", 0.5)
 	)
-	act.add_child(dash_btn)
-
-	var kick_btn := Button.new()
-	kick_btn.text = "TENDANG\n⚽"
-	kick_btn.focus_mode = Control.FOCUS_NONE
-	kick_btn.custom_minimum_size = Vector2(126, 118)
-	kick_btn.add_theme_font_size_override("font_size", 19)
-	kick_btn.add_theme_stylebox_override("normal", _make_box(Color(0.14, 0.82, 0.44, 0.92), 59, Color(1.0, 0.86, 0.16), 4))
-	kick_btn.pressed.connect(func():
-		var p: Dictionary = _players[0]
-		if float(p["kick_cd"]) <= 0.0:
-			p["kick_cd"] = 0.38
-			_kick_ball_from(p, 30.0)
-	)
-	act.add_child(kick_btn)
 
 	# Overlay Akhir Babak / Juara
 	_end_overlay = CenterContainer.new()
@@ -939,38 +901,3 @@ func _build_hud() -> void:
 	lob.pressed.connect(func(): exit_requested.emit())
 	ebtns.add_child(lob)
 
-func _on_joy_input(ev: InputEvent) -> void:
-	var ctr := _joy_bg.size * 0.5
-	if ev is InputEventScreenTouch:
-		var st := ev as InputEventScreenTouch
-		if st.pressed and _joy_touch_id == -1:
-			_joy_touch_id = st.index
-			_update_joy(st.position - ctr)
-		elif not st.pressed and st.index == _joy_touch_id:
-			_joy_touch_id = -1
-			_reset_joy()
-	elif ev is InputEventScreenDrag:
-		var sd := ev as InputEventScreenDrag
-		if sd.index == _joy_touch_id:
-			_update_joy(sd.position - ctr)
-	elif ev is InputEventMouseButton:
-		var mb := ev as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
-				_joy_touch_id = 99
-				_update_joy(mb.position - ctr)
-			else:
-				_joy_touch_id = -1
-				_reset_joy()
-	elif ev is InputEventMouseMotion and _joy_touch_id == 99:
-		_update_joy((ev as InputEventMouseMotion).position - ctr)
-
-func _update_joy(delta_v: Vector2) -> void:
-	var max_r: float = 52.0
-	var clamped: Vector2 = delta_v.limit_length(max_r)
-	_joy_vec = clamped / max_r
-	_joy_knob.position = _joy_bg.size * 0.5 + clamped - _joy_knob.size * 0.5
-
-func _reset_joy() -> void:
-	_joy_vec = Vector2.ZERO
-	_joy_knob.position = _joy_bg.size * 0.5 - _joy_knob.size * 0.5

@@ -7,6 +7,7 @@ extends Node3D
 const RaceTrackScript = preload("res://modes/racing/RaceTrack.gd")
 const KartRacerScript = preload("res://modes/racing/KartRacer.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
+const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 
 signal exit_requested
 signal restart_requested
@@ -65,7 +66,7 @@ var _speed_lbl: Label
 var _banner_lbl: Label
 var _banner_timer: float = 0.0
 var _cd_lbl: Label
-var _item_btn: Button
+var _touch_pad: Control
 var _drift_bar: ProgressBar
 var _finish_overlay: Control
 var _finish_title: Label
@@ -251,9 +252,9 @@ func _process(delta: float) -> void:
 		p_steer = 1.0
 	elif Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
 		p_steer = -1.0
-	var p_gas: bool = _hold_gas or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
-	var p_brake: bool = _hold_brake or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
-	var p_drift: bool = _hold_drift or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_SPACE)
+	var p_gas: bool = (_touch_pad != null and _touch_pad.is_held("gas")) or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
+	var p_brake: bool = (_touch_pad != null and _touch_pad.is_held("brake")) or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
+	var p_drift: bool = (_touch_pad != null and _touch_pad.is_held("drift")) or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_SPACE)
 
 	var leader_prog: float = 0.0
 	for r in _racers:
@@ -316,14 +317,10 @@ func _update_hud() -> void:
 	if _drift_bar != null:
 		_drift_bar.value = clampf(_player.drift_charge / 2.2 * 100.0, 0.0, 100.0)
 
-	if _item_btn != null:
+	if _touch_pad != null:
 		var it: String = _player.held_item
-		_item_btn.text = String(ITEM_LABELS.get(it, "SENJATA\nKOSONG"))
-		var col: Color = ITEM_COLORS.get(it, ITEM_COLORS[""])
-		var sb := _make_box(col, 22, Color(1, 1, 1) if it != "" else Color(0.05, 0.08, 0.14), 4)
-		_item_btn.add_theme_stylebox_override("normal", sb)
-		_item_btn.add_theme_stylebox_override("hover", sb)
-		_item_btn.add_theme_stylebox_override("pressed", sb)
+		var short_lbl: String = String(ITEM_LABELS.get(it, "")).split("\n")[0] if it != "" else ""
+		_touch_pad.update_button("item", short_lbl, ITEM_COLORS.get(it, ITEM_COLORS[""]))
 
 # ---------------------------------------------------------------- 6 Senjata & Item CTR
 func use_racer_item(racer: Node3D) -> void:
@@ -620,67 +617,28 @@ func _build_hud() -> void:
 	_wheel.offset_right = 210
 	root.add_child(_wheel)
 
-	# Kanan Bawah: Grid 2 baris — Atas: [SENJATA] [DRIFT/BOOST] + bar charge · Bawah: [REM] [GAS]
-	var right_col := VBoxContainer.new()
-	right_col.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	right_col.offset_right = -22
-	right_col.offset_bottom = -18
-	right_col.offset_left = -296
-	right_col.offset_top = -236
-	right_col.add_theme_constant_override("separation", 8)
-	root.add_child(right_col)
+	# Kanan Bawah: Tombol Bulat Multi-Touch seragam gaya Deathmatch (GAS, REM, DRIFT, SENJATA)
+	_touch_pad = UnifiedTouchPad.new()
+	root.add_child(_touch_pad)
+	_touch_pad.setup_buttons([
+		{"id": "gas",   "icon": "gas",   "label": "GAS",   "col": Color(0.14, 0.82, 0.44), "r": 58.0, "off": Vector2(-112.0, -118.0)},
+		{"id": "brake", "icon": "brake", "label": "REM",   "col": Color(0.88, 0.22, 0.22), "r": 46.0, "off": Vector2(-244.0, -104.0)},
+		{"id": "drift", "icon": "drift", "label": "DRIFT", "col": Color(1.0, 0.52, 0.12),  "r": 48.0, "off": Vector2(-104.0, -248.0)},
+		{"id": "item",  "icon": "item",  "label": "",      "col": ITEM_COLORS[""],         "r": 44.0, "off": Vector2(-236.0, -234.0)},
+	], false)
+	_touch_pad.button_pressed.connect(func(btn_id: String):
+		if btn_id == "item":
+			use_racer_item(_player)
+	)
 
 	_drift_bar = ProgressBar.new()
-	_drift_bar.custom_minimum_size = Vector2(0, 14)
+	_drift_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_drift_bar.offset_right = -44
+	_drift_bar.offset_left = -286
+	_drift_bar.offset_bottom = -306
+	_drift_bar.offset_top = -320
 	_drift_bar.show_percentage = false
-	right_col.add_child(_drift_bar)
-
-	var top_act := HBoxContainer.new()
-	top_act.add_theme_constant_override("separation", 12)
-	right_col.add_child(top_act)
-
-	_item_btn = Button.new()
-	_item_btn.text = "SENJATA\nKOSONG"
-	_item_btn.focus_mode = Control.FOCUS_NONE
-	_item_btn.custom_minimum_size = Vector2(126, 86)
-	_item_btn.add_theme_font_size_override("font_size", 16)
-	_item_btn.add_theme_stylebox_override("normal", _make_box(ITEM_COLORS[""], 22))
-	_item_btn.pressed.connect(func(): use_racer_item(_player))
-	top_act.add_child(_item_btn)
-
-	var drift_btn := Button.new()
-	drift_btn.text = "DRIFT\nBOOST"
-	drift_btn.focus_mode = Control.FOCUS_NONE
-	drift_btn.custom_minimum_size = Vector2(126, 86)
-	drift_btn.add_theme_font_size_override("font_size", 18)
-	drift_btn.add_theme_stylebox_override("normal", _make_box(Color(1.0, 0.50, 0.12, 0.92), 22, Color(1.0, 0.86, 0.18), 4))
-	drift_btn.button_down.connect(func(): _hold_drift = true)
-	drift_btn.button_up.connect(func(): _hold_drift = false)
-	top_act.add_child(drift_btn)
-
-	var pedals := HBoxContainer.new()
-	pedals.add_theme_constant_override("separation", 12)
-	right_col.add_child(pedals)
-
-	var brake_btn := Button.new()
-	brake_btn.text = "REM /\nMUNDUR"
-	brake_btn.focus_mode = Control.FOCUS_NONE
-	brake_btn.custom_minimum_size = Vector2(114, 96)
-	brake_btn.add_theme_font_size_override("font_size", 16)
-	brake_btn.add_theme_stylebox_override("normal", _make_box(Color(0.86, 0.20, 0.22, 0.92), 22, Color(1, 1, 1), 4))
-	brake_btn.button_down.connect(func(): _hold_brake = true)
-	brake_btn.button_up.connect(func(): _hold_brake = false)
-	pedals.add_child(brake_btn)
-
-	var gas_btn := Button.new()
-	gas_btn.text = "GAS\n▲"
-	gas_btn.focus_mode = Control.FOCUS_NONE
-	gas_btn.custom_minimum_size = Vector2(138, 96)
-	gas_btn.add_theme_font_size_override("font_size", 22)
-	gas_btn.add_theme_stylebox_override("normal", _make_box(Color(0.14, 0.82, 0.44, 0.94), 22, Color(1.0, 0.90, 0.24), 4))
-	gas_btn.button_down.connect(func(): _hold_gas = true)
-	gas_btn.button_up.connect(func(): _hold_gas = false)
-	pedals.add_child(gas_btn)
+	root.add_child(_drift_bar)
 
 	# Overlay Podium Finis
 	_finish_overlay = CenterContainer.new()

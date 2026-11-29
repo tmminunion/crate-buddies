@@ -1,25 +1,24 @@
 extends Node3D
-# Mode BATTLE ROYALE MANDIRI (32 Pemain / 8 Skuad × 4 · Tanpa Markas · Pulau Luas 190×190):
-#   - 0 Markas / 0 Pad: murni Last Squad Standing!
-#   - 8 titik drop tersebar + 6 kompleks loot POI (gedung/kontainer/cover)
-#   - Loadout senjata langsung di tanah (Pistol, Rapid Rifle, Bazooka, Heavy, Medkit, Shield)
-#   - Zona badai ACAK dengan pagar hologram rendah (2.4m) + damage badai aktif + minimap radar BR
-#   - AI menyebar (anti-gerombol), mencari senjata, bertempur antar-skuad, & masuk ke zona aman
+# Mode BATTLE ROYALE 2.0 (CODM / PUBG / Fortnite / Free Fire Style):
+#   - Medan 3D berbukit asli dari Terrain.gd (diperluas 1.35x) + 2 pulau terpisah berjembatan!
+#   - 0 Markas / 0 Pad — 32 Pemain (8 Skuad x 4) atau 16 Pemain (4 Skuad x 4), Last Squad Standing
+#   - Supply Drop jatuh dari langit dengan PARASUT 3D + SINAR ORANYE KE LANGIT!
+#   - NPC Netral (Boss Mega Welder, Cargo Bot, Scrap Raider) berkeliaran membawa loot langka
+#   - Kontrol Sentuh Multi-Touch seragam gaya Deathmatch (UnifiedTouchPad.gd)
 
 const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
-const TeamColors = preload("res://scripts/TeamColors.gd")
+const TerrainScript = preload("res://scripts/Terrain.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
+const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 
 signal exit_requested
 signal restart_requested
 
-const ARENA_HALF: float = 95.0       # Pulau BR luas 190m x 190m!
 const SQUAD_SIZE: int = 4
 const PHASE_COUNTS: Dictionary = {"slow": 5, "normal": 4, "fast": 3}
 const WAIT_TIMES: Dictionary = {"slow": 26.0, "normal": 18.0, "fast": 12.0}
 const SHRINK_TIMES: Dictionary = {"slow": 18.0, "normal": 13.0, "fast": 9.0}
 
-# 8 warna unik untuk 8 skuad (4 warna tim utama + 4 warna skuad tambahan)
 const SQUAD_COLORS: Array = [
 	Color(0.09, 0.24, 0.62),  # 0 Biru Dongker
 	Color(0.88, 0.18, 0.20),  # 1 Merah
@@ -32,26 +31,28 @@ const SQUAD_COLORS: Array = [
 ]
 
 const WEAPON_STATS: Dictionary = {
-	"pistol":  {"name": "PISTOL",  "dmg": 24.0, "cd": 0.30, "spd": 38.0, "range": 24.0, "col": Color(0.24, 0.90, 1.0)},
-	"rifle":   {"name": "RIFLE",   "dmg": 20.0, "cd": 0.15, "spd": 42.0, "range": 27.0, "col": Color(0.18, 0.96, 0.50)},
-	"bazooka": {"name": "BAZOOKA", "dmg": 58.0, "cd": 0.85, "spd": 28.0, "range": 30.0, "col": Color(1.0, 0.50, 0.14)},
-	"heavy":   {"name": "HEAVY",   "dmg": 42.0, "cd": 0.42, "spd": 36.0, "range": 28.0, "col": Color(1.0, 0.82, 0.16)},
+	"pistol":  {"name": "PISTOL",  "dmg": 26.0, "cd": 0.28, "spd": 40.0, "range": 25.0, "col": Color(0.24, 0.90, 1.0)},
+	"rifle":   {"name": "RIFLE",   "dmg": 22.0, "cd": 0.14, "spd": 44.0, "range": 28.0, "col": Color(0.18, 0.96, 0.50)},
+	"bazooka": {"name": "BAZOOKA", "dmg": 62.0, "cd": 0.80, "spd": 30.0, "range": 32.0, "col": Color(1.0, 0.50, 0.14)},
+	"heavy":   {"name": "HEAVY",   "dmg": 46.0, "cd": 0.38, "spd": 38.0, "range": 30.0, "col": Color(1.0, 0.82, 0.16)},
 }
 
 var map_id: String = "island"
 var difficulty: String = "normal"
 var player_color_idx: int = 0
-var total_squads: int = 8            # 8 skuad = 32 pemain (atau 4 skuad = 16 pemain)
+var total_squads: int = 8
 var loot_level: String = "normal"
-var allow_respawn: bool = false
 var _sfx_owner: Node = null
 
+var _terrain = null
+var _arena_half: Vector2 = Vector2(92.0, 92.0)
 var _cam: Camera3D
-var _units: Array = []               # Array of Dictionary
+var _units: Array = []
 var _active_unit: Dictionary = {}
 var _bullets: Array = []
-var _loots: Array = []               # Array of {node, pos, kind, active}
-var _obstacles: Array = []           # Array of {pos: Vector2, r: float}
+var _loots: Array = []       # {node, chute, beam, pos, ground_y, falling, kind, active}
+var _npcs: Array = []        # {node, pos, hp, max_hp, kind, speed, dmg, cd}
+var _obstacles: Array = []
 
 # Zona Badai Acak
 var _total_phases: int = 4
@@ -70,6 +71,7 @@ var _cur_c: Vector2 = Vector2.ZERO
 var _tgt_c: Vector2 = Vector2.ZERO
 var _start_c: Vector2 = Vector2.ZERO
 var _dmg_tick: float = 0.0
+var _airdrop_t: float = 6.0
 var _wall_mesh: MeshInstance3D
 var _ring_mesh: MeshInstance3D
 var _safe_ring_mesh: MeshInstance3D
@@ -78,13 +80,9 @@ var _kills: int = 0
 var _match_over: bool = false
 var _anim_t: float = 0.0
 
-# Kontrol sentuh
-var _joy_vec: Vector2 = Vector2.ZERO
-var _joy_touch_id: int = -1
-var _hold_fire: bool = false
-
-# HUD
+# HUD & Unified Multi-Touch Pad
 var _canvas: CanvasLayer
+var _touch_pad: Control
 var _zone_lbl: Label
 var _alive_lbl: Label
 var _stats_lbl: Label
@@ -92,22 +90,19 @@ var _banner_lbl: Label
 var _banner_t: float = 0.0
 var _danger_rect: ColorRect
 var _radar: BrRadar
-var _joy_bg: Control
-var _joy_knob: Control
 var _end_overlay: Control
 var _end_title: Label
 var _end_sub: Label
 
 
-# ---------------------------------------------------------------- Minimap Radar BR (Zona Acak + Skuad + Loot)
 class BrRadar extends Control:
 	var half_size: float = 95.0
 	var cur_c: Vector2 = Vector2.ZERO
 	var cur_r: float = 100.0
 	var tgt_c: Vector2 = Vector2.ZERO
 	var tgt_r: float = 70.0
-	var p_pos: Vector2 = Vector2.ZERO
 	var dots: Array = []
+	var drop_dots: Array = []
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(148, 148)
@@ -119,16 +114,17 @@ class BrRadar extends Control:
 		draw_circle(ctr, r, Color(0.05, 0.09, 0.17, 0.84))
 		draw_arc(ctr, r, 0.0, TAU, 48, Color(0.22, 0.88, 1.0, 0.85), 2.5, true)
 		var sc: float = (r - 6.0) / half_size
-		# Zona badai aktif (merah) & zona aman berikut (cyan)
 		draw_arc(ctr + cur_c * sc, minf(r - 2.0, cur_r * sc), 0.0, TAU, 48, Color(1.0, 0.28, 0.24, 0.95), 2.2, true)
 		draw_arc(ctr + tgt_c * sc, minf(r - 2.0, tgt_r * sc), 0.0, TAU, 48, Color(0.24, 0.94, 1.0, 0.85), 1.6, true)
-		# Titik pemain & lawan
+		for dd in drop_dots:
+			var rp: Vector2 = dd * sc
+			if rp.length() <= r - 4.0:
+				draw_circle(ctr + rp, 3.4, Color(1.0, 0.62, 0.12))
 		for d in dots:
-			var wp: Vector2 = d["p"]
-			var rp: Vector2 = wp * sc
+			var rp: Vector2 = (d["p"] as Vector2) * sc
 			if rp.length() > r - 4.0:
 				continue
-			draw_circle(ctr + rp, 3.8 if bool(d["me"]) else 2.4, d["c"])
+			draw_circle(ctr + rp, 3.8 if bool(d["me"]) else 2.3, d["c"])
 
 
 func start_mode(cfg: Dictionary) -> void:
@@ -138,7 +134,6 @@ func start_mode(cfg: Dictionary) -> void:
 	var opts: Dictionary = cfg.get("options", {})
 	var z_key: String = String(opts.get("zone", "normal"))
 	loot_level = String(opts.get("loot", "normal"))
-	allow_respawn = (String(opts.get("respawn", "off")) == "on")
 	var p_cnt: int = int(opts.get("players", 32))
 	total_squads = 4 if p_cnt <= 16 else 8
 	_sfx_owner = cfg.get("sfx_owner", null)
@@ -147,13 +142,14 @@ func start_mode(cfg: Dictionary) -> void:
 	_wait_dur = float(WAIT_TIMES.get(z_key, 18.0))
 	_shrink_dur = float(SHRINK_TIMES.get(z_key, 13.0))
 
-	_build_br_island()
+	_build_br_terrain()
 	_init_random_zone()
 	_spawn_loot_field()
+	_spawn_neutral_npcs()
 	_spawn_squads()
 	_setup_camera()
 	_build_hud()
-	_show_banner("BATTLE ROYALE %d PEMAIN (%d SKUAD) — TANPA MARKAS! BERTAHAN!" % [total_squads * SQUAD_SIZE, total_squads])
+	_show_banner("BATTLE ROYALE %d PEMAIN — SUPPLY DROP & NPC AKTIF!" % (total_squads * SQUAD_SIZE))
 
 func _play_sfx(sfx_name: String, vol: float = 0.0) -> void:
 	if _sfx_owner != null and _sfx_owner.has_method("play_sfx"):
@@ -165,70 +161,128 @@ func _show_banner(txt: String) -> void:
 		_banner_lbl.visible = true
 		_banner_t = 2.6
 
-func _build_br_island() -> void:
-	var def: Dictionary = MapLoader.load_map(map_id)
-	var ground_col: Color = MapLoader.color(def["menu"]["ground"])
-	var rock_col: Color = MapLoader.color(def["palette"].get("rock", [0.45, 0.45, 0.50]))
+func _gh(x: float, z: float) -> float:
+	if _terrain != null:
+		var h: float = _terrain.height_at(x, z)
+		return maxf(h, _terrain.water_y + 0.15)
+	return 0.0
 
-	# Laut luar pulau
-	var sea := MeshInstance3D.new()
-	var sp := PlaneMesh.new()
-	sp.size = Vector2(520.0, 520.0)
-	sea.mesh = sp
-	sea.position = Vector3(0, -1.2, 0)
-	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.10, 0.34, 0.58)
-	sea.material_override = smat
-	add_child(sea)
+func _build_br_terrain() -> void:
+	var raw_def: Dictionary = MapLoader.load_map(map_id)
+	var d: Dictionary = raw_def.duplicate(true)
+	var sc: float = 1.35
+	if d.has("arena"):
+		d["arena"]["half_x"] = float(d["arena"]["half_x"]) * sc
+		d["arena"]["half_z"] = float(d["arena"]["half_z"]) * sc
+	if d.has("bases"):
+		var nb: Array = []
+		for b in d["bases"]:
+			nb.append([float(b[0]) * sc, float(b[1]) * sc])
+		d["bases"] = nb
+	if d.has("lakes"):
+		var nl: Array = []
+		for l in d["lakes"]:
+			nl.append([float(l[0]) * sc, float(l[1]) * sc, float(l[2]) * sc, float(l[3]) * sc])
+		d["lakes"] = nl
 
-	# Daratan Pulau BR luas 190m x 190m
-	var land := MeshInstance3D.new()
-	var lb := BoxMesh.new()
-	lb.size = Vector3(ARENA_HALF * 2.0, 1.4, ARENA_HALF * 2.0)
-	land.mesh = lb
-	land.position = Vector3(0, -0.7, 0)
-	var lmat := StandardMaterial3D.new()
-	lmat.albedo_color = ground_col
-	lmat.roughness = 0.88
-	land.material_override = lmat
-	add_child(land)
+	_terrain = TerrainScript.new()
+	_terrain.build(d)
+	_arena_half = _terrain.arena_half()
+	var pal: Dictionary = _terrain.get_palette()
 
-	# 6 Kompleks POI (bangunan/kontainer/cover) + pohon/batu tersebar alami
+	# Laut luar + permukaan bukit halus dari Terrain.gd
+	var outer := MeshInstance3D.new()
+	var oplane := PlaneMesh.new()
+	oplane.size = Vector2(720, 720)
+	outer.mesh = oplane
+	outer.position = Vector3(0, -2.6, 0)
+	var omat := StandardMaterial3D.new()
+	omat.albedo_color = pal["outer"]
+	outer.material_override = omat
+	add_child(outer)
+
+	var ground := MeshInstance3D.new()
+	ground.mesh = _terrain.make_mesh()
+	var gmat := StandardMaterial3D.new()
+	gmat.vertex_color_use_as_albedo = true
+	gmat.vertex_color_is_srgb = true
+	gmat.roughness = 0.88
+	gmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ground.material_override = gmat
+	add_child(ground)
+
+	var water := MeshInstance3D.new()
+	var wplane := PlaneMesh.new()
+	wplane.size = Vector2(_terrain.hx * 2.4, _terrain.hz * 2.4)
+	water.mesh = wplane
+	water.position = Vector3(0, _terrain.water_y, 0)
+	var wmat := StandardMaterial3D.new()
+	wmat.albedo_color = pal["water"]
+	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wmat.roughness = 0.14
+	water.material_override = wmat
+	add_child(water)
+
+	# 2 Pulau Terpisah di luar tepi Timur & Barat + Jembatan Penghubung!
+	var islet_mat := StandardMaterial3D.new()
+	islet_mat.albedo_color = MapLoader.color(d["menu"]["ground"])
+	var bridge_mat := StandardMaterial3D.new()
+	bridge_mat.albedo_color = Color(0.46, 0.32, 0.18)
+	for sx in [-1.0, 1.0]:
+		var ix: float = sx * (_arena_half.x + 12.0)
+		var isl := MeshInstance3D.new()
+		var icyl := CylinderMesh.new()
+		icyl.top_radius = 11.0
+		icyl.bottom_radius = 13.5
+		icyl.height = 3.2
+		icyl.radial_segments = 20
+		isl.mesh = icyl
+		isl.position = Vector3(ix, -1.0, 0.0)
+		isl.material_override = islet_mat
+		add_child(isl)
+
+		var br := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(14.0, 0.45, 4.4)
+		br.mesh = bm
+		br.position = Vector3(sx * (_arena_half.x + 1.0), 0.35, 0.0)
+		br.material_override = bridge_mat
+		add_child(br)
+
+	# 6 Kompleks POI (bangunan cover) + 44 pohon/batu mengikuti kontur bukit
 	_obstacles.clear()
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(map_id) + 3200
+	rng.seed = hash(map_id) + 4100
 	var bldg_mat := StandardMaterial3D.new()
-	bldg_mat.albedo_color = rock_col.lightened(0.15)
-	bldg_mat.roughness = 0.65
+	bldg_mat.albedo_color = pal["rock"].lightened(0.14)
 	var roof_mat := StandardMaterial3D.new()
 	roof_mat.albedo_color = Color(0.22, 0.30, 0.44)
-	var tree_trunk := StandardMaterial3D.new()
-	tree_trunk.albedo_color = Color(0.42, 0.28, 0.16)
-	var tree_leaf := StandardMaterial3D.new()
-	tree_leaf.albedo_color = ground_col.darkened(0.18)
+	var trunk_mat := StandardMaterial3D.new()
+	trunk_mat.albedo_color = Color(0.42, 0.28, 0.16)
+	var leaf_mat := StandardMaterial3D.new()
+	leaf_mat.albedo_color = MapLoader.color(d["menu"]["ground"]).darkened(0.16)
 
-	# 6 Kompleks POI di 6 sektor pulau
 	for i in range(6):
 		var a: float = float(i) / 6.0 * TAU + 0.35
-		var dist: float = 48.0 if (i % 2 == 0) else 28.0
+		var dist: float = minf(_arena_half.x, _arena_half.y) * (0.56 if i % 2 == 0 else 0.32)
 		var cx: float = cos(a) * dist
 		var cz: float = sin(a) * dist
 		for k in range(3):
-			var ox: float = cx + rng.randf_range(-11.0, 11.0)
-			var oz: float = cz + rng.randf_range(-11.0, 11.0)
-			var bw: float = rng.randf_range(4.2, 7.2)
-			var bd: float = rng.randf_range(3.6, 5.8)
-			var bh: float = rng.randf_range(2.6, 4.0)
+			var ox: float = cx + rng.randf_range(-10.0, 10.0)
+			var oz: float = cz + rng.randf_range(-10.0, 10.0)
+			var bw: float = rng.randf_range(4.0, 6.8)
+			var bd: float = rng.randf_range(3.5, 5.5)
+			var bh: float = rng.randf_range(2.6, 3.8)
+			var gh: float = _gh(ox, oz)
 			var b := MeshInstance3D.new()
 			var bm := BoxMesh.new()
 			bm.size = Vector3(bw, bh, bd)
 			b.mesh = bm
-			b.position = Vector3(ox, bh * 0.5, oz)
+			b.position = Vector3(ox, gh + bh * 0.5, oz)
 			b.material_override = bldg_mat if k % 2 == 0 else roof_mat
 			add_child(b)
-			_obstacles.append({"pos": Vector2(ox, oz), "r": maxf(bw, bd) * 0.58})
+			_obstacles.append({"pos": Vector2(ox, oz), "r": maxf(bw, bd) * 0.56})
 
-	# 48 Pohon/batu low-poly tersebar di seluruh pulau
 	var tr_m := CylinderMesh.new()
 	tr_m.top_radius = 0.35
 	tr_m.bottom_radius = 0.50
@@ -239,20 +293,21 @@ func _build_br_island() -> void:
 	lf_m.height = 3.2
 	lf_m.radial_segments = 7
 	lf_m.rings = 5
-	for _t in range(48):
-		var tx: float = rng.randf_range(-ARENA_HALF + 8.0, ARENA_HALF - 8.0)
-		var tz: float = rng.randf_range(-ARENA_HALF + 8.0, ARENA_HALF - 8.0)
-		if _hits_obstacle(Vector2(tx, tz), 3.0):
+	for _t in range(44):
+		var tx: float = rng.randf_range(-_arena_half.x + 8.0, _arena_half.x - 8.0)
+		var tz: float = rng.randf_range(-_arena_half.y + 8.0, _arena_half.y - 8.0)
+		if _hits_obstacle(Vector2(tx, tz), 3.0) or _terrain.is_water(tx, tz):
 			continue
+		var gh: float = _gh(tx, tz)
 		var tr := MeshInstance3D.new()
 		tr.mesh = tr_m
-		tr.position = Vector3(tx, 1.3, tz)
-		tr.material_override = tree_trunk
+		tr.position = Vector3(tx, gh + 1.3, tz)
+		tr.material_override = trunk_mat
 		add_child(tr)
 		var lf := MeshInstance3D.new()
 		lf.mesh = lf_m
-		lf.position = Vector3(tx, 3.3, tz)
-		lf.material_override = tree_leaf
+		lf.position = Vector3(tx, gh + 3.3, tz)
+		lf.material_override = leaf_mat
 		add_child(lf)
 		_obstacles.append({"pos": Vector2(tx, tz), "r": 1.1})
 
@@ -263,9 +318,10 @@ func _hits_obstacle(p: Vector2, pad: float) -> bool:
 	return false
 
 func _init_random_zone() -> void:
-	# Pusat zona akhir ACAK jauh dari pusat (0,0) agar tiap ronde beda lokasi!
+	_init_r = maxf(_arena_half.x, _arena_half.y) * 1.10
+	_final_r = minf(_arena_half.x, _arena_half.y) * 0.14
 	var ang: float = randf() * TAU
-	var rad: float = randf_range(26.0, ARENA_HALF * 0.52)
+	var rad: float = randf_range(22.0, minf(_arena_half.x, _arena_half.y) * 0.48)
 	_final_c = Vector2(cos(ang) * rad, sin(ang) * rad)
 	_cur_c = Vector2.ZERO
 	_start_c = Vector2.ZERO
@@ -277,7 +333,6 @@ func _init_random_zone() -> void:
 	_tgt_c = Vector2.ZERO.lerp(_final_c, 1.0 / float(_total_phases))
 	_phase_t = _wait_dur
 
-	# Pagar hologram RENDAH 2.4m (tidak menutupi kamera!) + cincin tanah merah & cyan
 	_wall_mesh = MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 1.0
@@ -332,54 +387,166 @@ func _init_random_zone() -> void:
 	_sync_zone_visuals()
 
 func _sync_zone_visuals() -> void:
-	_wall_mesh.position = Vector3(_cur_c.x, 1.2, _cur_c.y)
+	_wall_mesh.position = Vector3(_cur_c.x, 1.6, _cur_c.y)
 	_wall_mesh.scale = Vector3(_cur_r, 1.0, _cur_r)
-	_ring_mesh.position = Vector3(_cur_c.x, 0.35, _cur_c.y)
+	_ring_mesh.position = Vector3(_cur_c.x, 0.8, _cur_c.y)
 	_ring_mesh.scale = Vector3(_cur_r, 1.0, _cur_r)
-	_safe_ring_mesh.position = Vector3(_tgt_c.x, 0.28, _tgt_c.y)
+	_safe_ring_mesh.position = Vector3(_tgt_c.x, 0.7, _tgt_c.y)
 	_safe_ring_mesh.scale = Vector3(_tgt_r, 1.0, _tgt_r)
 	_safe_ring_mesh.visible = (_phase <= _total_phases and _cur_r > _tgt_r + 0.5)
 
+func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool) -> void:
+	var gy: float = _gh(p.x, p.y) + 0.65
+	var start_y: float = gy + 42.0 if from_sky else gy
+	var node := Node3D.new()
+	node.position = Vector3(p.x, start_y, p.y)
+	var col: Color = Color(0.16, 0.94, 0.44) if kind == "medkit" else (Color(0.20, 0.86, 1.0) if kind == "shield" else WEAPON_STATS[kind]["col"])
+
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.35, 1.05, 1.35) if from_sky else Vector3(1.05, 0.82, 1.05)
+	mi.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 1.35 if from_sky else 0.95
+	mi.material_override = mat
+	node.add_child(mi)
+
+	var lbl := Label3D.new()
+	lbl.text = ("AIRDROP: " + kind.to_upper()) if from_sky else kind.to_upper()
+	lbl.position = Vector3(0, 1.35, 0)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 38 if from_sky else 30
+	lbl.outline_size = 6
+	lbl.modulate = col
+	node.add_child(lbl)
+
+	# Parasut 3D + Sinar Oranye ke Langit untuk Supply Drop!
+	var chute: Node3D = null
+	var beam: MeshInstance3D = null
+	if from_sky:
+		chute = Node3D.new()
+		chute.position = Vector3(0, 2.8, 0)
+		var dome := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 2.0
+		sph.height = 1.8
+		sph.is_hemisphere = true
+		dome.mesh = sph
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = Color(1.0, 0.56, 0.14)
+		cmat.emission_enabled = true
+		cmat.emission = Color(1.0, 0.48, 0.12)
+		cmat.emission_energy_multiplier = 0.5
+		dome.material_override = cmat
+		chute.add_child(dome)
+		node.add_child(chute)
+
+		beam = MeshInstance3D.new()
+		var bcyl := CylinderMesh.new()
+		bcyl.top_radius = 0.35
+		bcyl.bottom_radius = 0.55
+		bcyl.height = 46.0
+		beam.mesh = bcyl
+		beam.position = Vector3(0, 23.0, 0)
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = Color(1.0, 0.58, 0.12, 0.28)
+		bmat.emission_enabled = true
+		bmat.emission = Color(1.0, 0.52, 0.10)
+		bmat.emission_energy_multiplier = 1.8
+		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		beam.material_override = bmat
+		node.add_child(beam)
+
+	add_child(node)
+	_loots.append({
+		"node": node,
+		"chute": chute,
+		"beam": beam,
+		"pos": Vector3(p.x, start_y, p.y),
+		"ground_y": gy,
+		"falling": from_sky,
+		"is_drop": from_sky,
+		"kind": kind,
+		"active": true,
+	})
+
 func _spawn_loot_field() -> void:
 	_loots.clear()
-	var cnt: int = 24 if loot_level == "low" else (54 if loot_level == "high" else 38)
+	var cnt: int = 24 if loot_level == "low" else (48 if loot_level == "high" else 34)
 	var kinds: Array = ["rifle", "rifle", "bazooka", "heavy", "medkit", "shield"]
 	for _i in range(cnt):
-		var p := Vector2(randf_range(-ARENA_HALF + 10.0, ARENA_HALF - 10.0), randf_range(-ARENA_HALF + 10.0, ARENA_HALF - 10.0))
-		if _hits_obstacle(p, 1.5):
+		var p := Vector2(randf_range(-_arena_half.x + 10.0, _arena_half.x - 10.0), randf_range(-_arena_half.y + 10.0, _arena_half.y - 10.0))
+		if _hits_obstacle(p, 1.5) or _terrain.is_water(p.x, p.y):
 			continue
-		var kind: String = String(kinds[randi() % kinds.size()])
-		var node := Node3D.new()
-		node.position = Vector3(p.x, 0.65, p.y)
+		_spawn_loot_item(p, String(kinds[randi() % kinds.size()]), false)
+
+func _spawn_sky_supply_drops() -> void:
+	var kinds: Array = ["bazooka", "heavy", "bazooka"]
+	for i in range(3):
+		var ang: float = randf() * TAU
+		var rad: float = randf_range(6.0, maxf(10.0, _tgt_r * 0.72))
+		var p: Vector2 = _tgt_c + Vector2(cos(ang) * rad, sin(ang) * rad)
+		_spawn_loot_item(p, String(kinds[i % kinds.size()]), true)
+	_show_banner("SUPPLY DROP JATUH DARI LANGIT! IKUTI SINAR ORANYE!")
+	_play_sfx("build", 0.6)
+
+func _spawn_neutral_npcs() -> void:
+	_npcs.clear()
+	var specs: Array = [
+		{"kind": "boss",   "pos": Vector2(0.0, 0.0),   "hp": 420.0, "spd": 4.2, "dmg": 22.0, "sc": 2.0, "col": Color(0.92, 0.16, 0.24)},
+		{"kind": "cargo",  "pos": Vector2(28.0, -24.0), "hp": 160.0, "spd": 6.4, "dmg": 0.0,  "sc": 1.3, "col": Color(0.18, 0.74, 1.0)},
+		{"kind": "cargo",  "pos": Vector2(-30.0, 26.0), "hp": 160.0, "spd": 6.4, "dmg": 0.0,  "sc": 1.3, "col": Color(0.18, 0.74, 1.0)},
+		{"kind": "raider", "pos": Vector2(-24.0, -26.0),"hp": 130.0, "spd": 7.6, "dmg": 14.0, "sc": 1.0, "col": Color(0.68, 0.22, 0.96)},
+		{"kind": "raider", "pos": Vector2(32.0, 22.0),  "hp": 130.0, "spd": 7.6, "dmg": 14.0, "sc": 1.0, "col": Color(0.68, 0.22, 0.96)},
+	]
+	for sp in specs:
+		var p2: Vector2 = sp["pos"]
+		var gy: float = _gh(p2.x, p2.y)
+		var root := Node3D.new()
+		root.position = Vector3(p2.x, gy, p2.y)
+		var sc: float = float(sp["sc"])
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(1.1, 0.85, 1.1)
+		bm.size = Vector3(1.2 * sc, 1.6 * sc, 1.2 * sc)
 		mi.mesh = bm
+		mi.position = Vector3(0, 0.8 * sc, 0)
 		var mat := StandardMaterial3D.new()
-		var col: Color = Color(0.16, 0.94, 0.44) if kind == "medkit" else (Color(0.20, 0.86, 1.0) if kind == "shield" else WEAPON_STATS[kind]["col"])
-		mat.albedo_color = col
+		mat.albedo_color = sp["col"]
 		mat.emission_enabled = true
-		mat.emission = col
-		mat.emission_energy_multiplier = 1.1
+		mat.emission = sp["col"]
+		mat.emission_energy_multiplier = 0.6
 		mi.material_override = mat
-		node.add_child(mi)
+		root.add_child(mi)
 		var lbl := Label3D.new()
-		lbl.text = kind.to_upper()
-		lbl.position = Vector3(0, 1.1, 0)
+		lbl.text = "BOSS MEGA WELDER" if String(sp["kind"]) == "boss" else ("CARGO BOT" if String(sp["kind"]) == "cargo" else "SCRAP RAIDER")
+		lbl.position = Vector3(0, 2.0 * sc, 0)
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		lbl.font_size = 34
 		lbl.outline_size = 6
-		lbl.modulate = col
-		node.add_child(lbl)
-		add_child(node)
-		_loots.append({"node": node, "pos": Vector3(p.x, 0.65, p.y), "kind": kind, "active": true})
+		lbl.modulate = sp["col"].lightened(0.35)
+		root.add_child(lbl)
+		add_child(root)
+		_npcs.append({
+			"node": root,
+			"pos": Vector3(p2.x, gy, p2.y),
+			"hp": float(sp["hp"]),
+			"max_hp": float(sp["hp"]),
+			"kind": String(sp["kind"]),
+			"speed": float(sp["spd"]),
+			"dmg": float(sp["dmg"]),
+			"cd": 0.0,
+			"alive": true,
+		})
 
 func _spawn_squads() -> void:
 	_units.clear()
+	var spawn_r: float = minf(_arena_half.x, _arena_half.y) * 0.76
 	for sq in range(total_squads):
-		# Sebar 8 skuad melingkar merata di pinggir pulau (radius 74m) agar tidak bergerombol!
-		var base_ang: float = float(sq) / float(total_squads) * TAU + randf_range(-0.14, 0.14)
-		var drop_c := Vector2(cos(base_ang) * 74.0, sin(base_ang) * 74.0)
+		var base_ang: float = float(sq) / float(total_squads) * TAU + randf_range(-0.12, 0.12)
+		var drop_c := Vector2(cos(base_ang) * spawn_r, sin(base_ang) * spawn_r)
 		var col_idx: int = player_color_idx if sq == 0 else ((player_color_idx + sq) % SQUAD_COLORS.size())
 		var main_col: Color = SQUAD_COLORS[col_idx]
 		var glow_col: Color = main_col.lightened(0.35)
@@ -388,12 +555,13 @@ func _spawn_squads() -> void:
 		for m in range(SQUAD_SIZE):
 			var sp_ang: float = float(m) * (PI * 0.5)
 			var up := drop_c + Vector2(cos(sp_ang) * 4.5, sin(sp_ang) * 4.5)
+			var gy: float = _gh(up.x, up.y)
 			var root := Node3D.new()
-			root.position = Vector3(up.x, 0.0, up.y)
+			root.position = Vector3(up.x, gy, up.y)
 			add_child(root)
 			if BuddyModel != null:
 				var b := BuddyModel.instantiate()
-			b.rotation.y = PI
+				b.rotation.y = PI   # Hadap +Z agar sesuai dengan atan2(vx, vz) -> SELALU HADAP DEPAN!
 				_apply_team_mats(b, main_col, plate_col, glow_col)
 				root.add_child(b)
 			var is_p: bool = (sq == 0 and m == 0)
@@ -403,7 +571,7 @@ func _spawn_squads() -> void:
 				rt.inner_radius = 0.9
 				rt.outer_radius = 1.1
 				ring.mesh = rt
-				ring.position = Vector3(0, 0.1, 0)
+				ring.position = Vector3(0, 0.12, 0)
 				var rm := StandardMaterial3D.new()
 				rm.albedo_color = Color(1.0, 0.86, 0.16)
 				rm.emission_enabled = true
@@ -413,7 +581,7 @@ func _spawn_squads() -> void:
 				root.add_child(ring)
 			var u := {
 				"node": root,
-				"pos": Vector3(up.x, 0.0, up.y),
+				"pos": Vector3(up.x, gy, up.y),
 				"yaw": atan2(-up.x, -up.y),
 				"squad": sq,
 				"color": main_col,
@@ -460,7 +628,7 @@ func _apply_team_mats(node: Node, tcol: Color, pcol: Color, gcol: Color) -> void
 func _setup_camera() -> void:
 	_cam = Camera3D.new()
 	_cam.fov = 46.0
-	_cam.far = 420.0
+	_cam.far = 450.0
 	add_child(_cam)
 	_cam.current = true
 
@@ -485,7 +653,7 @@ func _spawn_bullet(pos: Vector3, dir: Vector3, w_key: String, owner_sq: int, fro
 		"dir": dir.normalized(),
 		"spd": float(ws["spd"]),
 		"dmg": float(ws["dmg"]),
-		"splash": 4.2 if w_key == "bazooka" else 0.0,
+		"splash": 4.4 if w_key == "bazooka" else 0.0,
 		"squad": owner_sq,
 		"from_p": from_player,
 		"life": 1.4,
@@ -548,7 +716,30 @@ func _process(delta: float) -> void:
 	if _match_over:
 		return
 
-	# 1. Update Zona Badai Acak
+	# 1. Supply Drop berkala dari langit
+	_airdrop_t -= delta
+	if _airdrop_t <= 0.0:
+		_airdrop_t = 22.0
+		_spawn_sky_supply_drops()
+
+	# Animasi peti Supply Drop turun perlahan dengan parasut
+	var drop_dots: Array = []
+	for lt in _loots:
+		if not bool(lt["active"]):
+			continue
+		var lp: Vector3 = lt["pos"]
+		if bool(lt["falling"]):
+			lp.y = maxf(float(lt["ground_y"]), lp.y - 7.5 * delta)
+			lt["pos"] = lp
+			(lt["node"] as Node3D).position = lp
+			if lp.y <= float(lt["ground_y"]) + 0.05:
+				lt["falling"] = false
+				if lt["chute"] != null and is_instance_valid(lt["chute"]):
+					(lt["chute"] as Node3D).visible = false
+		if bool(lt["is_drop"]):
+			drop_dots.append(Vector2(lp.x, lp.z))
+
+	# 2. Update Zona Badai Acak
 	if _phase <= _total_phases:
 		_phase_t -= delta
 		if not _shrinking:
@@ -578,15 +769,14 @@ func _process(delta: float) -> void:
 					_tgt_c = _final_c
 		_sync_zone_visuals()
 
-	# 2. Damage badai berkala (tiap 0.8 detik)
 	_dmg_tick -= delta
 	var do_storm_dmg: bool = (_dmg_tick <= 0.0)
 	if do_storm_dmg:
 		_dmg_tick = 0.80
 	var storm_dmg: float = 9.0 + float(mini(_phase, _total_phases)) * 4.5
 
-	# 3. Input pemain
-	var move_in := _joy_vec
+	# 3. Input Multi-Touch dari UnifiedTouchPad + Keyboard
+	var move_in: Vector2 = _touch_pad.joystick_vector if _touch_pad != null else Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		move_in.y -= 1.0
 	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
@@ -597,6 +787,7 @@ func _process(delta: float) -> void:
 		move_in.x += 1.0
 	if move_in.length() > 1.0:
 		move_in = move_in.normalized()
+	var want_fire: bool = (_touch_pad != null and _touch_pad.is_held("fire")) or Input.is_key_pressed(KEY_SPACE)
 
 	var ai_spd: float = 6.2 if difficulty == "easy" else (8.4 if difficulty == "hard" else 7.3)
 	var player_in_storm: bool = false
@@ -634,7 +825,7 @@ func _process(delta: float) -> void:
 			elif not nearest_e.is_empty():
 				var td: Vector3 = (nearest_e["pos"] as Vector3) - pos
 				u["yaw"] = atan2(td.x, td.z)
-			if (_hold_fire or Input.is_key_pressed(KEY_SPACE)) and float(u["fire_cd"]) <= 0.0:
+			if want_fire and float(u["fire_cd"]) <= 0.0:
 				var fdir := Vector3(sin(float(u["yaw"])), 0.0, cos(float(u["yaw"])))
 				if not nearest_e.is_empty():
 					var td2: Vector3 = (nearest_e["pos"] as Vector3) - pos
@@ -642,12 +833,10 @@ func _process(delta: float) -> void:
 					if td2.length() < float(ws["range"]) and td2.length_squared() > 0.01:
 						fdir = td2.normalized()
 						u["yaw"] = atan2(fdir.x, fdir.z)
-				_spawn_bullet(pos + Vector3(0, 1.1, 0) + fdir * 1.1, fdir, String(u["weapon"]), sq, true)
+				_spawn_bullet(pos + Vector3(0, 1.15, 0) + fdir * 1.1, fdir, String(u["weapon"]), sq, true)
 				u["fire_cd"] = float(ws["cd"])
 				_play_sfx("switch", -6.0)
 		else:
-			# AI BR Cerdas & Menyebar (anti-gerombol!):
-			# 1) Prioritas utama: masuk zona aman jika di luar target zone
 			var dist_safe: float = Vector2(pos.x - _tgt_c.x, pos.z - _tgt_c.y).length()
 			var move_dir := Vector3.ZERO
 			if dist_safe > maxf(4.0, _tgt_r - 2.0):
@@ -655,12 +844,10 @@ func _process(delta: float) -> void:
 				var aim_p := Vector3(_tgt_c.x + cos(fa) * (_tgt_r * 0.45), 0.0, _tgt_c.y + sin(fa) * (_tgt_r * 0.45))
 				move_dir = (aim_p - pos).normalized()
 			elif String(u["weapon"]) == "pistol":
-				# 2) Cari loot senjata terdekat dulu
-				var loot_p: Vector3 = _find_nearest_loot(pos, 26.0)
+				var loot_p: Vector3 = _find_nearest_loot(pos, 28.0)
 				if loot_p != Vector3.ZERO:
 					move_dir = (loot_p - pos).normalized()
 			if move_dir == Vector3.ZERO and not nearest_e.is_empty():
-				# 3) Bertempur sambil menyebar/strafe (tidak berkerumun satu titik)
 				var ep: Vector3 = nearest_e["pos"]
 				var to_e: Vector3 = ep - pos
 				var d_e: float = to_e.length()
@@ -673,7 +860,6 @@ func _process(delta: float) -> void:
 				else:
 					move_dir = strafe.normalized()
 			elif move_dir == Vector3.ZERO:
-				# Patroli menyebar di dalam zona aman
 				var fa2: float = float(u["flank_ang"]) + _anim_t * 0.12
 				var pat := Vector3(_tgt_c.x + cos(fa2) * (_tgt_r * 0.60), 0.0, _tgt_c.y + sin(fa2) * (_tgt_r * 0.60))
 				if pos.distance_to(pat) > 3.5:
@@ -684,14 +870,14 @@ func _process(delta: float) -> void:
 				var td3: Vector3 = (nearest_e["pos"] as Vector3) - pos
 				u["yaw"] = atan2(td3.x, td3.z)
 				if td3.length() < float(ws["range"]) and float(u["fire_cd"]) <= 0.0:
-					_spawn_bullet(pos + Vector3(0, 1.1, 0) + td3.normalized() * 1.1, td3.normalized(), String(u["weapon"]), sq, false)
+					_spawn_bullet(pos + Vector3(0, 1.15, 0) + td3.normalized() * 1.1, td3.normalized(), String(u["weapon"]), sq, false)
 					u["fire_cd"] = float(ws["cd"]) * (1.6 if difficulty == "easy" else (1.05 if difficulty == "hard" else 1.3))
 			elif move_dir.length_squared() > 0.04:
 				u["yaw"] = atan2(move_dir.x, move_dir.z)
 
-		# Batas pulau + hindari obstacle
-		pos.x = clampf(pos.x, -ARENA_HALF + 2.0, ARENA_HALF - 2.0)
-		pos.z = clampf(pos.z, -ARENA_HALF + 2.0, ARENA_HALF - 2.0)
+		# Batas pulau & tinggi bukit asli
+		pos.x = clampf(pos.x, -_arena_half.x - 18.0, _arena_half.x + 18.0)
+		pos.z = clampf(pos.z, -_arena_half.y + 2.0, _arena_half.y - 2.0)
 		for o in _obstacles:
 			var op: Vector2 = o["pos"]
 			var d2 := Vector2(pos.x - op.x, pos.z - op.y)
@@ -700,13 +886,14 @@ func _process(delta: float) -> void:
 				var pushed: Vector2 = op + d2.normalized() * mr
 				pos.x = pushed.x
 				pos.z = pushed.y
+		pos.y = _gh(pos.x, pos.z)
 
-		# Ambil loot senjata / medkit / shield langsung tanpa Pad!
+		# Ambil loot senjata / airdrop langsung
 		for lt in _loots:
-			if not bool(lt["active"]):
+			if not bool(lt["active"]) or bool(lt["falling"]):
 				continue
 			var lp: Vector3 = lt["pos"]
-			if Vector2(pos.x - lp.x, pos.z - lp.z).length() < 2.0:
+			if Vector2(pos.x - lp.x, pos.z - lp.z).length() < 2.2:
 				var k: String = String(lt["kind"])
 				var taken: bool = false
 				if k == "medkit" and float(u["hp"]) < float(u["max_hp"]):
@@ -715,15 +902,15 @@ func _process(delta: float) -> void:
 				elif k == "shield" and float(u["shield"]) < 90.0:
 					u["shield"] = 100.0
 					taken = true
-				elif WEAPON_STATS.has(k) and (bool(u["is_player"]) or String(u["weapon"]) == "pistol"):
+				elif WEAPON_STATS.has(k) and (bool(u["is_player"]) or String(u["weapon"]) == "pistol" or bool(lt["is_drop"])):
 					u["weapon"] = k
 					taken = true
 				if taken:
 					lt["active"] = false
 					(lt["node"] as Node3D).visible = false
 					if bool(u["is_player"]):
-						_play_sfx("build", 0.2)
-						_show_banner("LOADOUT: %s DIAMBIL!" % k.to_upper())
+						_play_sfx("build", 0.3)
+						_show_banner("LOADOUT: %s AKTIF!" % k.to_upper())
 					break
 
 		u["pos"] = pos
@@ -732,7 +919,37 @@ func _process(delta: float) -> void:
 		nd.rotation.y = float(u["yaw"])
 		radar_dots.append({"p": Vector2(pos.x, pos.z), "c": Color(1.0, 0.90, 0.16) if bool(u["is_player"]) else u["color"], "me": bool(u["is_player"])})
 
-	# 4. Update Peluru
+	# 4. Update NPC Netral (Boss Mega Welder, Cargo Bot, Scrap Raider)
+	for n in _npcs:
+		if not bool(n["alive"]):
+			continue
+		var np: Vector3 = n["pos"]
+		n["cd"] = maxf(0.0, float(n["cd"]) - delta)
+		var kind: String = String(n["kind"])
+		var target_u: Dictionary = _find_nearest_any_unit(np, 22.0)
+		if kind == "cargo":
+			# Berkeliling membawa loot
+			var ca: float = _anim_t * 0.25 + np.x * 0.01
+			var dest := Vector3(cos(ca) * 38.0, np.y, sin(ca) * 38.0)
+			var dd: Vector3 = dest - np
+			dd.y = 0.0
+			if dd.length() > 1.0:
+				np += dd.normalized() * float(n["speed"]) * delta
+		elif not target_u.is_empty():
+			var tp: Vector3 = target_u["pos"]
+			var to_u: Vector3 = tp - np
+			to_u.y = 0.0
+			if to_u.length() > 3.2:
+				np += to_u.normalized() * float(n["speed"]) * delta
+			elif float(n["cd"]) <= 0.0 and float(n["dmg"]) > 0.0:
+				n["cd"] = 1.1
+				_damage_unit(target_u, float(n["dmg"]), false)
+		np.y = _gh(np.x, np.z)
+		n["pos"] = np
+		(n["node"] as Node3D).position = np
+		radar_dots.append({"p": Vector2(np.x, np.z), "c": Color(1.0, 0.25, 0.85), "me": false})
+
+	# 5. Update Peluru (cek hit ke Unit + NPC Netral!)
 	var keep_b: Array = []
 	for b in _bullets:
 		b["life"] = float(b["life"]) - delta
@@ -745,18 +962,35 @@ func _process(delta: float) -> void:
 			if _hits_obstacle(Vector2(bpos.x, bpos.z), 0.2):
 				hit = true
 			else:
-				for u in _units:
-					if not bool(u["alive"]) or int(u["squad"]) == int(b["squad"]):
+				for n in _npcs:
+					if not bool(n["alive"]):
 						continue
-					if Vector2(bpos.x - (u["pos"] as Vector3).x, bpos.z - (u["pos"] as Vector3).z).length() < 1.25:
-						_damage_unit(u, float(b["dmg"]), bool(b["from_p"]))
-						if float(b["splash"]) > 0.0:
-							for u2 in _units:
-								if bool(u2["alive"]) and int(u2["squad"]) != int(b["squad"]) and u2 != u:
-									if Vector2(bpos.x - (u2["pos"] as Vector3).x, bpos.z - (u2["pos"] as Vector3).z).length() < float(b["splash"]):
-										_damage_unit(u2, float(b["dmg"]) * 0.55, bool(b["from_p"]))
+					var nr: float = 2.1 if String(n["kind"]) == "boss" else 1.35
+					if Vector2(bpos.x - (n["pos"] as Vector3).x, bpos.z - (n["pos"] as Vector3).z).length() < nr:
+						n["hp"] = float(n["hp"]) - float(b["dmg"])
+						if float(n["hp"]) <= 0.0:
+							n["alive"] = false
+							(n["node"] as Node3D).visible = false
+							var np2 := Vector2((n["pos"] as Vector3).x, (n["pos"] as Vector3).z)
+							_spawn_loot_item(np2, "heavy" if String(n["kind"]) == "boss" else "medkit", false)
+							_spawn_loot_item(np2 + Vector2(2.0, 0.0), "shield", false)
+							_play_sfx("explosion", 0.8)
+							_show_banner("%s KALAH! REBUT LOOT LANGKA!" % String(n["kind"]).to_upper())
 						hit = true
 						break
+				if not hit:
+					for u in _units:
+						if not bool(u["alive"]) or int(u["squad"]) == int(b["squad"]):
+							continue
+						if Vector2(bpos.x - (u["pos"] as Vector3).x, bpos.z - (u["pos"] as Vector3).z).length() < 1.30:
+							_damage_unit(u, float(b["dmg"]), bool(b["from_p"]))
+							if float(b["splash"]) > 0.0:
+								for u2 in _units:
+									if bool(u2["alive"]) and int(u2["squad"]) != int(b["squad"]) and u2 != u:
+										if Vector2(bpos.x - (u2["pos"] as Vector3).x, bpos.z - (u2["pos"] as Vector3).z).length() < float(b["splash"]):
+											_damage_unit(u2, float(b["dmg"]) * 0.55, bool(b["from_p"]))
+							hit = true
+							break
 		if hit or float(b["life"]) <= 0.0:
 			if is_instance_valid(bnode):
 				bnode.queue_free()
@@ -764,7 +998,7 @@ func _process(delta: float) -> void:
 			keep_b.append(b)
 	_bullets = keep_b
 
-	# 5. Kamera & HUD
+	# 6. Kamera & HUD
 	var focus: Vector3 = _active_unit["pos"] if (not _active_unit.is_empty() and bool(_active_unit["alive"])) else Vector3(_cur_c.x, 0.0, _cur_c.y)
 	_cam.position = _cam.position.lerp(focus + Vector3(0, 21.5, 18.0), minf(1.0, 6.5 * delta))
 	_cam.look_at(focus + Vector3(0, 0.8, 0), Vector3.UP)
@@ -785,11 +1019,13 @@ func _process(delta: float) -> void:
 		var ta: float = (0.14 + 0.06 * sin(_anim_t * 6.0)) if player_in_storm else 0.0
 		_danger_rect.color.a = lerpf(_danger_rect.color.a, ta, 8.0 * delta)
 	if _radar != null:
+		_radar.half_size = maxf(_arena_half.x, _arena_half.y)
 		_radar.cur_c = _cur_c
 		_radar.cur_r = _cur_r
 		_radar.tgt_c = _tgt_c
 		_radar.tgt_r = _tgt_r
 		_radar.dots = radar_dots
+		_radar.drop_dots = drop_dots
 		_radar.queue_redraw()
 
 func _find_nearest_enemy(me: Dictionary, max_r: float) -> Dictionary:
@@ -806,14 +1042,25 @@ func _find_nearest_enemy(me: Dictionary, max_r: float) -> Dictionary:
 			best = u
 	return best
 
+func _find_nearest_any_unit(pos: Vector3, max_r: float) -> Dictionary:
+	var best: Dictionary = {}
+	var best_d2: float = max_r * max_r
+	for u in _units:
+		if not bool(u["alive"]):
+			continue
+		var d2: float = pos.distance_squared_to(u["pos"])
+		if d2 < best_d2:
+			best_d2 = d2
+			best = u
+	return best
+
 func _find_nearest_loot(pos: Vector3, max_r: float) -> Vector3:
 	var best := Vector3.ZERO
 	var best_d2: float = max_r * max_r
 	for lt in _loots:
-		if not bool(lt["active"]):
+		if not bool(lt["active"]) or bool(lt["falling"]):
 			continue
-		var k: String = String(lt["kind"])
-		if not WEAPON_STATS.has(k):
+		if not WEAPON_STATS.has(String(lt["kind"])):
 			continue
 		var d2: float = pos.distance_squared_to(lt["pos"])
 		if d2 < best_d2:
@@ -845,7 +1092,7 @@ func _build_hud() -> void:
 	add_child(_canvas)
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	root.mouse_filter = Control.MOUSE_FILTER_PASS
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.add_child(root)
 
 	_danger_rect = ColorRect.new()
@@ -853,6 +1100,25 @@ func _build_hud() -> void:
 	_danger_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_danger_rect.color = Color(0.95, 0.10, 0.16, 0.0)
 	root.add_child(_danger_rect)
+
+	# Kontrol Sentuh Multi-Touch seragam gaya Deathmatch!
+	_touch_pad = UnifiedTouchPad.new()
+	root.add_child(_touch_pad)
+	_touch_pad.setup_buttons([
+		{"id": "fire",   "icon": "fire",   "col": Color(0.92, 0.22, 0.20), "r": 58.0, "off": Vector2(-112.0, -118.0)},
+		{"id": "dash",   "icon": "dash",   "col": Color(0.16, 0.72, 0.96), "r": 46.0, "off": Vector2(-244.0, -104.0)},
+		{"id": "switch", "icon": "switch", "col": Color(0.24, 0.44, 0.92), "r": 44.0, "off": Vector2(-104.0, -248.0)},
+	], true)
+	_touch_pad.button_pressed.connect(func(btn_id: String):
+		if btn_id == "switch":
+			_switch_to_living_teammate()
+		elif btn_id == "dash":
+			if not _active_unit.is_empty() and bool(_active_unit["alive"]) and float(_active_unit["dash_cd"]) <= 0.0:
+				var d := Vector3(sin(float(_active_unit["yaw"])), 0.0, cos(float(_active_unit["yaw"])))
+				_active_unit["pos"] = (_active_unit["pos"] as Vector3) + d * 5.8
+				_active_unit["dash_cd"] = 2.0
+				_play_sfx("switch", 0.5)
+	)
 
 	var top := HBoxContainer.new()
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -898,7 +1164,6 @@ func _build_hud() -> void:
 	exit_btn.pressed.connect(func(): exit_requested.emit())
 	top.add_child(exit_btn)
 
-	# Minimap Radar BR di kanan atas
 	_radar = BrRadar.new()
 	_radar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_radar.offset_right = -18
@@ -915,68 +1180,6 @@ func _build_hud() -> void:
 	_banner_lbl.visible = false
 	root.add_child(_banner_lbl)
 
-	# Joystick kiri bawah
-	_joy_bg = Panel.new()
-	_joy_bg.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_joy_bg.offset_left = 34
-	_joy_bg.offset_bottom = -26
-	_joy_bg.offset_top = -174
-	_joy_bg.offset_right = 182
-	_joy_bg.add_theme_stylebox_override("panel", _make_box(Color(0.08, 0.14, 0.26, 0.55), 74, Color(0.22, 0.86, 1.0, 0.7), 3))
-	root.add_child(_joy_bg)
-	_joy_knob = Panel.new()
-	_joy_knob.size = Vector2(58, 58)
-	_joy_knob.position = Vector2(45, 45)
-	_joy_knob.add_theme_stylebox_override("panel", _make_box(Color(0.22, 0.86, 1.0, 0.90), 29, Color(1, 1, 1), 3))
-	_joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_joy_bg.add_child(_joy_knob)
-	_joy_bg.gui_input.connect(_on_joy_input)
-
-	# Tombol Aksi Kanan Bawah: GANTI + DASH + TEMBAK
-	var act := HBoxContainer.new()
-	act.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	act.offset_right = -24
-	act.offset_bottom = -24
-	act.offset_left = -360
-	act.offset_top = -142
-	act.add_theme_constant_override("separation", 12)
-	root.add_child(act)
-
-	var sw_btn := Button.new()
-	sw_btn.text = "GANTI\n🔄"
-	sw_btn.focus_mode = Control.FOCUS_NONE
-	sw_btn.custom_minimum_size = Vector2(92, 92)
-	sw_btn.add_theme_font_size_override("font_size", 16)
-	sw_btn.add_theme_stylebox_override("normal", _make_box(Color(0.22, 0.42, 0.88, 0.90), 46, Color(1, 1, 1), 3))
-	sw_btn.pressed.connect(_switch_to_living_teammate)
-	act.add_child(sw_btn)
-
-	var dash_btn := Button.new()
-	dash_btn.text = "DASH\n⚡"
-	dash_btn.focus_mode = Control.FOCUS_NONE
-	dash_btn.custom_minimum_size = Vector2(100, 100)
-	dash_btn.add_theme_font_size_override("font_size", 18)
-	dash_btn.add_theme_stylebox_override("normal", _make_box(Color(0.18, 0.62, 0.96, 0.90), 50, Color(1, 1, 1), 3))
-	dash_btn.pressed.connect(func():
-		if not _active_unit.is_empty() and bool(_active_unit["alive"]) and float(_active_unit["dash_cd"]) <= 0.0:
-			var d := Vector3(sin(float(_active_unit["yaw"])), 0.0, cos(float(_active_unit["yaw"])))
-			_active_unit["pos"] = (_active_unit["pos"] as Vector3) + d * 5.5
-			_active_unit["dash_cd"] = 2.0
-			_play_sfx("switch", 0.5)
-	)
-	act.add_child(dash_btn)
-
-	var fire_btn := Button.new()
-	fire_btn.text = "TEMBAK\n🔥"
-	fire_btn.focus_mode = Control.FOCUS_NONE
-	fire_btn.custom_minimum_size = Vector2(122, 116)
-	fire_btn.add_theme_font_size_override("font_size", 19)
-	fire_btn.add_theme_stylebox_override("normal", _make_box(Color(0.96, 0.30, 0.18, 0.92), 58, Color(1.0, 0.84, 0.16), 4))
-	fire_btn.button_down.connect(func(): _hold_fire = true)
-	fire_btn.button_up.connect(func(): _hold_fire = false)
-	act.add_child(fire_btn)
-
-	# Overlay Akhir
 	_end_overlay = CenterContainer.new()
 	_end_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_end_overlay.visible = false
@@ -1018,39 +1221,3 @@ func _build_hud() -> void:
 	lob.add_theme_stylebox_override("normal", _make_box(Color(0.26, 0.34, 0.48), 20))
 	lob.pressed.connect(func(): exit_requested.emit())
 	ebtns.add_child(lob)
-
-func _on_joy_input(ev: InputEvent) -> void:
-	var ctr := _joy_bg.size * 0.5
-	if ev is InputEventScreenTouch:
-		var st := ev as InputEventScreenTouch
-		if st.pressed and _joy_touch_id == -1:
-			_joy_touch_id = st.index
-			_update_joy(st.position - ctr)
-		elif not st.pressed and st.index == _joy_touch_id:
-			_joy_touch_id = -1
-			_reset_joy()
-	elif ev is InputEventScreenDrag:
-		var sd := ev as InputEventScreenDrag
-		if sd.index == _joy_touch_id:
-			_update_joy(sd.position - ctr)
-	elif ev is InputEventMouseButton:
-		var mb := ev as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
-				_joy_touch_id = 99
-				_update_joy(mb.position - ctr)
-			else:
-				_joy_touch_id = -1
-				_reset_joy()
-	elif ev is InputEventMouseMotion and _joy_touch_id == 99:
-		_update_joy((ev as InputEventMouseMotion).position - ctr)
-
-func _update_joy(delta_v: Vector2) -> void:
-	var max_r: float = 52.0
-	var clamped: Vector2 = delta_v.limit_length(max_r)
-	_joy_vec = clamped / max_r
-	_joy_knob.position = _joy_bg.size * 0.5 + clamped - _joy_knob.size * 0.5
-
-func _reset_joy() -> void:
-	_joy_vec = Vector2.ZERO
-	_joy_knob.position = _joy_bg.size * 0.5 - _joy_knob.size * 0.5
