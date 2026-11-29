@@ -7,6 +7,7 @@ const MapLoader = preload("res://scripts/MapLoader.gd")
 const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
+const FLOOR_TEX: Texture2D = preload("res://assets/arenas/survival_floor.png")
 const ArenaEvents = preload("res://modes/survival/ArenaEvents.gd")
 
 signal exit_requested
@@ -126,10 +127,31 @@ func _build_arena() -> void:
 	floor_mi.mesh = cyl
 	floor_mi.position = Vector3(0, -0.5, 0)
 	var fmat := StandardMaterial3D.new()
-	fmat.albedo_color = th["floor"]
-	fmat.roughness = 0.85
+	fmat.albedo_color = Color(0.11, 0.15, 0.22)
+	fmat.roughness = 0.72
 	floor_mi.material_override = fmat
 	add_child(floor_mi)
+
+	# Lapisan lantai tekstur modern hexagonal tech-grid gelap (kontras tajam terhadap armor putih & efek)
+	var disc := MeshInstance3D.new()
+	var dm := CylinderMesh.new()
+	dm.top_radius = ARENA_RADIUS + 1.6
+	dm.bottom_radius = ARENA_RADIUS + 1.6
+	dm.height = 0.04
+	dm.radial_segments = 64
+	disc.mesh = dm
+	disc.position = Vector3(0, 0.01, 0)
+	var dmat := StandardMaterial3D.new()
+	dmat.albedo_texture = FLOOR_TEX
+	dmat.albedo_color = Color(0.88, 0.92, 0.98).lerp(th["floor"], 0.14)
+	dmat.roughness = 0.62
+	dmat.metallic = 0.22
+	dmat.uv1_triplanar = true
+	var uv_s: float = 1.0 / ((ARENA_RADIUS + 1.6) * 2.0)
+	dmat.uv1_scale = Vector3(uv_s, uv_s, uv_s)
+	dmat.uv1_offset = Vector3(0.5, 0.5, 0.5)
+	disc.material_override = dmat
+	add_child(disc)
 
 	# Cincin perimeter bercahaya
 	var rim := MeshInstance3D.new()
