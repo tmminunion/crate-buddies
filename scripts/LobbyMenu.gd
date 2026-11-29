@@ -59,6 +59,19 @@ const MODES: Array = [
 		"theme": "br",
 	},
 	{
+		"id": "racing",
+		"name": "CUP\nRACING",
+		"badge": "6 PEMBALAP · DRIFT CTR",
+		"sub": "Balap kart drift + item box ala CTR",
+		"open": true,
+		"top_col": Color(0.76, 0.24, 0.08),
+		"bot_col": Color(0.24, 0.06, 0.08),
+		"accent": Color(1.0, 0.84, 0.14),
+		"portrait": 0,
+		"rival_portrait": -1,
+		"theme": "racing",
+	},
+	{
 		"id": "ranked",
 		"name": "RANKED\nARENA",
 		"badge": "KOMPETITIF",
@@ -129,6 +142,13 @@ var _br_team_pill: Label
 var _br_map_cards: Dictionary = {}
 var _br_btns: Dictionary = {}     # "grup:nilai" -> Button
 var _br_opts: Dictionary = {"zone": "normal", "loot": "normal", "respawn": "off"}
+var _racing: Control
+var _race_avatar: BuddyPortrait
+var _race_swatches: Dictionary = {}
+var _race_map_cards: Dictionary = {}
+var _race_lap_btns: Dictionary = {}
+var _race_diff_btns: Dictionary = {}
+var _race_laps: int = 3
 
 
 # ---------------------------------------------------------------- Pratinjau Karakter PNG (Render 3D Asli buddy.glb)
@@ -236,6 +256,16 @@ class ModePosterArt extends Control:
 					Vector2(sz.x * 0.76, cy),
 				])
 				draw_polyline(pts, Color(accent.r, accent.g, accent.b, 0.24), 4.0, true)
+		elif theme_id == "racing":
+			# Checkered racing banner + high-speed streaks
+			for s_i in range(8):
+				var sy: float = sz.y * (0.14 + float(s_i) * 0.08)
+				draw_line(Vector2(0.0, sy), Vector2(sz.x, sy - 22.0), Color(accent.r, accent.g, accent.b, 0.16), 2.5, true)
+			var sq_sz: float = 16.0
+			for cx in range(int(sz.x / sq_sz) + 1):
+				for cy in range(2):
+					var col_sq: Color = Color(1, 1, 1, 0.22) if ((cx + cy) % 2 == 0) else Color(0.05, 0.05, 0.08, 0.28)
+					draw_rect(Rect2(float(cx) * sq_sz, sz.y * 0.11 + float(cy) * sq_sz, sq_sz, sq_sz), col_sq)
 		elif theme_id == "tournament":
 			# Stadium light beams
 			var top_l := Vector2(sz.x * 0.12, 0.0)
@@ -351,20 +381,24 @@ func _ready() -> void:
 	add_child(_lobby)
 	_br = _build_br()
 	add_child(_br)
+	_racing = _build_racing()
+	add_child(_racing)
 	show_home()
 
 func show_home() -> void:
 	_home.visible = true
 	_lobby.visible = false
 	_br.visible = false
-	_hint.text = "Geser kartu atau ketuk mode untuk mulai bertempur!"
+	_racing.visible = false
+	_hint.text = "Geser kartu atau ketuk mode untuk mulai bertempur / balapan!"
 	_hint.add_theme_color_override("font_color", COL_MUTED)
 	_refresh()
 
 func show_lobby() -> void:
 	_home.visible = false
-	_lobby.visible = _mode_id != "br"
-	_br.visible = _mode_id == "br"
+	_lobby.visible = (_mode_id != "br" and _mode_id != "racing")
+	_br.visible = (_mode_id == "br")
+	_racing.visible = (_mode_id == "racing")
 	_refresh()
 
 
@@ -510,7 +544,7 @@ func _build_home() -> Control:
 	right_pills.add_theme_constant_override("separation", 8)
 	header.add_child(right_pills)
 	right_pills.add_child(_pill("OFFLINE · AI", COL_GREEN, Color(1, 1, 1)))
-	right_pills.add_child(_pill("4 MODE", Color(0.22, 0.30, 0.48), COL_GOLD))
+	right_pills.add_child(_pill("5 MODE", Color(0.22, 0.30, 0.48), COL_GOLD))
 
 	# Baris Carousel: Tombol Kiri + ScrollContainer Geser + Tombol Kanan
 	var car_row := HBoxContainer.new()
@@ -740,7 +774,11 @@ func _refresh_carousel() -> void:
 			sb.shadow_color = Color(glow.r, glow.g, glow.b, 0.55)
 			sb.shadow_size = 16
 		card.add_theme_stylebox_override("panel", sb)
-		# Sinkronkan karakter TDM dengan warna tim user
+		# Sinkronkan karakter TDM & Racing dengan warna tim user
+		if String(m["id"]) == "racing":
+			var rht: TextureRect = entry["hero_tex"]
+			if rht != null:
+				rht.texture = PORTRAITS[clampi(_pc, 0, PORTRAITS.size() - 1)]
 		if String(m["id"]) == "tdm":
 			var ht: TextureRect = entry["hero_tex"]
 			var rt: TextureRect = entry["rival_tex"]
@@ -1125,6 +1163,143 @@ func _refresh_br(pp: Dictionary) -> void:
 	tsb.content_margin_bottom = 5
 	_br_team_pill.add_theme_stylebox_override("normal", tsb)
 
+# ---------------------------------------------------------------- CUP RACING LOBBY (CTR Arcade)
+func _build_racing() -> Control:
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 12)
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	root.add_child(head)
+	var back := _btn("◀ Kembali", Color(0.28, 0.34, 0.48), 17, Vector2(138, 48))
+	back.pressed.connect(show_home)
+	head.add_child(back)
+	var title := _label("CUP RACING · CTR ARCADE", 30, COL_GOLD, 9)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(_pill("6 PEMBALAP", COL_ORANGE, Color(1, 1, 1)))
+	head.add_child(_pill("DRIFT + ITEM", COL_CYAN, COL_OUTLINE))
+
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 18)
+	root.add_child(body)
+
+	# Kiri: Karakter pembalap + Pilih Warna Kart + Jumlah Lap
+	var left := PanelContainer.new()
+	left.custom_minimum_size = Vector2(460, 0)
+	left.add_theme_stylebox_override("panel", _comic_box(COL_PANEL, 24, COL_OUTLINE, 4, 8, 14))
+	body.add_child(left)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 8)
+	left.add_child(lv)
+	lv.add_child(_label("PEMBALAP & KART KAMU", 17, COL_GOLD, 5))
+
+	_race_avatar = BuddyPortrait.new(170, 190, true, false)
+	_race_avatar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	lv.add_child(_race_avatar)
+
+	var color_bar := HBoxContainer.new()
+	color_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	color_bar.add_theme_constant_override("separation", 10)
+	lv.add_child(color_bar)
+	color_bar.add_child(_label("WARNA KART:", 13, COL_MUTED, 4))
+	for i in range(TeamColors.NAMES.size()):
+		var sw := Button.new()
+		sw.focus_mode = Control.FOCUS_NONE
+		sw.custom_minimum_size = Vector2(44, 44)
+		sw.pressed.connect(func(): _pick_color(i))
+		color_bar.add_child(sw)
+		_race_swatches[i] = sw
+
+	var lap_bar := HBoxContainer.new()
+	lap_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	lap_bar.add_theme_constant_override("separation", 8)
+	lv.add_child(lap_bar)
+	lap_bar.add_child(_label("JUMLAH LAP:", 13, COL_MUTED, 4))
+	for lp in [2, 3, 5]:
+		var lb := Button.new()
+		lb.text = "%d Lap" % lp
+		lb.focus_mode = Control.FOCUS_NONE
+		lb.custom_minimum_size = Vector2(82, 38)
+		lb.add_theme_font_size_override("font_size", 15)
+		var lp_cap: int = lp
+		lb.pressed.connect(func():
+			_race_laps = lp_cap
+			_refresh()
+		)
+		lap_bar.add_child(lb)
+		_race_lap_btns[lp] = lb
+
+	lv.add_child(_label("Tahan tombol DRIFT saat belok untuk Mini-Turbo 3 tahap!", 12, COL_MUTED))
+
+	# Kanan: Pilih Sirkuit + Level AI + Mulai Balapan
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 10)
+	body.add_child(right)
+
+	right.add_child(_label("PILIH SIRKUIT", 15, COL_GOLD, 5))
+	var map_row := HBoxContainer.new()
+	map_row.add_theme_constant_override("separation", 8)
+	right.add_child(map_row)
+	for key in MapLoader.list_ids():
+		var card := _make_map_card(key)
+		map_row.add_child(card)
+		_race_map_cards[key] = card
+
+	right.add_child(_label("LEVEL AI PEMBALAP", 15, COL_GOLD, 5))
+	var seg := PanelContainer.new()
+	seg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	seg.add_theme_stylebox_override("panel", _comic_box(Color(0.07, 0.11, 0.20), 24, COL_OUTLINE, 3, 5, 5))
+	right.add_child(seg)
+	var diff_row := HBoxContainer.new()
+	diff_row.add_theme_constant_override("separation", 6)
+	seg.add_child(diff_row)
+	for key in DIFF_KEYS:
+		var b := Button.new()
+		b.text = String(DIFFS[key]["name"])
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(114, 44)
+		b.add_theme_font_size_override("font_size", 17)
+		b.pressed.connect(func():
+			_diff = key
+			_refresh()
+		)
+		diff_row.add_child(b)
+		_race_diff_btns[key] = b
+
+	var info_box := _label("Item Box (?): Turbo Boost ⚡ · Misil Pelacak 🚀 · Perisai 🛡 · Bom 💣", 13, COL_TEXT, 4)
+	info_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(info_box)
+
+	var grow := Control.new()
+	grow.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(grow)
+
+	var start := _btn("MULAI BALAPAN ▶", COL_GREEN, 23, Vector2(0, 68))
+	start.pressed.connect(func():
+		mode_options.emit("racing", {"laps": _race_laps})
+		start_requested.emit(_map, _diff, _pc, _ec)
+	)
+	right.add_child(start)
+	return root
+
+func _refresh_racing() -> void:
+	if _race_avatar == null:
+		return
+	_race_avatar.set_team_color_idx(_pc)
+	for i in _race_swatches.keys():
+		var pal: Dictionary = TeamColors.palette(int(i))
+		_style_swatch(_race_swatches[i], pal["main"], int(i) == _pc)
+	for k in _race_map_cards.keys():
+		var card: PanelContainer = _race_map_cards[k]
+		var on: bool = k == _map
+		card.add_theme_stylebox_override("panel", _comic_box(COL_CARD_ON if on else COL_CARD, 16, COL_GOLD if on else COL_OUTLINE, 4 if on else 3, 7 if on else 5, 8))
+	for lp in _race_lap_btns.keys():
+		_style_segment(_race_lap_btns[lp], int(lp) == _race_laps, COL_ORANGE)
+	for k in _race_diff_btns.keys():
+		_style_segment(_race_diff_btns[k], k == _diff, DIFFS[k]["col"])
+
 func _open_mode(mode_id: String) -> void:
 	_mode_id = mode_id
 	show_lobby()
@@ -1163,3 +1338,4 @@ func _refresh() -> void:
 	for k in _diff_btns.keys():
 		_style_segment(_diff_btns[k], k == _diff, DIFFS[k]["col"])
 	_refresh_br(pp)
+	_refresh_racing()

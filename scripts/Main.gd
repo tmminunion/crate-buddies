@@ -11,6 +11,7 @@ const TurretScript = preload("res://scripts/Turret.gd")
 const TerrainScript = preload("res://scripts/Terrain.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const CinematicLensShader = preload("res://shaders/cinematic_lens.gdshader")
+const RaceModeScript = preload("res://scripts/RaceMode.gd")
 
 const NUM_TEAMS: int = 4
 const TEAM_SQUAD_SIZE: int = 4
@@ -52,6 +53,7 @@ var _crate_spawn_count: int = 0
 var _radar_timer: float = 0.0
 var _flag_phase: float = 0.0
 var _camera: Camera3D
+var _race_mode: Node3D = null
 var _world_env: WorldEnvironment
 var _sun: DirectionalLight3D
 var _fill_light: DirectionalLight3D
@@ -727,13 +729,46 @@ func _setup_hud() -> void:
 	_hud.spectate_prev_pressed.connect(func(): _cycle_spectate(-1))
 	_hud.spectate_next_pressed.connect(func(): _cycle_spectate(1))
 
+func _stop_race_mode() -> void:
+	if _race_mode != null and is_instance_valid(_race_mode):
+		_race_mode.queue_free()
+	_race_mode = null
+	if _arena_root != null:
+		_arena_root.visible = true
+	if _hud != null:
+		_hud.visible = true
+	if _camera != null:
+		_camera.current = true
+
 func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, enemy_idx: int = -1) -> void:
+	_stop_race_mode()
 	if color_idx >= 0:
 		player_color_idx = color_idx
 		enemy_color_idx = enemy_idx if (enemy_idx >= 0 and enemy_idx != color_idx) else TeamColors.enemy_for(color_idx)
 	_assign_team_colors()
 	current_map = map_key
 	current_difficulty = difficulty
+	if match_mode == "racing":
+		match_over = false
+		match_started = true
+		_clear_node_children(_entities_root)
+		_map_def = MapLoader.load_map(current_map)
+		_apply_map_environment(_map_def)
+		if _arena_root != null:
+			_arena_root.visible = false
+		if _hud != null:
+			_hud.set_menu_visible(false)
+			_hud.visible = false
+		_race_mode = Node3D.new()
+		_race_mode.set_script(RaceModeScript)
+		add_child(_race_mode)
+		_race_mode.exit_requested.connect(_on_menu_requested)
+		_race_mode.restart_requested.connect(func(): _start_new_match(current_map, current_difficulty, player_color_idx, enemy_color_idx))
+		var laps: int = int(match_options.get("laps", 3))
+		_race_mode.start_race(current_map, laps, current_difficulty, player_color_idx, self)
+		if _sfx != null and _sfx.has_method("set_bgm_active"):
+			_sfx.set_bgm_active(true)
+		return
 	match_over = false
 	match_started = true
 	is_spectating = false
@@ -994,6 +1029,8 @@ func _process(delta: float) -> void:
 	else:
 		_shake_strength = 0.0
 
+	if _race_mode != null and is_instance_valid(_race_mode):
+		return
 	if not match_started:
 		_menu_orbit_angle += delta * 0.12
 		_camera.position = Vector3(sin(_menu_orbit_angle) * 78.0, 58.0, cos(_menu_orbit_angle) * 78.0)
@@ -1748,6 +1785,7 @@ func _on_bgm_toggled() -> void:
 		_hud.set_bgm_muted(is_muted)
 
 func _on_menu_requested() -> void:
+	_stop_race_mode()
 	match_started = false
 	match_over = false
 	is_spectating = false

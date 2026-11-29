@@ -1,0 +1,440 @@
+extends Node3D
+# Sirkuit balapan arcade ala CTR: spline tertutup prosedural, jalan aspal + kerb merah-putih,
+# gerbang start/finish, boost pad bercahaya, baris Item Box (?), dan prop pinggir lintasan.
+
+const CrateGoldModel: PackedScene = preload("res://assets/models/crate_gold.glb")
+
+const ROAD_HALF_WIDTH: float = 7.6
+const OFFROAD_LIMIT: float = 11.2
+const SAMPLES: int = 180
+
+const TRACK_THEMES: Dictionary = {
+	"island": {
+		"name": "Island Circuit",
+		"ground": Color(0.24, 0.56, 0.24),
+		"road": Color(0.18, 0.20, 0.24),
+		"curb_a": Color(0.92, 0.20, 0.20),
+		"curb_b": Color(0.96, 0.96, 0.98),
+		"prop_a": Color(0.16, 0.48, 0.20),
+		"prop_b": Color(0.46, 0.34, 0.22),
+		"pts": [
+			Vector3(0, 0, 52), Vector3(48, 0, 52), Vector3(84, 0, 28),
+			Vector3(80, 0, -24), Vector3(42, 0, -56), Vector3(-6, 0, -34),
+			Vector3(-50, 0, -58), Vector3(-86, 0, -18), Vector3(-76, 0, 34),
+			Vector3(-40, 0, 54),
+		],
+	},
+	"canyon": {
+		"name": "Canyon Speedway",
+		"ground": Color(0.72, 0.44, 0.24),
+		"road": Color(0.26, 0.22, 0.20),
+		"curb_a": Color(0.98, 0.62, 0.12),
+		"curb_b": Color(0.96, 0.94, 0.88),
+		"prop_a": Color(0.62, 0.32, 0.18),
+		"prop_b": Color(0.48, 0.26, 0.14),
+		"pts": [
+			Vector3(0, 0, 58), Vector3(62, 0, 58), Vector3(96, 0, 12),
+			Vector3(64, 0, -48), Vector3(12, 0, -16), Vector3(-28, 0, -64),
+			Vector3(-88, 0, -42), Vector3(-92, 0, 20), Vector3(-52, 0, 58),
+		],
+	},
+	"factory": {
+		"name": "Factory Night",
+		"ground": Color(0.12, 0.15, 0.22),
+		"road": Color(0.15, 0.17, 0.22),
+		"curb_a": Color(0.18, 0.86, 1.0),
+		"curb_b": Color(0.98, 0.80, 0.14),
+		"prop_a": Color(0.26, 0.32, 0.42),
+		"prop_b": Color(0.18, 0.82, 0.98),
+		"pts": [
+			Vector3(0, 0, 54), Vector3(58, 0, 54), Vector3(88, 0, 22),
+			Vector3(56, 0, -12), Vector3(86, 0, -50), Vector3(24, 0, -64),
+			Vector3(-36, 0, -56), Vector3(-86, 0, -24), Vector3(-62, 0, 16),
+			Vector3(-84, 0, 48), Vector3(-36, 0, 56),
+		],
+	},
+	"arctic": {
+		"name": "Arctic Drift",
+		"ground": Color(0.80, 0.89, 0.96),
+		"road": Color(0.26, 0.34, 0.46),
+		"curb_a": Color(0.16, 0.56, 0.96),
+		"curb_b": Color(0.96, 0.98, 1.0),
+		"prop_a": Color(0.68, 0.84, 0.96),
+		"prop_b": Color(0.24, 0.46, 0.58),
+		"pts": [
+			Vector3(0, 0, 56), Vector3(54, 0, 52), Vector3(90, 0, 4),
+			Vector3(62, 0, -52), Vector3(0, 0, -62), Vector3(-62, 0, -52),
+			Vector3(-90, 0, 4), Vector3(-54, 0, 52),
+		],
+	},
+}
+
+var track_id: String = "island"
+var points: PackedVector3Array = PackedVector3Array()
+var tangents: PackedVector3Array = PackedVector3Array()
+var rights: PackedVector3Array = PackedVector3Array()
+var boost_pads: Array = []   # Array of {pos: Vector3, dir: Vector3, radius: float}
+var item_boxes: Array = []   # Array of {node: Node3D, pos: Vector3, cooldown: float}
+
+var _anim_t: float = 0.0
+
+func build_track(key: String) -> void:
+	track_id = key if TRACK_THEMES.has(key) else "island"
+	var cfg: Dictionary = TRACK_THEMES[track_id]
+	var ctrl_pts: Array = cfg["pts"]
+	_sample_closed_spline(ctrl_pts)
+	_build_ground(cfg["ground"])
+	_build_road_mesh(cfg["road"], cfg["curb_a"], cfg["curb_b"])
+	_build_start_arch()
+	_build_boost_pads()
+	_build_item_boxes()
+	_build_roadside_props(cfg["prop_a"], cfg["prop_b"])
+
+func _catmull_rom(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
+	var t2: float = t * t
+	var t3: float = t2 * t
+	return 0.5 * (
+		(2.0 * p1)
+		+ (-p0 + p2) * t
+		+ (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+		+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+	)
+
+func _sample_closed_spline(ctrl: Array) -> void:
+	points.clear()
+	tangents.clear()
+	rights.clear()
+	var n: int = ctrl.size()
+	for i in range(SAMPLES):
+		var u: float = float(i) / float(SAMPLES) * float(n)
+		var seg: int = int(floor(u)) % n
+		var t: float = u - floor(u)
+		var p0: Vector3 = ctrl[(seg - 1 + n) % n]
+		var p1: Vector3 = ctrl[seg]
+		var p2: Vector3 = ctrl[(seg + 1) % n]
+		var p3: Vector3 = ctrl[(seg + 2) % n]
+		var pt: Vector3 = _catmull_rom(p0, p1, p2, p3, t)
+		pt.y = 0.0
+		points.append(pt)
+
+	for i in range(SAMPLES):
+		var prev_p: Vector3 = points[(i - 1 + SAMPLES) % SAMPLES]
+		var next_p: Vector3 = points[(i + 1) % SAMPLES]
+		var tang: Vector3 = (next_p - prev_p).normalized()
+		tang.y = 0.0
+		tang = tang.normalized()
+		var rgt: Vector3 = tang.cross(Vector3.UP).normalized()
+		tangents.append(tang)
+		rights.append(rgt)
+
+func _build_ground(col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var pl := PlaneMesh.new()
+	pl.size = Vector2(560.0, 560.0)
+	mi.mesh = pl
+	mi.position = Vector3(0.0, -0.06, 0.0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.roughness = 0.92
+	mi.material_override = mat
+	add_child(mi)
+
+func _build_road_mesh(road_col: Color, curb_a: Color, curb_b: Color) -> void:
+	var st_road := SurfaceTool.new()
+	st_road.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var st_curb := SurfaceTool.new()
+	st_curb.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var curb_w: float = 1.05
+	for i in range(SAMPLES):
+		var ni: int = (i + 1) % SAMPLES
+		var p0: Vector3 = points[i]
+		var p1: Vector3 = points[ni]
+		var r0: Vector3 = rights[i]
+		var r1: Vector3 = rights[ni]
+
+		# Aspal utama
+		var l0 := p0 - r0 * ROAD_HALF_WIDTH + Vector3(0, 0.04, 0)
+		var rr0 := p0 + r0 * ROAD_HALF_WIDTH + Vector3(0, 0.04, 0)
+		var l1 := p1 - r1 * ROAD_HALF_WIDTH + Vector3(0, 0.04, 0)
+		var rr1 := p1 + r1 * ROAD_HALF_WIDTH + Vector3(0, 0.04, 0)
+		_add_quad(st_road, l0, rr0, rr1, l1, road_col)
+
+		# Garis putus-putus tengah jalan
+		if i % 2 == 0:
+			var cl0 := p0 - r0 * 0.22 + Vector3(0, 0.07, 0)
+			var cr0 := p0 + r0 * 0.22 + Vector3(0, 0.07, 0)
+			var cl1 := p1 - r1 * 0.22 + Vector3(0, 0.07, 0)
+			var cr1 := p1 + r1 * 0.22 + Vector3(0, 0.07, 0)
+			_add_quad(st_road, cl0, cr0, cr1, cl1, Color(0.95, 0.95, 0.98))
+
+		# Kerb kiri & kanan bergantian warna
+		var ccol: Color = curb_a if ((i / 2) % 2 == 0) else curb_b
+		var kl0 := p0 - r0 * (ROAD_HALF_WIDTH + curb_w) + Vector3(0, 0.08, 0)
+		var kl1 := p1 - r1 * (ROAD_HALF_WIDTH + curb_w) + Vector3(0, 0.08, 0)
+		_add_quad(st_curb, kl0, l0 + Vector3(0, 0.04, 0), l1 + Vector3(0, 0.04, 0), kl1, ccol)
+
+		var kr0 := p0 + r0 * (ROAD_HALF_WIDTH + curb_w) + Vector3(0, 0.08, 0)
+		var kr1 := p1 + r1 * (ROAD_HALF_WIDTH + curb_w) + Vector3(0, 0.08, 0)
+		_add_quad(st_curb, rr0 + Vector3(0, 0.04, 0), kr0, kr1, rr1 + Vector3(0, 0.04, 0), ccol)
+
+	st_road.generate_normals()
+	var road_mi := MeshInstance3D.new()
+	road_mi.mesh = st_road.commit()
+	var rmat := StandardMaterial3D.new()
+	rmat.vertex_color_use_as_albedo = true
+	rmat.roughness = 0.78
+	road_mi.material_override = rmat
+	add_child(road_mi)
+
+	st_curb.generate_normals()
+	var curb_mi := MeshInstance3D.new()
+	curb_mi.mesh = st_curb.commit()
+	var cmat := StandardMaterial3D.new()
+	cmat.vertex_color_use_as_albedo = true
+	cmat.roughness = 0.60
+	curb_mi.material_override = cmat
+	add_child(curb_mi)
+
+func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
+	st.set_color(col)
+	st.add_vertex(a)
+	st.set_color(col)
+	st.add_vertex(b)
+	st.set_color(col)
+	st.add_vertex(c)
+	st.set_color(col)
+	st.add_vertex(a)
+	st.set_color(col)
+	st.add_vertex(c)
+	st.set_color(col)
+	st.add_vertex(d)
+
+func _build_start_arch() -> void:
+	var p: Vector3 = points[0]
+	var t: Vector3 = tangents[0]
+	var arch := Node3D.new()
+	arch.position = p
+	arch.rotation.y = atan2(t.x, t.z)
+	add_child(arch)
+
+	var pillar_mat := StandardMaterial3D.new()
+	pillar_mat.albedo_color = Color(0.95, 0.24, 0.18)
+	pillar_mat.roughness = 0.45
+
+	var white_mat := StandardMaterial3D.new()
+	white_mat.albedo_color = Color(0.98, 0.98, 1.0)
+	var black_mat := StandardMaterial3D.new()
+	black_mat.albedo_color = Color(0.08, 0.09, 0.12)
+
+	for sx in [-ROAD_HALF_WIDTH - 1.2, ROAD_HALF_WIDTH + 1.2]:
+		var pil := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.1, 7.6, 1.1)
+		pil.mesh = bm
+		pil.position = Vector3(sx, 3.8, 0)
+		pil.material_override = pillar_mat
+		arch.add_child(pil)
+
+	var top_bar := MeshInstance3D.new()
+	var tbm := BoxMesh.new()
+	tbm.size = Vector3((ROAD_HALF_WIDTH + 1.8) * 2.0, 1.4, 1.2)
+	top_bar.mesh = tbm
+	top_bar.position = Vector3(0, 7.4, 0)
+	var gold_mat := StandardMaterial3D.new()
+	gold_mat.albedo_color = Color(1.0, 0.78, 0.14)
+	gold_mat.emission_enabled = true
+	gold_mat.emission = Color(1.0, 0.72, 0.10)
+	gold_mat.emission_energy_multiplier = 0.45
+	top_bar.material_override = gold_mat
+	arch.add_child(top_bar)
+
+	# Garis start/finish kotak-kotak hitam-putih di aspal
+	var cols: int = 12
+	var cell_w: float = (ROAD_HALF_WIDTH * 2.0) / float(cols)
+	for c_idx in range(cols):
+		for row in range(2):
+			var sq := MeshInstance3D.new()
+			var sqm := BoxMesh.new()
+			sqm.size = Vector3(cell_w, 0.05, 1.1)
+			sq.mesh = sqm
+			sq.position = Vector3(-ROAD_HALF_WIDTH + (float(c_idx) + 0.5) * cell_w, 0.09, (float(row) - 0.5) * 1.1)
+			sq.material_override = white_mat if ((c_idx + row) % 2 == 0) else black_mat
+			arch.add_child(sq)
+
+	var lbl := Label3D.new()
+	lbl.text = "START / FINISH"
+	lbl.position = Vector3(0, 7.45, 0.7)
+	lbl.font_size = 56
+	lbl.outline_size = 10
+	lbl.modulate = Color(1, 1, 1)
+	arch.add_child(lbl)
+
+func _build_boost_pads() -> void:
+	boost_pads.clear()
+	var pad_mat := StandardMaterial3D.new()
+	pad_mat.albedo_color = Color(0.14, 0.96, 0.62)
+	pad_mat.emission_enabled = true
+	pad_mat.emission = Color(0.12, 0.95, 0.55)
+	pad_mat.emission_energy_multiplier = 1.6
+
+	var indices: Array = [22, 54, 92, 128, 158]
+	for idx_val in indices:
+		var idx: int = int(idx_val) % SAMPLES
+		var pos: Vector3 = points[idx] + Vector3(0, 0.11, 0)
+		var tang: Vector3 = tangents[idx]
+		var pad := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(3.6, 0.06, 5.4)
+		pad.mesh = bm
+		pad.position = pos
+		pad.rotation.y = atan2(tang.x, tang.z)
+		pad.material_override = pad_mat
+		add_child(pad)
+		boost_pads.append({"pos": pos, "dir": tang, "radius": 3.4})
+
+func _build_item_boxes() -> void:
+	item_boxes.clear()
+	var row_indices: Array = [36, 78, 118, 152]
+	var offsets: Array = [-4.2, -1.4, 1.4, 4.2]
+	for idx_val in row_indices:
+		var idx: int = int(idx_val) % SAMPLES
+		var p: Vector3 = points[idx]
+		var r: Vector3 = rights[idx]
+		for off_val in offsets:
+			var bpos: Vector3 = p + r * float(off_val) + Vector3(0, 1.25, 0)
+			var box_node := Node3D.new()
+			box_node.position = bpos
+			if CrateGoldModel != null:
+				var m := CrateGoldModel.instantiate()
+				m.scale = Vector3(1.15, 1.15, 1.15)
+				box_node.add_child(m)
+			else:
+				var mi := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(1.2, 1.2, 1.2)
+				mi.mesh = bm
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = Color(1.0, 0.82, 0.14)
+				mat.emission_enabled = true
+				mat.emission = Color(1.0, 0.72, 0.12)
+				mat.emission_energy_multiplier = 0.85
+				mi.material_override = mat
+				box_node.add_child(mi)
+			var q_lbl := Label3D.new()
+			q_lbl.text = "?"
+			q_lbl.position = Vector3(0, 1.15, 0)
+			q_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			q_lbl.font_size = 56
+			q_lbl.outline_size = 10
+			q_lbl.modulate = Color(1.0, 0.94, 0.25)
+			box_node.add_child(q_lbl)
+			add_child(box_node)
+			item_boxes.append({"node": box_node, "pos": bpos, "cooldown": 0.0})
+
+func _build_roadside_props(col_a: Color, col_b: Color) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(track_id) + 77
+	var mat_a := StandardMaterial3D.new()
+	mat_a.albedo_color = col_a
+	mat_a.roughness = 0.82
+	var mat_b := StandardMaterial3D.new()
+	mat_b.albedo_color = col_b
+	mat_b.roughness = 0.78
+
+	var trunk_m := CylinderMesh.new()
+	trunk_m.top_radius = 0.45
+	trunk_m.bottom_radius = 0.65
+	trunk_m.height = 3.2
+	trunk_m.radial_segments = 6
+
+	var crown_m := SphereMesh.new()
+	crown_m.radius = 2.1
+	crown_m.height = 3.6
+	crown_m.radial_segments = 7
+	crown_m.rings = 5
+
+	for i in range(0, SAMPLES, 4):
+		var p: Vector3 = points[i]
+		var r: Vector3 = rights[i]
+		for side in [-1.0, 1.0]:
+			var dist: float = ROAD_HALF_WIDTH + rng.randf_range(5.5, 16.0)
+			var cand: Vector3 = p + r * (side * dist)
+			# Pastikan tidak terlalu dekat ke segmen jalan lain
+			var too_close: bool = false
+			for j in range(0, SAMPLES, 6):
+				if cand.distance_squared_to(points[j]) < 125.0:
+					too_close = true
+					break
+			if too_close:
+				continue
+			var sc: float = rng.randf_range(0.85, 1.45)
+			var tr := MeshInstance3D.new()
+			tr.mesh = trunk_m
+			tr.position = Vector3(cand.x, 1.6 * sc, cand.z)
+			tr.scale = Vector3(sc, sc, sc)
+			tr.material_override = mat_b
+			add_child(tr)
+			var cr := MeshInstance3D.new()
+			cr.mesh = crown_m
+			cr.position = Vector3(cand.x, 4.1 * sc, cand.z)
+			cr.scale = Vector3(sc, sc, sc)
+			cr.material_override = mat_a
+			add_child(cr)
+
+func _process(delta: float) -> void:
+	_anim_t += delta
+	for entry in item_boxes:
+		var box_node: Node3D = entry["node"]
+		var cd: float = float(entry["cooldown"])
+		if cd > 0.0:
+			cd = maxf(0.0, cd - delta)
+			entry["cooldown"] = cd
+			if box_node != null and is_instance_valid(box_node):
+				box_node.visible = (cd <= 0.0)
+		elif box_node != null and is_instance_valid(box_node):
+			box_node.rotation.y += delta * 2.2
+			var base_p: Vector3 = entry["pos"]
+			box_node.position.y = base_p.y + sin(_anim_t * 3.5 + base_p.x) * 0.22
+
+func get_start_grid_transform(grid_idx: int) -> Dictionary:
+	# Grid 2 kolom di belakang garis start (indeks 0)
+	var row: int = grid_idx / 2
+	var col: int = grid_idx % 2
+	var seg: int = (SAMPLES - 2 - row * 2) % SAMPLES
+	var side: float = -2.6 if col == 0 else 2.6
+	var pos: Vector3 = points[seg] + rights[seg] * side + Vector3(0, 0.15, 0)
+	var tang: Vector3 = tangents[seg]
+	return {"pos": pos, "yaw": atan2(tang.x, tang.z), "seg": seg}
+
+func project_position(pos: Vector3, hint_seg: int = -1) -> Dictionary:
+	var best_i: int = 0
+	var best_d2: float = INF
+	if hint_seg >= 0 and hint_seg < SAMPLES:
+		for off in range(-18, 19):
+			var i: int = (hint_seg + off + SAMPLES) % SAMPLES
+			var d2: float = Vector2(pos.x - points[i].x, pos.z - points[i].z).length_squared()
+			if d2 < best_d2:
+				best_d2 = d2
+				best_i = i
+	else:
+		for i in range(SAMPLES):
+			var d2: float = Vector2(pos.x - points[i].x, pos.z - points[i].z).length_squared()
+			if d2 < best_d2:
+				best_d2 = d2
+				best_i = i
+
+	var center: Vector3 = points[best_i]
+	var tang: Vector3 = tangents[best_i]
+	var rgt: Vector3 = rights[best_i]
+	var rel: Vector3 = pos - center
+	var lat: float = rel.x * rgt.x + rel.z * rgt.z
+	return {
+		"seg": best_i,
+		"progress": float(best_i) / float(SAMPLES),
+		"lateral": lat,
+		"center": center,
+		"tangent": tang,
+		"right": rgt,
+	}
