@@ -11,15 +11,16 @@ const MapLoader = preload("res://scripts/MapLoader.gd")
 const CinematicLensShader = preload("res://shaders/cinematic_lens.gdshader")
 
 const NUM_TEAMS: int = 4
-const MATCH_SECONDS: float = 600.0
 const BASE_MAX_HP: float = 500.0
 const FLAG_TOP_Y: float = 7.45
 const FLAG_BOT_Y: float = 4.40
 const MAX_CRATES: int = 40
 
-var match_time: float = MATCH_SECONDS
 var match_over: bool = false
 var match_started: bool = false
+var is_spectating: bool = false
+var _player_eliminated_prompt: bool = false
+var _spectate_target: Node3D = null
 var current_map: String = "island"
 var current_difficulty: String = "normal"
 var player_color_idx: int = 0   # indeks warna tim pemain (lihat TeamColors.gd)
@@ -675,6 +676,9 @@ func _setup_hud() -> void:
 	_hud.start_match_requested.connect(_start_new_match)
 	_hud.colors_changed.connect(_on_colors_changed)
 	_hud.restart_pressed.connect(func(): _start_new_match(current_map, current_difficulty))
+	_hud.spectate_pressed.connect(_on_spectate_pressed)
+	_hud.spectate_prev_pressed.connect(func(): _cycle_spectate(-1))
+	_hud.spectate_next_pressed.connect(func(): _cycle_spectate(1))
 
 func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, enemy_idx: int = -1) -> void:
 	if color_idx >= 0:
@@ -683,9 +687,11 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	_assign_team_colors()
 	current_map = map_key
 	current_difficulty = difficulty
-	match_time = MATCH_SECONDS
 	match_over = false
 	match_started = true
+	is_spectating = false
+	_player_eliminated_prompt = false
+	_spectate_target = null
 	base_hp = [500.0, 500.0, 500.0, 500.0]
 	team_alive = [true, true, true, true]
 	blue_order_attack = false
@@ -910,25 +916,34 @@ func _process(delta: float) -> void:
 	if match_over:
 		return
 
-	match_time = maxf(0.0, match_time - delta)
-	if match_time <= 0.0:
-		_finish_by_time()
-		return
-
 	_crate_timer -= delta
 	if _crate_timer <= 0.0:
 		_crate_timer = 1.7
 		_spawn_crate()
 
-	if _active_player != null and is_instance_valid(_active_player):
+	var cam_unit: Node3D = null
+	if is_spectating:
+		if _spectate_target == null or not is_instance_valid(_spectate_target) or _spectate_target.is_dead:
+			_pick_spectate_target(0)
+		cam_unit = _spectate_target
+	elif _active_player != null and is_instance_valid(_active_player):
+		cam_unit = _active_player
+	elif _player_eliminated_prompt:
+		if _spectate_target == null or not is_instance_valid(_spectate_target) or _spectate_target.is_dead:
+			_pick_spectate_target(0)
+		cam_unit = _spectate_target
+
+	if cam_unit != null and is_instance_valid(cam_unit):
 		var shake_off := Vector3(
 			randf_range(-_shake_strength, _shake_strength),
 			randf_range(-_shake_strength * 0.6, _shake_strength * 0.6),
 			randf_range(-_shake_strength, _shake_strength)
 		)
-		var pp := _active_player.global_position
+		var pp: Vector3 = cam_unit.global_position
 		_cam_ground = lerpf(_cam_ground, pp.y, minf(1.0, 3.0 * delta))
-		var target_cam := Vector3(pp.x, 21.0 + _cam_ground * 0.7, pp.z + 17.5) + shake_off
+		var cam_h: float = 24.0 if is_spectating else 21.0
+		var cam_z: float = 20.0 if is_spectating else 17.5
+		var target_cam := Vector3(pp.x, cam_h + _cam_ground * 0.7, pp.z + cam_z) + shake_off
 		if _cam_snap:
 			_camera.position = target_cam
 			_cam_snap = false
@@ -943,7 +958,6 @@ func _process(delta: float) -> void:
 		ammo = _active_player.ammo
 
 	_hud.update_hud(
-		match_time,
 		base_hp,
 		_unit_counts(),
 		weapon_name,
@@ -968,9 +982,10 @@ func _unit_counts() -> Array:
 func _push_radar_snapshot() -> void:
 	var p_pos := Vector2.ZERO
 	var p_face := Vector2(0.0, -1.0)
-	if _active_player != null and is_instance_valid(_active_player):
-		p_pos = Vector2(_active_player.global_position.x, _active_player.global_position.z)
-		var f3: Vector3 = _active_player._facing
+	var focus_u: Node3D = _spectate_target if is_spectating else _active_player
+	if focus_u != null and is_instance_valid(focus_u):
+		p_pos = Vector2(focus_u.global_position.x, focus_u.global_position.z)
+		var f3: Vector3 = focus_u._facing
 		if f3.length_squared() > 0.001:
 			p_face = Vector2(f3.x, f3.z).normalized()
 	var udata: Array = []
@@ -981,7 +996,7 @@ func _push_radar_snapshot() -> void:
 				"z": u.global_position.z,
 				"team": u.team,
 				"tank": u.is_tank,
-				"player": u == _active_player,
+				"player": u == focus_u,
 			})
 	var cdata: Array = []
 	for c in get_tree().get_nodes_in_group("crates"):
@@ -1280,23 +1295,77 @@ func _spawn_explosion(pos: Vector3) -> void:
 func _check_victory() -> void:
 	if match_over:
 		return
-	if not bool(team_alive[0]):
-		_finish_match("MARKAS HANCUR - KALAH!", false)
-		return
-	var alive := 0
+	var alive_list: Array = []
 	for t in range(NUM_TEAMS):
 		if bool(team_alive[t]):
-			alive += 1
-	if alive <= 1:
-		_finish_match("KEMENANGAN TIM %s!" % TeamColors.color_name(player_color_idx).to_upper(), true)
+			alive_list.append(t)
 
-func _finish_by_time() -> void:
-	var best_other: float = 0.0
-	for t in range(1, NUM_TEAMS):
-		if bool(team_alive[t]):
-			best_other = maxf(best_other, float(base_hp[t]))
-	var won: bool = bool(team_alive[0]) and float(base_hp[0]) >= best_other
-	_finish_match("MENANG!" if won else "KALAH!", won)
+	# Last Base Standing: jika tinggal 1 (atau 0) markas berdiri, pertandingan berakhir!
+	if alive_list.size() <= 1:
+		var winner_t: int = int(alive_list[0]) if alive_list.size() == 1 else 0
+		var win_name: String = TeamColors.color_name(int(team_color_idx[winner_t])).to_upper()
+		if winner_t == 0 and bool(team_alive[0]):
+			_finish_match("KEMENANGAN TIM %s!" % win_name, true)
+		else:
+			_finish_match("TIM %s MENANG!" % win_name, false)
+		return
+
+	# Jika markas player hancur tapi masih ada >= 2 tim bertarung -> tawarkan Spectator / Lobi / Main Lagi
+	if not bool(team_alive[0]) and not is_spectating and not _player_eliminated_prompt:
+		_player_eliminated_prompt = true
+		_active_player = null
+		play_sfx("defeat", 0.5)
+		if _hud != null:
+			_hud.show_match_result("MARKAS HANCUR - KALAH!", true)
+
+func _alive_units_list() -> Array:
+	var out: Array = []
+	for u in get_tree().get_nodes_in_group("units"):
+		if is_instance_valid(u) and not u.is_dead:
+			out.append(u)
+	return out
+
+func _pick_spectate_target(step: int) -> void:
+	var units: Array = _alive_units_list()
+	if units.is_empty():
+		_spectate_target = null
+		return
+	var idx: int = units.find(_spectate_target)
+	if idx < 0:
+		idx = 0
+	else:
+		idx = (idx + step + units.size()) % units.size()
+	_spectate_target = units[idx]
+	_sync_spectator_hud()
+
+func _sync_spectator_hud() -> void:
+	if not is_spectating or _hud == null:
+		return
+	if _spectate_target == null or not is_instance_valid(_spectate_target):
+		_hud.set_spectator_target_info("MENUNGGU UNIT...", Color(0.2, 0.85, 1.0))
+		return
+	var t_id: int = clampi(int(_spectate_target.team), 0, NUM_TEAMS - 1)
+	var cname: String = TeamColors.short_name(int(team_color_idx[t_id])).to_upper()
+	var role: String = " (TANK)" if _spectate_target.is_tank else ""
+	var col: Color = get_team_palette(t_id)["main"]
+	_hud.set_spectator_target_info("TIM %s%s" % [cname, role], col)
+
+func _on_spectate_pressed() -> void:
+	if match_over or not match_started:
+		return
+	is_spectating = true
+	_player_eliminated_prompt = false
+	_pick_spectate_target(0)
+	play_sfx("switch")
+	if _hud != null:
+		_hud.set_spectator_mode(true)
+		_sync_spectator_hud()
+
+func _cycle_spectate(step: int) -> void:
+	if not is_spectating or match_over:
+		return
+	_pick_spectate_target(step)
+	play_sfx("switch")
 
 func on_unit_died(unit: Node3D) -> void:
 	if match_over or not match_started:
@@ -1374,6 +1443,9 @@ func _on_bgm_toggled() -> void:
 func _on_menu_requested() -> void:
 	match_started = false
 	match_over = false
+	is_spectating = false
+	_player_eliminated_prompt = false
+	_spectate_target = null
 	if _sfx != null and _sfx.has_method("set_bgm_active"):
 		_sfx.set_bgm_active(false)
 	_clear_node_children(_entities_root)
@@ -1385,8 +1457,11 @@ func show_banner(msg: String) -> void:
 
 func _finish_match(title: String, player_won: bool) -> void:
 	match_over = true
+	is_spectating = false
+	_player_eliminated_prompt = false
+	_spectate_target = null
 	if _sfx != null and _sfx.has_method("set_bgm_active"):
 		_sfx.set_bgm_active(false)
 	play_sfx("victory" if player_won else "defeat", 1.0)
 	if _hud != null:
-		_hud.show_match_result(title)
+		_hud.show_match_result(title, false)

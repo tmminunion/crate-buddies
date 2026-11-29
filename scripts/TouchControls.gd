@@ -15,6 +15,9 @@ signal menu_requested
 signal start_match_requested(map_name: String, difficulty: String, color_idx: int, enemy_idx: int)
 signal colors_changed(player_idx: int, enemy_idx: int)
 signal restart_pressed
+signal spectate_pressed
+signal spectate_prev_pressed
+signal spectate_next_pressed
 
 var joystick_vector: Vector2 = Vector2.ZERO
 var _menu_open: bool = true
@@ -54,8 +57,11 @@ var _radar_units: Array = []
 var _radar_crates: Array = []
 
 var _team_grid: GridContainer
-var _timer_label: Label
 var _team_pills: Array = []
+var _spectating: bool = false
+var _spectate_btn: Button
+var _spec_bar: PanelContainer
+var _spec_target_label: Label
 var _weapon_label: Label
 var _banner_label: Label
 var _settings_btn: Button
@@ -141,7 +147,7 @@ func _reposition_layout() -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	if _menu_open or _settings_open or (_end_center != null and _end_center.visible):
+	if _menu_open or _settings_open or _spectating or (_end_center != null and _end_center.visible):
 		return
 	# Animate futuristic radar sweep & pulse
 	_radar_sweep_angle = fmod(_radar_sweep_angle + delta * 1.9, TAU)
@@ -168,16 +174,6 @@ func _build_hud() -> void:
 		_restyle_pill(pl, _team_cols[ti])
 		_team_grid.add_child(pl)
 		_team_pills.append(pl)
-
-	# Match timer centered independently at top-center
-	_timer_label = _make_pill_label("05:00", Color(0.08, 0.1, 0.16, 0.9))
-	_timer_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_timer_label.offset_left = -64
-	_timer_label.offset_right = 64
-	_timer_label.offset_top = 14
-	_timer_label.offset_bottom = 58
-	_timer_label.add_theme_font_size_override("font_size", 24)
-	add_child(_timer_label)
 
 	# Weapon status pill at top-right (left of gear icon)
 	_weapon_label = _make_pill_label("SENJATA: TANGAN", Color(0.12, 0.15, 0.24, 0.88))
@@ -269,8 +265,8 @@ func _build_hud() -> void:
 	_banner_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_banner_label.offset_left = -255
 	_banner_label.offset_right = 255
-	_banner_label.offset_top = 68
-	_banner_label.offset_bottom = 110
+	_banner_label.offset_top = 16
+	_banner_label.offset_bottom = 58
 	_banner_label.visible = false
 	add_child(_banner_label)
 
@@ -319,18 +315,85 @@ func _build_hud() -> void:
 
 	var end_btns := HBoxContainer.new()
 	end_btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	end_btns.add_theme_constant_override("separation", 16)
+	end_btns.add_theme_constant_override("separation", 14)
 	vbox.add_child(end_btns)
 
-	var restart_btn := _make_action_btn("Main lagi", COL_GREEN, 22)
-	restart_btn.custom_minimum_size = Vector2(200, 58)
+	_spectate_btn = _make_action_btn("Tonton Game", Color(0.08, 0.64, 0.84), 20)
+	_spectate_btn.custom_minimum_size = Vector2(195, 58)
+	_spectate_btn.visible = false
+	_spectate_btn.pressed.connect(func(): spectate_pressed.emit())
+	end_btns.add_child(_spectate_btn)
+
+	var restart_btn := _make_action_btn("Main lagi", COL_GREEN, 20)
+	restart_btn.custom_minimum_size = Vector2(175, 58)
 	restart_btn.pressed.connect(func(): _run_with_loading("Menyiapkan ronde baru", func(): restart_pressed.emit()))
 	end_btns.add_child(restart_btn)
 
-	var back_menu_btn := _make_action_btn("Kembali ke lobi", Color(0.24, 0.44, 0.92), 20)
-	back_menu_btn.custom_minimum_size = Vector2(230, 58)
+	var back_menu_btn := _make_action_btn("Kembali ke lobi", Color(0.24, 0.44, 0.92), 19)
+	back_menu_btn.custom_minimum_size = Vector2(205, 58)
 	back_menu_btn.pressed.connect(func(): menu_requested.emit())
 	end_btns.add_child(back_menu_btn)
+
+	# Modern floating Spectator Control Bar (bottom-center)
+	_spec_bar = PanelContainer.new()
+	_spec_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_spec_bar.offset_left = -320
+	_spec_bar.offset_right = 320
+	_spec_bar.offset_top = -104
+	_spec_bar.offset_bottom = -18
+	var spec_sb := _box(Color(0.04, 0.08, 0.16, 0.92), 22, Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.72), 2)
+	spec_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.48)
+	spec_sb.shadow_size = 18
+	spec_sb.shadow_offset = Vector2(0, 6)
+	spec_sb.content_margin_left = 16
+	spec_sb.content_margin_right = 16
+	spec_sb.content_margin_top = 8
+	spec_sb.content_margin_bottom = 10
+	_spec_bar.add_theme_stylebox_override("panel", spec_sb)
+	_spec_bar.visible = false
+	add_child(_spec_bar)
+
+	var spec_v := VBoxContainer.new()
+	spec_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	spec_v.add_theme_constant_override("separation", 6)
+	_spec_bar.add_child(spec_v)
+
+	var spec_tag := Label.new()
+	spec_tag.text = "MODE SPECTATOR  ·  MENONTON PERTANDINGAN"
+	spec_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	spec_tag.add_theme_font_size_override("font_size", 11)
+	spec_tag.add_theme_color_override("font_color", COL_CYAN)
+	spec_v.add_child(spec_tag)
+
+	var spec_row := HBoxContainer.new()
+	spec_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	spec_row.add_theme_constant_override("separation", 10)
+	spec_v.add_child(spec_row)
+
+	var prev_btn := _make_action_btn("◀", Color(0.16, 0.24, 0.40, 0.95), 18)
+	prev_btn.custom_minimum_size = Vector2(48, 42)
+	prev_btn.pressed.connect(func(): spectate_prev_pressed.emit())
+	spec_row.add_child(prev_btn)
+
+	_spec_target_label = _make_pill_label("MENONTON: TIM", Color(0.14, 0.54, 1.0))
+	_spec_target_label.custom_minimum_size = Vector2(210, 40)
+	_spec_target_label.add_theme_font_size_override("font_size", 15)
+	spec_row.add_child(_spec_target_label)
+
+	var next_btn := _make_action_btn("▶", Color(0.16, 0.24, 0.40, 0.95), 18)
+	next_btn.custom_minimum_size = Vector2(48, 42)
+	next_btn.pressed.connect(func(): spectate_next_pressed.emit())
+	spec_row.add_child(next_btn)
+
+	var spec_restart := _make_action_btn("Main Lagi", COL_GREEN, 15)
+	spec_restart.custom_minimum_size = Vector2(108, 42)
+	spec_restart.pressed.connect(func(): _run_with_loading("Menyiapkan ronde baru", func(): restart_pressed.emit()))
+	spec_row.add_child(spec_restart)
+
+	var spec_lobby := _make_action_btn("Lobi", Color(0.24, 0.44, 0.92), 15)
+	spec_lobby.custom_minimum_size = Vector2(82, 42)
+	spec_lobby.pressed.connect(func(): menu_requested.emit())
+	spec_row.add_child(spec_lobby)
 
 func _build_setup_menu() -> void:
 	_setup_dim = ColorRect.new()
@@ -607,10 +670,12 @@ func set_menu_visible(vis: bool) -> void:
 	_setup_dim.visible = vis
 	_end_center.visible = false
 	_end_dim.visible = false
+	_spectating = false
 	_team_grid.visible = not vis
-	_timer_label.visible = not vis
 	_settings_btn.visible = not vis
 	_weapon_label.visible = not vis
+	if _spec_bar != null:
+		_spec_bar.visible = false
 	if vis:
 		if _lobby_menu != null:
 			if _menu_shown_once:
@@ -622,6 +687,29 @@ func set_menu_visible(vis: bool) -> void:
 			_pop_in(_setup_panel)
 		_reset_touch_states()
 	queue_redraw()
+
+func set_spectator_mode(enabled: bool, target_text: String = "", accent: Color = COL_CYAN) -> void:
+	_spectating = enabled
+	if enabled:
+		_end_center.visible = false
+		_end_dim.visible = false
+		_set_settings_open(false)
+		_reset_touch_states()
+	if _weapon_label != null:
+		_weapon_label.visible = (not _menu_open) and (not enabled)
+	if _spec_bar != null:
+		_spec_bar.visible = enabled and (not _menu_open)
+		if enabled:
+			_pop_in(_spec_bar)
+	if target_text != "":
+		set_spectator_target_info(target_text, accent)
+	queue_redraw()
+
+func set_spectator_target_info(target_text: String, accent: Color) -> void:
+	if _spec_target_label == null:
+		return
+	_spec_target_label.text = target_text
+	_restyle_pill(_spec_target_label, accent)
 
 func set_muted(is_muted: bool) -> void:
 	_mute_btn.text = "SFX: OFF" if is_muted else "SFX: ON"
@@ -1054,23 +1142,21 @@ func _draw() -> void:
 	if _menu_open:
 		return
 
-	# 1. Virtual Joystick (Bottom-Left)
-	draw_circle(_joy_center, _joy_radius, Color(0.06, 0.1, 0.18, 0.48))
-	draw_arc(_joy_center, _joy_radius, 0.0, TAU, 36, Color(0.0, 0.9, 1.0, 0.72), 3.0)
-	draw_circle(_joy_knob_pos, 34.0, Color(0.0, 0.9, 1.0, 0.82))
-	draw_circle(_joy_knob_pos, 18.0, Color(1.0, 1.0, 1.0, 0.6))
+	if not _spectating:
+		# 1. Virtual Joystick (Bottom-Left)
+		draw_circle(_joy_center, _joy_radius, Color(0.06, 0.1, 0.18, 0.48))
+		draw_arc(_joy_center, _joy_radius, 0.0, TAU, 36, Color(0.0, 0.9, 1.0, 0.72), 3.0)
+		draw_circle(_joy_knob_pos, 34.0, Color(0.0, 0.9, 1.0, 0.82))
+		draw_circle(_joy_knob_pos, 18.0, Color(1.0, 1.0, 1.0, 0.6))
 
-	# 2. Circular Multi-Touch Action Buttons (Bottom-Right)
-	if _end_center == null or not _end_center.visible:
-		_draw_round_action_buttons()
+		# 2. Circular Multi-Touch Action Buttons (Bottom-Right)
+		if _end_center == null or not _end_center.visible:
+			_draw_round_action_buttons()
 
 	# 3. Futuristic Circular Player-Following Radar with N/S/W/E (Top-Right)
 	_draw_futuristic_radar()
 
-func update_hud(time_left: float, base_hp: Array, unit_counts: Array, weapon_name: String, ammo: int, order_attack: bool) -> void:
-	var mins := int(time_left) / 60
-	var secs := int(time_left) % 60
-	_timer_label.text = "%02d:%02d" % [mins, secs]
+func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: int, order_attack: bool) -> void:
 	for t in range(_team_pills.size()):
 		var hp_v: float = float(base_hp[t]) if t < base_hp.size() else 0.0
 		var un_v: int = int(unit_counts[t]) if t < unit_counts.size() else 0
@@ -1098,14 +1184,20 @@ func show_banner(msg: String) -> void:
 	tw.tween_interval(2.0)
 	tw.tween_callback(func(): _banner_label.visible = false)
 
-func show_match_result(title: String) -> void:
+func show_match_result(title: String, can_spectate: bool = false) -> void:
 	_set_settings_open(false)
 	_reset_touch_states()
+	_spectating = false
+	if _spec_bar != null:
+		_spec_bar.visible = false
+	_end_kicker.text = "Markas kamu telah hancur" if can_spectate else "Pertandingan selesai"
 	_end_title.text = title
-	var lost := title.contains("KALAH")
+	var lost := title.contains("KALAH") or can_spectate
 	var accent := COL_RED if lost else COL_GOLD
 	_end_title.add_theme_color_override("font_color", accent)
 	_end_panel.add_theme_stylebox_override("panel", _glass_style(accent))
+	if _spectate_btn != null:
+		_spectate_btn.visible = can_spectate
 	_end_dim.visible = true
 	_end_center.visible = true
 	_pop_in(_end_panel)
