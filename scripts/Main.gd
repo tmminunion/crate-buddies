@@ -35,6 +35,8 @@ var _npc_spawn_timer: float = 14.0
 var _boss_spawn_timer: float = 22.0
 var current_map: String = "island"
 var current_difficulty: String = "normal"
+var match_mode: String = "tdm"          # "tdm" | "br" (dikirim dari lobi)
+var match_options: Dictionary = {}      # aturan mode: BR -> zone / loot / respawn
 var player_color_idx: int = 0   # indeks warna tim pemain (lihat TeamColors.gd)
 var enemy_color_idx: int = 1    # warna tim lawan utama, otomatis berbeda dari pemain
 var team_color_idx: Array = [0, 1, 2, 3]   # warna tiap tim (4 markas)
@@ -716,6 +718,10 @@ func _setup_hud() -> void:
 	_hud.menu_requested.connect(_on_menu_requested)
 	_hud.start_match_requested.connect(_start_new_match)
 	_hud.colors_changed.connect(_on_colors_changed)
+	_hud.match_options_changed.connect(func(mode_id: String, opts: Dictionary):
+		match_mode = mode_id
+		match_options = opts
+	)
 	_hud.restart_pressed.connect(func(): _start_new_match(current_map, current_difficulty))
 	_hud.spectate_pressed.connect(_on_spectate_pressed)
 	_hud.spectate_prev_pressed.connect(func(): _cycle_spectate(-1))

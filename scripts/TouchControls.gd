@@ -14,6 +14,7 @@ signal bgm_toggled
 signal menu_requested
 signal start_match_requested(map_name: String, difficulty: String, color_idx: int, enemy_idx: int)
 signal colors_changed(player_idx: int, enemy_idx: int)
+signal match_options_changed(mode_id: String, options: Dictionary)
 signal restart_pressed
 signal spectate_pressed
 signal spectate_prev_pressed
@@ -427,6 +428,7 @@ func _build_setup_menu() -> void:
 	_lobby_menu = LobbyScript.new()
 	_setup_panel.add_child(_lobby_menu)
 	_lobby_menu.colors_changed.connect(func(p: int, e: int): colors_changed.emit(p, e))
+	_lobby_menu.mode_options.connect(func(mode_id: String, opts: Dictionary): match_options_changed.emit(mode_id, opts))
 	_lobby_menu.start_requested.connect(func(map_key: String, diff: String, p: int, e: int):
 		var map_name: String = String(MapLoader.load_map(map_key)["menu"]["name"])
 		_run_with_loading("Memuat arena " + map_name, func(): start_match_requested.emit(map_key, diff, p, e))
