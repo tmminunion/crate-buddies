@@ -7,6 +7,11 @@ const UiTheme = preload("res://scripts/UiTheme.gd")
 const ModeRegistry = preload("res://scripts/ModeRegistry.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
+const MenuBackdrop = preload("res://scripts/MenuBackdrop.gd")
+const NEON: Color = Color(0.18, 0.86, 1.0)
+const CARD_W: float = 316.0
+const CARD_H: float = 384.0
+const CARD_GAP: float = 16.0
 
 signal colors_changed(player_idx: int, enemy_idx: int)
 signal start_requested(map_key: String, difficulty: String, player_idx: int, enemy_idx: int)
@@ -28,6 +33,8 @@ var _mode_dots: Array = []
 var _selected_mode_idx: int = 0
 var _scroll_tween: Tween = null
 var _lobbies: Dictionary = {}   # mode_id -> Control (di-instantiate otomatis dari ModeRegistry)
+var _backdrop: Control = null   # latar layar penuh futuristik (tanpa peta 3D)
+var _is_3d_off: bool = false    # render 3D dimatikan selagi menu tampil (hemat baterai)
 
 
 # ---------------------------------------------------------------- Latar Poster Mode (Gradient + Efek Dinamis)
@@ -119,10 +126,14 @@ class ModePosterArt extends Control:
 
 # ---------------------------------------------------------------- Setup & Routing
 func _ready() -> void:
+	_install_backdrop()
 	_home = _build_home()
 	add_child(_home)
 	_build_registered_lobbies()
 	show_home()
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	_on_viewport_resized()
+	set_process(true)
 
 func _build_registered_lobbies() -> void:
 	_lobbies.clear()
@@ -157,6 +168,7 @@ func _on_lobby_start_requested(mode_id: String, opts: Dictionary) -> void:
 
 func show_home() -> void:
 	_home.visible = true
+	_apply_panel_size()
 	for k in _lobbies.keys():
 		(_lobbies[k] as Control).visible = false
 	_hint.text = "Geser kartu atau ketuk mode untuk mulai bertempur / balapan!"
@@ -165,6 +177,7 @@ func show_home() -> void:
 
 func show_lobby() -> void:
 	_home.visible = false
+	_apply_panel_size()
 	var opened: bool = false
 	for k in _lobbies.keys():
 		var vis: bool = (String(k) == _mode_id)
@@ -187,14 +200,18 @@ func _open_mode(mode_id: String) -> void:
 # ---------------------------------------------------------------- BERANDA (HERO POSTER CAROUSEL)
 func _build_home() -> Control:
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 10)
+	root.add_theme_constant_override("separation", 12)
+	root.alignment = BoxContainer.ALIGNMENT_CENTER
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 12)
 	root.add_child(header)
 
 	var prof_chip := PanelContainer.new()
-	prof_chip.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_CARD, 18, UiTheme.COL_OUTLINE, 3, 5, 8))
+	var chip_sb: StyleBoxFlat = _neon_box(Color(0.05, 0.09, 0.20, 0.92), 14, Color(NEON.r, NEON.g, NEON.b, 0.8), 2, 0.4)
+	chip_sb.set_content_margin_all(8)
+	prof_chip.add_theme_stylebox_override("panel", chip_sb)
 	header.add_child(prof_chip)
 	var ph := HBoxContainer.new()
 	ph.add_theme_constant_override("separation", 8)
@@ -211,7 +228,7 @@ func _build_home() -> Control:
 	_home_color_label = UiTheme.pill("BIRU DONGKER", Color(0.09, 0.20, 0.50), Color(1, 1, 1))
 	ph.add_child(_home_color_label)
 
-	var title := UiTheme.label("THE CUP TIP", 40, UiTheme.COL_GOLD, 10)
+	var title := UiTheme.label("THE CUP TIP", 46, UiTheme.COL_GOLD, 10)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
 	title.add_theme_constant_override("shadow_offset_y", 4)
@@ -223,25 +240,34 @@ func _build_home() -> Control:
 	right_pills.add_child(UiTheme.pill("OFFLINE · AI", UiTheme.COL_GREEN, Color(1, 1, 1)))
 	right_pills.add_child(UiTheme.pill("%d MODE" % ModeRegistry.MODES.size(), Color(0.22, 0.30, 0.48), UiTheme.COL_GOLD))
 
+	var sec_row := HBoxContainer.new()
+	sec_row.add_theme_constant_override("separation", 14)
+	sec_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	root.add_child(sec_row)
+	sec_row.add_child(_fx_line())
+	var sec_lbl: Label = UiTheme.label("MODE GAME", 26, NEON, 6)
+	sec_row.add_child(sec_lbl)
+	sec_row.add_child(_fx_line())
+
 	var car_row := HBoxContainer.new()
-	car_row.add_theme_constant_override("separation", 8)
+	car_row.add_theme_constant_override("separation", 12)
 	root.add_child(car_row)
 
-	var prev_btn := UiTheme.btn("◀", Color(0.18, 0.26, 0.44), 22, Vector2(44, 88))
+	var prev_btn := _fx_btn("◀", Color(0.05, 0.11, 0.24), 40, Vector2(76, 136), NEON)
 	prev_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	prev_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx - 1))
 	car_row.add_child(prev_btn)
 
 	_carousel_scroll = ScrollContainer.new()
 	_carousel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_carousel_scroll.custom_minimum_size = Vector2(948, 368)
+	_carousel_scroll.custom_minimum_size = Vector2(900, CARD_H + 26.0)
 	_carousel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_carousel_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_carousel_scroll.scroll_deadzone = 12
 	car_row.add_child(_carousel_scroll)
 
 	var track := HBoxContainer.new()
-	track.add_theme_constant_override("separation", 16)
+	track.add_theme_constant_override("separation", int(CARD_GAP))
 	track.alignment = BoxContainer.ALIGNMENT_CENTER
 	_carousel_scroll.add_child(track)
 
@@ -259,7 +285,7 @@ func _build_home() -> Control:
 	pad_r.custom_minimum_size = Vector2(6, 0)
 	track.add_child(pad_r)
 
-	var next_btn := UiTheme.btn("▶", Color(0.18, 0.26, 0.44), 22, Vector2(44, 88))
+	var next_btn := _fx_btn("▶", Color(0.05, 0.11, 0.24), 40, Vector2(76, 136), NEON)
 	next_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	next_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx + 1))
 	car_row.add_child(next_btn)
@@ -276,7 +302,7 @@ func _build_home() -> Control:
 	for i in range(ModeRegistry.MODES.size()):
 		var dot := Button.new()
 		dot.focus_mode = Control.FOCUS_NONE
-		dot.custom_minimum_size = Vector2(28, 10)
+		dot.custom_minimum_size = Vector2(32, 12)
 		var idx_cap: int = i
 		dot.pressed.connect(func(): _select_mode_card(idx_cap))
 		dots_row.add_child(dot)
@@ -290,9 +316,9 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	var is_open: bool = bool(m["open"])
 	var accent: Color = m["accent"]
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(298, 356)
+	card.custom_minimum_size = Vector2(CARD_W, CARD_H)
 	card.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-	card.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.06, 0.10, 0.20), 22, UiTheme.COL_OUTLINE, 4, 8, 0))
+	card.add_theme_stylebox_override("panel", _neon_box(Color(0.05, 0.08, 0.17), 16, Color(0.22, 0.30, 0.46), 2, 0.0))
 
 	var layer := Control.new()
 	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -363,13 +389,13 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(spacer)
 
-	var title_l := UiTheme.label(String(m["name"]), 27, Color(1, 1, 1) if is_open else Color(0.84, 0.88, 0.96), 8)
+	var title_l := UiTheme.label(String(m["name"]), 30, Color(1, 1, 1) if is_open else Color(0.84, 0.88, 0.96), 8)
 	title_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
 	title_l.add_theme_constant_override("shadow_offset_y", 3)
 	title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(title_l)
 
-	var sub_l := UiTheme.label(String(m["sub"]), 12, Color(0.92, 0.96, 1.0) if is_open else UiTheme.COL_MUTED, 4)
+	var sub_l := UiTheme.label(String(m["sub"]), 14, Color(0.92, 0.96, 1.0) if is_open else UiTheme.COL_MUTED, 4)
 	sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(sub_l)
@@ -378,9 +404,10 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	var mode_clean_name: String = String(m["name"]).replace("\n", " ")
 	var cta_btn: Button
 	if is_open:
-		cta_btn = UiTheme.btn("MAIN ▶", UiTheme.COL_GOLD if idx == 0 else UiTheme.COL_GREEN, 18, Vector2(180, 44))
+		var cta_col: Color = UiTheme.COL_GOLD if idx == 0 else UiTheme.COL_GREEN
+		cta_btn = _fx_btn("MAIN ▶", cta_col.darkened(0.18), 24, Vector2(224, 62), cta_col.lightened(0.3))
 	else:
-		cta_btn = UiTheme.btn("SEGERA HADIR", Color(0.20, 0.24, 0.34), 15, Vector2(180, 42))
+		cta_btn = _fx_btn("SEGERA HADIR", Color(0.12, 0.15, 0.24), 18, Vector2(224, 54), Color(0.40, 0.46, 0.60))
 	cta_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cta_btn.pressed.connect(func():
 		_select_mode_card(idx)
@@ -413,7 +440,8 @@ func _select_mode_card(idx: int) -> void:
 	_selected_mode_idx = clampi(idx, 0, _mode_cards.size() - 1)
 	_refresh_carousel()
 	if _carousel_scroll != null:
-		var target_x: float = maxf(0.0, float(_selected_mode_idx) * 314.0 - 160.0)
+		var vis_w: float = _carousel_scroll.size.x if _carousel_scroll.size.x > 100.0 else 900.0
+		var target_x: float = maxf(0.0, 6.0 + float(_selected_mode_idx) * (CARD_W + CARD_GAP) + CARD_W * 0.5 - vis_w * 0.5)
 		if _scroll_tween != null and _scroll_tween.is_valid():
 			_scroll_tween.kill()
 		_scroll_tween = create_tween()
@@ -428,11 +456,10 @@ func _refresh_carousel() -> void:
 		var m: Dictionary = entry["mode"]
 		var sel: bool = (i == _selected_mode_idx)
 		var is_open: bool = bool(m["open"])
-		var border_col: Color = Color(1.0, 1.0, 1.0) if (sel and is_open) else (UiTheme.COL_GOLD if sel else UiTheme.COL_OUTLINE)
-		var sb := UiTheme.comic_box(Color(0.06, 0.10, 0.20), 22, border_col, 5 if sel else 3, 9 if sel else 7, 0)
+		var acc: Color = m["accent"]
+		var border_col: Color = acc.lightened(0.35) if (sel and is_open) else (UiTheme.COL_GOLD if sel else Color(0.22, 0.30, 0.46))
+		var sb: StyleBoxFlat = _neon_box(Color(0.05, 0.08, 0.17), 16, border_col, 4 if sel else 2, 0.9 if (sel and is_open) else (0.5 if sel else 0.0))
 		if sel:
-			var glow: Color = m["accent"]
-			sb.shadow_color = Color(glow.r, glow.g, glow.b, 0.55)
 			sb.shadow_size = 16
 		card.add_theme_stylebox_override("panel", sb)
 		var mid: String = String(m["id"])
@@ -446,7 +473,7 @@ func _refresh_carousel() -> void:
 	for i in range(_mode_dots.size()):
 		var dot: Button = _mode_dots[i]
 		var sel: bool = (i == _selected_mode_idx)
-		dot.custom_minimum_size = Vector2(36 if sel else 14, 10)
+		dot.custom_minimum_size = Vector2(48 if sel else 18, 12)
 		var dsb := StyleBoxFlat.new()
 		dsb.bg_color = UiTheme.COL_GOLD if sel else Color(1, 1, 1, 0.25)
 		dsb.set_corner_radius_all(5)
@@ -471,3 +498,81 @@ func _refresh() -> void:
 		var lob: Control = _lobbies[k]
 		if lob.has_method("sync_state"):
 			lob.sync_state(_state)
+
+
+# ---------------------------------------------------------------- Latar layar penuh & gaya futuristik
+func _install_backdrop() -> void:
+	_backdrop = MenuBackdrop.new()
+	_backdrop.top_level = true   # lepas dari tata letak panel: menutupi seluruh layar
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_backdrop)
+	move_child(_backdrop, 0)
+
+func _on_viewport_resized() -> void:
+	if _backdrop != null:
+		_backdrop.position = Vector2.ZERO
+		_backdrop.size = get_viewport_rect().size
+	_apply_panel_size()
+
+# beranda memakai hampir seluruh layar; lobi mode tetap selebar semula (1120)
+func _apply_panel_size() -> void:
+	var par := get_parent() as Control
+	if par == null or _home == null:
+		return
+	var vs: Vector2 = get_viewport_rect().size
+	if _home.visible:
+		par.custom_minimum_size = Vector2(maxf(1120.0, vs.x - 56.0), maxf(0.0, vs.y - 28.0))
+	else:
+		par.custom_minimum_size = Vector2(1120.0, 0.0)
+
+# render 3D dimatikan selama menu terlihat (latar sudah tidak perlu peta), nyala lagi otomatis saat menu hilang
+func _process(_delta: float) -> void:
+	var want_off: bool = is_visible_in_tree()
+	if want_off != _is_3d_off:
+		_is_3d_off = want_off
+		var vp := get_viewport()
+		if vp != null:
+			vp.disable_3d = want_off
+
+func _exit_tree() -> void:
+	if _is_3d_off:
+		_is_3d_off = false
+		var vp := get_viewport()
+		if vp != null:
+			vp.disable_3d = false
+
+func _neon_box(bg: Color, radius: int, border: Color, bw: int, glow: float) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.border_color = border
+	sb.set_border_width_all(bw)
+	sb.shadow_color = Color(border.r, border.g, border.b, glow * 0.6)
+	sb.shadow_size = 10 if glow > 0.0 else 0
+	sb.shadow_offset = Vector2.ZERO
+	return sb
+
+func _fx_btn(txt: String, fill: Color, fs: int, min_size: Vector2, neon: Color) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = min_size
+	b.add_theme_font_size_override("font_size", fs)
+	b.add_theme_color_override("font_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10, 0.9))
+	b.add_theme_constant_override("outline_size", 5)
+	b.add_theme_stylebox_override("normal", _neon_box(fill, 12, neon, 2, 0.55))
+	b.add_theme_stylebox_override("hover", _neon_box(fill.lightened(0.12), 12, neon.lightened(0.25), 3, 0.8))
+	b.add_theme_stylebox_override("pressed", _neon_box(fill.darkened(0.15), 12, neon, 3, 0.35))
+	return b
+
+func _fx_line() -> ColorRect:
+	var r := ColorRect.new()
+	r.color = Color(NEON.r, NEON.g, NEON.b, 0.45)
+	r.custom_minimum_size = Vector2(0, 3)
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
