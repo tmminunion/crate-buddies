@@ -6,6 +6,8 @@ const StackingPadScript = preload("res://scripts/StackingPad.gd")
 const TouchControlsScript = preload("res://scripts/TouchControls.gd")
 const SfxScript = preload("res://scripts/Sfx.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
+const NeutralNpcScript = preload("res://scripts/NeutralNpc.gd")
+const TurretScript = preload("res://scripts/Turret.gd")
 const TerrainScript = preload("res://scripts/Terrain.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const CinematicLensShader = preload("res://shaders/cinematic_lens.gdshader")
@@ -25,6 +27,9 @@ var _spectate_target: Node3D = null
 var _team_grudge: Array = []
 var _ai_target_team: Array = [-1, -1, -1, -1]
 var _ai_target_timer: Array = [0.0, 0.0, 0.0, 0.0]
+var player_xp: int = 0
+var _npc_spawn_timer: float = 14.0
+var _boss_spawn_timer: float = 22.0
 var current_map: String = "island"
 var current_difficulty: String = "normal"
 var player_color_idx: int = 0   # indeks warna tim pemain (lihat TeamColors.gd)
@@ -352,6 +357,7 @@ func _build_base_covers(pal: Dictionary) -> void:
 			var sp: Vector2 = b + d * sv.x + perp * sv.y
 			var gh: float = _terrain.height_at(sp.x, sp.y)
 			var body := StaticBody3D.new()
+			body.collision_layer = 3
 			body.position = Vector3(sp.x, gh, sp.y)
 			body.rotation.y = yaw
 			var col := CollisionShape3D.new()
@@ -458,6 +464,7 @@ func _build_props(map_key: String) -> void:
 	_prop_rng = RandomNumberGenerator.new()
 	_prop_rng.seed = hash(map_key)
 	_prop_body = StaticBody3D.new()
+	_prop_body.collision_layer = 3
 	_terrain_root.add_child(_prop_body)
 
 	var mat := StandardMaterial3D.new()
@@ -519,11 +526,36 @@ func _build_team_objects() -> void:
 		pad.position = Vector3(pp.x, get_ground_height(pp.x, pp.y), pp.y)
 		_team_root.add_child(pad)
 		_pads[t] = pad
+		_spawn_team_turret(t)
 	if _hud != null and _hud.has_method("set_radar_bases"):
 		var rbases: Array = []
 		for rt in range(NUM_TEAMS):
 			rbases.append(base_xz(rt))
 		_hud.set_radar_bases(rbases)
+
+func _spawn_team_turret(team_id: int) -> void:
+	var b: Vector2 = base_xz(team_id)
+	var d: Vector2 = team_dir(team_id)
+	var perp := Vector2(-d.y, d.x)
+	var tp: Vector2 = b + d * 8.5 + perp * 4.5
+	var tur := Node3D.new()
+	tur.set_script(TurretScript)
+	tur.team = team_id
+	var pal := get_team_palette(team_id)
+	tur.team_color = pal["main"]
+	tur.glow_color = pal["glow"]
+	tur.position = Vector3(tp.x, get_ground_height(tp.x, tp.y), tp.y)
+	_team_root.add_child(tur)
+
+func ensure_team_turret(team_id: int) -> void:
+	if not bool(team_alive[team_id]):
+		return
+	for tur in get_tree().get_nodes_in_group("turrets"):
+		if is_instance_valid(tur) and not tur.is_dead and tur.team == team_id:
+			return
+	_spawn_team_turret(team_id)
+	if team_id == 0:
+		show_banner("AUTO-TURRET MARKAS AKTIF KEMBALI!")
 
 func _create_base_core(team_id: int) -> void:
 	var bxz: Vector2 = base_xz(team_id)
@@ -699,6 +731,9 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	base_hp = [500.0, 500.0, 500.0, 500.0]
 	team_alive = [true, true, true, true]
 	_init_ai_diplomacy()
+	player_xp = 0
+	_npc_spawn_timer = 12.0
+	_boss_spawn_timer = 22.0
 	blue_order_attack = false
 	_crate_timer = 2.5
 	_crate_spawn_count = 0
@@ -726,17 +761,18 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 
 func _spawn_initial_teams() -> void:
 	for t in range(NUM_TEAMS):
-		var first := spawn_unit(t, get_spawn_point(t, 0), t == 0)
+		var first := spawn_unit(t, get_spawn_point(t, 0), t == 0, "soldier")
 		if t == 0:
 			_active_player = first
-		spawn_unit(t, get_spawn_point(t, 1), false)
+		spawn_unit(t, get_spawn_point(t, 1), false, "medic")
 		if t != 0 and current_difficulty == "hard":
-			spawn_unit(t, get_spawn_point(t, 2), false)
+			spawn_unit(t, get_spawn_point(t, 2), false, "engineer")
 
-func spawn_unit(team_id: int, pos: Vector3, player_ctrl: bool) -> Node3D:
+func spawn_unit(team_id: int, pos: Vector3, player_ctrl: bool, unit_role: String = "soldier") -> Node3D:
 	var unit := CharacterBody3D.new()
 	unit.set_script(UnitScript)
 	unit.team = team_id
+	unit.role = unit_role
 	unit.is_player_controlled = player_ctrl
 	_entities_root.add_child(unit)
 	unit.global_position = Vector3(pos.x, get_ground_height(pos.x, pos.z), pos.z)
@@ -869,6 +905,50 @@ func is_water_at(x: float, z: float) -> bool:
 	var w: bool = _terrain.is_water(x, z)
 	return w
 
+func get_water_level() -> float:
+	if _terrain == null:
+		return -0.55
+	return _terrain.water_y
+
+func has_line_of_sight(from_pos: Vector3, to_pos: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	if space == null:
+		return true
+	var q := PhysicsRayQueryParameters3D.create(from_pos, to_pos, 2)
+	var hit: Dictionary = space.intersect_ray(q)
+	return hit.is_empty()
+
+func get_base_hp(team_id: int) -> float:
+	if team_id < 0 or team_id >= NUM_TEAMS:
+		return 0.0
+	return float(base_hp[team_id])
+
+func heal_base(team_id: int, amount: float) -> void:
+	if match_over or not match_started:
+		return
+	if team_id < 0 or team_id >= NUM_TEAMS or not bool(team_alive[team_id]):
+		return
+	var before: float = float(base_hp[team_id])
+	if before >= BASE_MAX_HP:
+		return
+	base_hp[team_id] = minf(BASE_MAX_HP, before + amount)
+	var hp_ratio := clampf(float(base_hp[team_id]) / BASE_MAX_HP, 0.0, 1.0)
+	var target_flag_y := lerpf(FLAG_BOT_Y, FLAG_TOP_Y, hp_ratio)
+	if team_id < _flags.size() and _flags[team_id] != null and is_instance_valid(_flags[team_id]):
+		var fp: Node3D = _flags[team_id]
+		var ftw := fp.create_tween()
+		ftw.tween_property(fp, "position:y", target_flag_y, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ftw.parallel().tween_property(fp, "rotation:z", -0.22 * (1.0 - hp_ratio), 0.30)
+	var bxz: Vector2 = base_xz(team_id)
+	spawn_text_popup(Vector3(bxz.x, get_ground_height(bxz.x, bxz.y) + 5.6, bxz.y), "+%d MARKAS" % int(roundf(amount)), Color(1.0, 0.85, 0.25))
+
+func add_player_xp(delta_xp: int, popup_pos: Vector3 = Vector3.ZERO) -> void:
+	player_xp = maxi(0, player_xp + delta_xp)
+	if popup_pos != Vector3.ZERO and delta_xp != 0:
+		var txt := "+%d XP" % delta_xp if delta_xp > 0 else "%d XP" % delta_xp
+		var col := Color(1.0, 0.90, 0.28) if delta_xp > 0 else Color(1.0, 0.35, 0.30)
+		spawn_text_popup(popup_pos, txt, col)
+
 func is_walkable(x: float, z: float) -> bool:
 	if _terrain == null:
 		return true
@@ -928,6 +1008,8 @@ func _process(delta: float) -> void:
 		_crate_timer = 1.7
 		_spawn_crate()
 
+	_update_neutral_npcs(delta)
+
 	var cam_unit: Node3D = null
 	if is_spectating:
 		if _spectate_target == null or not is_instance_valid(_spectate_target) or _spectate_target.is_dead:
@@ -969,7 +1051,8 @@ func _process(delta: float) -> void:
 		_unit_counts(),
 		weapon_name,
 		ammo,
-		blue_order_attack
+		blue_order_attack,
+		player_xp
 	)
 
 	_radar_timer -= delta
@@ -1014,7 +1097,15 @@ func _push_radar_snapshot() -> void:
 				"golden": c.is_golden,
 				"type": c.crate_type,
 			})
-	_hud.update_radar(udata, cdata, p_pos, p_face)
+	var ndata: Array = []
+	for n in get_tree().get_nodes_in_group("neutral_npcs"):
+		if is_instance_valid(n) and not n.is_dead:
+			ndata.append({"x": n.global_position.x, "z": n.global_position.z, "type": n.npc_type})
+	var tdata: Array = []
+	for tur in get_tree().get_nodes_in_group("turrets"):
+		if is_instance_valid(tur) and not tur.is_dead:
+			tdata.append({"x": tur.global_position.x, "z": tur.global_position.z, "team": tur.team})
+	_hud.update_radar(udata, cdata, p_pos, p_face, ndata, tdata)
 
 func _on_colors_changed(player_idx: int, enemy_idx: int) -> void:
 	player_color_idx = player_idx
@@ -1102,6 +1193,68 @@ func get_team_unit_count(team_id: int) -> int:
 	return count
 
 # ------------------------------------------------------------------ diplomasi AI (dendam, random rival & anti-keroyokan)
+# ------------------------------------------------------------------ NPC Netral Arena (Cargo Bot, Boss Tengah, Scrap Thief)
+func _count_neutral_type(ntype: String) -> int:
+	var cnt := 0
+	for n in get_tree().get_nodes_in_group("neutral_npcs"):
+		if is_instance_valid(n) and not n.is_dead and n.npc_type == ntype:
+			cnt += 1
+	return cnt
+
+func _spawn_neutral_npc(ntype: String, pos: Vector3) -> void:
+	var npc := CharacterBody3D.new()
+	npc.set_script(NeutralNpcScript)
+	npc.npc_type = ntype
+	_entities_root.add_child(npc)
+	npc.global_position = pos
+
+func _update_neutral_npcs(delta: float) -> void:
+	_npc_spawn_timer -= delta
+	if _npc_spawn_timer <= 0.0:
+		_npc_spawn_timer = randf_range(24.0, 32.0)
+		if _count_neutral_type("cargo") == 0:
+			var p := _random_crate_point()
+			_spawn_neutral_npc("cargo", Vector3(p.x, get_ground_height(p.x, p.y), p.y))
+			show_banner("CARGO BOT MELINTAS! TEMBAK UNTUK REBUT PETI SKILL!")
+		elif _count_neutral_type("thief") == 0:
+			var pt := _random_crate_point()
+			_spawn_neutral_npc("thief", Vector3(pt.x, get_ground_height(pt.x, pt.y), pt.y))
+
+	if _count_neutral_type("boss") == 0:
+		_boss_spawn_timer -= delta
+		if _boss_spawn_timer <= 0.0:
+			_boss_spawn_timer = 55.0
+			_spawn_neutral_npc("boss", Vector3(0.0, get_ground_height(0.0, 0.0), 0.0))
+			show_banner("BOSS MEGA WELDER MUNCUL DI TENGAH ARENA!")
+
+func on_neutral_npc_died(ntype: String, pos: Vector3, killer_team: int) -> void:
+	spawn_explosion_fx(pos + Vector3(0, 1.2, 0), 2.8 if ntype == "boss" else 1.9, Color(1.0, 0.55, 0.12))
+	play_sfx("explosion", 1.5 if ntype == "boss" else 0.0)
+	if ntype == "cargo":
+		for ctype in ["health", "shield", "turbo"]:
+			var off := Vector2(randf_range(-2.6, 2.6), randf_range(-2.6, 2.6))
+			_spawn_crate_at(Vector2(pos.x, pos.z) + off, ctype)
+		if killer_team == 0:
+			add_player_xp(40, pos + Vector3(0, 2.8, 0))
+		show_banner("CARGO BOT JATUH! REBUT PETI HEALTH, SHIELD & TURBO!")
+	elif ntype == "boss":
+		_boss_spawn_timer = 55.0
+		for i in range(2):
+			var off := Vector2(randf_range(-2.4, 2.4), randf_range(-2.4, 2.4))
+			_spawn_crate_at(Vector2(pos.x, pos.z) + off, "golden")
+		if killer_team >= 0 and killer_team < NUM_TEAMS:
+			for u in get_tree().get_nodes_in_group("units"):
+				if is_instance_valid(u) and not u.is_dead and u.team == killer_team:
+					u.activate_shield(100.0, 12.0)
+			var kname := TeamColors.short_name(int(team_color_idx[killer_team])).to_upper()
+			show_banner("BOSS KALAH! TIM %s DAPAT 2 GOLDEN CRATE + SHIELD!" % kname)
+		if killer_team == 0:
+			add_player_xp(80, pos + Vector3(0, 3.2, 0))
+	elif ntype == "thief":
+		_spawn_crate_at(Vector2(pos.x, pos.z), "health")
+		if killer_team == 0:
+			add_player_xp(30, pos + Vector3(0, 2.5, 0))
+
 func _init_ai_diplomacy() -> void:
 	_team_grudge.clear()
 	for i in range(NUM_TEAMS):
@@ -1253,6 +1406,8 @@ func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 		ftw.parallel().tween_property(fp, "rotation:z", -0.22 * (1.0 - hp_ratio), 0.25)
 
 	if float(base_hp[team_id]) <= 0.0:
+		if attacker_team == 0 and team_id != 0:
+			add_player_xp(100, base_pos + Vector3(0, 1.5, 0))
 		_eliminate_team(team_id)
 
 func _eliminate_team(team_id: int) -> void:
@@ -1294,6 +1449,9 @@ func _eliminate_team(team_id: int) -> void:
 	for u in get_tree().get_nodes_in_group("units"):
 		if is_instance_valid(u) and not u.is_dead and u.team == team_id:
 			u.eliminate()
+	for tur in get_tree().get_nodes_in_group("turrets"):
+		if is_instance_valid(tur) and not tur.is_dead and tur.team == team_id:
+			tur.queue_free()
 
 	play_sfx("explosion", 3.0)
 	add_camera_shake(0.8)

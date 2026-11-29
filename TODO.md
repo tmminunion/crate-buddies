@@ -1,6 +1,6 @@
 # TODO — The Cup Tip (Godot 4 Android)
 
-> **Status Terakhir:** `v1.0.32+32` (Build 32, `id.nufat.thecuptip`) — **29 November 2026**
+> **Status Terakhir:** `v1.0.33+33` (Build 33, `id.nufat.thecuptip`) — **29 November 2026**
 > Lihat [`PLAN.md`](./PLAN.md) untuk arsitektur lengkap, kontrak antar-script, dan panduan melanjutkan di sesi berikutnya.
 
 ## Phase 1: MVP Single-Player vs AI (Done)
@@ -61,19 +61,19 @@
 - [ ] Mode permainan tambahan yang saat ini masih terkunci di Beranda (Battle Royale / Ranked / Turnamen)
 - [ ] Tambah ekspor `.aab` signed di `.github/workflows/build-apk.yml` untuk publikasi ke Google Play Store
 
-## Phase 7: Interaksi Lingkungan, Sistem Cover & NPC Arena (Next)
-- [ ] **Mekanik Air & Tenggelam (`Unit.gd`, `Terrain.gd`)**:
+## Phase 7: Interaksi Lingkungan, Sistem Cover & NPC Arena (Done)
+- [x] **Mekanik Air & Tenggelam (`Unit.gd`, `Terrain.gd`)**:
   - Izinkan player/unit masuk ke danau/air (ganti blokade keras air menjadi zona air dangkal/dalam).
   - Saat berada di air: gerak melambat, badan turun (efek tenggelam + percikan/riple air), dan **mengurangi HP (serta penalti XP saat sistem progresi aktif)** secara berkala sampai tenggelam jika tidak segera naik ke daratan.
-- [ ] **Sistem Cover — Benda Tidak Tembus Tembakan (`Projectile.gd`, `Main.gd`, `Terrain.gd`)**:
+- [x] **Sistem Cover — Benda Tidak Tembus Tembakan (`Projectile.gd`, `Main.gd`, `Terrain.gd`)**:
   - Proyektil (pistol, bazooka, tank shell) mengecek tumbukan (*raycast* / *collision*) terhadap **pohon, batu, kontainer, blok penutup markas, dan kontur bukit**.
   - Peluru berhenti & meledak/memercik saat mengenai rintangan sehingga pemain & AI bisa benar-benar **berlindung (ngumpet)** di balik batu atau pohon.
   - Tambah *line-of-sight check* pada auto-aim & AI agar tidak menembak membabi-buta ke tembok/batu.
-- [ ] **NPC Netral Arena (Objektif Rebutan 4 Tim)**:
+- [x] **NPC Netral Arena (Objektif Rebutan 4 Tim)**:
   - **Drone / Truk Kurir Peti (Cargo Bot)**: melintas di jalan utama membawa peti langka (*Health, Shield, Turbo*); bila ditembak jatuh, muatan tumpah jadi rebutan.
   - **Boss Penjaga Bukit Tengah (Mega Welder / Golem)**: muncul berkala menjaga *Golden Crate*; tim yang memberi *last hit* mendapat bonus 2 Golden Crate + Shield.
   - **Scrap Thief (Bot Pencuri Peti)**: bot kecil lincah yang mencuri peti nganggur / di Pad; bila dilumpuhkan menjatuhkan peti curian + Health Crate.
-- [ ] **NPC Spesialis Tim (Variasi Peran Pasukan)**:
+- [x] **NPC Spesialis Tim (Variasi Peran Pasukan)**:
   - **Medic Buddy**: mengikuti rekan satu tim & memulihkan HP kawan di sekitar secara berkala.
   - **Engineer Buddy**: memperbaiki HP markas sendiri sehingga bendera markas yang sudah turun bisa naik lagi perlahan.
   - **Auto-Turret Markas**: meriam otomatis statis di depan markas (hasil rakitan Pad) untuk menahan serbuan mendadak.

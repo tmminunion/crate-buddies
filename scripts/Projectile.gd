@@ -53,9 +53,22 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 
-	global_position += direction * speed * delta
+	var prev_pos: Vector3 = global_position
+	var next_pos: Vector3 = prev_pos + direction * speed * delta
 
-	# Check hit on enemy units
+	# 1. Cover Collision: Raycast against static obstacles (trees, rocks, containers, base covers on layer 2)
+	var space := get_world_3d().direct_space_state
+	if space != null:
+		var q := PhysicsRayQueryParameters3D.create(prev_pos, next_pos, 2)
+		var hit: Dictionary = space.intersect_ray(q)
+		if not hit.is_empty():
+			global_position = hit["position"]
+			_explode_and_damage(null)
+			return
+
+	global_position = next_pos
+
+	# 2. Check hit on enemy units
 	for unit in get_tree().get_nodes_in_group("units"):
 		if not is_instance_valid(unit) or unit.is_dead:
 			continue
@@ -67,28 +80,55 @@ func _physics_process(delta: float) -> void:
 			_explode_and_damage(unit)
 			return
 
-	# Check hit on enemy base
-	for base_node in get_tree().get_nodes_in_group("bases"):
-		if not is_instance_valid(base_node):
+	# 3. Check hit on neutral arena NPCs (Cargo Bot, Center Boss, Scrap Thief)
+	if team >= 0:
+		for npc in get_tree().get_nodes_in_group("neutral_npcs"):
+			if not is_instance_valid(npc) or npc.is_dead:
+				continue
+			var nrad := 1.65 if npc.npc_type == "boss" else 1.15
+			var ndist := Vector2(global_position.x - npc.global_position.x, global_position.z - npc.global_position.z).length()
+			if ndist < nrad:
+				_explode_and_damage(npc)
+				return
+
+	# 4. Check hit on enemy Auto-Turrets
+	for tur in get_tree().get_nodes_in_group("turrets"):
+		if not is_instance_valid(tur) or tur.is_dead:
 			continue
-		if base_node.get_meta("team", -1) == team:
+		if tur.team == team:
 			continue
-		var bdist := Vector2(global_position.x - base_node.global_position.x, global_position.z - base_node.global_position.z).length()
-		if bdist < 2.3:
-			var main_node := get_tree().current_scene
-			if main_node != null and main_node.has_method("damage_base"):
-				main_node.damage_base(base_node.get_meta("team", 1), damage, team)
-			_spawn_hit_fx()
-			queue_free()
+		var tdist := Vector2(global_position.x - tur.global_position.x, global_position.z - tur.global_position.z).length()
+		if tdist < 1.25:
+			_explode_and_damage(tur)
 			return
 
-	# Peluru meluncur mengikuti kontur tanah (naik bukit tidak langsung tertahan)
+	# 5. Check hit on enemy base
+	if team >= 0:
+		for base_node in get_tree().get_nodes_in_group("bases"):
+			if not is_instance_valid(base_node):
+				continue
+			if base_node.get_meta("team", -1) == team:
+				continue
+			var bdist := Vector2(global_position.x - base_node.global_position.x, global_position.z - base_node.global_position.z).length()
+			if bdist < 2.3:
+				var main_node := get_tree().current_scene
+				if main_node != null and main_node.has_method("damage_base"):
+					main_node.damage_base(base_node.get_meta("team", 1), damage, team)
+				_spawn_hit_fx()
+				queue_free()
+				return
+
+	# 6. Terrain hill cover: steep hill blocks bullet; gentle slope glides smoothly
 	var terrain_main := get_tree().current_scene
 	if terrain_main != null and terrain_main.has_method("get_ground_height"):
 		var gy: float = terrain_main.get_ground_height(global_position.x, global_position.z)
-		global_position.y = maxf(global_position.y, gy + 0.9)
+		if gy > global_position.y + 0.55:
+			global_position.y = gy + 0.15
+			_explode_and_damage(null)
+			return
+		global_position.y = maxf(global_position.y, gy + 0.72)
 
-	# Out of bounds (ukuran arena dari Main)
+	# 7. Out of bounds
 	var half_v := Vector2(24.0, 17.0)
 	if terrain_main != null and terrain_main.has_method("get_arena_half"):
 		half_v = terrain_main.get_arena_half()
@@ -108,6 +148,21 @@ func _explode_and_damage(direct_target: Node3D = null) -> void:
 				var falloff := 1.0 - clampf(d / (splash_radius + 0.5), 0.0, 0.55)
 				var kb := 11.0 if is_tank_shell else 8.0
 				unit.take_damage(damage * falloff, direction * kb, team)
+		if team >= 0:
+			for npc in get_tree().get_nodes_in_group("neutral_npcs"):
+				if not is_instance_valid(npc) or npc.is_dead:
+					continue
+				var dn := global_position.distance_to(npc.global_position)
+				if dn <= splash_radius:
+					var fn := 1.0 - clampf(dn / (splash_radius + 0.5), 0.0, 0.55)
+					npc.take_damage(damage * fn, Vector3.ZERO, team)
+		for tur in get_tree().get_nodes_in_group("turrets"):
+			if not is_instance_valid(tur) or tur.is_dead or tur.team == team:
+				continue
+			var dt := global_position.distance_to(tur.global_position)
+			if dt <= splash_radius:
+				var ft := 1.0 - clampf(dt / (splash_radius + 0.5), 0.0, 0.55)
+				tur.take_damage(damage * ft, Vector3.ZERO, team)
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("explosion", 1.5 if is_tank_shell else 0.0)
 		if main_node != null and main_node.has_method("add_camera_shake"):
@@ -128,7 +183,7 @@ func _spawn_hit_fx() -> void:
 	# Core fireball sphere
 	var fx := MeshInstance3D.new()
 	var sph := SphereMesh.new()
-	var rad := 2.2 if is_tank_shell else (1.6 if splash_radius > 0.1 else 0.55)
+	var rad := 2.2 if is_tank_shell else (1.6 if splash_radius > 0.1 else 0.45)
 	sph.radius = rad
 	sph.height = rad * 2.0
 	fx.mesh = sph
@@ -164,7 +219,7 @@ func _spawn_hit_fx() -> void:
 		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		ring.material_override = rmat
 		root.add_child(ring)
-		ring.global_position = Vector3(global_position.x, 0.15, global_position.z)
+		ring.global_position = Vector3(global_position.x, global_position.y - 0.5, global_position.z)
 
 		var rtw := ring.create_tween()
 		var end_scale := 3.8 if is_tank_shell else 2.6

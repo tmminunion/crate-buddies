@@ -55,6 +55,8 @@ var _radar_sweep_angle: float = 0.0
 var _radar_pulse: float = 0.0
 var _radar_units: Array = []
 var _radar_crates: Array = []
+var _radar_npcs: Array = []
+var _radar_turrets: Array = []
 
 var _team_grid: GridContainer
 var _team_pills: Array = []
@@ -719,9 +721,11 @@ func set_bgm_muted(is_muted: bool) -> void:
 	_bgm_btn.text = "BGM: OFF" if is_muted else "BGM: ON"
 	_recolor_btn(_bgm_btn, Color(0.45, 0.18, 0.2, 0.92) if is_muted else Color(0.18, 0.34, 0.58, 0.92))
 
-func update_radar(units_data: Array, crates_data: Array, player_pos: Vector2 = Vector2.ZERO, player_facing: Vector2 = Vector2(0.0, -1.0)) -> void:
+func update_radar(units_data: Array, crates_data: Array, player_pos: Vector2 = Vector2.ZERO, player_facing: Vector2 = Vector2(0.0, -1.0), npcs_data: Array = [], turrets_data: Array = []) -> void:
 	_radar_units = units_data
 	_radar_crates = crates_data
+	_radar_npcs = npcs_data
+	_radar_turrets = turrets_data
 	_radar_player_pos = player_pos
 	if player_facing.length_squared() > 0.001:
 		_radar_player_facing = player_facing.normalized()
@@ -954,6 +958,31 @@ func _draw_futuristic_radar() -> void:
 		if u["tank"]:
 			draw_arc(up, rad + 2.0, 0.0, TAU, 16, Color(1.0, 0.86, 0.2), 1.6)
 
+	# 7b. Neutral Arena NPCs (Boss = pulsing orange diamond, Cargo = cyan square, Thief = magenta dot)
+	for n in _radar_npcs:
+		var info := _world_to_radar_rel(n["x"], n["z"])
+		var np: Vector2 = info["pos"]
+		var nt: String = String(n.get("type", "cargo"))
+		if nt == "boss":
+			var pr := 5.8 + sin(_radar_pulse) * 1.5
+			draw_circle(np, 4.4, Color(1.0, 0.42, 0.08))
+			draw_arc(np, pr, 0.0, TAU, 16, Color(1.0, 0.72, 0.15, 0.95), 1.6)
+		elif nt == "cargo":
+			draw_rect(Rect2(np - Vector2(3.4, 3.4), Vector2(6.8, 6.8)), Color(0.15, 0.94, 1.0), true)
+			draw_rect(Rect2(np - Vector2(3.4, 3.4), Vector2(6.8, 6.8)), Color(1, 1, 1, 0.8), false, 1.0)
+		elif not info["clamped"]:
+			draw_circle(np, 3.5, Color(0.96, 0.28, 0.96))
+
+	# 7c. Team Auto-Turrets (small triangle markers inside radar)
+	for tur in _radar_turrets:
+		var info := _world_to_radar_rel(tur["x"], tur["z"])
+		if info["clamped"]:
+			continue
+		var tp: Vector2 = info["pos"]
+		var tc: Color = _team_cols[clampi(int(tur["team"]), 0, _team_cols.size() - 1)]
+		var tri := PackedVector2Array([tp + Vector2(0, -3.8), tp + Vector2(3.5, 3.0), tp + Vector2(-3.5, 3.0)])
+		draw_colored_polygon(tri, tc)
+
 	# 8. Player at exact center: directional FOV cone + glowing chevron arrow
 	var f_ang := atan2(_radar_player_facing.y, _radar_player_facing.x)
 	var cone_half := 0.44
@@ -1156,7 +1185,7 @@ func _draw() -> void:
 	# 3. Futuristic Circular Player-Following Radar with N/S/W/E (Top-Right)
 	_draw_futuristic_radar()
 
-func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: int, order_attack: bool) -> void:
+func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: int, order_attack: bool, xp: int = 0) -> void:
 	for t in range(_team_pills.size()):
 		var hp_v: float = float(base_hp[t]) if t < base_hp.size() else 0.0
 		var un_v: int = int(unit_counts[t]) if t < unit_counts.size() else 0
@@ -1166,13 +1195,13 @@ func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: i
 		else:
 			pill.text = "%s: %d HP | %d" % [_team_names[t], int(hp_v), un_v]
 	if weapon_name == "none":
-		_weapon_label.text = "SENJATA: TANGAN"
+		_weapon_label.text = "TANGAN  ·  XP %d" % xp
 		_weapon_label.add_theme_color_override("font_color", Color(1, 1, 1))
 	elif weapon_name == "tank":
-		_weapon_label.text = "MINI TANK (%d)" % ammo
+		_weapon_label.text = "TANK (%d)  ·  XP %d" % [ammo, xp]
 		_weapon_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.2))
 	else:
-		_weapon_label.text = "%s (%d)" % [weapon_name.to_upper(), ammo]
+		_weapon_label.text = "%s (%d)  ·  XP %d" % [weapon_name.to_upper(), ammo, xp]
 		_weapon_label.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	_ai_order_attack = order_attack
 	_round_btns[4]["color"] = Color(0.96, 0.36, 0.12) if order_attack else Color(0.10, 0.68, 0.56)

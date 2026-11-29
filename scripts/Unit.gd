@@ -8,10 +8,18 @@ const TeamColors = preload("res://scripts/TeamColors.gd")
 const StackingPadScript = preload("res://scripts/StackingPad.gd")
 
 var team: int = 0 # 0 = tim pemain, 1 = tim lawan (warna ditentukan Main.get_team_palette)
+var role: String = "soldier" # "soldier", "medic", "engineer"
 var _glow_color: Color = Color(0.25, 0.95, 1.0)
 var is_player_controlled: bool = false
 var is_dead: bool = false
 var is_tank: bool = false
+
+var _in_water: bool = false
+var _drown_timer: float = 0.0
+var _ripple_timer: float = 0.0
+var _drown_banner_cd: float = 0.0
+var _role_cd: float = 1.5
+var _last_attacker_team: int = -1
 
 const BASE_MAX_HP: float = 200.0
 const HEAVY_MAX_HP: float = 260.0
@@ -277,6 +285,37 @@ func _build_visual() -> void:
 	_turbo_ring.visible = false
 	add_child(_turbo_ring)
 
+	# 8. Specialist Role Badge (Medic green cross / Engineer golden gear)
+	if role == "medic":
+		var m_mat := StandardMaterial3D.new()
+		m_mat.albedo_color = Color(0.18, 0.98, 0.46)
+		m_mat.emission_enabled = true
+		m_mat.emission = Color(0.14, 0.95, 0.42)
+		m_mat.emission_energy_multiplier = 1.5
+		for sz in [Vector3(0.46, 0.14, 0.12), Vector3(0.14, 0.46, 0.12)]:
+			var cm := MeshInstance3D.new()
+			var cb := BoxMesh.new()
+			cb.size = sz
+			cm.mesh = cb
+			cm.position = Vector3(0.0, 3.38, 0.0)
+			cm.material_override = m_mat
+			add_child(cm)
+	elif role == "engineer":
+		var e_mat := StandardMaterial3D.new()
+		e_mat.albedo_color = Color(1.0, 0.80, 0.16)
+		e_mat.emission_enabled = true
+		e_mat.emission = Color(1.0, 0.72, 0.10)
+		e_mat.emission_energy_multiplier = 1.5
+		var gear := MeshInstance3D.new()
+		var gm := TorusMesh.new()
+		gm.inner_radius = 0.14
+		gm.outer_radius = 0.25
+		gear.mesh = gm
+		gear.rotation.x = PI * 0.5
+		gear.position = Vector3(0.0, 3.38, 0.0)
+		gear.material_override = e_mat
+		add_child(gear)
+
 func equip_weapon(kind: String) -> void:
 	weapon = kind
 	is_tank = (kind == "tank")
@@ -493,6 +532,8 @@ func _physics_process(delta: float) -> void:
 		spd = move_speed * 0.82
 	if turbo_timer > 0.0:
 		spd *= 1.42
+	if _in_water:
+		spd *= 0.52
 
 	if not is_player_controlled and team != 0 and main_node != null and main_node.has_method("get_ai_speed_mult"):
 		spd *= main_node.get_ai_speed_mult()
@@ -521,7 +562,8 @@ func _physics_process(delta: float) -> void:
 		half_v = hv - Vector2(5.0, 5.0)
 	nx = clampf(nx, -half_v.x, half_v.x)
 	nz = clampf(nz, -half_v.y, half_v.y)
-	if main_node != null and main_node.has_method("is_walkable"):
+	# Player (dan unit yang terlempar) boleh masuk air & tenggelam; AI patroli tetap menghindar
+	if not is_player_controlled and _knockback.length_squared() < 1.5 and main_node != null and main_node.has_method("is_walkable"):
 		var walk_ok: bool = main_node.is_walkable(nx, nz)
 		if not walk_ok:
 			var ok_x: bool = main_node.is_walkable(nx, prev_pos.z)
@@ -533,10 +575,24 @@ func _physics_process(delta: float) -> void:
 			else:
 				nx = prev_pos.x
 				nz = prev_pos.z
+
 	var gy: float = 0.0
 	if main_node != null and main_node.has_method("get_ground_height"):
 		gy = main_node.get_ground_height(nx, nz)
-	global_position = Vector3(nx, gy, nz)
+
+	_in_water = (main_node != null and main_node.has_method("is_water_at") and main_node.is_water_at(nx, nz))
+	if _in_water and main_node.has_method("get_water_level"):
+		var wy: float = main_node.get_water_level()
+		# Tenggelam sebagian di bawah permukaan air
+		global_position = Vector3(nx, maxf(gy, wy - 0.65), nz)
+		_process_water_drowning(delta, wy)
+	else:
+		global_position = Vector3(nx, gy, nz)
+		_drown_timer = 0.0
+
+	if _drown_banner_cd > 0.0:
+		_drown_banner_cd -= delta
+	_process_specialist_role(delta)
 
 	var moving := move_dir.length_squared() > 0.04
 	if moving:
@@ -556,6 +612,82 @@ func _physics_process(delta: float) -> void:
 			_update_visual_state()
 
 	_update_visual_state()
+
+func _process_water_drowning(delta: float, water_y: float) -> void:
+	_drown_timer += delta
+	_ripple_timer += delta
+	var main_node := get_tree().current_scene
+	if _ripple_timer >= 0.45:
+		_ripple_timer = 0.0
+		_spawn_water_ripple(Vector3(global_position.x, water_y + 0.04, global_position.z))
+	if _drown_timer >= 0.65:
+		_drown_timer = 0.0
+		hp -= 16.0
+		if main_node != null:
+			if is_player_controlled:
+				if main_node.has_method("add_player_xp"):
+					main_node.add_player_xp(-5)
+				if main_node.has_method("spawn_text_popup"):
+					main_node.spawn_text_popup(global_position + Vector3(0, 3.0, 0), "TENGGELAM! -16 HP  -5 XP", Color(0.28, 0.82, 1.0))
+				if _drown_banner_cd <= 0.0 and main_node.has_method("show_banner"):
+					_drown_banner_cd = 4.0
+					main_node.show_banner("AWAS TENGGELAM! NAIK KE DARAT! (-XP)")
+			elif main_node.has_method("spawn_text_popup"):
+				main_node.spawn_text_popup(global_position + Vector3(0, 3.0, 0), "TENGGELAM -16", Color(0.28, 0.82, 1.0))
+		if hp <= 0.0:
+			take_damage(1.0, Vector3.ZERO, -1)
+		else:
+			_update_visual_state()
+
+func _spawn_water_ripple(pos: Vector3) -> void:
+	var root := get_tree().current_scene
+	if root == null:
+		return
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.45
+	tor.outer_radius = 0.60
+	ring.mesh = tor
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.72, 0.94, 1.0, 0.75)
+	mat.emission_enabled = true
+	mat.emission = Color(0.50, 0.88, 1.0)
+	mat.emission_energy_multiplier = 0.8
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = mat
+	root.add_child(ring)
+	ring.global_position = pos
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "scale", Vector3(2.4, 1.0, 2.4), 0.50)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.50)
+	tw.tween_callback(ring.queue_free)
+
+func _process_specialist_role(delta: float) -> void:
+	if role == "soldier" or is_dead:
+		return
+	_role_cd -= delta
+	if _role_cd > 0.0:
+		return
+	var main_node := get_tree().current_scene
+	if role == "medic":
+		_role_cd = 2.6
+		var healed_any := false
+		for u in get_tree().get_nodes_in_group("units"):
+			if not is_instance_valid(u) or u.is_dead or u.team != team:
+				continue
+			if u.hp < u.max_hp and global_position.distance_to(u.global_position) <= 6.5:
+				u.heal(22.0)
+				healed_any = true
+		if healed_any:
+			_spawn_skill_ring(Color(0.18, 0.98, 0.46))
+	elif role == "engineer":
+		_role_cd = 2.2
+		if main_node != null and main_node.has_method("get_base_hp") and main_node.has_method("heal_base") and main_node.has_method("base_xz"):
+			var bxz: Vector2 = main_node.base_xz(team)
+			var d_base: float = Vector2(global_position.x - bxz.x, global_position.z - bxz.y).length()
+			if d_base <= 11.0 and main_node.get_base_hp(team) < 500.0:
+				main_node.heal_base(team, 14.0)
+				_spawn_skill_ring(Color(1.0, 0.80, 0.16))
 
 func _get_player_input() -> Vector3:
 	var main_node := get_tree().current_scene
@@ -669,6 +801,27 @@ func _run_ai(delta: float) -> Vector3:
 			return Vector3.ZERO
 		return _nav_dir(pad.global_position)
 
+	# 2c. Specialist Role AI: Engineer repairs damaged base; Medic escorts wounded ally
+	if role == "engineer" and main_node != null and main_node.has_method("get_base_hp") and main_node.has_method("base_xz"):
+		if main_node.get_base_hp(team) < 460.0 and carried_crate == null:
+			var bxz: Vector2 = main_node.base_xz(team)
+			var bpos := Vector3(bxz.x, global_position.y, bxz.y)
+			if global_position.distance_to(bpos) > 7.0:
+				return _nav_dir(bpos)
+			return Vector3.ZERO
+	elif role == "medic" and carried_crate == null:
+		var wounded_ally: Node3D = null
+		var lowest_ratio: float = 0.80
+		for u in get_tree().get_nodes_in_group("units"):
+			if not is_instance_valid(u) or u.is_dead or u.team != team or u == self:
+				continue
+			var r_hp: float = u.hp / maxf(u.max_hp, 1.0)
+			if r_hp < lowest_ratio:
+				lowest_ratio = r_hp
+				wounded_ally = u
+		if wounded_ally != null and global_position.distance_to(wounded_ally.global_position) > 4.5:
+			return _nav_dir(wounded_ally.global_position)
+
 	# 3. Decide between ATTACK vs COLLECT_CRATE (pakai target diplomasi/dendam agar AI saling serang adil)
 	var pref_team: int = -1
 	if team != 0 and main_node != null and main_node.has_method("get_ai_target_team"):
@@ -710,7 +863,10 @@ func _run_ai(delta: float) -> Vector3:
 			to_enemy.y = 0.0
 			var dist := to_enemy.length()
 			var attack_range := 11.5 if is_tank else (9.5 if weapon != "none" else 2.2)
-			if dist <= attack_range:
+			var has_los := true
+			if weapon != "none" and main_node != null and main_node.has_method("has_line_of_sight"):
+				has_los = main_node.has_line_of_sight(global_position + Vector3(0, 1.15, 0), target_pos + Vector3(0, 1.15, 0))
+			if dist <= attack_range and has_los:
 				if dist > 0.05:
 					_facing = to_enemy.normalized()
 					_body_root.rotation.y = atan2(-_facing.x, -_facing.z)
@@ -798,19 +954,46 @@ func _find_enemy_base(filter_team: int = -1) -> Node3D:
 	return best
 
 func _auto_aim_for_player() -> void:
-	var max_range := 14.5 if is_tank else 12.5
+	var max_range := 15.0 if is_tank else 13.0
 	var best_pos := Vector3.ZERO
-	var best_dist := max_range
+	var best_score := 999.0
 	var found := false
+	var main_node := get_tree().current_scene
+	var eye := global_position + Vector3(0, 1.15, 0)
 
 	for u in get_tree().get_nodes_in_group("units"):
 		if not is_instance_valid(u) or u.is_dead or u.team == team:
 			continue
 		var d := global_position.distance_to(u.global_position)
-		if d < best_dist:
-			best_dist = d
-			best_pos = u.global_position
-			found = true
+		if d < max_range:
+			var blocked := (main_node != null and main_node.has_method("has_line_of_sight") and not main_node.has_line_of_sight(eye, u.global_position + Vector3(0, 1.1, 0)))
+			var sc := d + (12.0 if blocked else 0.0)
+			if sc < best_score:
+				best_score = sc
+				best_pos = u.global_position
+				found = true
+
+	for npc in get_tree().get_nodes_in_group("neutral_npcs"):
+		if not is_instance_valid(npc) or npc.is_dead:
+			continue
+		var dn := global_position.distance_to(npc.global_position)
+		if dn < max_range:
+			var sc_n := dn + 1.5
+			if sc_n < best_score:
+				best_score = sc_n
+				best_pos = npc.global_position
+				found = true
+
+	for tur in get_tree().get_nodes_in_group("turrets"):
+		if not is_instance_valid(tur) or tur.is_dead or tur.team == team:
+			continue
+		var dt := global_position.distance_to(tur.global_position)
+		if dt < max_range:
+			var sc_t := dt + 2.0
+			if sc_t < best_score:
+				best_score = sc_t
+				best_pos = tur.global_position
+				found = true
 
 	if not found:
 		var ebase := _find_enemy_base()
@@ -1071,8 +1254,10 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: 
 	if is_dead:
 		return
 	var main_node := get_tree().current_scene
-	if attacker_team >= 0 and attacker_team != team and main_node != null and main_node.has_method("record_aggro"):
-		main_node.record_aggro(team, attacker_team, amount * 0.45)
+	if attacker_team >= 0 and attacker_team != team:
+		_last_attacker_team = attacker_team
+		if main_node != null and main_node.has_method("record_aggro"):
+			main_node.record_aggro(team, attacker_team, amount * 0.45)
 	var remaining := amount
 
 	# Shield absorbs damage first!
@@ -1126,6 +1311,8 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: 
 		if carried_crate != null and is_instance_valid(carried_crate):
 			carried_crate.drop_or_throw(global_position + Vector3(0, 1.0, 0), Vector3(0, 3.0, 0))
 			carried_crate = null
+		if _last_attacker_team == 0 and team != 0 and main_node != null and main_node.has_method("add_player_xp"):
+			main_node.add_player_xp(25, global_position + Vector3(0, 2.6, 0))
 		if main_node != null and main_node.has_method("on_unit_died"):
 			main_node.on_unit_died(self)
 		queue_free()

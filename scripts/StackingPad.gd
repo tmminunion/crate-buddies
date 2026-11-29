@@ -328,9 +328,17 @@ func _finish_build() -> void:
 
 	var main_node := get_tree().current_scene
 	if main_node != null:
-		# Level 3 also deploys a reinforcement buddy!
-		if build_power == 3 and main_node.has_method("get_team_unit_count") and main_node.get_team_unit_count(team) < 4:
-			main_node.spawn_unit(team, global_position + Vector3(2.4, 0, 2.4), false)
+		# Level 3 deploys Engineer/Medic specialist buddy + rebuilds Auto-Turret if destroyed!
+		if build_power == 3:
+			if main_node.has_method("get_team_unit_count") and main_node.get_team_unit_count(team) < 4:
+				var has_eng := false
+				for u in get_tree().get_nodes_in_group("units"):
+					if is_instance_valid(u) and not u.is_dead and u.team == team and u.role == "engineer":
+						has_eng = true
+				var role_pick := "medic" if has_eng else "engineer"
+				main_node.spawn_unit(team, global_position + Vector3(2.4, 0, 2.4), false, role_pick)
+			if main_node.has_method("ensure_team_turret"):
+				main_node.ensure_team_turret(team)
 		if main_node.has_method("play_sfx"):
 			main_node.play_sfx("tank_build" if kind == "tank" else "build", 1.2 if kind == "tank" else 0.0)
 		if team == 0 and main_node.has_method("show_banner"):
