@@ -1,10 +1,13 @@
 # TODO — The Cup Tip (Godot 4 Android)
 
+> **Status Terakhir:** `v1.0.20+20` (Build 20, `id.nufat.thecuptip`, commit `316a60b`) — **29 November 2026**
+> Lihat [`PLAN.md`](./PLAN.md) untuk arsitektur lengkap, kontrak antar-script, dan panduan melanjutkan di sesi berikutnya.
+
 ## Phase 1: MVP Single-Player vs AI (Done)
 - [x] Inisialisasi proyek Godot 4.3 (`project.godot`, `export_presets.cfg`, ikon)
-- [x] Arena 3D Low-Poly simetris (Tim Biru vs Tim Merah + Base HP + Stacking Pad 2×2)
+- [x] Arena 3D Low-Poly simetris (Tim Pemain vs Tim Lawan + Base HP + Stacking Pad 2×2)
 - [x] Mekanik Drop Peti berkala, Angkat/Taruh/Lempar Peti, dan Konversi Resep Stacking Pad
-- [x] Karakter 3D bloky + Senjata (Pistol, Bazooka dengan splash damage, Heavy)
+- [x] Karakter 3D + Senjata (Pistol, Bazooka dengan splash damage, Heavy)
 - [x] AI Finite State Machine (Collect Crate, Build, Attack) + Perintah AI Rekan
 - [x] Kontrol Layar Sentuh Android (Multi-touch Virtual Joystick + Tombol Aksi)
 - [x] GitHub Actions CI/CD (`--headless` Android APK Build + GitHub Release + Telegram Notif)
@@ -14,15 +17,24 @@
 - [x] Efek suara SFX retro prosedural (`Sfx.gd`), efek ledakan, shockwave, screen shake & damage popup
 - [x] Variasi 3 peta (Island, Canyon, Factory) & tingkat kesulitan AI (Easy, Normal, Hard)
 
-## Phase 3: Tactical HUD, BGM & Gameplay Feel (Done)
+## Phase 3: Tactical HUD, BGM & Branding (Done)
 - [x] Retro BGM loop prosedural + tombol toggle BGM ON/OFF
 - [x] Tactical Minimap Radar real-time (unit, tank, markas, peti biasa & Golden Crate)
 - [x] Auto-Aim Assist untuk tombol tembak layar sentuh Android
 - [x] Golden Crate (jatuh di tengah arena, heal +30 HP & bernilai 2x peti di Stacking Pad)
+- [x] Rebranding penuh ke **The Cup Tip** (`id.nufat.thecuptip`), ikon adaptif Android, dan boot splash screen bersih
+- [x] Layar Launcher dengan logo + bar loading & layar transisi sebelum pertandingan (`scripts/LauncherScreen.gd`)
 
-## Phase 4: Visual 3D Upgrade & Multiplayer (In Progress)
-- [x] Model 3D `.glb` dari Blender (`buddy.glb`, `bazooka.glb`, `mini_tank.glb`, `crate.glb`, `crate_gold.glb`) + animasi sendi & recoil
-- [x] Upgrade visual arena (ProceduralSky + ACES glow, tekstur lantai/jalan prosedural, benteng markas + bendera berkibar, properti pohon/batu/kontainer)
-- [x] Karakter diganti bentuk Cup Tip (kepala silinder tembaga berkubah, bukan kotak) via `tools/make_buddy_glb.py`
-- [x] Menu utama ala CODM: beranda pilih mode (Team Deathmatch aktif; Battle Royale, Ranked, Turnamen terkunci) + lobi 4 slot (2 vs 2), pilih warna tiap tim, arena & level AI (`scripts/LobbyMenu.gd`)
-- [ ] Mode Multiplayer LAN / Online (slot lobi sudah punya flag `is_ai` untuk diisi pemain)
+## Phase 4: Visual 3D, Cinematic & Lobby UI (Done)
+- [x] Model 3D `.glb` (`bazooka.glb`, `mini_tank.glb`, `crate.glb`, `crate_gold.glb`) via `tools/generate_blender_assets.py` & workflow `generate-models.yml`
+- [x] Karakter kustom **Cup Tip Buddy** (`assets/models/buddy.glb`) via generator Python murni `tools/make_buddy_glb.py` (kepala silinder tembaga berkubah + cincin warna tim full 360° di badan + sendi `Head`, `ArmL`, `ArmR`, `LegL`, `LegR`)
+- [x] Sistem palet warna tim terpusat (`scripts/TeamColors.gd`) dengan warna biru memakai **Biru Dongker (Navy Blue)**
+- [x] Kontrol tombol aksi bulat berikon vektor (tanpa teks) dengan multi-touch asli + ukuran ~22% lebih besar & deteksi tombol terdekat (`scripts/TouchControls.gd`)
+- [x] Pencahayaan **Cinematic Diorama** (2-point lighting lembut, soft shadows, kabut atmosfer, palet mata-nyaman) + shader fokus lensa *tilt-shift* (`shaders/cinematic_lens.gdshader`)
+- [x] Menu Beranda & Lobi ala CODM bergaya **Vector Cartoon Game** dengan pratinjau **karakter 3D asli (`buddy.glb`)** pada 4 slot 2v2 (`scripts/LobbyMenu.gd`)
+
+## Phase 5: Gameplay Depth, Multiplayer & Play Store (Next)
+- [ ] Uji coba & tuning rasa main (balancing HP/damage, kekuatan blur tilt-shift, respons AI rekan)
+- [ ] Mode Multiplayer LAN (Wi-Fi lokal Host/Join memanfaatkan flag `is_ai` pada 4 slot lobi di `LobbyMenu.gd`)
+- [ ] Mode permainan tambahan yang saat ini masih terkunci di Beranda (Battle Royale / Ranked / Turnamen)
+- [ ] Tambah ekspor `.aab` signed di `.github/workflows/build-apk.yml` untuk publikasi ke Google Play Store
