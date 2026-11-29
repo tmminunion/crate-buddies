@@ -23,4 +23,6 @@
 ## Phase 4: Visual 3D Upgrade & Multiplayer (In Progress)
 - [x] Model 3D `.glb` dari Blender (`buddy.glb`, `bazooka.glb`, `mini_tank.glb`, `crate.glb`, `crate_gold.glb`) + animasi sendi & recoil
 - [x] Upgrade visual arena (ProceduralSky + ACES glow, tekstur lantai/jalan prosedural, benteng markas + bendera berkibar, properti pohon/batu/kontainer)
-- [ ] Mode Multiplayer LAN / Online
+- [x] Karakter diganti bentuk Cup Tip (kepala silinder tembaga berkubah, bukan kotak) via `tools/make_buddy_glb.py`
+- [x] Menu utama ala CODM: beranda pilih mode (Team Deathmatch aktif; Battle Royale, Ranked, Turnamen terkunci) + lobi 4 slot (2 vs 2), pilih warna tiap tim, arena & level AI (`scripts/LobbyMenu.gd`)
+- [ ] Mode Multiplayer LAN / Online (slot lobi sudah punya flag `is_ai` untuk diisi pemain)

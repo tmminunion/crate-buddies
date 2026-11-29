@@ -1,6 +1,8 @@
 extends Control
 
 const LauncherScript = preload("res://scripts/LauncherScreen.gd")
+const TeamColors = preload("res://scripts/TeamColors.gd")
+const LobbyScript = preload("res://scripts/LobbyMenu.gd")
 
 signal fire_pressed
 signal crate_pressed
@@ -10,13 +12,19 @@ signal order_toggled
 signal mute_toggled
 signal bgm_toggled
 signal menu_requested
-signal start_match_requested(map_name: String, difficulty: String)
+signal start_match_requested(map_name: String, difficulty: String, color_idx: int, enemy_idx: int)
+signal colors_changed(player_idx: int, enemy_idx: int)
 signal restart_pressed
 
 var joystick_vector: Vector2 = Vector2.ZERO
 var _menu_open: bool = true
 var _selected_map: String = "island"
 var _selected_diff: String = "normal"
+var _lobby_menu  # LobbyMenu.gd (tanpa tipe statis: pakai fungsi & sinyal custom)
+var _menu_shown_once: bool = false
+var _team_cols: Array = [Color(0.14, 0.54, 1.0), Color(0.95, 0.20, 0.20)]
+var _player_name: String = "BIRU"
+var _enemy_name: String = "MERAH"
 
 var _joy_touch_id: int = -1
 var _joy_center: Vector2 = Vector2(150, 560)
@@ -252,8 +260,8 @@ func _build_hud() -> void:
 	restart_btn.pressed.connect(func(): _run_with_loading("Menyiapkan ronde baru", func(): restart_pressed.emit()))
 	end_btns.add_child(restart_btn)
 
-	var back_menu_btn := _make_action_btn("Pilih arena", Color(0.24, 0.44, 0.92), 20)
-	back_menu_btn.custom_minimum_size = Vector2(190, 58)
+	var back_menu_btn := _make_action_btn("Kembali ke lobi", Color(0.24, 0.44, 0.92), 20)
+	back_menu_btn.custom_minimum_size = Vector2(230, 58)
 	back_menu_btn.pressed.connect(func(): menu_requested.emit())
 	end_btns.add_child(back_menu_btn)
 
@@ -270,90 +278,18 @@ func _build_setup_menu() -> void:
 	add_child(_setup_center)
 
 	_setup_panel = PanelContainer.new()
-	_setup_panel.custom_minimum_size = Vector2(700, 0)
+	_setup_panel.custom_minimum_size = Vector2(1120, 0)
 	_setup_panel.add_theme_stylebox_override("panel", _glass_style(COL_CYAN))
 	_setup_center.add_child(_setup_panel)
 
-	var vbox := VBoxContainer.new()
-	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 12)
-	_setup_panel.add_child(vbox)
-
-	var title := Label.new()
-	title.text = "THE CUP TIP"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 48)
-	title.add_theme_color_override("font_color", COL_GOLD)
-	title.add_theme_color_override("font_outline_color", Color(0.36, 0.2, 0.02))
-	title.add_theme_constant_override("outline_size", 12)
-	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
-	title.add_theme_constant_override("shadow_offset_y", 4)
-	vbox.add_child(title)
-
-	vbox.add_child(_section_label("Rakit dari peti"))
-	var chips := HBoxContainer.new()
-	chips.alignment = BoxContainer.ALIGNMENT_CENTER
-	chips.add_theme_constant_override("separation", 8)
-	vbox.add_child(chips)
-	chips.add_child(_chip("1", "Pistol", COL_GOLD))
-	chips.add_child(_chip("2", "Buddy / Bazooka", COL_GOLD))
-	chips.add_child(_chip("3", "Heavy", COL_GOLD))
-	chips.add_child(_chip("4", "Mini Tank", COL_CYAN))
-
-	vbox.add_child(_section_label("Pilih arena"))
-	var map_row := HBoxContainer.new()
-	map_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	map_row.add_theme_constant_override("separation", 14)
-	vbox.add_child(map_row)
-	for key in ["island", "canyon", "factory"]:
-		var card := _make_map_card(key)
-		map_row.add_child(card)
-		_map_btns[key] = card
-
-	vbox.add_child(_section_label("Level AI lawan"))
-	var seg := PanelContainer.new()
-	seg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var seg_sb := _box(Color(0, 0, 0, 0.35), 28, COL_LINE, 1)
-	seg_sb.set_content_margin_all(5)
-	seg.add_theme_stylebox_override("panel", seg_sb)
-	vbox.add_child(seg)
-	var diff_row := HBoxContainer.new()
-	diff_row.add_theme_constant_override("separation", 4)
-	seg.add_child(diff_row)
-	for key in ["easy", "normal", "hard"]:
-		var b := Button.new()
-		b.text = _diff_info[key]["name"]
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(150, 44)
-		b.add_theme_font_size_override("font_size", 18)
-		b.pressed.connect(func():
-			_selected_diff = key
-			_refresh_setup_highlights()
-		)
-		diff_row.add_child(b)
-		_diff_btns[key] = b
-
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 4)
-	vbox.add_child(gap)
-
-	var start_btn := _make_action_btn("Mulai bertempur", COL_GREEN, 26)
-	start_btn.custom_minimum_size = Vector2(380, 66)
-	start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	start_btn.add_theme_color_override("font_outline_color", Color(0.02, 0.3, 0.16))
-	start_btn.add_theme_constant_override("outline_size", 6)
-	start_btn.pressed.connect(func(): _run_with_loading("Memuat arena " + String(_map_info[_selected_map]["name"]), func(): start_match_requested.emit(_selected_map, _selected_diff)))
-	vbox.add_child(start_btn)
-
-	_refresh_setup_highlights()
-
-func _refresh_setup_highlights() -> void:
-	for k in _map_btns.keys():
-		var card: PanelContainer = _map_btns[k]
-		card.add_theme_stylebox_override("panel", _card_style(k == _selected_map))
-	for k in _diff_btns.keys():
-		var b: Button = _diff_btns[k]
-		_style_segment(b, k == _selected_diff, _diff_info[k]["col"])
+	# beranda (pilih mode) + lobi (slot, warna tim, arena, level AI) ada di LobbyMenu.gd
+	_lobby_menu = LobbyScript.new()
+	_setup_panel.add_child(_lobby_menu)
+	_lobby_menu.colors_changed.connect(func(p: int, e: int): colors_changed.emit(p, e))
+	_lobby_menu.start_requested.connect(func(map_key: String, diff: String, p: int, e: int):
+		var map_name: String = String(_map_info[map_key]["name"])
+		_run_with_loading("Memuat arena " + map_name, func(): start_match_requested.emit(map_key, diff, p, e))
+	)
 
 func _box(bg: Color, radius: int, border: Color = Color(0, 0, 0, 0), bw: int = 0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -421,67 +357,6 @@ func _chip(count: String, label: String, accent: Color) -> PanelContainer:
 	row.add_child(name_lbl)
 	return chip
 
-func _make_map_card(key: String) -> PanelContainer:
-	var info: Dictionary = _map_info[key]
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(196, 0)
-	card.add_theme_stylebox_override("panel", _card_style(false))
-
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(v)
-
-	var sky := Panel.new()
-	sky.custom_minimum_size = Vector2(0, 40)
-	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sky_sb := _box(info["sky"], 0)
-	sky_sb.corner_radius_top_left = 12
-	sky_sb.corner_radius_top_right = 12
-	sky.add_theme_stylebox_override("panel", sky_sb)
-	v.add_child(sky)
-	var ground := Panel.new()
-	ground.custom_minimum_size = Vector2(0, 24)
-	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var gr_sb := _box(info["ground"], 0)
-	gr_sb.corner_radius_bottom_left = 12
-	gr_sb.corner_radius_bottom_right = 12
-	ground.add_theme_stylebox_override("panel", gr_sb)
-	v.add_child(ground)
-
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 8)
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(gap)
-
-	var name_lbl := Label.new()
-	name_lbl.text = info["name"]
-	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_lbl.add_theme_font_size_override("font_size", 20)
-	name_lbl.add_theme_color_override("font_color", COL_TEXT)
-	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(name_lbl)
-
-	var desc := Label.new()
-	desc.text = info["desc"]
-	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	desc.add_theme_font_size_override("font_size", 13)
-	desc.add_theme_color_override("font_color", COL_MUTED)
-	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(desc)
-
-	var hit := Button.new()
-	hit.flat = true
-	hit.focus_mode = Control.FOCUS_NONE
-	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
-		hit.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-	hit.pressed.connect(func():
-		_selected_map = key
-		_refresh_setup_highlights()
-	)
-	card.add_child(hit)
-	return card
-
 func _style_segment(btn: Button, selected: bool, col: Color) -> void:
 	var sb: StyleBoxFlat
 	if selected:
@@ -498,6 +373,38 @@ func _style_segment(btn: Button, selected: bool, col: Color) -> void:
 	btn.add_theme_color_override("font_color", fc)
 	btn.add_theme_color_override("font_hover_color", fc)
 	btn.add_theme_color_override("font_pressed_color", fc)
+
+func _style_swatch(btn: Button, col: Color, selected: bool) -> void:
+	var sb := _box(col, 27, Color(1, 1, 1, 1.0) if selected else Color(0, 0, 0, 0.45), 5 if selected else 3)
+	if selected:
+		sb.shadow_color = Color(col.r, col.g, col.b, 0.6)
+		sb.shadow_size = 12
+	var hov := sb.duplicate() as StyleBoxFlat
+	hov.bg_color = col.lightened(0.12)
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", hov)
+
+# dipanggil Main: warna pill HUD, nama tim, dan titik radar mengikuti warna pilihan
+func set_team_colors(player_idx: int, enemy_idx: int) -> void:
+	var pp: Dictionary = TeamColors.palette(player_idx)
+	var ep: Dictionary = TeamColors.palette(enemy_idx)
+	_team_cols = [pp["main"], ep["main"]]
+	_player_name = TeamColors.color_name(player_idx).to_upper()
+	_enemy_name = TeamColors.color_name(enemy_idx).to_upper()
+	_restyle_pill(_blue_hp_label, pp["main"])
+	_restyle_pill(_red_hp_label, ep["main"])
+	queue_redraw()
+
+func _restyle_pill(lbl: Label, col: Color) -> void:
+	if lbl == null:
+		return
+	var sb := _box(Color(0.05, 0.08, 0.15, 0.8), 14, Color(col.r, col.g, col.b, 0.95), 2)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	lbl.add_theme_stylebox_override("normal", sb)
 
 func _style_chunky(btn: Button, col: Color, radius: int = 20) -> void:
 	var sb := _box(col, radius)
@@ -561,6 +468,12 @@ func set_menu_visible(vis: bool) -> void:
 	_menu_btn.visible = not vis
 	_weapon_label.visible = not vis
 	if vis:
+		if _lobby_menu != null:
+			if _menu_shown_once:
+				_lobby_menu.show_lobby()
+			else:
+				_lobby_menu.show_home()
+			_menu_shown_once = true
 		if not _launcher_active:
 			_pop_in(_setup_panel)
 		_reset_touch_states()
@@ -785,8 +698,8 @@ func _draw() -> void:
 
 	var bpos := _world_to_radar(-18.5, 0.0)
 	var rpos := _world_to_radar(18.5, 0.0)
-	draw_rect(Rect2(bpos - Vector2(6, 9), Vector2(12, 18)), Color(0.15, 0.58, 1.0), true)
-	draw_rect(Rect2(rpos - Vector2(6, 9), Vector2(12, 18)), Color(0.95, 0.22, 0.22), true)
+	draw_rect(Rect2(bpos - Vector2(6, 9), Vector2(12, 18)), _team_cols[0], true)
+	draw_rect(Rect2(rpos - Vector2(6, 9), Vector2(12, 18)), _team_cols[1], true)
 
 	for c in _radar_crates:
 		var cp := _world_to_radar(c["x"], c["z"])
@@ -798,7 +711,7 @@ func _draw() -> void:
 
 	for u in _radar_units:
 		var up := _world_to_radar(u["x"], u["z"])
-		var col := Color(0.2, 0.72, 1.0) if u["team"] == 0 else Color(1.0, 0.28, 0.25)
+		var col: Color = _team_cols[0] if u["team"] == 0 else _team_cols[1]
 		var rad := 6.0 if u["tank"] else 4.2
 		draw_circle(up, rad, col)
 		if u["tank"]:
@@ -810,8 +723,8 @@ func update_hud(time_left: float, blue_hp: float, red_hp: float, blue_units: int
 	var mins := int(time_left) / 60
 	var secs := int(time_left) % 60
 	_timer_label.text = "%02d:%02d" % [mins, secs]
-	_blue_hp_label.text = "BIRU: %d HP | %d" % [int(maxf(blue_hp, 0)), blue_units]
-	_red_hp_label.text = "MERAH: %d HP | %d" % [int(maxf(red_hp, 0)), red_units]
+	_blue_hp_label.text = "%s: %d HP | %d" % [_player_name, int(maxf(blue_hp, 0)), blue_units]
+	_red_hp_label.text = "%s: %d HP | %d" % [_enemy_name, int(maxf(red_hp, 0)), red_units]
 	if weapon_name == "none":
 		_weapon_label.text = "SENJATA: TANGAN"
 		_weapon_label.add_theme_color_override("font_color", Color(1, 1, 1))

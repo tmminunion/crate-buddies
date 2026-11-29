@@ -6,7 +6,7 @@ Run (Blender 4.x / 5.x, atau modul `bpy` dari pip):
     python3 tools/generate_blender_assets.py          # dengan `pip install bpy`
 
 Output GLB ke assets/models/:
-    buddy.glb      karakter blocky; sendi terpisah: Head, ArmL, ArmR, LegL, LegR
+    (buddy.glb TIDAK dibuat di sini lagi -> lihat tools/make_buddy_glb.py, karakter Cup Tip)
     bazooka.glb    peluncur roket bahu
     mini_tank.glb  tank mini; Turret (berisi Barrel) bisa diputar terpisah
     crate.glb      peti kayu dengan rangka dan palang silang
@@ -157,44 +157,6 @@ def export_glb(filename):
 
 
 # ---------------------------------------------------------------- model
-def build_buddy():
-    reset()
-    team, dark, white, gold = mat("TeamColor", C_TEAM, 0.45), mat("Dark", C_DARK, 0.7), mat("White", C_WHITE, 0.3), mat("Gold", C_GOLD, 0.35, 0.4)
-    metal = mat("Metal", C_METAL, 0.45, 0.5)
-
-    # torso + sabuk + emblem + ransel
-    box("Torso", (0.78, 0.46, 0.70), (0, 0, 0.95), team, 0.06)
-    box("Belt", (0.82, 0.50, 0.10), (0, 0, 0.66), gold, 0.02)
-    box("Emblem", (0.30, 0.04, 0.20), (0, 0.235, 1.02), white, 0.01)
-    box("Backpack", (0.50, 0.22, 0.52), (0, -0.34, 1.00), dark, 0.04)
-    box("PackStripe", (0.52, 0.10, 0.08), (0, -0.34, 1.12), team, 0.01)
-
-    # kaki (pivot di pinggul)
-    for side, sx in (("L", -1), ("R", 1)):
-        p = pivot("Leg" + side, (sx * 0.20, 0, 0.58))
-        leg = box("LegMesh" + side, (0.27, 0.28, 0.50), (sx * 0.20, 0, 0.33), dark, 0.04)
-        boot = box("Boot" + side, (0.31, 0.42, 0.17), (sx * 0.20, 0.05, 0.085), metal, 0.04)
-        attach([leg, boot], p)
-
-    # lengan (pivot di bahu)
-    for side, sx in (("L", -1), ("R", 1)):
-        p = pivot("Arm" + side, (sx * 0.53, 0, 1.20))
-        arm = box("ArmMesh" + side, (0.21, 0.23, 0.50), (sx * 0.53, 0, 0.95), team, 0.04)
-        glove = box("Glove" + side, (0.25, 0.27, 0.19), (sx * 0.53, 0, 0.60), dark, 0.04)
-        attach([arm, glove], p)
-
-    # kepala (pivot di leher)
-    p = pivot("Head", (0, 0, 1.30))
-    helm = box("Helmet", (0.64, 0.60, 0.58), (0, 0, 1.62), team, 0.13, segs=3)
-    visor = box("Visor", (0.50, 0.08, 0.20), (0, 0.30, 1.60), dark, 0.02)
-    eyes = [box("Eye" + s, (0.09, 0.02, 0.11), (sx * 0.12, 0.345, 1.60), white, 0.0) for s, sx in (("L", -1), ("R", 1))]
-    ant = cyl("Antenna", 0.025, 0.28, (0.20, -0.05, 2.04), dark, verts=6)
-    tip = sphere("AntennaTip", 0.06, (0.20, -0.05, 2.20), gold, seg=8, rings=6)
-    attach([helm, visor, ant, tip] + eyes, p)
-
-    export_glb("buddy.glb")
-
-
 def build_bazooka():
     reset()
     body, metal, dark, red, gold = mat("TeamColor", C_RED, 0.4, 0.2), mat("Metal", C_METAL, 0.45, 0.6), mat("Dark", C_DARK, 0.7), mat("Red", C_RED, 0.4), mat("Gold", C_GOLD, 0.35, 0.4)
@@ -281,7 +243,6 @@ def build_crate(golden=False):
 
 
 def main():
-    build_buddy()
     build_bazooka()
     build_mini_tank()
     build_crate(False)

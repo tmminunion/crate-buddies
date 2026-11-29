@@ -5,12 +5,15 @@ const CrateScript = preload("res://scripts/Crate.gd")
 const StackingPadScript = preload("res://scripts/StackingPad.gd")
 const TouchControlsScript = preload("res://scripts/TouchControls.gd")
 const SfxScript = preload("res://scripts/Sfx.gd")
+const TeamColors = preload("res://scripts/TeamColors.gd")
 
 var match_time: float = 300.0
 var match_over: bool = false
 var match_started: bool = false
 var current_map: String = "island"
 var current_difficulty: String = "normal"
+var player_color_idx: int = 0   # indeks warna tim pemain (lihat TeamColors.gd)
+var enemy_color_idx: int = 1    # warna lawan, otomatis berbeda dari pemain
 
 var blue_base_hp: float = 500.0
 var red_base_hp: float = 500.0
@@ -49,6 +52,7 @@ func _ready() -> void:
 
 	_setup_camera()
 	_setup_hud()
+	_hud.set_team_colors(player_color_idx, enemy_color_idx)
 	_build_arena(current_map)
 
 func _setup_environment() -> void:
@@ -349,12 +353,14 @@ func _build_arena(map_key: String) -> void:
 	_blue_pad = Node3D.new()
 	_blue_pad.set_script(StackingPadScript)
 	_blue_pad.team = 0
+	_blue_pad.team_color = get_team_palette(0)["main"]
 	_blue_pad.position = Vector3(-13.5, 0, 0)
 	_arena_root.add_child(_blue_pad)
 
 	_red_pad = Node3D.new()
 	_red_pad.set_script(StackingPadScript)
 	_red_pad.team = 1
+	_red_pad.team_color = get_team_palette(1)["main"]
 	_red_pad.position = Vector3(13.5, 0, 0)
 	_arena_root.add_child(_red_pad)
 
@@ -465,7 +471,8 @@ func _create_base_core(team_id: int, pos: Vector3) -> void:
 	base.set_meta("team", team_id)
 	base.add_to_group("bases")
 
-	var col := Color(0.12, 0.52, 1.0) if team_id == 0 else Color(0.95, 0.2, 0.2)
+	var pal := get_team_palette(team_id)
+	var col: Color = pal["main"]
 	var dark_col := col.darkened(0.35)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
@@ -477,7 +484,7 @@ func _create_base_core(team_id: int, pos: Vector3) -> void:
 	trim_mat.roughness = 0.55
 
 	var core_mat := StandardMaterial3D.new()
-	core_mat.albedo_color = Color(0.1, 0.95, 1.0) if team_id == 0 else Color(1.0, 0.55, 0.15)
+	core_mat.albedo_color = pal["glow"]
 	core_mat.emission_enabled = true
 	core_mat.emission = core_mat.albedo_color
 	core_mat.emission_energy_multiplier = 2.2
@@ -553,7 +560,7 @@ func _create_base_core(team_id: int, pos: Vector3) -> void:
 	_flags.append(flag_pivot)
 
 	var lbl := Label3D.new()
-	lbl.text = "MARKAS BIRU" if team_id == 0 else "MARKAS MERAH"
+	lbl.text = "MARKAS " + TeamColors.color_name(player_color_idx if team_id == 0 else enemy_color_idx).to_upper()
 	lbl.position = Vector3(0, 7.8, 0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 48
@@ -586,9 +593,13 @@ func _setup_hud() -> void:
 	_hud.bgm_toggled.connect(_on_bgm_toggled)
 	_hud.menu_requested.connect(_on_menu_requested)
 	_hud.start_match_requested.connect(_start_new_match)
+	_hud.colors_changed.connect(_on_colors_changed)
 	_hud.restart_pressed.connect(func(): _start_new_match(current_map, current_difficulty))
 
-func _start_new_match(map_key: String, difficulty: String) -> void:
+func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, enemy_idx: int = -1) -> void:
+	if color_idx >= 0:
+		player_color_idx = color_idx
+		enemy_color_idx = enemy_idx if (enemy_idx >= 0 and enemy_idx != color_idx) else TeamColors.enemy_for(color_idx)
 	current_map = map_key
 	current_difficulty = difficulty
 	match_time = 300.0
@@ -607,6 +618,7 @@ func _start_new_match(map_key: String, difficulty: String) -> void:
 	for i in range(5):
 		_spawn_crate(i == 4)
 
+	_hud.set_team_colors(player_color_idx, enemy_color_idx)
 	_hud.set_menu_visible(false)
 	if _sfx != null and _sfx.has_method("set_bgm_active"):
 		_sfx.set_bgm_active(true)
@@ -734,6 +746,16 @@ func _push_radar_snapshot() -> void:
 			})
 	_hud.update_radar(udata, cdata)
 
+func get_team_palette(team_id: int) -> Dictionary:
+	return TeamColors.palette(player_color_idx if team_id == 0 else enemy_color_idx)
+
+func _on_colors_changed(player_idx: int, enemy_idx: int) -> void:
+	player_color_idx = player_idx
+	enemy_color_idx = enemy_idx if enemy_idx != player_idx else TeamColors.enemy_for(player_idx)
+	_hud.set_team_colors(player_color_idx, enemy_color_idx)
+	if not match_started:
+		_build_arena(current_map)  # pratinjau warna markas & pad di latar menu
+
 func is_match_active() -> bool:
 	return match_started and not match_over
 
@@ -808,7 +830,7 @@ func damage_base(team_id: int, amount: float) -> void:
 		red_base_hp -= amount
 		if red_base_hp <= 0.0:
 			red_base_hp = 0.0
-			_finish_match("KEMENANGAN TIM BIRU!", true)
+			_finish_match("KEMENANGAN TIM %s!" % TeamColors.color_name(player_color_idx).to_upper(), true)
 
 func on_unit_died(unit: Node3D) -> void:
 	if match_over or not match_started:

@@ -4,8 +4,10 @@ const ProjectileScript = preload("res://scripts/Projectile.gd")
 const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
 const BazookaModel: PackedScene = preload("res://assets/models/bazooka.glb")
 const MiniTankModel: PackedScene = preload("res://assets/models/mini_tank.glb")
+const TeamColors = preload("res://scripts/TeamColors.gd")
 
-var team: int = 0 # 0 = Blue (Player), 1 = Red (Enemy)
+var team: int = 0 # 0 = tim pemain, 1 = tim lawan (warna ditentukan Main.get_team_palette)
+var _glow_color: Color = Color(0.25, 0.95, 1.0)
 var is_player_controlled: bool = false
 var is_dead: bool = false
 var is_tank: bool = false
@@ -65,6 +67,14 @@ func _apply_team_materials(root: Node, team_col: Color, plate_col: Color) -> voi
 					var dup2 := (m.duplicate() as StandardMaterial3D) if (m is StandardMaterial3D) else StandardMaterial3D.new()
 					dup2.albedo_color = plate_col
 					mi.set_surface_override_material(s, dup2)
+				elif mname.contains("Glow"):
+					var dup3 := (m.duplicate() as StandardMaterial3D) if (m is StandardMaterial3D) else StandardMaterial3D.new()
+					var glow_col: Color = _glow_color
+					dup3.albedo_color = glow_col
+					dup3.emission_enabled = true
+					dup3.emission = glow_col
+					dup3.emission_energy_multiplier = 1.6
+					mi.set_surface_override_material(s, dup3)
 	for child in root.get_children():
 		_apply_team_materials(child, team_col, plate_col)
 
@@ -80,8 +90,13 @@ func _build_visual() -> void:
 	_body_root = Node3D.new()
 	add_child(_body_root)
 
-	var team_col := Color(0.14, 0.54, 1.0) if team == 0 else Color(0.95, 0.20, 0.20)
-	var plate_col := Color(0.08, 0.30, 0.64) if team == 0 else Color(0.58, 0.10, 0.12)
+	var pal: Dictionary = TeamColors.palette(team)
+	var scene_node := get_tree().current_scene
+	if scene_node != null and scene_node.has_method("get_team_palette"):
+		pal = scene_node.get_team_palette(team)
+	_glow_color = pal["glow"]
+	var team_col: Color = pal["main"]
+	var plate_col: Color = pal["plate"]
 	var dark_mat := StandardMaterial3D.new()
 	dark_mat.albedo_color = Color(0.12, 0.14, 0.18)
 
@@ -101,7 +116,7 @@ func _build_visual() -> void:
 
 	# Weapon holder on right shoulder/hand
 	_weapon_holder = Node3D.new()
-	_weapon_holder.position = Vector3(0.54, 1.12, -0.18)
+	_weapon_holder.position = Vector3(0.78, 1.08, -0.22)
 	_soldier_group.add_child(_weapon_holder)
 
 	if BazookaModel != null:
@@ -130,7 +145,7 @@ func _build_visual() -> void:
 	muzzle_tip.rotation.x = PI * 0.5
 	muzzle_tip.position = Vector3(0, 0.02, -0.34)
 	var tip_mat := StandardMaterial3D.new()
-	tip_mat.albedo_color = Color(0.0, 0.88, 1.0) if team == 0 else Color(1.0, 0.45, 0.15)
+	tip_mat.albedo_color = _glow_color
 	tip_mat.emission_enabled = true
 	tip_mat.emission = tip_mat.albedo_color
 	tip_mat.emission_energy_multiplier = 1.4
@@ -185,7 +200,7 @@ func _build_visual() -> void:
 	var bgm := BoxMesh.new()
 	bgm.size = Vector3(1.24, 0.14, 0.08)
 	hp_bg.mesh = bgm
-	hp_bg.position = Vector3(0, 2.55, 0)
+	hp_bg.position = Vector3(0, 2.85, 0)
 	hp_bg.material_override = dark_mat
 	add_child(hp_bg)
 
@@ -193,7 +208,7 @@ func _build_visual() -> void:
 	var fbm := BoxMesh.new()
 	fbm.size = Vector3(1.18, 0.16, 0.1)
 	_hp_bar_fill.mesh = fbm
-	_hp_bar_fill.position = Vector3(0, 2.55, 0)
+	_hp_bar_fill.position = Vector3(0, 2.85, 0)
 	var hp_mat := StandardMaterial3D.new()
 	hp_mat.albedo_color = Color(0.15, 0.95, 0.45) if team == 0 else Color(1.0, 0.3, 0.25)
 	hp_mat.emission_enabled = true
@@ -349,7 +364,7 @@ func _physics_process(delta: float) -> void:
 
 	if carried_crate != null:
 		if is_instance_valid(carried_crate):
-			carried_crate.global_position = global_position + Vector3(0, 2.05, 0)
+			carried_crate.global_position = global_position + Vector3(0, 2.95, 0)
 			carried_crate.rotation.y = _body_root.rotation.y
 		else:
 			carried_crate = null
@@ -657,7 +672,7 @@ func action_fire() -> void:
 		proj.speed = 26.0
 		proj.damage = 22.0
 		proj.splash_radius = 0.0
-		proj.color = Color(0.2, 0.95, 1.0) if team == 0 else Color(1.0, 0.55, 0.2)
+		proj.color = _glow_color
 		flash_col = proj.color
 		flash_rad = 0.28
 		if main_node != null and main_node.has_method("play_sfx"):
@@ -721,7 +736,7 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO) -> void:
 
 	if main_node != null and main_node.has_method("spawn_damage_popup"):
 		main_node.spawn_damage_popup(
-			global_position + Vector3(0, 2.6, 0),
+			global_position + Vector3(0, 2.95, 0),
 			int(roundf(amount)),
 			Color(1.0, 0.92, 0.2) if amount >= 50.0 else Color(1.0, 0.4, 0.35)
 		)

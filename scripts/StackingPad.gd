@@ -1,6 +1,7 @@
 extends Node3D
 
 var team: int = 0
+var team_color: Color = Color(-1, -1, -1)  # diisi Main; (-1) = pakai warna bawaan
 var crates: Array = []
 
 const MAX_CRATES: int = 4
@@ -24,7 +25,7 @@ func _build_visual() -> void:
 	pad_mesh.mesh = box
 	pad_mesh.position = Vector3(0, 0.08, 0)
 
-	var team_col := Color(0.15, 0.65, 1.0) if team == 0 else Color(1.0, 0.28, 0.28)
+	var team_col := team_color if team_color.r >= 0.0 else (Color(0.15, 0.65, 1.0) if team == 0 else Color(1.0, 0.28, 0.28))
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = team_col * 0.45
 	mat.emission_enabled = true
