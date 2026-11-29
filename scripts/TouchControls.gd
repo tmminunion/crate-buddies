@@ -1,5 +1,7 @@
 extends Control
 
+const LauncherScript = preload("res://scripts/LauncherScreen.gd")
+
 signal fire_pressed
 signal crate_pressed
 signal build_pressed
@@ -53,6 +55,8 @@ var _diff_btns: Dictionary = {}
 var _setup_dim: ColorRect
 var _end_dim: ColorRect
 var _end_kicker: Label
+var _launcher: Control
+var _launcher_active: bool = false
 
 # ---- design tokens (menu & HUD) ----
 const COL_INK := Color(0.04, 0.07, 0.13, 0.93)
@@ -84,7 +88,16 @@ func _ready() -> void:
 	_build_setup_menu()
 	get_viewport().size_changed.connect(_reposition_layout)
 	_reposition_layout()
+	_launcher = LauncherScript.new()
+	add_child(_launcher)
+	_launcher_active = true
+	_launcher.finished.connect(func():
+		_launcher_active = false
+		if _menu_open:
+			_pop_in(_setup_panel)
+	)
 	set_menu_visible(true)
+	_launcher.begin_boot()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
@@ -236,7 +249,7 @@ func _build_hud() -> void:
 
 	var restart_btn := _make_action_btn("Main lagi", COL_GREEN, 22)
 	restart_btn.custom_minimum_size = Vector2(200, 58)
-	restart_btn.pressed.connect(func(): restart_pressed.emit())
+	restart_btn.pressed.connect(func(): _run_with_loading("Menyiapkan ronde baru", func(): restart_pressed.emit()))
 	end_btns.add_child(restart_btn)
 
 	var back_menu_btn := _make_action_btn("Pilih arena", Color(0.24, 0.44, 0.92), 20)
@@ -329,7 +342,7 @@ func _build_setup_menu() -> void:
 	start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	start_btn.add_theme_color_override("font_outline_color", Color(0.02, 0.3, 0.16))
 	start_btn.add_theme_constant_override("outline_size", 6)
-	start_btn.pressed.connect(func(): start_match_requested.emit(_selected_map, _selected_diff))
+	start_btn.pressed.connect(func(): _run_with_loading("Memuat arena " + String(_map_info[_selected_map]["name"]), func(): start_match_requested.emit(_selected_map, _selected_diff)))
 	vbox.add_child(start_btn)
 
 	_refresh_setup_highlights()
@@ -505,6 +518,17 @@ func _style_chunky(btn: Button, col: Color, radius: int = 20) -> void:
 func _recolor_btn(btn: Button, col: Color) -> void:
 	_style_chunky(btn, col)
 
+# tutup layar dengan loading, jalankan aksi berat di baliknya, lalu buka lagi
+func _run_with_loading(label: String, action: Callable) -> void:
+	if _launcher.busy:
+		return
+	_launcher.begin_match(label)
+	await _launcher.covered
+	action.call()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_launcher.release()
+
 func _pop_in(ctrl: Control) -> void:
 	ctrl.modulate.a = 0.0
 	ctrl.scale = Vector2(0.93, 0.93)
@@ -537,7 +561,8 @@ func set_menu_visible(vis: bool) -> void:
 	_menu_btn.visible = not vis
 	_weapon_label.visible = not vis
 	if vis:
-		_pop_in(_setup_panel)
+		if not _launcher_active:
+			_pop_in(_setup_panel)
 		_reset_touch_states()
 	queue_redraw()
 

@@ -1,0 +1,265 @@
+extends Control
+## Layar launcher / loading layar penuh.
+##  - begin_boot()        : tampil saat game dibuka, selesai sendiri.
+##  - begin_match(nama)   : menutup layar sebelum pertandingan dibangun; tahan sampai release().
+## Sinyal: covered (layar sudah menutup penuh), finished (mulai memudar keluar).
+
+signal covered
+signal finished
+
+const COL_GOLD := Color(1.0, 0.78, 0.14)
+const COL_MUTED := Color(0.62, 0.72, 0.86)
+const COL_TEXT := Color(0.96, 0.98, 1.0)
+
+const TIPS: Array[String] = [
+	"Susun 4 peti di Stacking Pad untuk merakit Mini Tank.",
+	"Golden Crate bernilai 2x di Stacking Pad dan memulihkan 30 HP.",
+	"Bazooka punya splash damage: bidik kerumunan musuh.",
+	"Peti bisa diangkat, ditaruh, dan dilempar.",
+	"Beri perintah ke AI rekan: kumpulkan peti atau menyerang.",
+	"Jaga markasmu. Markas hancur berarti kalah.",
+]
+const STAGES: Array[String] = [
+	"Menyiapkan arena",
+	"Merakit peti",
+	"Mengisi amunisi bazooka",
+	"Siap bertempur",
+]
+
+var busy: bool = false
+
+var _bar: Control
+var _fill: Panel
+var _status: Label
+var _pct: Label
+var _tip: Label
+var _logo: TextureRect
+var _logo_box: Control
+
+var _t: float = 0.0
+var _progress: float = 0.0
+var _min_time: float = 2.6
+var _hold: bool = false
+var _prefix: String = ""
+var _closing: bool = false
+var _covered_sent: bool = false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	_build()
+	set_process(false)
+
+
+func _build() -> void:
+	# latar: gradasi biru malam
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	g.colors = PackedColorArray([Color(0.10, 0.22, 0.52), Color(0.045, 0.10, 0.27), Color(0.015, 0.035, 0.11)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.width = 8
+	gt.height = 256
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	var bg := TextureRect.new()
+	bg.texture = gt
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_SCALE
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+
+	# cahaya lembut di belakang logo
+	var rg := Gradient.new()
+	rg.offsets = PackedFloat32Array([0.0, 1.0])
+	rg.colors = PackedColorArray([Color(0.30, 0.65, 1.0, 0.55), Color(0.30, 0.65, 1.0, 0.0)])
+	var rt := GradientTexture2D.new()
+	rt.gradient = rg
+	rt.width = 512
+	rt.height = 512
+	rt.fill = GradientTexture2D.FILL_RADIAL
+	rt.fill_from = Vector2(0.5, 0.5)
+	rt.fill_to = Vector2(1.0, 0.5)
+	var glow := TextureRect.new()
+	glow.texture = rt
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_SCALE
+	glow.set_anchors_preset(Control.PRESET_CENTER)
+	glow.offset_left = -520
+	glow.offset_right = 520
+	glow.offset_top = -470
+	glow.offset_bottom = 330
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(glow)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.add_child(v)
+
+	_logo_box = Control.new()
+	_logo_box.custom_minimum_size = Vector2(330, 330)
+	_logo_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_logo_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_logo_box)
+	# ikon punya sudut hitam solid: potong dengan topeng sudut membulat
+	var mask := Panel.new()
+	mask.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mask.offset_left = 19
+	mask.offset_top = 19
+	mask.offset_right = -19
+	mask.offset_bottom = -19
+	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mask.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	var msb := StyleBoxFlat.new()
+	msb.bg_color = Color(1, 1, 1, 1)
+	msb.set_corner_radius_all(66)
+	mask.add_theme_stylebox_override("panel", msb)
+	_logo_box.add_child(mask)
+	_logo = TextureRect.new()
+	_logo.texture = load("res://assets/icon_512.png")
+	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_logo.stretch_mode = TextureRect.STRETCH_SCALE
+	_logo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_logo.offset_left = -19
+	_logo.offset_top = -19
+	_logo.offset_right = 19
+	_logo.offset_bottom = 19
+	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mask.add_child(_logo)
+
+	# bar loading
+	_bar = Control.new()
+	_bar.custom_minimum_size = Vector2(460, 16)
+	_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_bar)
+	var track := Panel.new()
+	track.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = Color(0, 0, 0, 0.45)
+	tsb.set_corner_radius_all(8)
+	tsb.border_color = Color(1, 1, 1, 0.14)
+	tsb.set_border_width_all(1)
+	track.add_theme_stylebox_override("panel", tsb)
+	_bar.add_child(track)
+	_fill = Panel.new()
+	_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = COL_GOLD
+	fsb.set_corner_radius_all(8)
+	fsb.border_color = Color(1.0, 0.95, 0.7, 0.9)
+	fsb.border_width_top = 2
+	fsb.shadow_color = Color(1.0, 0.7, 0.1, 0.55)
+	fsb.shadow_size = 10
+	_fill.add_theme_stylebox_override("panel", fsb)
+	_bar.add_child(_fill)
+
+	var info := HBoxContainer.new()
+	info.custom_minimum_size = Vector2(460, 0)
+	info.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(info)
+	_status = Label.new()
+	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status.add_theme_font_size_override("font_size", 16)
+	_status.add_theme_color_override("font_color", COL_TEXT)
+	info.add_child(_status)
+	_pct = Label.new()
+	_pct.add_theme_font_size_override("font_size", 16)
+	_pct.add_theme_color_override("font_color", COL_GOLD)
+	info.add_child(_pct)
+
+	_tip = Label.new()
+	_tip.custom_minimum_size = Vector2(460, 0)
+	_tip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip.add_theme_font_size_override("font_size", 15)
+	_tip.add_theme_color_override("font_color", COL_MUTED)
+	v.add_child(_tip)
+
+
+func begin_boot() -> void:
+	_start("", 2.6, false)
+
+
+func begin_match(arena_name: String) -> void:
+	_start(arena_name, 1.1, true)
+
+
+func release() -> void:
+	_hold = false
+
+
+func _start(prefix: String, min_time: float, hold: bool) -> void:
+	busy = true
+	_closing = false
+	_covered_sent = false
+	_prefix = prefix
+	_min_time = min_time
+	_hold = hold
+	_t = 0.0
+	_progress = 0.0
+	_tip.text = "Tips: " + TIPS[randi() % TIPS.size()]
+	modulate.a = 0.0
+	visible = true
+	_update_bar()
+	set_process(true)
+	var tw := create_tween()
+	tw.tween_property(self, "modulate:a", 1.0, 0.2)
+	tw.tween_callback(func():
+		_covered_sent = true
+		covered.emit()
+	)
+	# logo masuk dengan membesar sedikit
+	_logo_box.pivot_offset = _logo_box.custom_minimum_size * 0.5
+	_logo_box.scale = Vector2(0.84, 0.84)
+	create_tween().tween_property(_logo_box, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	# bar naik halus; saat menahan, berhenti di 90%
+	var target := minf(1.0, _t / _min_time)
+	if _hold:
+		target = minf(target, 0.9)
+	_progress = move_toward(_progress, target, delta * 0.9)
+	_update_bar()
+	# logo berdenyut pelan
+	if _t > 0.7:
+		var pulse := 1.0 + sin(_t * 2.0) * 0.012
+		_logo_box.scale = Vector2(pulse, pulse)
+	if not _closing and _covered_sent and not _hold and _progress >= 0.999:
+		_close()
+
+
+func _update_bar() -> void:
+	var w: float = maxf(16.0, _bar.size.x * _progress)
+	_fill.position = Vector2.ZERO
+	_fill.size = Vector2(minf(w, _bar.size.x), _bar.size.y)
+	_pct.text = "%d%%" % int(round(_progress * 100.0))
+	var idx := clampi(int(_progress * STAGES.size()), 0, STAGES.size() - 1)
+	_status.text = STAGES[idx] if _prefix == "" else _prefix
+
+
+func _close() -> void:
+	_closing = true
+	finished.emit()
+	var tw := create_tween()
+	tw.tween_property(self, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(func():
+		visible = false
+		busy = false
+		set_process(false)
+	)
