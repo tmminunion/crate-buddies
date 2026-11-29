@@ -180,6 +180,9 @@ func _sync_visual_radii() -> void:
 	if _safe_ring_mesh != null:
 		_safe_ring_mesh.scale = Vector3(target_radius, 1.0, target_radius)
 		_safe_ring_mesh.visible = (current_phase <= total_phases and current_radius > target_radius + 0.5)
+	if _main_node != null and "_hud" in _main_node and _main_node._hud != null and _main_node._hud.has_method("set_storm"):
+		var nr: float = target_radius if (current_phase <= total_phases and current_radius > target_radius + 0.5) else -1.0
+		_main_node._hud.set_storm(Vector2.ZERO, current_radius, Vector2.ZERO, nr)
 
 func is_outside_safe(pos: Vector3) -> bool:
 	return Vector2(pos.x, pos.z).length() > target_radius - 1.5

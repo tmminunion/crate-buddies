@@ -49,6 +49,11 @@ var _radar_radius: float = 76.0
 var _radar_range: float = 30.0
 var _radar_tex: Texture2D = null                      # peta kontur asli (dari Terrain.gd)
 var _radar_half: Vector2 = Vector2(72.0, 51.0)        # setengah ukuran arena (HX, HZ)
+var _storm_on: bool = false                           # Battle Royale: ring zona di radar
+var _storm_c: Vector2 = Vector2.ZERO
+var _storm_r: float = 0.0
+var _storm_nc: Vector2 = Vector2.ZERO
+var _storm_nr: float = -1.0
 var _radar_bases: Array = [Vector2(0.0, -35.0), Vector2(54.0, 0.0), Vector2(0.0, 35.0), Vector2(-54.0, 0.0)]
 var _radar_player_pos: Vector2 = Vector2.ZERO
 var _radar_player_facing: Vector2 = Vector2(0.0, -1.0)
@@ -85,6 +90,7 @@ var _diff_btns: Dictionary = {}
 var _setup_dim: ColorRect
 var _end_dim: ColorRect
 var _end_kicker: Label
+var _restart_btn: Button
 var _launcher: Control
 var _launcher_active: bool = false
 
@@ -328,6 +334,7 @@ func _build_hud() -> void:
 	end_btns.add_child(_spectate_btn)
 
 	var restart_btn := _make_action_btn("Main lagi", COL_GREEN, 20)
+	_restart_btn = restart_btn
 	restart_btn.custom_minimum_size = Vector2(175, 58)
 	restart_btn.pressed.connect(func(): _run_with_loading("Menyiapkan ronde baru", func(): restart_pressed.emit()))
 	end_btns.add_child(restart_btn)
@@ -555,6 +562,35 @@ func set_radar_terrain(tex: Texture2D, half: Vector2 = Vector2(72.0, 51.0), base
 	if bases.size() > 0:
 		_radar_bases = bases.duplicate()
 	queue_redraw()
+
+func set_storm(c: Vector2, r: float, nc: Vector2, nr: float) -> void:
+	_storm_on = true
+	_storm_c = c
+	_storm_r = r
+	_storm_nc = nc
+	_storm_nr = nr
+	queue_redraw()
+
+func clear_storm() -> void:
+	_storm_on = false
+	queue_redraw()
+
+# cincin berskala dunia di radar (hanya bagian yang masuk lingkaran radar yang digambar)
+func _draw_radar_world_ring(wc: Vector2, wr: float, col: Color, width: float) -> void:
+	var sc: float = (_radar_radius - 6.0) / _radar_range
+	var inner: float = _radar_radius - 3.0
+	var steps: int = 96
+	var prev := Vector2.ZERO
+	var prev_ok: bool = false
+	for i in range(steps + 1):
+		var a: float = float(i) / float(steps) * TAU
+		var wp: Vector2 = wc + Vector2(cos(a), sin(a)) * wr
+		var rp: Vector2 = (wp - _radar_player_pos) * sc
+		var ok: bool = rp.length() < inner
+		if ok and prev_ok:
+			draw_line(_radar_center + prev, _radar_center + rp, col, width)
+		prev = rp
+		prev_ok = ok
 
 func set_radar_bases(bases: Array) -> void:
 	if bases.size() > 0:
@@ -865,6 +901,12 @@ func _draw_futuristic_radar() -> void:
 			cols.append(Color(1, 1, 1, 0.62))
 			uvs.append(Vector2((wpos.x + _radar_half.x) / (_radar_half.x * 2.0), (wpos.y + _radar_half.y) / (_radar_half.y * 2.0)))
 		draw_polygon(pts, cols, uvs, _radar_tex)
+
+	# 1c. Battle Royale: ring badai (merah) & zona aman berikutnya (putih)
+	if _storm_on:
+		_draw_radar_world_ring(_storm_c, _storm_r, Color(1.0, 0.28, 0.22, 0.95), 2.6)
+		if _storm_nr > 0.0:
+			_draw_radar_world_ring(_storm_nc, _storm_nr, Color(1.0, 1.0, 1.0, 0.85), 1.6)
 
 	# 2. Scrolling world tactical grid (clipped to circle) so player movement feels live
 	var grid_step := 6.0
@@ -1219,13 +1261,19 @@ func show_banner(msg: String) -> void:
 	tw.tween_interval(2.0)
 	tw.tween_callback(func(): _banner_label.visible = false)
 
-func show_match_result(title: String, can_spectate: bool = false) -> void:
+func show_match_result(title: String, can_spectate: bool = false, subtitle: String = "", restart_text: String = "Main lagi") -> void:
 	_set_settings_open(false)
 	_reset_touch_states()
 	_spectating = false
 	if _spec_bar != null:
 		_spec_bar.visible = false
 	_end_kicker.text = "Markas kamu telah hancur" if can_spectate else "Pertandingan selesai"
+	if subtitle != "":
+		_end_kicker.text = subtitle
+	_end_kicker.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_end_kicker.custom_minimum_size = Vector2(500, 0)
+	if _restart_btn != null:
+		_restart_btn.text = restart_text
 	_end_title.text = title
 	var lost := title.contains("KALAH") or can_spectate
 	var accent := COL_RED if lost else COL_GOLD
