@@ -12,6 +12,13 @@ const PORTRAITS: Array = [
 	preload("res://assets/portraits/buddy_3.png"),
 ]
 
+const MAP_THUMBS: Dictionary = {
+	"island": preload("res://assets/maps/island.png"),
+	"canyon": preload("res://assets/maps/canyon.png"),
+	"factory": preload("res://assets/maps/factory.png"),
+	"arctic": preload("res://assets/maps/arctic.png"),
+}
+
 const COL_OUTLINE := Color(0.05, 0.08, 0.14, 1.0)
 const COL_PANEL := Color(0.11, 0.17, 0.30, 0.98)
 const COL_CARD := Color(0.15, 0.23, 0.40, 1.0)
@@ -165,24 +172,31 @@ static func style_segment(b: Button, selected: bool, col: Color) -> void:
 	b.add_theme_color_override("font_outline_color", COL_OUTLINE)
 	b.add_theme_constant_override("outline_size", 5 if selected else 0)
 
-static func style_swatch(b: Button, col: Color, selected: bool) -> void:
+static func style_swatch(b: Button, col: Color, selected: bool, label_txt: String = "") -> void:
 	var border_col := COL_GOLD if selected else COL_OUTLINE
-	var sb := comic_box(col, 24, border_col, 4 if selected else 3, 6 if selected else 5)
+	var radius: int = 18 if label_txt != "" else 24
+	var sb := comic_box(col, radius, border_col, 4 if selected else 3, 7 if selected else 5)
 	if selected:
-		sb.shadow_color = Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, 0.55)
-		sb.shadow_size = 10
+		sb.shadow_color = Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, 0.65)
+		sb.shadow_size = 12
 	var hov := sb.duplicate() as StyleBoxFlat
 	hov.bg_color = col.lightened(0.14)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", hov)
 	b.add_theme_stylebox_override("pressed", hov)
-	b.text = "★" if selected else ""
-	b.add_theme_font_size_override("font_size", 20)
+	if label_txt != "":
+		b.text = ("★ " + label_txt) if selected else label_txt
+		b.add_theme_font_size_override("font_size", 18 if selected else 16)
+	else:
+		b.text = "★" if selected else ""
+		b.add_theme_font_size_override("font_size", 24)
 	b.add_theme_color_override("font_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
 	b.add_theme_color_override("font_outline_color", COL_OUTLINE)
-	b.add_theme_constant_override("outline_size", 5)
+	b.add_theme_constant_override("outline_size", 6)
 
-static func make_map_card(key: String, on_select: Callable) -> PanelContainer:
+static func make_map_card(key: String, on_select: Callable, thumb_h: float = 84.0, expand_v: bool = false) -> PanelContainer:
 	var def: Dictionary = MapLoader.load_map(key)
 	var menu_def: Dictionary = def["menu"]
 	var info: Dictionary = {
@@ -191,32 +205,65 @@ static func make_map_card(key: String, on_select: Callable) -> PanelContainer:
 	}
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
-	card.add_child(v)
+	if expand_v:
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
-	var sky := Panel.new()
-	sky.custom_minimum_size = Vector2(0, 28)
-	var sky_sb := StyleBoxFlat.new()
-	sky_sb.bg_color = info["sky"]
-	sky_sb.corner_radius_top_left = 10
-	sky_sb.corner_radius_top_right = 10
-	sky.add_theme_stylebox_override("panel", sky_sb)
-	v.add_child(sky)
+	var clip := PanelContainer.new()
+	clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	clip.custom_minimum_size = Vector2(0, thumb_h)
+	var clip_sb := StyleBoxFlat.new()
+	clip_sb.bg_color = Color(1, 1, 1, 1)
+	clip_sb.set_corner_radius_all(11)
+	clip.add_theme_stylebox_override("panel", clip_sb)
+	card.add_child(clip)
 
-	var ground := Panel.new()
-	ground.custom_minimum_size = Vector2(0, 24)
-	var gr_sb := StyleBoxFlat.new()
-	gr_sb.bg_color = info["ground"]
-	gr_sb.corner_radius_bottom_left = 10
-	gr_sb.corner_radius_bottom_right = 10
-	ground.add_theme_stylebox_override("panel", gr_sb)
-	v.add_child(ground)
+	var frame := Control.new()
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	clip.add_child(frame)
 
-	v.add_child(label(String(info["name"]), 16, COL_TEXT, 4))
-	var d := label(String(info["desc"]), 11, COL_MUTED)
+	if MAP_THUMBS.has(key):
+		var pic := TextureRect.new()
+		pic.texture = MAP_THUMBS[key]
+		pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		frame.add_child(pic)
+	else:
+		var bg := ColorRect.new()
+		bg.color = info["sky"]
+		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		frame.add_child(bg)
+
+	# Pita gelap transparan di bawah foto agar judul & deskripsi tajam terbaca
+	var ribbon := PanelContainer.new()
+	ribbon.anchor_left = 0.0
+	ribbon.anchor_right = 1.0
+	ribbon.anchor_top = 1.0
+	ribbon.anchor_bottom = 1.0
+	ribbon.offset_top = -48.0
+	ribbon.offset_bottom = 0.0
+	var rib_sb := StyleBoxFlat.new()
+	rib_sb.bg_color = Color(0.04, 0.07, 0.14, 0.78)
+	rib_sb.content_margin_left = 8
+	rib_sb.content_margin_right = 8
+	rib_sb.content_margin_top = 4
+	rib_sb.content_margin_bottom = 5
+	ribbon.add_theme_stylebox_override("panel", rib_sb)
+	frame.add_child(ribbon)
+
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	ribbon.add_child(tv)
+
+	var title_l := label(String(info["name"]), 17 if expand_v else 15, COL_TEXT, 5)
+	tv.add_child(title_l)
+	var d := label(String(info["desc"]), 12 if expand_v else 11, COL_MUTED, 3)
 	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	v.add_child(d)
+	tv.add_child(d)
+
 	ignore_mouse(card)
 	make_tap(card, func(): on_select.call(key))
 	return card

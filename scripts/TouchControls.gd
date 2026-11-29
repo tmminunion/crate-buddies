@@ -416,7 +416,7 @@ func _build_setup_menu() -> void:
 	_setup_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_setup_center.add_theme_constant_override("margin_left", 24)
 	_setup_center.add_theme_constant_override("margin_right", 24)
-	_setup_center.add_theme_constant_override("margin_top", 16)
+	_setup_center.add_theme_constant_override("margin_top", 34)
 	_setup_center.add_theme_constant_override("margin_bottom", 16)
 	_setup_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_setup_center)

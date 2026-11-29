@@ -423,7 +423,7 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 				_select_mode_card(idx)
 	)
 
-	return {"card": card, "mode": m, "hero_tex": hero_tex, "rival_tex": rival_tex}
+	return {"card": card, "mode": m, "hero_tex": hero_tex, "rival_tex": rival_tex, "cta_btn": cta_btn}
 
 func _select_mode_card(idx: int) -> void:
 	if _mode_cards.is_empty():
@@ -453,6 +453,10 @@ func _refresh_carousel() -> void:
 		if sel:
 			sb.shadow_size = 16
 		card.add_theme_stylebox_override("panel", sb)
+		var cta: Button = entry.get("cta_btn", null)
+		if cta != null and is_open:
+			var cta_col: Color = UiTheme.COL_GOLD if sel else UiTheme.COL_GREEN
+			_style_fx_btn(cta, cta_col.darkened(0.18), cta_col.lightened(0.3))
 		var mid: String = String(m["id"])
 		if mid == "tdm" or mid == "racing":
 			var ht: TextureRect = entry["hero_tex"]
@@ -514,10 +518,13 @@ func _fx_btn(txt: String, fill: Color, fs: int, min_size: Vector2, neon: Color) 
 	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
 	b.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10, 0.9))
 	b.add_theme_constant_override("outline_size", 5)
+	_style_fx_btn(b, fill, neon)
+	return b
+
+func _style_fx_btn(b: Button, fill: Color, neon: Color) -> void:
 	b.add_theme_stylebox_override("normal", _neon_box(fill, 12, neon, 2, 0.55))
 	b.add_theme_stylebox_override("hover", _neon_box(fill.lightened(0.12), 12, neon.lightened(0.25), 3, 0.8))
 	b.add_theme_stylebox_override("pressed", _neon_box(fill.darkened(0.15), 12, neon, 3, 0.35))
-	return b
 
 func _fx_line() -> ColorRect:
 	var r := ColorRect.new()
