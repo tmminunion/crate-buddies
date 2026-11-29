@@ -21,6 +21,14 @@ var _joy_center: Vector2 = Vector2(150, 560)
 var _joy_knob_pos: Vector2 = Vector2(150, 560)
 var _joy_radius: float = 82.0
 
+# Multi-touch circular icon action buttons (no text, true multi-touch alongside joystick)
+var _round_btns: Array = [
+	{"id": "fire", "pos": Vector2(1170, 610), "radius": 54.0, "color": Color(0.92, 0.22, 0.18), "touch_id": -1, "pressed": false},
+	{"id": "crate", "pos": Vector2(1050, 620), "radius": 44.0, "color": Color(0.94, 0.70, 0.10), "touch_id": -1, "pressed": false},
+	{"id": "build", "pos": Vector2(1182, 492), "radius": 44.0, "color": Color(0.06, 0.76, 0.90), "touch_id": -1, "pressed": false},
+	{"id": "switch", "pos": Vector2(1076, 514), "radius": 38.0, "color": Color(0.24, 0.46, 0.96), "touch_id": -1, "pressed": false},
+]
+
 var _radar_rect: Rect2 = Rect2(1070, 126, 190, 128)
 var _radar_units: Array = []
 var _radar_crates: Array = []
@@ -35,7 +43,6 @@ var _order_btn: Button
 var _mute_btn: Button
 var _bgm_btn: Button
 var _menu_btn: Button
-var _action_anchor: Control
 var _end_center: CenterContainer
 var _end_panel: PanelContainer
 var _end_title: Label
@@ -94,7 +101,20 @@ func _reposition_layout() -> void:
 	if _joy_touch_id == -1:
 		_joy_knob_pos = _joy_center
 	_radar_rect = Rect2(vp.x - 208.0, 126.0, 190.0, 126.0)
+
+	# Ergonomic bottom-right thumb arc for circular icon buttons
+	_round_btns[0]["pos"] = Vector2(vp.x - 102.0, vp.y - 104.0) # FIRE (large, bottom-right)
+	_round_btns[1]["pos"] = Vector2(vp.x - 224.0, vp.y - 96.0)  # CRATE (left of fire)
+	_round_btns[2]["pos"] = Vector2(vp.x - 94.0, vp.y - 222.0)  # BUILD (above fire)
+	_round_btns[3]["pos"] = Vector2(vp.x - 202.0, vp.y - 202.0) # SWITCH (diagonal top-left)
 	queue_redraw()
+
+func _process(_delta: float) -> void:
+	if _menu_open or (_end_center != null and _end_center.visible):
+		return
+	# Hold-to-fire support for the FIRE button
+	if _round_btns[0]["pressed"]:
+		fire_pressed.emit()
 
 func _build_hud() -> void:
 	_top_bar = HBoxContainer.new()
@@ -165,39 +185,6 @@ func _build_hud() -> void:
 	_banner_label.offset_bottom = 170
 	_banner_label.visible = false
 	add_child(_banner_label)
-
-	# Right-side Android Action Cluster
-	_action_anchor = Control.new()
-	_action_anchor.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_action_anchor.offset_left = -330
-	_action_anchor.offset_top = -280
-	_action_anchor.offset_right = -16
-	_action_anchor.offset_bottom = -16
-	add_child(_action_anchor)
-
-	var btn_fire := _make_action_btn("TEMBAK", Color(0.92, 0.22, 0.18, 0.92), 20)
-	btn_fire.position = Vector2(175, 130)
-	btn_fire.size = Vector2(126, 118)
-	btn_fire.pressed.connect(func(): fire_pressed.emit())
-	_action_anchor.add_child(btn_fire)
-
-	var btn_crate := _make_action_btn("PETI", Color(0.92, 0.68, 0.08, 0.92), 18)
-	btn_crate.position = Vector2(36, 148)
-	btn_crate.size = Vector2(118, 96)
-	btn_crate.pressed.connect(func(): crate_pressed.emit())
-	_action_anchor.add_child(btn_crate)
-
-	var btn_build := _make_action_btn("BUILD", Color(0.04, 0.72, 0.85, 0.92), 18)
-	btn_build.position = Vector2(175, 22)
-	btn_build.size = Vector2(126, 88)
-	btn_build.pressed.connect(func(): build_pressed.emit())
-	_action_anchor.add_child(btn_build)
-
-	var btn_switch := _make_action_btn("GANTI", Color(0.24, 0.44, 0.92, 0.92), 16)
-	btn_switch.position = Vector2(46, 40)
-	btn_switch.size = Vector2(108, 74)
-	btn_switch.pressed.connect(func(): switch_pressed.emit())
-	_action_anchor.add_child(btn_switch)
 
 	# End-of-match overlay
 	_end_dim = ColorRect.new()
@@ -290,7 +277,6 @@ func _build_setup_menu() -> void:
 	title.add_theme_constant_override("shadow_offset_y", 4)
 	vbox.add_child(title)
 
-	# resep peti -> senjata
 	vbox.add_child(_section_label("Rakit dari peti"))
 	var chips := HBoxContainer.new()
 	chips.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -356,7 +342,6 @@ func _refresh_setup_highlights() -> void:
 		var b: Button = _diff_btns[k]
 		_style_segment(b, k == _selected_diff, _diff_info[k]["col"])
 
-# ---------------------------------------------------------------- style helpers
 func _box(bg: Color, radius: int, border: Color = Color(0, 0, 0, 0), bw: int = 0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
@@ -434,7 +419,6 @@ func _make_map_card(key: String) -> PanelContainer:
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(v)
 
-	# pratinjau: langit di atas, tanah di bawah
 	var sky := Panel.new()
 	sky.custom_minimum_size = Vector2(0, 40)
 	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -473,7 +457,6 @@ func _make_map_card(key: String) -> PanelContainer:
 	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(desc)
 
-	# tombol transparan di atas kartu menerima sentuhan
 	var hit := Button.new()
 	hit.flat = true
 	hit.focus_mode = Control.FOCUS_NONE
@@ -503,7 +486,6 @@ func _style_segment(btn: Button, selected: bool, col: Color) -> void:
 	btn.add_theme_color_override("font_hover_color", fc)
 	btn.add_theme_color_override("font_pressed_color", fc)
 
-# tombol "chunky": tepi bawah tebal memberi kesan bisa ditekan
 func _style_chunky(btn: Button, col: Color, radius: int = 20) -> void:
 	var sb := _box(col, radius)
 	sb.border_color = col.darkened(0.38)
@@ -523,7 +505,6 @@ func _style_chunky(btn: Button, col: Color, radius: int = 20) -> void:
 func _recolor_btn(btn: Button, col: Color) -> void:
 	_style_chunky(btn, col)
 
-# masuk dengan sedikit membesar + muncul perlahan
 func _pop_in(ctrl: Control) -> void:
 	ctrl.modulate.a = 0.0
 	ctrl.scale = Vector2(0.93, 0.93)
@@ -535,6 +516,14 @@ func _pop_in(ctrl: Control) -> void:
 	tw.tween_property(ctrl, "modulate:a", 1.0, 0.18)
 	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+func _reset_touch_states() -> void:
+	_joy_touch_id = -1
+	joystick_vector = Vector2.ZERO
+	_joy_knob_pos = _joy_center
+	for b in _round_btns:
+		b["touch_id"] = -1
+		b["pressed"] = false
+
 func set_menu_visible(vis: bool) -> void:
 	_menu_open = vis
 	_setup_center.visible = vis
@@ -542,7 +531,6 @@ func set_menu_visible(vis: bool) -> void:
 	_end_center.visible = false
 	_end_dim.visible = false
 	_top_bar.visible = not vis
-	_action_anchor.visible = not vis
 	_order_btn.visible = not vis
 	_mute_btn.visible = not vis
 	_bgm_btn.visible = not vis
@@ -550,9 +538,7 @@ func set_menu_visible(vis: bool) -> void:
 	_weapon_label.visible = not vis
 	if vis:
 		_pop_in(_setup_panel)
-		_joy_touch_id = -1
-		joystick_vector = Vector2.ZERO
-		_joy_knob_pos = _joy_center
+		_reset_touch_states()
 	queue_redraw()
 
 func set_muted(is_muted: bool) -> void:
@@ -577,7 +563,6 @@ func _make_pill_label(txt: String, bg: Color) -> Label:
 	lbl.add_theme_color_override("font_color", COL_TEXT)
 	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
 	lbl.add_theme_constant_override("outline_size", 4)
-	# kaca gelap dengan garis warna tim; warna gelap dipakai garis putih tipis
 	var accent := Color(bg.r, bg.g, bg.b, 0.95)
 	if bg.v < 0.35:
 		accent = Color(1, 1, 1, 0.18)
@@ -600,14 +585,37 @@ func _make_action_btn(txt: String, bg: Color, font_sz: int) -> Button:
 	_style_chunky(btn, bg)
 	return btn
 
+func _emit_round_btn(btn_id: String) -> void:
+	match btn_id:
+		"fire":
+			fire_pressed.emit()
+		"crate":
+			crate_pressed.emit()
+		"build":
+			build_pressed.emit()
+		"switch":
+			switch_pressed.emit()
+
 func _input(event: InputEvent) -> void:
-	if _menu_open:
+	if _menu_open or (_end_center != null and _end_center.visible):
 		return
 	var vp := get_viewport_rect().size
 	if event is InputEventScreenTouch:
 		var ev := event as InputEventScreenTouch
 		if ev.pressed:
-			if _joy_touch_id == -1 and ev.position.x < vp.x * 0.45 and ev.position.y > vp.y * 0.3:
+			# 1. Check circular multi-touch action buttons first (works with ANY finger index!)
+			for b in _round_btns:
+				var center: Vector2 = b["pos"]
+				var rad: float = b["radius"]
+				if ev.position.distance_to(center) <= rad + 12.0:
+					b["touch_id"] = ev.index
+					b["pressed"] = true
+					_emit_round_btn(b["id"])
+					queue_redraw()
+					get_viewport().set_input_as_handled()
+					return
+			# 2. Otherwise check left-side virtual joystick
+			if _joy_touch_id == -1 and ev.position.x < vp.x * 0.48 and ev.position.y > vp.y * 0.28:
 				_joy_touch_id = ev.index
 				_update_joystick(ev.position)
 		else:
@@ -616,6 +624,11 @@ func _input(event: InputEvent) -> void:
 				joystick_vector = Vector2.ZERO
 				_joy_knob_pos = _joy_center
 				queue_redraw()
+			for b in _round_btns:
+				if ev.index == b["touch_id"]:
+					b["touch_id"] = -1
+					b["pressed"] = false
+					queue_redraw()
 	elif event is InputEventScreenDrag:
 		var evd := event as InputEventScreenDrag
 		if evd.index == _joy_touch_id:
@@ -637,6 +650,88 @@ func _world_to_radar(wx: float, wz: float) -> Vector2:
 		_radar_rect.position.y + nz * _radar_rect.size.y
 	)
 
+func _draw_round_action_buttons() -> void:
+	for b in _round_btns:
+		var c: Vector2 = b["pos"]
+		var r: float = b["radius"]
+		var col: Color = b["color"]
+		var is_down: bool = b["pressed"]
+		var dr := r * (0.92 if is_down else 1.0)
+
+		# Soft drop shadow
+		draw_circle(c + Vector2(0, 5), dr + 2.0, Color(0, 0, 0, 0.36))
+		# Outer glow ring when pressed
+		if is_down:
+			draw_arc(c, dr + 7.0, 0.0, TAU, 36, Color(col.r, col.g, col.b, 0.65), 4.0)
+
+		# Base circular fill (dark translucent core + vivid colored fill)
+		var fill_col := col.lightened(0.12) if is_down else col
+		fill_col.a = 0.90 if is_down else 0.82
+		draw_circle(c, dr, fill_col)
+
+		# Subtle top glossy highlight arc
+		draw_arc(c, dr - 4.0, -PI * 0.85, -PI * 0.15, 20, Color(1, 1, 1, 0.32), 3.0)
+		# Crisp white rim border
+		draw_arc(c, dr, 0.0, TAU, 40, Color(1, 1, 1, 0.72 if is_down else 0.48), 2.8)
+
+		# Crisp vector icon (no text)
+		var ic := Color(1, 1, 1, 0.98)
+		match b["id"]:
+			"fire":
+				_draw_icon_crosshair(c, dr * 0.52, ic)
+			"crate":
+				_draw_icon_crate(c, dr * 0.48, ic)
+			"build":
+				_draw_icon_build(c, dr * 0.48, ic)
+			"switch":
+				_draw_icon_switch(c, dr * 0.48, ic)
+
+func _draw_icon_crosshair(c: Vector2, s: float, col: Color) -> void:
+	draw_arc(c, s * 0.72, 0.0, TAU, 32, col, 3.6)
+	draw_circle(c, s * 0.16, col)
+	var inner := s * 0.42
+	var outer := s * 1.05
+	draw_line(c + Vector2(0, -outer), c + Vector2(0, -inner), col, 3.6)
+	draw_line(c + Vector2(0, inner), c + Vector2(0, outer), col, 3.6)
+	draw_line(c + Vector2(-outer, 0), c + Vector2(-inner, 0), col, 3.6)
+	draw_line(c + Vector2(inner, 0), c + Vector2(outer, 0), col, 3.6)
+
+func _draw_icon_crate(c: Vector2, s: float, col: Color) -> void:
+	var rect := Rect2(c - Vector2(s, s), Vector2(s * 2.0, s * 2.0))
+	draw_rect(rect, Color(col.r, col.g, col.b, 0.16), true)
+	draw_rect(rect, col, false, 3.6)
+	var pad := s * 0.24
+	var inner := Rect2(c - Vector2(s - pad, s - pad), Vector2((s - pad) * 2.0, (s - pad) * 2.0))
+	draw_rect(inner, col, false, 2.2)
+	draw_line(inner.position, inner.end, col, 3.0)
+	draw_line(Vector2(inner.end.x, inner.position.y), Vector2(inner.position.x, inner.end.y), col, 3.0)
+
+func _draw_icon_build(c: Vector2, s: float, col: Color) -> void:
+	# Stylized hammer + handle
+	var handle_start := c + Vector2(-s * 0.72, s * 0.72)
+	var handle_end := c + Vector2(s * 0.28, -s * 0.28)
+	draw_line(handle_start, handle_end, col, 5.2)
+	# Hammer head perpendicular to handle
+	var head_a := c + Vector2(-s * 0.12, -s * 0.85)
+	var head_b := c + Vector2(s * 0.85, s * 0.12)
+	draw_line(head_a, head_b, col, 9.5)
+	# Small spark dot at top-left
+	draw_circle(c + Vector2(-s * 0.62, -s * 0.55), 3.0, col)
+
+func _draw_icon_switch(c: Vector2, s: float, col: Color) -> void:
+	# Two opposing curved swap arrows
+	var r := s * 0.78
+	draw_arc(c, r, -PI * 0.82, -PI * 0.12, 18, col, 3.4)
+	draw_arc(c, r, PI * 0.18, PI * 0.88, 18, col, 3.4)
+	# Top-right arrowhead
+	var p1 := c + Vector2(cos(-PI * 0.12) * r, sin(-PI * 0.12) * r)
+	draw_line(p1, p1 + Vector2(-9, -4), col, 3.2)
+	draw_line(p1, p1 + Vector2(-1, -10), col, 3.2)
+	# Bottom-left arrowhead
+	var p2 := c + Vector2(cos(PI * 0.88) * r, sin(PI * 0.88) * r)
+	draw_line(p2, p2 + Vector2(9, 4), col, 3.2)
+	draw_line(p2, p2 + Vector2(1, 10), col, 3.2)
+
 func _draw() -> void:
 	if _menu_open:
 		return
@@ -647,11 +742,14 @@ func _draw() -> void:
 	draw_circle(_joy_knob_pos, 34.0, Color(0.0, 0.9, 1.0, 0.82))
 	draw_circle(_joy_knob_pos, 18.0, Color(1.0, 1.0, 1.0, 0.6))
 
-	# 2. Tactical Minimap Radar (Top-Right)
+	# 2. Circular Multi-Touch Action Buttons (Bottom-Right)
+	if _end_center == null or not _end_center.visible:
+		_draw_round_action_buttons()
+
+	# 3. Tactical Minimap Radar (Top-Right)
 	draw_rect(_radar_rect, Color(0.05, 0.09, 0.16, 0.78), true)
 	draw_rect(_radar_rect, Color(0.0, 0.88, 1.0, 0.75), false, 2.0)
 
-	# Center divider & lane hint
 	var mid_x := _radar_rect.position.x + _radar_rect.size.x * 0.5
 	draw_line(
 		Vector2(mid_x, _radar_rect.position.y + 4),
@@ -660,13 +758,11 @@ func _draw() -> void:
 		1.0
 	)
 
-	# Blue & Red Bases on radar
 	var bpos := _world_to_radar(-18.5, 0.0)
 	var rpos := _world_to_radar(18.5, 0.0)
 	draw_rect(Rect2(bpos - Vector2(6, 9), Vector2(12, 18)), Color(0.15, 0.58, 1.0), true)
 	draw_rect(Rect2(rpos - Vector2(6, 9), Vector2(12, 18)), Color(0.95, 0.22, 0.22), true)
 
-	# Crates on radar
 	for c in _radar_crates:
 		var cp := _world_to_radar(c["x"], c["z"])
 		if c["golden"]:
@@ -675,7 +771,6 @@ func _draw() -> void:
 		else:
 			draw_rect(Rect2(cp - Vector2(2.5, 2.5), Vector2(5, 5)), Color(0.96, 0.74, 0.14), true)
 
-	# Units on radar
 	for u in _radar_units:
 		var up := _world_to_radar(u["x"], u["z"])
 		var col := Color(0.2, 0.72, 1.0) if u["team"] == 0 else Color(1.0, 0.28, 0.25)
@@ -711,6 +806,7 @@ func show_banner(msg: String) -> void:
 	tw.tween_callback(func(): _banner_label.visible = false)
 
 func show_match_result(title: String) -> void:
+	_reset_touch_states()
 	_end_title.text = title
 	var lost := title.contains("KALAH")
 	var accent := COL_RED if lost else COL_GOLD
@@ -719,3 +815,4 @@ func show_match_result(title: String) -> void:
 	_end_dim.visible = true
 	_end_center.visible = true
 	_pop_in(_end_panel)
+	queue_redraw()

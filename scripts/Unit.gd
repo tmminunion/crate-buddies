@@ -547,7 +547,7 @@ func action_crate() -> void:
 		pad = main_node.get_team_pad(team)
 
 	if carried_crate != null and is_instance_valid(carried_crate):
-		if pad != null and global_position.distance_to(pad.global_position) < 3.4 and pad.has_space():
+		if pad != null and global_position.distance_to(pad.global_position) < 4.2 and pad.has_space():
 			pad.add_crate(carried_crate)
 			carried_crate = null
 			if main_node != null and main_node.has_method("play_sfx"):
@@ -563,11 +563,13 @@ func action_crate() -> void:
 		return
 
 	var nearest: Node3D = null
-	var best_d := 2.4
+	var best_d := 3.4
 	for c in get_tree().get_nodes_in_group("crates"):
-		if not is_instance_valid(c) or c.is_carried or c.is_falling:
+		if not is_instance_valid(c) or c.is_carried:
 			continue
-		var d := global_position.distance_to(c.global_position)
+		if c.is_falling and c.global_position.y > 1.2:
+			continue
+		var d := Vector2(global_position.x - c.global_position.x, global_position.z - c.global_position.z).length()
 		if d < best_d:
 			best_d = d
 			nearest = c
@@ -582,6 +584,8 @@ func action_crate() -> void:
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("pickup", 1.5 if nearest.is_golden else 0.0)
 		_update_visual_state()
+	elif is_player_controlled and main_node != null and main_node.has_method("show_banner"):
+		main_node.show_banner("Dekati peti untuk mengangkat")
 
 func action_build() -> void:
 	if is_dead:
@@ -590,10 +594,15 @@ func action_build() -> void:
 	if main_node == null or not main_node.has_method("get_team_pad"):
 		return
 	var pad: Node3D = main_node.get_team_pad(team)
-	if pad != null and global_position.distance_to(pad.global_position) < 4.6:
+	if pad != null and global_position.distance_to(pad.global_position) < 5.6:
 		var msg: String = pad.try_build(self)
-		if msg != "" and team == 0 and main_node.has_method("show_banner"):
-			main_node.show_banner(msg)
+		if msg != "":
+			if team == 0 and main_node.has_method("show_banner"):
+				main_node.show_banner(msg)
+		elif is_player_controlled and main_node.has_method("show_banner"):
+			main_node.show_banner("Taruh peti dulu di Pad (0/4)")
+	elif is_player_controlled and main_node.has_method("show_banner"):
+		main_node.show_banner("Dekati Pad markas biru untuk build!")
 
 func action_fire() -> void:
 	if is_dead or fire_cooldown > 0.0:
@@ -613,20 +622,25 @@ func action_fire() -> void:
 		cd_mult = main_node.get_ai_fire_mult()
 
 	if weapon == "none" or ammo <= 0:
-		fire_cooldown = 0.55 * cd_mult
-		_recoil_timer = 0.14
+		fire_cooldown = 0.45 * cd_mult
+		_recoil_timer = 0.18
+		var punch_pos := global_position + Vector3(0, 1.05, 0) + _facing.normalized() * 1.15
+		_spawn_muzzle_flash(punch_pos, Color(0.75, 0.95, 1.0, 0.85), 0.34)
 		var enemy := _find_nearest_enemy_unit()
-		if enemy != null and global_position.distance_to(enemy.global_position) < 2.6:
-			enemy.take_damage(16.0, _facing * 5.0)
+		if enemy != null and global_position.distance_to(enemy.global_position) < 3.2:
+			enemy.take_damage(18.0, _facing * 5.5)
 			if main_node != null and main_node.has_method("play_sfx"):
 				main_node.play_sfx("hit")
 			return
 		var ebase := _find_enemy_base()
-		if ebase != null and global_position.distance_to(ebase.global_position) < 3.4:
+		if ebase != null and global_position.distance_to(ebase.global_position) < 3.8:
 			if main_node != null and main_node.has_method("damage_base"):
-				main_node.damage_base(ebase.get_meta("team", 1), 15.0)
+				main_node.damage_base(ebase.get_meta("team", 1), 16.0)
 			if main_node != null and main_node.has_method("play_sfx"):
 				main_node.play_sfx("hit")
+			return
+		if main_node != null and main_node.has_method("play_sfx"):
+			main_node.play_sfx("drop", -4.0)
 		return
 
 	_recoil_timer = 0.16
