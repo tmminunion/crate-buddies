@@ -33,10 +33,10 @@ var _joy_radius: float = 82.0
 
 # Multi-touch circular icon action buttons (no text, true multi-touch alongside joystick)
 var _round_btns: Array = [
-	{"id": "fire", "pos": Vector2(1170, 610), "radius": 54.0, "color": Color(0.92, 0.22, 0.18), "touch_id": -1, "pressed": false},
-	{"id": "crate", "pos": Vector2(1050, 620), "radius": 44.0, "color": Color(0.94, 0.70, 0.10), "touch_id": -1, "pressed": false},
-	{"id": "build", "pos": Vector2(1182, 492), "radius": 44.0, "color": Color(0.06, 0.76, 0.90), "touch_id": -1, "pressed": false},
-	{"id": "switch", "pos": Vector2(1076, 514), "radius": 38.0, "color": Color(0.24, 0.46, 0.96), "touch_id": -1, "pressed": false},
+	{"id": "fire", "pos": Vector2(1170, 610), "radius": 66.0, "color": Color(0.92, 0.22, 0.18), "touch_id": -1, "pressed": false},
+	{"id": "crate", "pos": Vector2(1050, 620), "radius": 54.0, "color": Color(0.94, 0.70, 0.10), "touch_id": -1, "pressed": false},
+	{"id": "build", "pos": Vector2(1182, 492), "radius": 54.0, "color": Color(0.06, 0.76, 0.90), "touch_id": -1, "pressed": false},
+	{"id": "switch", "pos": Vector2(1076, 514), "radius": 48.0, "color": Color(0.24, 0.46, 0.96), "touch_id": -1, "pressed": false},
 ]
 
 var _radar_rect: Rect2 = Rect2(1070, 126, 190, 128)
@@ -124,10 +124,10 @@ func _reposition_layout() -> void:
 	_radar_rect = Rect2(vp.x - 208.0, 126.0, 190.0, 126.0)
 
 	# Ergonomic bottom-right thumb arc for circular icon buttons
-	_round_btns[0]["pos"] = Vector2(vp.x - 102.0, vp.y - 104.0) # FIRE (large, bottom-right)
-	_round_btns[1]["pos"] = Vector2(vp.x - 224.0, vp.y - 96.0)  # CRATE (left of fire)
-	_round_btns[2]["pos"] = Vector2(vp.x - 94.0, vp.y - 222.0)  # BUILD (above fire)
-	_round_btns[3]["pos"] = Vector2(vp.x - 202.0, vp.y - 202.0) # SWITCH (diagonal top-left)
+	_round_btns[0]["pos"] = Vector2(vp.x - 112.0, vp.y - 118.0) # FIRE (large, bottom-right)
+	_round_btns[1]["pos"] = Vector2(vp.x - 250.0, vp.y - 104.0) # CRATE (left of fire)
+	_round_btns[2]["pos"] = Vector2(vp.x - 104.0, vp.y - 258.0) # BUILD (above fire)
+	_round_btns[3]["pos"] = Vector2(vp.x - 236.0, vp.y - 236.0) # SWITCH (diagonal top-left)
 	queue_redraw()
 
 func _process(_delta: float) -> void:
@@ -542,16 +542,22 @@ func _input(event: InputEvent) -> void:
 		var ev := event as InputEventScreenTouch
 		if ev.pressed:
 			# 1. Check circular multi-touch action buttons first (works with ANY finger index!)
+			var hit_btn: Dictionary = {}
+			var best_gap: float = 1e9
 			for b in _round_btns:
 				var center: Vector2 = b["pos"]
 				var rad: float = b["radius"]
-				if ev.position.distance_to(center) <= rad + 12.0:
-					b["touch_id"] = ev.index
-					b["pressed"] = true
-					_emit_round_btn(b["id"])
-					queue_redraw()
-					get_viewport().set_input_as_handled()
-					return
+				var gap: float = ev.position.distance_to(center) - rad
+				if gap <= 14.0 and gap < best_gap:
+					best_gap = gap
+					hit_btn = b
+			if not hit_btn.is_empty():
+				hit_btn["touch_id"] = ev.index
+				hit_btn["pressed"] = true
+				_emit_round_btn(hit_btn["id"])
+				queue_redraw()
+				get_viewport().set_input_as_handled()
+				return
 			# 2. Otherwise check left-side virtual joystick
 			if _joy_touch_id == -1 and ev.position.x < vp.x * 0.48 and ev.position.y > vp.y * 0.28:
 				_joy_touch_id = ev.index
