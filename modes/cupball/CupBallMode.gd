@@ -1,7 +1,6 @@
 extends Node3D
 
 const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
-const MapLoader = preload("res://scripts/MapLoader.gd")
 const BALL_TEX: Texture2D = preload("res://assets/arenas/soccer_ball.png")
 const PITCH_TEX: Dictionary = {
 	"island": preload("res://assets/arenas/pitch_island.png"),
