@@ -70,9 +70,9 @@ const MODES: Array = [
 	},
 	{
 		"id": "cupball",
-		"name": "CUP BALL\n3v3",
+		"name": "CUP BALL\n5v5",
 		"badge": "TURNAMEN · PIALA",
-		"sub": "Sepak bola arcade 3v3 · 3 babak piala",
+		"sub": "Futsal 5v5 cerdas · 3 babak piala",
 		"open": true,
 		"top_col": Color(0.05, 0.36, 0.34),
 		"bot_col": Color(0.04, 0.14, 0.18),

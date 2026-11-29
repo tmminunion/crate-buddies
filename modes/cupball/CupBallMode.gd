@@ -1,5 +1,6 @@
 extends Node3D
-# Mode CUP BALL 3v3 (Sepak Bola Arcade ala Brawl Ball / Rocket League + Turnamen 3 Babak).
+# Mode CUP BALL 5v5 FUTSAL (Sepak Bola Futsal Arcade + AI Cerdas + Turnamen 3 Babak).
+# Formasi 5v5: 1 Kiper, 1 Anchor (Bek), 2 Flank (Sayap Kiri/Kanan), 1 Pivot/Striker (User di Tim A).
 
 const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
 const TeamColors = preload("res://scripts/TeamColors.gd")
@@ -8,16 +9,16 @@ const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
 signal exit_requested
 signal restart_requested
 
-const HALF_X: float = 28.0
-const HALF_Z: float = 17.0
-const GOAL_HALF_Z: float = 5.2
-const BALL_RADIUS: float = 1.45
+const HALF_X: float = 32.0
+const HALF_Z: float = 19.5
+const GOAL_HALF_Z: float = 5.6
+const BALL_RADIUS: float = 1.40
 const MATCH_SECONDS: float = 120.0
 const SAVE_PATH: String = "user://cup_progress.json"
 
 const ROUND_NAMES: Array = ["", "PEREMPAT FINAL", "SEMIFINAL", "FINAL PIALA EMAS"]
 const PITCH_THEMES: Dictionary = {
-	"island": Color(0.18, 0.56, 0.24),
+	"island": Color(0.16, 0.56, 0.24),
 	"canyon": Color(0.68, 0.42, 0.22),
 	"factory": Color(0.14, 0.20, 0.30),
 	"arctic": Color(0.72, 0.86, 0.96),
@@ -35,7 +36,7 @@ var _cam: Camera3D
 var _ball_node: Node3D
 var _ball_pos: Vector3 = Vector3(0, BALL_RADIUS, 0)
 var _ball_vel: Vector3 = Vector3.ZERO
-var _players: Array = []     # {node, pos, yaw, team, role, is_player, dash_cd, kick_cd}
+var _players: Array = []     # {node, home, pos, yaw, team, role, is_player, dash_cd, kick_cd}
 
 var _score_a: int = 0
 var _score_b: int = 0
@@ -77,7 +78,7 @@ func start_mode(cfg: Dictionary) -> void:
 	_setup_camera()
 	_build_hud()
 	_reset_kickoff()
-	_show_banner(("%s — KICK OFF!" % String(ROUND_NAMES[cup_round])) if is_tournament else "CUP BALL 3v3 — KICK OFF!")
+	_show_banner(("%s — FUTSAL 5v5 KICK OFF!" % String(ROUND_NAMES[cup_round])) if is_tournament else "FUTSAL 5v5 — KICK OFF!")
 
 func _play_sfx(sfx_name: String, vol: float = 0.0) -> void:
 	if _sfx_owner != null and _sfx_owner.has_method("play_sfx"):
@@ -93,7 +94,7 @@ func _build_stadium() -> void:
 	var turf_col: Color = PITCH_THEMES.get(map_id, PITCH_THEMES["island"])
 	var pitch := MeshInstance3D.new()
 	var pm := BoxMesh.new()
-	pm.size = Vector2(HALF_X * 2.0 + 4.0, HALF_Z * 2.0 + 4.0).x * Vector3(1, 0, 0) + Vector3(0, 0.5, HALF_Z * 2.0 + 4.0)
+	pm.size = Vector3(HALF_X * 2.0 + 4.0, 0.5, HALF_Z * 2.0 + 4.0)
 	pitch.mesh = pm
 	pitch.position = Vector3(0, -0.25, 0)
 	var pmat := StandardMaterial3D.new()
@@ -102,28 +103,29 @@ func _build_stadium() -> void:
 	pitch.material_override = pmat
 	add_child(pitch)
 
-	# Garis tengah & lingkaran tengah putih
+	# Garis tengah, lingkaran tengah, & kotak penalti futsal
 	var line_mat := StandardMaterial3D.new()
 	line_mat.albedo_color = Color(0.96, 0.98, 1.0)
-	var mid_l := MeshInstance3D.new()
-	var mlm := BoxMesh.new()
-	mlm.size = Vector3(0.35, 0.05, HALF_Z * 2.0)
-	mid_l.mesh = mlm
-	mid_l.position = Vector3(0, 0.03, 0)
-	mid_l.material_override = line_mat
-	add_child(mid_l)
+	_add_line_box(Vector3(0, 0.03, 0), Vector3(0.35, 0.05, HALF_Z * 2.0), line_mat)
 
 	var mid_c := MeshInstance3D.new()
 	var mct := TorusMesh.new()
-	mct.inner_radius = 4.6
-	mct.outer_radius = 4.95
+	mct.inner_radius = 4.8
+	mct.outer_radius = 5.15
 	mct.rings = 40
 	mid_c.mesh = mct
 	mid_c.position = Vector3(0, 0.05, 0)
 	mid_c.material_override = line_mat
 	add_child(mid_c)
 
-	# Dinding pantul lapangan
+	# Garis kotak penalti kiri & kanan
+	for sx in [-1.0, 1.0]:
+		var px: float = sx * (HALF_X - 8.5)
+		_add_line_box(Vector3(px, 0.03, 0), Vector3(0.28, 0.05, 16.0), line_mat)
+		_add_line_box(Vector3(sx * (HALF_X - 4.25), 0.03, -8.0), Vector3(8.5, 0.05, 0.28), line_mat)
+		_add_line_box(Vector3(sx * (HALF_X - 4.25), 0.03, 8.0), Vector3(8.5, 0.05, 0.28), line_mat)
+
+	# Dinding pantul lapangan futsal
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = Color(0.14, 0.20, 0.34)
 	wall_mat.roughness = 0.45
@@ -136,11 +138,19 @@ func _build_stadium() -> void:
 		w.material_override = wall_mat
 		add_child(w)
 
-	# Gawang Kiri (Tim Kamu) & Gawang Kanan (Tim Lawan)
 	var pal_a: Dictionary = TeamColors.palette(player_color_idx)
 	var pal_b: Dictionary = TeamColors.palette(enemy_color_idx)
 	_build_goal(-HALF_X, pal_a["glow"])
 	_build_goal(HALF_X, pal_b["glow"])
+
+func _add_line_box(pos: Vector3, sz: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	mi.mesh = bm
+	mi.position = pos
+	mi.material_override = mat
+	add_child(mi)
 
 func _build_goal(gx: float, glow_col: Color) -> void:
 	var gmat := StandardMaterial3D.new()
@@ -189,13 +199,19 @@ func _spawn_teams() -> void:
 	_players.clear()
 	var pal_a: Dictionary = TeamColors.palette(player_color_idx)
 	var pal_b: Dictionary = TeamColors.palette(enemy_color_idx)
+	# Formasi Futsal 5v5: Pivot (depan), Flank L, Flank R, Anchor (bek), GK (kiper)
 	var specs: Array = [
-		{"team": 0, "role": "striker", "is_p": true, "pos": Vector3(-7.0, 0, 0.0)},
-		{"team": 0, "role": "wing", "is_p": false, "pos": Vector3(-13.0, 0, -6.5)},
-		{"team": 0, "role": "gk", "is_p": false, "pos": Vector3(-22.5, 0, 0.0)},
-		{"team": 1, "role": "striker", "is_p": false, "pos": Vector3(7.0, 0, 0.0)},
-		{"team": 1, "role": "wing", "is_p": false, "pos": Vector3(13.0, 0, 6.5)},
-		{"team": 1, "role": "gk", "is_p": false, "pos": Vector3(22.5, 0, 0.0)},
+		{"team": 0, "role": "pivot",   "is_p": true,  "pos": Vector3(-6.5, 0, 0.0)},
+		{"team": 0, "role": "flank_l", "is_p": false, "pos": Vector3(-11.5, 0, -9.5)},
+		{"team": 0, "role": "flank_r", "is_p": false, "pos": Vector3(-11.5, 0, 9.5)},
+		{"team": 0, "role": "anchor",  "is_p": false, "pos": Vector3(-19.0, 0, 0.0)},
+		{"team": 0, "role": "gk",      "is_p": false, "pos": Vector3(-28.5, 0, 0.0)},
+
+		{"team": 1, "role": "pivot",   "is_p": false, "pos": Vector3(6.5, 0, 0.0)},
+		{"team": 1, "role": "flank_l", "is_p": false, "pos": Vector3(11.5, 0, -9.5)},
+		{"team": 1, "role": "flank_r", "is_p": false, "pos": Vector3(11.5, 0, 9.5)},
+		{"team": 1, "role": "anchor",  "is_p": false, "pos": Vector3(19.0, 0, 0.0)},
+		{"team": 1, "role": "gk",      "is_p": false, "pos": Vector3(28.5, 0, 0.0)},
 	]
 	for sp in specs:
 		var t: int = int(sp["team"])
@@ -261,11 +277,11 @@ func _apply_team_mats(node: Node, tcol: Color, pcol: Color, gcol: Color) -> void
 
 func _setup_camera() -> void:
 	_cam = Camera3D.new()
-	_cam.fov = 45.0
-	_cam.far = 350.0
+	_cam.fov = 46.0
+	_cam.far = 360.0
 	add_child(_cam)
 	_cam.current = true
-	_cam.position = Vector3(0, 26.0, 28.0)
+	_cam.position = Vector3(0, 28.0, 31.0)
 	_cam.look_at(Vector3.ZERO, Vector3.UP)
 
 func _reset_kickoff() -> void:
@@ -282,12 +298,51 @@ func _reset_kickoff() -> void:
 func _kick_ball_from(p: Dictionary, power: float) -> void:
 	var b2 := Vector2(_ball_pos.x, _ball_pos.z)
 	var p2 := Vector2((p["pos"] as Vector3).x, (p["pos"] as Vector3).z)
-	if b2.distance_to(p2) < BALL_RADIUS + 2.2:
+	if b2.distance_to(p2) < BALL_RADIUS + 2.4:
 		var dir2: Vector2 = (b2 - p2).normalized()
 		if dir2.length_squared() < 0.01:
 			dir2 = Vector2(sin(float(p["yaw"])), cos(float(p["yaw"])))
 		_ball_vel = Vector3(dir2.x * power, 0.0, dir2.y * power)
 		_play_sfx("build", 0.3)
+
+func _pick_team_chaser(team_id: int) -> Dictionary:
+	# Pilih 1 AI outfield terdekat ke bola agar tidak keroyokan;
+	# di Tim Kamu, jika User sudah dekat bola (< 4.8m), rekan AI buka ruang & siap terima umpan!
+	var b_xz := Vector3(_ball_pos.x, 0.0, _ball_pos.z)
+	if team_id == 0:
+		var user_p: Dictionary = _players[0]
+		if (user_p["pos"] as Vector3).distance_to(b_xz) < 4.8:
+			return {}
+	var best: Dictionary = {}
+	var best_d: float = INF
+	for p in _players:
+		if int(p["team"]) != team_id or bool(p["is_player"]) or String(p["role"]) == "gk":
+			continue
+		var d: float = (p["pos"] as Vector3).distance_squared_to(b_xz)
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+func _find_forward_teammate(passer: Dictionary) -> Dictionary:
+	var t: int = int(passer["team"])
+	var dir_x: float = 1.0 if t == 0 else -1.0
+	var px: float = (passer["pos"] as Vector3).x
+	var best: Dictionary = {}
+	var best_score: float = -999.0
+	for p in _players:
+		if int(p["team"]) != t or p == passer or String(p["role"]) == "gk":
+			continue
+		var mx: float = (p["pos"] as Vector3).x
+		var advance: float = (mx - px) * dir_x
+		if advance < 2.0:
+			continue
+		# Prioritaskan mengumpan ke User (KAMU) jika terbuka di depan!
+		var score: float = advance + (10.0 if bool(p["is_player"]) else 0.0)
+		if score > best_score:
+			best_score = score
+			best = p
+	return best
 
 func _process(delta: float) -> void:
 	if _banner_t > 0.0:
@@ -307,7 +362,6 @@ func _process(delta: float) -> void:
 		_finish_match()
 		return
 
-	# Input player
 	var move_in := _joy_vec
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		move_in.y -= 1.0
@@ -320,7 +374,11 @@ func _process(delta: float) -> void:
 	if move_in.length() > 1.0:
 		move_in = move_in.normalized()
 
-	var ai_spd: float = (7.2 if difficulty == "easy" else (10.4 if difficulty == "hard" else 8.8)) + float(cup_round - 1) * 0.6
+	var ally_spd: float = 10.2
+	var enemy_spd: float = (8.0 if difficulty == "easy" else (10.8 if difficulty == "hard" else 9.4)) + float(cup_round - 1) * 0.45
+	var chaser_a: Dictionary = _pick_team_chaser(0)
+	var chaser_b: Dictionary = _pick_team_chaser(1)
+	var b_xz := Vector3(_ball_pos.x, 0.0, _ball_pos.z)
 
 	for p in _players:
 		p["dash_cd"] = maxf(0.0, float(p["dash_cd"]) - delta)
@@ -328,36 +386,75 @@ func _process(delta: float) -> void:
 		var pos: Vector3 = p["pos"]
 		var vel := Vector3.ZERO
 		var team: int = int(p["team"])
+		var atk_dir: float = 1.0 if team == 0 else -1.0
+		var enemy_goal_x: float = HALF_X * atk_dir
+		var own_goal_x: float = -HALF_X * atk_dir
 
 		if bool(p["is_player"]):
-			vel = Vector3(move_in.x, 0.0, move_in.y) * 10.6
+			vel = Vector3(move_in.x, 0.0, move_in.y) * 11.2
 			if Input.is_key_pressed(KEY_SPACE) and float(p["kick_cd"]) <= 0.0:
-				p["kick_cd"] = 0.45
-				_kick_ball_from(p, 28.0)
+				p["kick_cd"] = 0.40
+				_kick_ball_from(p, 30.0)
 		else:
 			var role: String = String(p["role"])
-			var goal_x: float = HALF_X if team == 0 else -HALF_X
-			var target := Vector3(_ball_pos.x, 0.0, _ball_pos.z)
+			var spd: float = ally_spd if team == 0 else enemy_spd
+			var is_chaser: bool = (p == chaser_a) if team == 0 else (p == chaser_b)
+			var target: Vector3 = pos
+
 			if role == "gk":
-				var own_x: float = -HALF_X + 3.8 if team == 0 else HALF_X - 3.8
-				target = Vector3(own_x, 0.0, clampf(_ball_pos.z * 0.75, -GOAL_HALF_Z, GOAL_HALF_Z))
-			elif role == "wing":
-				# Posisi di belakang bola menghadap gawang lawan
-				var dir_to_g: float = 1.0 if team == 0 else -1.0
-				target = Vector3(clampf(_ball_pos.x - dir_to_g * 3.5, -HALF_X + 2.0, HALF_X - 2.0), 0.0, clampf(_ball_pos.z + (4.0 if team == 0 else -4.0), -HALF_Z + 2.0, HALF_Z - 2.0))
+				# Kiper menjaga gawang & menyapu bola keluar jika masuk kotak penalti
+				var in_box: bool = absf(_ball_pos.x - own_goal_x) < 10.0 and absf(_ball_pos.z) < 9.5
+				if in_box:
+					target = b_xz
+					if pos.distance_to(b_xz) < 2.6 and float(p["kick_cd"]) <= 0.0:
+						p["kick_cd"] = 0.85
+						var clear_dir := Vector3(atk_dir, 0.0, randf_range(-0.35, 0.35)).normalized()
+						_ball_vel = clear_dir * 29.0
+						_play_sfx("build", -2.0)
+				else:
+					target = Vector3(own_goal_x + atk_dir * 3.2, 0.0, clampf(_ball_pos.z * 0.82, -GOAL_HALF_Z + 0.8, GOAL_HALF_Z - 0.8))
+			elif is_chaser:
+				# Posisi di BELAKANG bola menghadap gawang lawan (anti gol bunuh diri!)
+				var to_goal := Vector3(enemy_goal_x, 0.0, clampf(_ball_pos.z * 0.35, -3.6, 3.6)) - b_xz
+				var dir_g: Vector3 = to_goal.normalized()
+				var approach_pt: Vector3 = b_xz - dir_g * 1.65
+				# Cek apakah sudah berada di sisi belakang bola untuk menembak/mengumpan
+				var behind_ok: bool = ((b_xz.x - pos.x) * atk_dir) > -0.3
+				target = b_xz if (behind_ok and pos.distance_to(b_xz) < 3.4) else approach_pt
+				if pos.distance_to(b_xz) < 2.55 and float(p["kick_cd"]) <= 0.0 and behind_ok:
+					p["kick_cd"] = 0.75
+					var dist_to_goal: float = absf(enemy_goal_x - b_xz.x)
+					if dist_to_goal < 24.0:
+						# Tembakan keras ke sudut gawang lawan!
+						var aim_z: float = -3.4 if _ball_pos.z > 0.0 else 3.4
+						var shot_dir: Vector3 = (Vector3(enemy_goal_x, 0.0, aim_z) - b_xz).normalized()
+						_ball_vel = shot_dir * (27.5 + float(cup_round) * 1.5)
+						_play_sfx("build", -2.0)
+					else:
+						# Umpan terobosan ke rekan/User di depan!
+						var mate: Dictionary = _find_forward_teammate(p)
+						if not mate.is_empty():
+							var pass_t: Vector3 = (mate["pos"] as Vector3) + Vector3(atk_dir * 3.0, 0.0, 0.0)
+							_ball_vel = (pass_t - b_xz).normalized() * 23.0
+							_play_sfx("switch", -3.0)
+						else:
+							_ball_vel = dir_g * 24.0
+							_play_sfx("switch", -4.0)
 			else:
-				# Striker mengejar bola & menendang ke arah gawang lawan
-				var dir_g: Vector3 = (Vector3(goal_x, 0.0, 0.0) - Vector3(_ball_pos.x, 0.0, _ball_pos.z)).normalized()
-				target = Vector3(_ball_pos.x, 0.0, _ball_pos.z) - dir_g * 1.4
-				if pos.distance_to(Vector3(_ball_pos.x, 0.0, _ball_pos.z)) < 2.6 and float(p["kick_cd"]) <= 0.0:
-					p["kick_cd"] = 1.1
-					_ball_vel = dir_g * (22.0 + float(cup_round) * 2.0)
-					_play_sfx("switch", -4.0)
+				# Formasi taktis futsal dinamis mengikuti posisi bola (buka ruang & jaga pertahanan)
+				if role == "flank_l":
+					target = Vector3(clampf(_ball_pos.x + atk_dir * 7.5, -HALF_X + 6.0, HALF_X - 5.0), 0.0, -11.5)
+				elif role == "flank_r":
+					target = Vector3(clampf(_ball_pos.x + atk_dir * 7.5, -HALF_X + 6.0, HALF_X - 5.0), 0.0, 11.5)
+				elif role == "anchor":
+					target = Vector3(clampf(_ball_pos.x - atk_dir * 10.5, -HALF_X + 7.5, HALF_X - 7.5), 0.0, clampf(_ball_pos.z * 0.55, -7.5, 7.5))
+				else:
+					target = Vector3(clampf(_ball_pos.x + atk_dir * 9.0, -HALF_X + 6.0, HALF_X - 5.0), 0.0, clampf(-_ball_pos.z * 0.4, -7.0, 7.0))
 
 			var to_t: Vector3 = target - pos
 			to_t.y = 0.0
-			if to_t.length() > 0.6:
-				vel = to_t.normalized() * ai_spd
+			if to_t.length() > 0.7:
+				vel = to_t.normalized() * spd
 
 		pos += vel * delta
 		pos.x = clampf(pos.x, -HALF_X + 1.0, HALF_X - 1.0)
@@ -365,11 +462,29 @@ func _process(delta: float) -> void:
 		if vel.length_squared() > 0.05:
 			p["yaw"] = atan2(vel.x, vel.z)
 		p["pos"] = pos
+
+	# Anti-tumpuk antar pemain
+	for i in range(_players.size()):
+		for j in range(i + 1, _players.size()):
+			var pa: Vector3 = _players[i]["pos"]
+			var pb: Vector3 = _players[j]["pos"]
+			var d2 := Vector2(pb.x - pa.x, pb.z - pa.z)
+			var dist: float = d2.length()
+			if dist > 0.01 and dist < 1.85:
+				var push := d2 / dist * (1.85 - dist) * 0.5
+				pa.x -= push.x
+				pa.z -= push.y
+				pb.x += push.x
+				pb.z += push.y
+				_players[i]["pos"] = pa
+				_players[j]["pos"] = pb
+
+	# Sinkronkan visual pemain & dorong bola saat bersentuhan
+	for p in _players:
+		var pos: Vector3 = p["pos"]
 		var nd: Node3D = p["node"]
 		nd.position = pos
 		nd.rotation.y = float(p["yaw"])
-
-		# Dorong bola saat bersentuhan
 		var diff_b := Vector2(_ball_pos.x - pos.x, _ball_pos.z - pos.z)
 		var d_b: float = diff_b.length()
 		var min_d: float = BALL_RADIUS + 0.95
@@ -377,19 +492,19 @@ func _process(delta: float) -> void:
 			var n2: Vector2 = diff_b / d_b
 			_ball_pos.x = pos.x + n2.x * min_d
 			_ball_pos.z = pos.z + n2.y * min_d
-			_ball_vel.x = n2.x * maxf(12.0, vel.length() * 1.55)
-			_ball_vel.z = n2.y * maxf(12.0, vel.length() * 1.55)
+			var push_spd: float = 14.5 if bool(p["is_player"]) else 12.5
+			_ball_vel.x = n2.x * push_spd
+			_ball_vel.z = n2.y * push_spd
 
 	# Fisika bola: gerak, gesekan, pantulan dinding, & deteksi GOL!
 	_ball_pos += _ball_vel * delta
-	_ball_vel *= pow(0.32, delta)
+	_ball_vel *= pow(0.35, delta)
 	if absf(_ball_pos.z) > HALF_Z - BALL_RADIUS:
 		_ball_pos.z = signf(_ball_pos.z) * (HALF_Z - BALL_RADIUS)
-		_ball_vel.z = -_ball_vel.z * 0.82
+		_ball_vel.z = -_ball_vel.z * 0.84
 		_play_sfx("drop", -5.0)
 	if absf(_ball_pos.x) > HALF_X - BALL_RADIUS:
 		if absf(_ball_pos.z) < GOAL_HALF_Z:
-			# GOL!!
 			if _ball_pos.x > 0.0:
 				_score_a += 1
 				_show_banner("GOOOAL!! TIM KAMU MENCETAK GOL! (%d - %d)" % [_score_a, _score_b])
@@ -401,16 +516,15 @@ func _process(delta: float) -> void:
 			_goal_pause = 2.0
 		else:
 			_ball_pos.x = signf(_ball_pos.x) * (HALF_X - BALL_RADIUS)
-			_ball_vel.x = -_ball_vel.x * 0.82
+			_ball_vel.x = -_ball_vel.x * 0.84
 			_play_sfx("drop", -5.0)
 
 	_ball_node.position = _ball_pos
 	_ball_node.rotation.x += _ball_vel.z * delta * 0.45
 	_ball_node.rotation.z -= _ball_vel.x * delta * 0.45
 
-	# Kamera menyorot titik tengah antara player & bola
-	var focus: Vector3 = (_players[0]["pos"] as Vector3).lerp(_ball_pos, 0.45)
-	_cam.position = _cam.position.lerp(Vector3(focus.x * 0.65, 24.5, focus.z * 0.45 + 25.0), minf(1.0, 5.5 * delta))
+	var focus: Vector3 = (_players[0]["pos"] as Vector3).lerp(_ball_pos, 0.50)
+	_cam.position = _cam.position.lerp(Vector3(focus.x * 0.65, 27.0, focus.z * 0.45 + 27.5), minf(1.0, 5.5 * delta))
 	_cam.look_at(Vector3(focus.x * 0.75, 0.8, focus.z * 0.55), Vector3.UP)
 
 	_update_hud()
@@ -425,14 +539,13 @@ func _finish_match() -> void:
 		_next_btn.text = "LANJUT BABAK %d ▶" % (cup_round + 1)
 		_next_btn.visible = true
 	elif is_tournament and won and cup_round == 3:
-		# Simpan piala emas!
 		var prog: Dictionary = SurvivalLobby.load_progress()
 		prog["cup_trophies"] = int(prog.get("cup_trophies", 0)) + 1
 		var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 		if f != null:
 			f.store_string(JSON.stringify(prog))
 			f.close()
-		_end_title.text = "🏆 JUARA PIALA EMAS CUP BALL!"
+		_end_title.text = "🏆 JUARA PIALA EMAS FUTSAL!"
 		_end_sub.text = "Skor Final: %d - %d\nTotal Piala Kamu: %d 🏆" % [_score_a, _score_b, int(prog["cup_trophies"])]
 		_next_btn.visible = false
 	else:
@@ -446,7 +559,7 @@ func _update_hud() -> void:
 	var mins: int = int(_time_left) / 60
 	var secs: int = int(_time_left) % 60
 	_timer_lbl.text = "%02d:%02d" % [mins, secs]
-	_round_lbl.text = String(ROUND_NAMES[cup_round]) if is_tournament else "QUICK MATCH"
+	_round_lbl.text = String(ROUND_NAMES[cup_round]) if is_tournament else "FUTSAL 5v5"
 
 func _make_box(bg: Color, r: int, border: Color = Color(0.05, 0.08, 0.14), bw: int = 4) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -554,7 +667,7 @@ func _build_hud() -> void:
 		if float(p["dash_cd"]) <= 0.0:
 			var d := Vector3(sin(float(p["yaw"])), 0.0, cos(float(p["yaw"])))
 			p["pos"] = (p["pos"] as Vector3) + d * 4.8
-			p["dash_cd"] = 1.8
+			p["dash_cd"] = 1.6
 			_play_sfx("switch", 0.5)
 	)
 	act.add_child(dash_btn)
@@ -568,8 +681,8 @@ func _build_hud() -> void:
 	kick_btn.pressed.connect(func():
 		var p: Dictionary = _players[0]
 		if float(p["kick_cd"]) <= 0.0:
-			p["kick_cd"] = 0.40
-			_kick_ball_from(p, 29.0)
+			p["kick_cd"] = 0.38
+			_kick_ball_from(p, 30.0)
 	)
 	act.add_child(kick_btn)
 
@@ -615,7 +728,7 @@ func _build_hud() -> void:
 		_match_over = false
 		_end_overlay.visible = false
 		_reset_kickoff()
-		_show_banner("%s — KICK OFF!" % String(ROUND_NAMES[cup_round]))
+		_show_banner("%s — FUTSAL 5v5 KICK OFF!" % String(ROUND_NAMES[cup_round]))
 	)
 	ebtns.add_child(_next_btn)
 

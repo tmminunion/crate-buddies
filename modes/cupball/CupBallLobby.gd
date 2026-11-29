@@ -31,10 +31,10 @@ func _build_ui() -> void:
 	var back := UiTheme.btn("◀ Kembali", Color(0.28, 0.34, 0.48), 17, Vector2(138, 48))
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
-	var title := UiTheme.label("CUP BALL 3v3 · TURNAMEN", 30, UiTheme.COL_GOLD, 9)
+	var title := UiTheme.label("CUP BALL 5v5 · FUTSAL", 30, UiTheme.COL_GOLD, 9)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	head.add_child(UiTheme.pill("3 vs 3 ARCADE", UiTheme.COL_GREEN, Color(1, 1, 1)))
+	head.add_child(UiTheme.pill("5 vs 5 FUTSAL", UiTheme.COL_GREEN, Color(1, 1, 1)))
 	head.add_child(UiTheme.pill("2 MENIT", UiTheme.COL_CYAN, UiTheme.COL_OUTLINE))
 
 	var body := HBoxContainer.new()
