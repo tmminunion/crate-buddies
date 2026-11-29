@@ -246,8 +246,15 @@ func _process(delta: float) -> void:
 	if _race_active:
 		_race_time += delta
 
-	# Input kemudi analog dari Stir + Keyboard
-	var p_steer: float = _wheel.steer_val if _wheel != null else 0.0
+	# Input kemudi halus dari Pad Joystick Kiri (deadzone + kurva progresif agar tidak terlalu sensitif) + Keyboard
+	var p_steer: float = 0.0
+	if _touch_pad != null:
+		var jx: float = _touch_pad.joystick_vector.x
+		var deadzone: float = 0.15
+		if absf(jx) > deadzone:
+			var mag: float = clampf((absf(jx) - deadzone) / (1.0 - deadzone), 0.0, 1.0)
+			# Geser kiri (jx < 0) -> p_steer positif (+1 belok kiri), geser kanan -> negatif (-1 belok kanan)
+			p_steer = -signf(jx) * pow(mag, 1.55)
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		p_steer = 1.0
 	elif Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
@@ -608,16 +615,7 @@ func _build_hud() -> void:
 	_cd_lbl.offset_bottom = 70
 	root.add_child(_cd_lbl)
 
-	# Kiri Bawah: STIR ANALOG berputar
-	_wheel = SteeringWheel.new()
-	_wheel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_wheel.offset_left = 26
-	_wheel.offset_bottom = -20
-	_wheel.offset_top = -204
-	_wheel.offset_right = 210
-	root.add_child(_wheel)
-
-	# Kanan Bawah: Tombol Bulat Multi-Touch seragam gaya Deathmatch (GAS, REM, DRIFT, SENJATA)
+	# Kiri Bawah: Pad Joystick seragam (sama seperti mode lain) + Kanan Bawah: Tombol Bulat Multi-Touch
 	_touch_pad = UnifiedTouchPad.new()
 	root.add_child(_touch_pad)
 	_touch_pad.setup_buttons([
@@ -625,7 +623,7 @@ func _build_hud() -> void:
 		{"id": "brake", "icon": "brake", "label": "REM",   "col": Color(0.88, 0.22, 0.22), "r": 46.0, "off": Vector2(-244.0, -104.0)},
 		{"id": "drift", "icon": "drift", "label": "DRIFT", "col": Color(1.0, 0.52, 0.12),  "r": 48.0, "off": Vector2(-104.0, -248.0)},
 		{"id": "item",  "icon": "item",  "label": "",      "col": ITEM_COLORS[""],         "r": 44.0, "off": Vector2(-236.0, -234.0)},
-	], false)
+	], true)
 	_touch_pad.button_pressed.connect(func(btn_id: String):
 		if btn_id == "item":
 			use_racer_item(_player)

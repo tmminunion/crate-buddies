@@ -1,5 +1,5 @@
 extends VBoxContainer
-# Lobi terisolasi untuk mode BATTLE ROYALE (16 Pemain · Zona Menyempit).
+# Lobi terisolasi untuk mode BATTLE ROYALE (32 / 16 Pemain · Zona Acak · Full-Screen).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
@@ -26,7 +26,7 @@ var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0
 var _br_opts: Dictionary = {"zone": "normal", "loot": "normal", "players": "32"}
 var _br_preview: ZonePreview
 var _br_preview_note: Label
-var _br_team_pill: Label
+var _br_swatches: Dictionary = {}
 var _br_map_cards: Dictionary = {}
 var _br_btns: Dictionary = {}
 
@@ -40,7 +40,9 @@ class ZonePreview extends Control:
 	var _t: float = 0.0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(0, 268)
+		custom_minimum_size = Vector2(0, 170)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func setup(d: Dictionary, ph: int) -> void:
@@ -77,7 +79,7 @@ class ZonePreview extends Control:
 
 		var hx: float = float(def["arena"]["half_x"])
 		var hz: float = float(def["arena"]["half_z"])
-		var pad := 16.0
+		var pad := 14.0
 		var k: float = minf((sz.x - pad * 2.0) / (hx * 2.0), (sz.y - pad * 2.0) / (hz * 2.0))
 		var ctr := sz * 0.5
 		var arena := Rect2(ctr - Vector2(hx, hz) * k, Vector2(hx, hz) * 2.0 * k)
@@ -105,20 +107,13 @@ class ZonePreview extends Control:
 		var storm_r: float = lerpf(r0, rf, cyc * cyc)
 		draw_arc(ctr, storm_r, 0.0, TAU, 72, Color(1.0, 0.30, 0.28, 0.75 * (1.0 - cyc * 0.5)), 3.5, true)
 
-		draw_circle(ctr, 7.0, Color(0.05, 0.08, 0.14))
-		draw_circle(ctr, 5.0, Color(1.0, 0.80, 0.14))
-
-		var bases: Array = def["bases"]
-		var font := ThemeDB.fallback_font
-		for i in range(mini(bases.size(), 4)):
-			var b: Array = bases[i]
-			var p: Vector2 = ctr + Vector2(float(b[0]), float(b[1])) * k
-			draw_circle(p, 12.0, Color(0.05, 0.08, 0.14))
-			draw_circle(p, 9.5, _TeamColors.palette(i)["main"])
-			draw_string(font, p + Vector2(-4.0, 5.0), String(COMPASS[i]), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, Color(1, 1, 1))
+		draw_circle(ctr, 6.0, Color(0.05, 0.08, 0.14))
+		draw_circle(ctr, 4.0, Color(1.0, 0.80, 0.14))
 
 
 func _ready() -> void:
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 12)
 	_build_ui()
 	sync_state(_state)
@@ -127,54 +122,74 @@ func _build_ui() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	add_child(head)
-	var back := UiTheme.btn("◀ Kembali", Color(0.28, 0.34, 0.48), 17, Vector2(138, 48))
+	var back := UiTheme.btn("◀ Kembali", Color(0.28, 0.34, 0.48), 17, Vector2(142, 48))
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
 	var title := UiTheme.label("BATTLE ROYALE · 32 PEMAIN", 30, UiTheme.COL_GOLD, 9)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	head.add_child(UiTheme.pill("OFFLINE · AI", UiTheme.COL_GREEN, Color(1, 1, 1)))
-	head.add_child(UiTheme.pill("SIAP MAIN", UiTheme.COL_ORANGE, Color(1, 1, 1)))
+	head.add_child(UiTheme.pill("TANPA MARKAS", UiTheme.COL_ORANGE, Color(1, 1, 1)))
+	head.add_child(UiTheme.pill("SUPPLY DROP + NPC", UiTheme.COL_GREEN, Color(1, 1, 1)))
 
 	var body := HBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 16)
 	add_child(body)
 
+	# Kiri: Preview Zona + 2x2 Grid Foto Arena Estetik (Full Height)
 	var left := PanelContainer.new()
-	left.custom_minimum_size = Vector2(520, 0)
-	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 24, UiTheme.COL_OUTLINE, 4, 8, 14))
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.05
+	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 24, UiTheme.COL_OUTLINE, 4, 8, 16))
 	body.add_child(left)
+
 	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 8)
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lv.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lv.add_theme_constant_override("separation", 10)
 	left.add_child(lv)
-	lv.add_child(UiTheme.label("PETA & ZONA AKHIR", 15, UiTheme.COL_GOLD, 5))
+	lv.add_child(UiTheme.label("PILIH ARENA & PREVIEW ZONA", 17, UiTheme.COL_GOLD, 6))
+
 	_br_preview = ZonePreview.new()
+	_br_preview.size_flags_stretch_ratio = 0.85
 	lv.add_child(_br_preview)
+
 	_br_preview_note = UiTheme.label("", 12, UiTheme.COL_MUTED)
 	lv.add_child(_br_preview_note)
-	var map_row := HBoxContainer.new()
-	map_row.add_theme_constant_override("separation", 8)
-	lv.add_child(map_row)
+
+	var map_grid := GridContainer.new()
+	map_grid.columns = 2
+	map_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_grid.size_flags_stretch_ratio = 1.15
+	map_grid.add_theme_constant_override("h_separation", 10)
+	map_grid.add_theme_constant_override("v_separation", 10)
+	lv.add_child(map_grid)
 	for key in MapLoader.list_ids():
 		var card := UiTheme.make_map_card(key, func(k: String):
 			_state["map"] = k
 			state_changed.emit(_state.duplicate())
-		)
-		map_row.add_child(card)
+		, 92.0, true)
+		map_grid.add_child(card)
 		_br_map_cards[key] = card
 
-	var right := VBoxContainer.new()
+	# Kanan: Aturan Main + Pemilih Warna Skuad Besar + Tombol Mulai (Full Height)
+	var right := PanelContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 10)
+	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.size_flags_stretch_ratio = 1.0
+	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 24, UiTheme.COL_OUTLINE, 4, 8, 16))
 	body.add_child(right)
 
-	var rules := PanelContainer.new()
-	rules.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 24, UiTheme.COL_OUTLINE, 4, 8, 14))
-	right.add_child(rules)
 	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 10)
-	rules.add_child(rv)
-	rv.add_child(UiTheme.label("ATURAN MAIN", 15, UiTheme.COL_GOLD, 5))
+	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rv.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rv.add_theme_constant_override("separation", 12)
+	right.add_child(rv)
+
+	rv.add_child(UiTheme.label("ATURAN BATTLE ROYALE", 17, UiTheme.COL_GOLD, 6))
 	for rule in BR_RULES:
 		rv.add_child(_make_rule_row(String(rule["label"]), String(rule["id"]), rule["opts"]))
 	var diff_opts: Array = []
@@ -182,37 +197,56 @@ func _build_ui() -> void:
 		diff_opts.append([k, String(UiTheme.DIFFS[k]["name"])])
 	rv.add_child(_make_rule_row("Level AI", "diff", diff_opts))
 
-	var sum := HBoxContainer.new()
-	sum.alignment = BoxContainer.ALIGNMENT_CENTER
-	sum.add_theme_constant_override("separation", 8)
-	right.add_child(sum)
-	sum.add_child(UiTheme.pill("TANPA MARKAS · LOOT LANGSUNG", UiTheme.COL_ORANGE, Color(1, 1, 1)))
-	_br_team_pill = UiTheme.pill("SKUAD: BIRU DONGKER", Color(0.09, 0.20, 0.50), Color(1, 1, 1))
-	sum.add_child(_br_team_pill)
-
-	var note := UiTheme.label("Badai merah menyempit tiap fase: unit & markas di luar zona kena damage. Ikuti cincin putih di radar. Tim terakhir yang bertahan menang; mode Eliminasi tanpa respawn.", 12, UiTheme.COL_MUTED)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.custom_minimum_size = Vector2(300, 0)
-	right.add_child(note)
+	# Panel Pemilih Warna Skuad Besar
+	var color_box := PanelContainer.new()
+	color_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	color_box.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.08, 0.13, 0.24, 0.92), 18, UiTheme.COL_OUTLINE, 3, 5, 10))
+	rv.add_child(color_box)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 6)
+	color_box.add_child(cv)
+	cv.add_child(UiTheme.label("PILIH WARNA SKUAD", 14, UiTheme.COL_GOLD, 5))
+	var color_bar := HBoxContainer.new()
+	color_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	color_bar.add_theme_constant_override("separation", 10)
+	cv.add_child(color_bar)
+	for i in range(TeamColors.NAMES.size()):
+		var sw := Button.new()
+		sw.focus_mode = Control.FOCUS_NONE
+		sw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sw.custom_minimum_size = Vector2(0, 56)
+		var idx_cap: int = i
+		sw.pressed.connect(func():
+			_state["pc"] = idx_cap
+			_state["ec"] = TeamColors.enemy_for(idx_cap)
+			state_changed.emit(_state.duplicate())
+		)
+		color_bar.add_child(sw)
+		_br_swatches[i] = sw
 
 	var grow := Control.new()
 	grow.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(grow)
+	rv.add_child(grow)
 
-	var start := UiTheme.btn("MULAI BATTLE ROYALE ▶", UiTheme.COL_GREEN, 23, Vector2(0, 68))
+	var note := UiTheme.label("Zona badai acak menyempit tiap fase · Loot senjata, kejar Supply Drop berparasut, dan jadilah Skuad Terakhir!", 12, UiTheme.COL_MUTED)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rv.add_child(note)
+
+	var start := UiTheme.btn("MULAI BATTLE ROYALE ▶", UiTheme.COL_GREEN, 24, Vector2(0, 70))
+	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("br", _br_opts.duplicate()))
-	right.add_child(start)
+	rv.add_child(start)
 
 func _make_rule_row(lbl_txt: String, group: String, opts: Array) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
-	var l := UiTheme.label(lbl_txt, 16, UiTheme.COL_TEXT, 4)
+	var l := UiTheme.label(lbl_txt, 15, UiTheme.COL_TEXT, 4)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	l.custom_minimum_size = Vector2(132, 0)
+	l.custom_minimum_size = Vector2(128, 0)
 	row.add_child(l)
 	var seg := PanelContainer.new()
 	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.07, 0.11, 0.20), 24, UiTheme.COL_OUTLINE, 3, 5, 5))
+	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.07, 0.11, 0.20), 22, UiTheme.COL_OUTLINE, 3, 5, 4))
 	row.add_child(seg)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)
@@ -246,11 +280,14 @@ func sync_state(state: Dictionary) -> void:
 	var map_id: String = String(_state["map"])
 	var diff_id: String = String(_state["diff"])
 	var pc: int = int(_state["pc"])
-	var pp: Dictionary = TeamColors.palette(pc)
 	for k in _br_map_cards.keys():
 		var card: PanelContainer = _br_map_cards[k]
 		var on: bool = k == map_id
-		card.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_CARD_ON if on else UiTheme.COL_CARD, 16, UiTheme.COL_GOLD if on else UiTheme.COL_OUTLINE, 4 if on else 3, 7 if on else 5, 8))
+		card.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_CARD_ON if on else UiTheme.COL_CARD, 16, UiTheme.COL_GOLD if on else UiTheme.COL_OUTLINE, 5 if on else 3, 8 if on else 5, 5))
+	for i in _br_swatches.keys():
+		var pal: Dictionary = TeamColors.palette(int(i))
+		var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()
+		UiTheme.style_swatch(_br_swatches[i], pal["main"], int(i) == pc, nm)
 	for key in _br_btns.keys():
 		var parts: PackedStringArray = String(key).split(":")
 		var grp: String = parts[0]
@@ -262,13 +299,6 @@ func sync_state(state: Dictionary) -> void:
 	var phases: int = int(ZONE_PHASES[_br_opts["zone"]])
 	_br_preview.setup(def, phases)
 	var ar: Dictionary = def["arena"]
-	_br_preview_note.text = "%s · arena %d×%d · %d fase zona (%s) · zona akhir di plato tengah" % [
-		String(def["menu"]["name"]), int(float(ar["half_x"]) * 2.0), int(float(ar["half_z"]) * 2.0),
+	_br_preview_note.text = "%s · arena luas %d×%d · %d fase zona (%s) · 2 pulau tambahan" % [
+		String(def["menu"]["name"]), int(float(ar["half_x"]) * 2.7), int(float(ar["half_z"]) * 2.7),
 		phases, String(ZONE_NAMES[_br_opts["zone"]])]
-	_br_team_pill.text = "SKUAD: " + TeamColors.color_name(pc).to_upper()
-	var tsb := UiTheme.comic_box(pp["main"], 14, UiTheme.COL_OUTLINE, 3, 4)
-	tsb.content_margin_left = 12
-	tsb.content_margin_right = 12
-	tsb.content_margin_top = 5
-	tsb.content_margin_bottom = 5
-	_br_team_pill.add_theme_stylebox_override("normal", tsb)
