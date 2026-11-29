@@ -3,6 +3,7 @@ extends Control
 const LauncherScript = preload("res://scripts/LauncherScreen.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const LobbyScript = preload("res://scripts/LobbyMenu.gd")
+const MenuBackdropScript = preload("res://scripts/MenuBackdrop.gd")
 
 signal fire_pressed
 signal crate_pressed
@@ -406,8 +407,7 @@ func _build_hud() -> void:
 	spec_row.add_child(spec_lobby)
 
 func _build_setup_menu() -> void:
-	_setup_dim = ColorRect.new()
-	_setup_dim.color = Color(0.02, 0.04, 0.09, 0.5)
+	_setup_dim = MenuBackdropScript.new()
 	_setup_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_setup_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_setup_dim)

@@ -7,10 +7,9 @@ const UiTheme = preload("res://scripts/UiTheme.gd")
 const ModeRegistry = preload("res://scripts/ModeRegistry.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
-const MenuBackdrop = preload("res://scripts/MenuBackdrop.gd")
 const NEON: Color = Color(0.18, 0.86, 1.0)
-const CARD_W: float = 316.0
-const CARD_H: float = 384.0
+const CARD_W: float = 304.0
+const CARD_H: float = 356.0
 const CARD_GAP: float = 16.0
 
 signal colors_changed(player_idx: int, enemy_idx: int)
@@ -33,8 +32,6 @@ var _mode_dots: Array = []
 var _selected_mode_idx: int = 0
 var _scroll_tween: Tween = null
 var _lobbies: Dictionary = {}   # mode_id -> Control (di-instantiate otomatis dari ModeRegistry)
-var _backdrop: Control = null   # latar layar penuh futuristik (tanpa peta 3D)
-var _is_3d_off: bool = false    # render 3D dimatikan selagi menu tampil (hemat baterai)
 
 
 # ---------------------------------------------------------------- Latar Poster Mode (Gradient + Efek Dinamis)
@@ -126,14 +123,10 @@ class ModePosterArt extends Control:
 
 # ---------------------------------------------------------------- Setup & Routing
 func _ready() -> void:
-	_install_backdrop()
 	_home = _build_home()
 	add_child(_home)
 	_build_registered_lobbies()
 	show_home()
-	get_viewport().size_changed.connect(_on_viewport_resized)
-	_on_viewport_resized()
-	set_process(true)
 
 func _build_registered_lobbies() -> void:
 	_lobbies.clear()
@@ -168,7 +161,6 @@ func _on_lobby_start_requested(mode_id: String, opts: Dictionary) -> void:
 
 func show_home() -> void:
 	_home.visible = true
-	_apply_panel_size()
 	for k in _lobbies.keys():
 		(_lobbies[k] as Control).visible = false
 	_hint.text = "Geser kartu atau ketuk mode untuk mulai bertempur / balapan!"
@@ -177,7 +169,6 @@ func show_home() -> void:
 
 func show_lobby() -> void:
 	_home.visible = false
-	_apply_panel_size()
 	var opened: bool = false
 	for k in _lobbies.keys():
 		var vis: bool = (String(k) == _mode_id)
@@ -501,46 +492,6 @@ func _refresh() -> void:
 
 
 # ---------------------------------------------------------------- Latar layar penuh & gaya futuristik
-func _install_backdrop() -> void:
-	_backdrop = MenuBackdrop.new()
-	_backdrop.top_level = true   # lepas dari tata letak panel: menutupi seluruh layar
-	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_backdrop)
-	move_child(_backdrop, 0)
-
-func _on_viewport_resized() -> void:
-	if _backdrop != null:
-		_backdrop.position = Vector2.ZERO
-		_backdrop.size = get_viewport_rect().size
-	_apply_panel_size()
-
-# beranda memakai hampir seluruh layar; lobi mode tetap selebar semula (1120)
-func _apply_panel_size() -> void:
-	var par := get_parent() as Control
-	if par == null or _home == null:
-		return
-	var vs: Vector2 = get_viewport_rect().size
-	if _home.visible:
-		par.custom_minimum_size = Vector2(maxf(1120.0, vs.x - 56.0), maxf(0.0, vs.y - 28.0))
-	else:
-		par.custom_minimum_size = Vector2(1120.0, 0.0)
-
-# render 3D dimatikan selama menu terlihat (latar sudah tidak perlu peta), nyala lagi otomatis saat menu hilang
-func _process(_delta: float) -> void:
-	var want_off: bool = is_visible_in_tree()
-	if want_off != _is_3d_off:
-		_is_3d_off = want_off
-		var vp := get_viewport()
-		if vp != null:
-			vp.disable_3d = want_off
-
-func _exit_tree() -> void:
-	if _is_3d_off:
-		_is_3d_off = false
-		var vp := get_viewport()
-		if vp != null:
-			vp.disable_3d = false
-
 func _neon_box(bg: Color, radius: int, border: Color, bw: int, glow: float) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
