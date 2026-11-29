@@ -5,7 +5,12 @@ extends VBoxContainer
 #              pilih arena, level AI, dan tombol mulai chunky bergaris tepi tebal.
 
 const TeamColors = preload("res://scripts/TeamColors.gd")
-const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
+const PORTRAITS: Array = [
+	preload("res://assets/portraits/buddy_0.png"),
+	preload("res://assets/portraits/buddy_1.png"),
+	preload("res://assets/portraits/buddy_2.png"),
+	preload("res://assets/portraits/buddy_3.png"),
+]
 
 signal colors_changed(player_idx: int, enemy_idx: int)
 signal start_requested(map_key: String, difficulty: String, player_idx: int, enemy_idx: int)
@@ -57,143 +62,45 @@ var _ec: int = 1   # Merah default
 var _home: Control
 var _lobby: Control
 var _hint: Label
-var _home_avatar: Buddy3DView
+var _home_avatar: BuddyPortrait
 var _home_color_label: Label
-var _slot_avatars: Array = []     # {"avatar": Buddy3DView, "team": int}
+var _slot_avatars: Array = []     # {"avatar": BuddyPortrait, "team": int}
 var _team_titles: Array = [null, null]
 var _swatches: Array = [{}, {}]   # [team] -> {idx: Button}
 var _map_cards: Dictionary = {}
 var _diff_btns: Dictionary = {}
 
 
-# ---------------------------------------------------------------- Pratinjau Karakter 3D Asli (buddy.glb)
-class Buddy3DView extends SubViewportContainer:
-	var _vp: SubViewport
-	var _pivot: Node3D
-	var _model: Node3D
-	var _pedestal_ring: MeshInstance3D
-	var _spin_mode: bool = false
-	var _base_yaw: float = 0.0
+# ---------------------------------------------------------------- Pratinjau Karakter PNG (Render 3D Asli buddy.glb)
+class BuddyPortrait extends Control:
+	var _tex: TextureRect
+	var _bob: bool = false
 	var _t: float = 0.0
 
-	func _init(w: int = 110, h: int = 132, spin_hero: bool = false, facing_yaw: float = 0.28) -> void:
+	func _init(w: int = 112, h: int = 136, do_bob: bool = false, flip_right: bool = false) -> void:
 		custom_minimum_size = Vector2(w, h)
-		stretch = true
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_spin_mode = spin_hero
-		_base_yaw = facing_yaw
+		_bob = do_bob
 
-		_vp = SubViewport.new()
-		_vp.own_world_3d = true
-		_vp.transparent_bg = true
-		_vp.size = Vector2i(w, h)
-		_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-		add_child(_vp)
+		_tex = TextureRect.new()
+		_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_tex.flip_h = flip_right
+		_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tex.texture = PORTRAITS[0]
+		add_child(_tex)
+		set_process(do_bob)
 
-		var stage := Node3D.new()
-		_vp.add_child(stage)
-
-		# Studio lighting khusus pratinjau lobi agar tembaga & biru dongker terlihat tajam
-		var wenv := WorldEnvironment.new()
-		var env := Environment.new()
-		env.background_mode = Environment.BG_COLOR
-		env.background_color = Color(0, 0, 0, 0)
-		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		env.ambient_light_color = Color(0.86, 0.90, 0.98)
-		env.ambient_light_energy = 0.78
-		env.tonemap_mode = Environment.TONE_MAPPER_ACES
-		env.tonemap_exposure = 1.05
-		wenv.environment = env
-		stage.add_child(wenv)
-
-		var key_light := DirectionalLight3D.new()
-		key_light.rotation_degrees = Vector3(-32, 32, 0)
-		key_light.light_energy = 1.15
-		key_light.light_color = Color(1.0, 0.96, 0.90)
-		stage.add_child(key_light)
-
-		var rim_light := DirectionalLight3D.new()
-		rim_light.rotation_degrees = Vector3(-22, -145, 0)
-		rim_light.light_energy = 0.55
-		rim_light.light_color = Color(0.55, 0.80, 1.0)
-		stage.add_child(rim_light)
-
-		# Kamera telefoto mengarah ke depan model (-Z di Godot -> kamera di -Z menghadap +Z)
-		var cam := Camera3D.new()
-		cam.fov = 32.0
-		cam.position = Vector3(0.0, 1.55, -5.2)
-		cam.look_at(Vector3(0.0, 1.12, 0.0), Vector3.UP)
-		stage.add_child(cam)
-
-		# Panggung bulat kecil di bawah kaki
-		_pedestal_ring = MeshInstance3D.new()
-		var disc := CylinderMesh.new()
-		disc.top_radius = 0.88
-		disc.bottom_radius = 0.96
-		disc.height = 0.08
-		_pedestal_ring.mesh = disc
-		_pedestal_ring.position = Vector3(0.0, -0.04, 0.0)
-		var dmat := StandardMaterial3D.new()
-		dmat.albedo_color = Color(0.09, 0.20, 0.50, 0.85)
-		dmat.emission_enabled = true
-		dmat.emission = Color(0.24, 0.65, 1.0)
-		dmat.emission_energy_multiplier = 0.35
-		_pedestal_ring.material_override = dmat
-		stage.add_child(_pedestal_ring)
-
-		_pivot = Node3D.new()
-		_pivot.rotation.y = _base_yaw
-		stage.add_child(_pivot)
-
-		if BuddyModel != null:
-			_model = BuddyModel.instantiate()
-			_pivot.add_child(_model)
-
-	func set_palette(pal: Dictionary) -> void:
-		if _model != null:
-			_apply_mats(_model, pal["main"], pal["plate"], pal["glow"])
-		if _pedestal_ring != null:
-			var dmat := _pedestal_ring.material_override as StandardMaterial3D
-			if dmat != null:
-				dmat.albedo_color = pal["main"]
-				dmat.emission = pal["glow"]
-
-	func _apply_mats(node: Node, main_col: Color, plate_col: Color, glow_col: Color) -> void:
-		if node is MeshInstance3D:
-			var mi := node as MeshInstance3D
-			if mi.mesh != null:
-				for s in range(mi.mesh.get_surface_count()):
-					var m := mi.mesh.surface_get_material(s)
-					if m == null:
-						continue
-					var mname := m.resource_name
-					if mname.contains("TeamColor"):
-						var dup := (m.duplicate() as StandardMaterial3D) if (m is StandardMaterial3D) else StandardMaterial3D.new()
-						dup.albedo_color = main_col
-						mi.set_surface_override_material(s, dup)
-					elif mname.contains("Plate"):
-						var dup2 := (m.duplicate() as StandardMaterial3D) if (m is StandardMaterial3D) else StandardMaterial3D.new()
-						dup2.albedo_color = plate_col
-						mi.set_surface_override_material(s, dup2)
-					elif mname.contains("Glow"):
-						var dup3 := (m.duplicate() as StandardMaterial3D) if (m is StandardMaterial3D) else StandardMaterial3D.new()
-						dup3.albedo_color = glow_col
-						dup3.emission_enabled = true
-						dup3.emission = glow_col
-						dup3.emission_energy_multiplier = 1.4
-						mi.set_surface_override_material(s, dup3)
-		for child in node.get_children():
-			_apply_mats(child, main_col, plate_col, glow_col)
+	func set_team_color_idx(idx: int) -> void:
+		var ci := clampi(idx, 0, PORTRAITS.size() - 1)
+		_tex.texture = PORTRAITS[ci]
 
 	func _process(delta: float) -> void:
-		if not is_visible_in_tree() or _pivot == null:
+		if not is_visible_in_tree():
 			return
 		_t += delta
-		if _spin_mode:
-			_pivot.rotation.y = _base_yaw + sin(_t * 1.15) * 0.42
-			_pivot.position.y = absf(sin(_t * 2.2)) * 0.05
-		else:
-			_pivot.rotation.y = _base_yaw + sin(_t * 1.3 + _base_yaw) * 0.16
+		_tex.position.y = sin(_t * 2.5) * 4.0
 
 
 # ---------------------------------------------------------------- setup
@@ -359,7 +266,7 @@ func _build_home() -> Control:
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid.add_theme_constant_override("separation", 6)
 	row.add_child(mid)
-	_home_avatar = Buddy3DView.new(250, 290, true, 0.25)
+	_home_avatar = BuddyPortrait.new(250, 300, true, false)
 	_home_avatar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	mid.add_child(_home_avatar)
 	_home_color_label = _pill("TIM: BIRU DONGKER", Color(0.09, 0.20, 0.50), Color(1, 1, 1))
@@ -562,9 +469,8 @@ func _make_slot_card(s: Dictionary) -> Control:
 	v.add_theme_constant_override("separation", 2)
 	card.add_child(v)
 
-	# Karakter 3D Asli menghadap sedikit ke tengah (tim kiri menghadap kanan, tim kanan menghadap kiri)
-	var yaw := 0.34 if team_id == 0 else -0.34
-	var av := Buddy3DView.new(112, 132, is_me, yaw)
+	# Karakter PNG hasil render 3D asli buddy.glb (tim lawan di-flip agar saling berhadapan)
+	var av := BuddyPortrait.new(116, 138, is_me, team_id == 1)
 	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(av)
 	v.add_child(_label(String(s["name"]), 15, COL_GOLD if is_me else COL_TEXT, 5))
@@ -631,7 +537,7 @@ func _refresh() -> void:
 		return
 	var pp: Dictionary = TeamColors.palette(_pc)
 	var ep: Dictionary = TeamColors.palette(_ec)
-	_home_avatar.set_palette(pp)
+	_home_avatar.set_team_color_idx(_pc)
 	_home_color_label.text = "TIM: " + TeamColors.color_name(_pc).to_upper()
 	var hc_sb := _comic_box(pp["main"], 14, COL_OUTLINE, 3, 5)
 	hc_sb.content_margin_left = 14
@@ -641,8 +547,8 @@ func _refresh() -> void:
 	_home_color_label.add_theme_stylebox_override("normal", hc_sb)
 
 	for e in _slot_avatars:
-		var av: Buddy3DView = e["avatar"]
-		av.set_palette(pp if int(e["team"]) == 0 else ep)
+		var av: BuddyPortrait = e["avatar"]
+		av.set_team_color_idx(_pc if int(e["team"]) == 0 else _ec)
 	for team in range(2):
 		var tl: Label = _team_titles[team]
 		if tl != null:

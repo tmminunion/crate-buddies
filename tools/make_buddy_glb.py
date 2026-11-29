@@ -516,6 +516,104 @@ def render(path, views=((0.0, None), (0.75, None), (1.5708, None)), W=340, H=520
     write_png(path, W * len(frames), H, rows)
 
 
+
+def render_portrait_png(path, pal, W=320, H=400, yaw=0.22, elev=0.14):
+    """Render 1 karakter 3D RGBA transparan dengan 2x supersampling, rim light, & podium neon."""
+    from PIL import Image, ImageDraw, ImageFilter
+    SW, SH = W * 2, H * 2
+    scale = 235.0
+    L = norm((-0.42, 0.62, 0.72))
+    L_rim = norm((0.68, -0.35, 0.52))
+    V = (0.0, math.cos(elev), math.sin(elev))
+    hv = norm((L[0] + V[0], L[1] + V[1], L[2] + V[2]))
+    se, ce = math.sin(elev), math.cos(elev)
+    cy, sy_ = math.cos(yaw), math.sin(yaw)
+
+    rgba = bytearray(SW * SH * 4)
+    zb = [-1e9] * (SW * SH)
+
+    for (_g, _n, mat, mesh, piv) in PARTS:
+        rgb, rough, metal = MATS[mat]
+        if pal and mat in pal:
+            rgb = pal[mat]
+        glow_col = pal.get("Glow", MATS["Glow"][0]) if pal else MATS["Glow"][0]
+        tv = []
+        for p, n in zip(mesh.p, mesh.n):
+            x, y, z = p[0] + piv[0], p[1] + piv[1], p[2] + piv[2]
+            xr, yr = x * cy - y * sy_, x * sy_ + y * cy
+            nx, ny = n[0] * cy - n[1] * sy_, n[0] * sy_ + n[1] * cy
+            sx = SW * 0.5 + xr * scale
+            sy = SH - 108.0 - (-yr * se + z * ce) * scale
+            tv.append((sx, sy, yr * ce + z * se, (nx, ny, n[2])))
+        for t in range(0, len(mesh.i), 3):
+            v0, v1, v2 = tv[mesh.i[t]], tv[mesh.i[t + 1]], tv[mesh.i[t + 2]]
+            x0, y0, x1, y1, x2, y2 = v0[0], v0[1], v1[0], v1[1], v2[0], v2[1]
+            area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
+            if abs(area) < 1e-9:
+                continue
+            min_y = max(0, int(min(y0, y1, y2)))
+            max_y = min(SH - 1, int(max(y0, y1, y2)) + 1)
+            min_x = max(0, int(min(x0, x1, x2)))
+            max_x = min(SW - 1, int(max(x0, x1, x2)) + 1)
+            for py in range(min_y, max_y + 1):
+                fy = py + 0.5
+                for px in range(min_x, max_x + 1):
+                    fx = px + 0.5
+                    w0 = ((x1 - fx) * (y2 - fy) - (x2 - fx) * (y1 - fy)) / area
+                    w1 = ((x2 - fx) * (y0 - fy) - (x0 - fx) * (y2 - fy)) / area
+                    w2 = 1.0 - w0 - w1
+                    if w0 < -1e-6 or w1 < -1e-6 or w2 < -1e-6:
+                        continue
+                    z = w0 * v0[2] + w1 * v1[2] + w2 * v2[2]
+                    idx = py * SW + px
+                    if z <= zb[idx]:
+                        continue
+                    zb[idx] = z
+                    n = norm((w0 * v0[3][0] + w1 * v1[3][0] + w2 * v2[3][0],
+                              w0 * v0[3][1] + w1 * v1[3][1] + w2 * v2[3][1],
+                              w0 * v0[3][2] + w1 * v1[3][2] + w2 * v2[3][2]))
+                    o = idx * 4
+                    if mat in EMISSIVE:
+                        for j in range(3):
+                            rgba[o + j] = min(255, int(rgb[j] * 255))
+                    else:
+                        ndotl = max(0.0, dot(n, L))
+                        sh = 0.42 + 0.62 * ndotl
+                        sp = (max(0.0, dot(n, hv)) ** 26) * (0.18 + metal * 0.85)
+                        rim = (1.0 - max(0.0, dot(n, V))) ** 2.6 * max(0.0, dot(n, L_rim) + 0.35) * 0.42
+                        for j in range(3):
+                            val = rgb[j] * sh + sp + glow_col[j] * rim
+                            rgba[o + j] = min(255, max(0, int(val * 255)))
+                    rgba[o + 3] = 255
+
+    char_img = Image.frombytes("RGBA", (SW, SH), bytes(rgba))
+
+    # Podium neon futuristik di bawah kaki karakter
+    base = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
+    gc = pal.get("Glow", (0.24, 0.65, 1.0)) if pal else (0.24, 0.65, 1.0)
+    mc = pal.get("TeamColor", (0.09, 0.20, 0.50)) if pal else (0.09, 0.20, 0.50)
+    g255 = (int(gc[0] * 255), int(gc[1] * 255), int(gc[2] * 255))
+    m255 = (int(mc[0] * 255), int(mc[1] * 255), int(mc[2] * 255))
+
+    glow_layer = Image.new("RGBA", (SW, SH), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow_layer)
+    cx, cy_p = SW // 2, SH - 94
+    gd.ellipse([cx - 210, cy_p - 58, cx + 210, cy_p + 58], fill=(g255[0], g255[1], g255[2], 120))
+    glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(radius=20))
+    base.alpha_composite(glow_layer)
+
+    pd = ImageDraw.Draw(base)
+    # Bayangan & alas podium
+    pd.ellipse([cx - 196, cy_p - 48, cx + 196, cy_p + 54], fill=(8, 14, 28, 220), outline=(g255[0], g255[1], g255[2], 230), width=6)
+    pd.ellipse([cx - 160, cy_p - 36, cx + 160, cy_p + 38], fill=(m255[0], m255[1], m255[2], 150), outline=(255, 255, 255, 180), width=4)
+    pd.ellipse([cx - 110, cy_p - 22, cx + 110, cy_p + 22], fill=(0, 0, 0, 120))
+
+    base.alpha_composite(char_img)
+    out_img = base.resize((W, H), Image.Resampling.LANCZOS)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    out_img.save(path, "PNG")
+
+
 def main():
     build_model()
     os.makedirs(os.path.dirname(OUT_GLB), exist_ok=True)
@@ -532,6 +630,18 @@ def main():
         out = sys.argv[sys.argv.index("--teams") + 1]
         render(out, views=[(0.5, p) for p in pals])
         print("Preview tim:", out)
+    if "--portraits" in sys.argv:
+        out_dir = os.path.normpath(os.path.join(HERE, "..", "assets", "portraits"))
+        pals = [
+            {"TeamColor": (0.09, 0.20, 0.50), "Plate": (0.04, 0.10, 0.28), "Glow": (0.24, 0.65, 1.0)},
+            {"TeamColor": (0.92, 0.18, 0.20), "Plate": (0.55, 0.08, 0.10), "Glow": (1.0, 0.52, 0.22)},
+            {"TeamColor": (0.98, 0.78, 0.10), "Plate": (0.64, 0.46, 0.04), "Glow": (1.0, 0.94, 0.40)},
+            {"TeamColor": (0.16, 0.74, 0.30), "Plate": (0.08, 0.40, 0.14), "Glow": (0.45, 1.0, 0.52)},
+        ]
+        for idx, p in enumerate(pals):
+            p_path = os.path.join(out_dir, f"buddy_{idx}.png")
+            render_portrait_png(p_path, p, W=320, H=400, yaw=0.22, elev=0.14)
+            print("Portrait:", p_path, os.path.getsize(p_path), "bytes")
     if "--preview" in sys.argv:
         render(sys.argv[sys.argv.index("--preview") + 1])
         print("Preview:", sys.argv[sys.argv.index("--preview") + 1])

@@ -10,7 +10,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 - **Engine:** Godot 4.3-stable (`GL Compatibility` renderer untuk performa stabil di Android)
 - **Direktori Lokal Termux:** `~/crate-buddies`
 - **Repository GitHub:** `tmminunion/crate-buddies` (branch `main`)
-- **Rilis Stabil Terakhir:** `v1.0.21+21` (Build 21)
+- **Rilis Stabil Terakhir:** `v1.0.22+22` (Build 22)
 - **Pipeline Build:** 100% di cloud via GitHub Actions (`.github/workflows/build-apk.yml`), tidak perlu build lokal di Termux. Push ke `main` otomatis menghasilkan APK, GitHub Release, dan notifikasi Telegram. *(Gunakan `[skip ci]` di pesan commit jika hanya mengubah dokumen `.md`.)*
 
 ---
@@ -32,7 +32,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 | File | Tanggung Jawab |
 | :--- | :--- |
 | `TouchControls.gd` | Root HUD layar sentuh (`PRESET_FULL_RECT`), multi-touch joystick kiri, 4 tombol aksi bulat berikon vektor (Tembak/Crosshair, Peti, Build/Palu, Ganti/Panah) yang mendukung multi-touch bersamaan dengan joystick, radar minimap lingkaran futuristik player-centered (dengan N/S/W/E, sonar sweep, grid bergerak, & arah pandang player) di kanan atas, serta container menu & layar akhir. |
-| `LobbyMenu.gd` | Menu Beranda (pilih mode) & Lobi 2v2 ala CODM bergaya **Vector Cartoon Game** (outline tebal, bevel chunky). Menampilkan pratinjau **model 3D asli `buddy.glb`** via inner class `Buddy3DView` (`SubViewportContainer` dengan `UPDATE_WHEN_VISIBLE`). Menyimpan array `_slots` ber-flag `is_ai` untuk persiapan multiplayer. |
+| `LobbyMenu.gd` | Menu Beranda (pilih mode) & Lobi 2v2 ala CODM bergaya **Vector Cartoon Game** (outline tebal, bevel chunky). Menampilkan potret PNG transparan hasil render 3D `buddy.glb` (`assets/portraits/buddy_0..3.png`) via inner class `BuddyPortrait` (`TextureRect`) agar 100% tampil stabil & ringan di semua GPU Android `GL Compatibility`. Menyimpan array `_slots` ber-flag `is_ai` untuk persiapan multiplayer. |
 | `LauncherScreen.gd` | Layar pembuka dengan logo + bar loading serta overlay loading sebelum masuk arena. |
 | `shaders/cinematic_lens.gdshader` | Post-processing *tilt-shift* (fokus tajam di pita tengah arena, blur lembut atas/bawah), *filmic highlight roll-off*, *color grading tint* per arena, dan *vignette* halus. |
 
@@ -49,7 +49,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 2. **Identitas Kawan/Lawan 360°:** Karakter memakai cincin warna tim penuh melingkar di badan (`BodyRingMain` + `WaistGlowRing`) agar jelas dari segala sudut kamera.
 3. **Kontrol Layar Sentuh:** Tombol aksi kanan bawah wajib **bulat berikon vektor tanpa teks** dan ditangani lewat `InputEventScreenTouch` per `touch_id` (bukan node `Button`) agar multi-touch mulus saat joystick aktif.
 4. **Cinematic & Nyaman di Mata:** Hindari pencahayaan over-bright/silau; pertahankan 2-point lighting lembut, bayangan soft, dan shader lensa di layer 1 (di bawah HUD layer 10).
-5. **Pratinjau Lobi:** Gunakan model 3D asli (`buddy.glb`), bukan gambar 2D manual, dalam gaya UI Vector Cartoon Game.
+5. **Pratinjau Lobi:** Gunakan potret PNG pre-rendered dari model 3D asli `buddy.glb` (`tools/make_buddy_glb.py --portraits`) via `TextureRect`, bukan `SubViewport` (rawan kosong di Android GL Compatibility).
 
 ---
 
