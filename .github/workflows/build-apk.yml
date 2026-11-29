@@ -113,6 +113,9 @@ jobs:
 
           # Unpack Godot Android Gradle build template for AAB export
           unzip -qo ~/.local/share/godot/export_templates/${{ env.GODOT_TEMPLATE_DIR }}/android_source.zip -d android/build
+          printf '%s' "${{ env.GODOT_TEMPLATE_DIR }}" > android/.build_version
+          touch android/build/.gdignore
+          chmod +x android/build/gradlew 2>/dev/null || true
 
           cat <<EOF > ~/.config/godot/editor_settings-4.3.tres
           [gd_resource type="EditorSettings" format=3]
