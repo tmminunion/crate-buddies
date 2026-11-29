@@ -61,6 +61,7 @@ var _active_player_idx: int = 0
 var _last_switched_idx: int = -1
 var _switch_cycle_t: float = 0.0
 var _auto_switch_cd: float = 0.0
+var _cam_focus: Vector3 = Vector3.ZERO
 var _switch_key_held: bool = false
 var _active_ring: MeshInstance3D = null
 var _active_arrow: MeshInstance3D = null
@@ -1137,9 +1138,15 @@ func _process(delta: float) -> void:
 		_active_arrow.position = Vector3(active_pos.x, 3.25 + sin(_match_t * 6.0) * 0.22, active_pos.z)
 		_active_arrow.rotation.y += delta * 2.8
 
-	var focus: Vector3 = active_pos.lerp(_ball_pos, 0.52)
-	_cam.position = _cam.position.lerp(Vector3(focus.x * 0.65, 27.0, focus.z * 0.45 + 27.5), minf(1.0, 5.8 * delta))
-	_cam.look_at(Vector3(focus.x * 0.75, 0.8, focus.z * 0.55), Vector3.UP)
+	# Kamera stadion siaran TV: melacak BOLA saja secara halus (tidak ikut melompat saat auto-switch pemain!)
+	var target_focus := Vector3(
+		clampf(_ball_pos.x, -HALF_X * 0.85, HALF_X * 0.85),
+		0.0,
+		clampf(_ball_pos.z, -HALF_Z * 0.75, HALF_Z * 0.75)
+	)
+	_cam_focus = _cam_focus.lerp(target_focus, minf(1.0, 3.2 * delta))
+	_cam.position = _cam.position.lerp(Vector3(_cam_focus.x * 0.60, 27.5, _cam_focus.z * 0.38 + 28.5), minf(1.0, 3.6 * delta))
+	_cam.look_at(Vector3(_cam_focus.x * 0.72, 0.8, _cam_focus.z * 0.48), Vector3.UP)
 
 	_update_hud()
 
