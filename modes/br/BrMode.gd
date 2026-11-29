@@ -72,7 +72,9 @@ var _cur_c: Vector2 = Vector2.ZERO
 var _tgt_c: Vector2 = Vector2.ZERO
 var _start_c: Vector2 = Vector2.ZERO
 var _dmg_tick: float = 0.0
-var _airdrop_t: float = 6.0
+var _airdrop_t: float = 1.2
+var _opening_drop_done: bool = false
+var _no_gun_warn_cd: float = 0.0
 var _wall_mesh: MeshInstance3D
 var _ring_mesh: MeshInstance3D
 var _safe_ring_mesh: MeshInstance3D
@@ -152,7 +154,7 @@ func start_mode(cfg: Dictionary) -> void:
 	_spawn_squads()
 	_setup_camera()
 	_build_hud()
-	_show_banner("BATTLE ROYALE %d PEMAIN — SUPPLY DROP & NPC AKTIF!" % (total_squads * SQUAD_SIZE))
+	_show_banner("BATTLE ROYALE %d PEMAIN — CARI PETI SENJATA YANG TURUN!" % (total_squads * SQUAD_SIZE))
 
 func _play_sfx(sfx_name: String, vol: float = 0.0) -> void:
 	if _sfx_owner != null and _sfx_owner.has_method("play_sfx"):
@@ -478,22 +480,28 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool) -> void:
 
 func _spawn_loot_field() -> void:
 	_loots.clear()
-	var cnt: int = 24 if loot_level == "low" else (48 if loot_level == "high" else 34)
-	var kinds: Array = ["rifle", "rifle", "bazooka", "heavy", "medkit", "shield"]
+	# Di awal hanya medkit & shield di darat — semua senjata turun dari langit dengan parasut!
+	var cnt: int = 16 if loot_level == "low" else (30 if loot_level == "high" else 22)
+	var kinds: Array = ["medkit", "shield"]
 	for _i in range(cnt):
 		var p := Vector2(randf_range(-_arena_half.x + 10.0, _arena_half.x - 10.0), randf_range(-_arena_half.y + 10.0, _arena_half.y - 10.0))
 		if _hits_obstacle(p, 1.5) or _terrain.is_water(p.x, p.y):
 			continue
 		_spawn_loot_item(p, String(kinds[randi() % kinds.size()]), false)
 
-func _spawn_sky_supply_drops() -> void:
-	var kinds: Array = ["bazooka", "heavy", "bazooka"]
-	for i in range(3):
-		var ang: float = randf() * TAU
-		var rad: float = randf_range(6.0, maxf(10.0, _tgt_r * 0.72))
-		var p: Vector2 = _tgt_c + Vector2(cos(ang) * rad, sin(ang) * rad)
+func _spawn_sky_supply_drops(is_opening: bool = false) -> void:
+	var drop_cnt: int = (10 if loot_level == "low" else (18 if loot_level == "high" else 14)) if is_opening else 4
+	var kinds: Array = ["pistol", "rifle", "rifle", "heavy", "bazooka"] if is_opening else ["rifle", "heavy", "bazooka", "heavy"]
+	for i in range(drop_cnt):
+		var ang: float = (float(i) / float(drop_cnt)) * TAU + randf_range(-0.22, 0.22)
+		var max_rad: float = minf(_arena_half.x, _arena_half.y) * 0.68 if is_opening else maxf(12.0, _tgt_r * 0.72)
+		var rad: float = randf_range(10.0, max_rad)
+		var base_c: Vector2 = Vector2.ZERO if is_opening else _tgt_c
+		var p: Vector2 = base_c + Vector2(cos(ang) * rad, sin(ang) * rad)
+		if _hits_obstacle(p, 1.5) or _terrain.is_water(p.x, p.y):
+			p = base_c + Vector2(cos(ang) * (rad * 0.65), sin(ang) * (rad * 0.65))
 		_spawn_loot_item(p, String(kinds[i % kinds.size()]), true)
-	_show_banner("SUPPLY DROP JATUH DARI LANGIT! IKUTI SINAR ORANYE!")
+	_show_banner("PETI SENJATA TURUN DARI LANGIT! REBUT SEBELUM PERANG!" if is_opening else "SUPPLY DROP JATUH DARI LANGIT! IKUTI SINAR ORANYE!")
 	_play_sfx("build", 0.6)
 
 func _spawn_neutral_npcs() -> void:
@@ -599,7 +607,7 @@ func _spawn_squads() -> void:
 				"hp": 180.0,
 				"max_hp": 180.0,
 				"shield": 0.0,
-				"weapon": "pistol",
+				"weapon": "none",
 				"fire_cd": 0.0,
 				"dash_cd": 0.0,
 				"flank_ang": float(m) * 1.57 + randf_range(-0.4, 0.4),
@@ -733,10 +741,17 @@ func _process(delta: float) -> void:
 		return
 
 	# 1. Supply Drop berkala dari langit
+	if _no_gun_warn_cd > 0.0:
+		_no_gun_warn_cd -= delta
 	_airdrop_t -= delta
 	if _airdrop_t <= 0.0:
-		_airdrop_t = 22.0
-		_spawn_sky_supply_drops()
+		if not _opening_drop_done:
+			_opening_drop_done = true
+			_airdrop_t = 20.0
+			_spawn_sky_supply_drops(true)
+		else:
+			_airdrop_t = 22.0
+			_spawn_sky_supply_drops(false)
 
 	# Animasi peti Supply Drop turun perlahan dengan parasut
 	var drop_dots: Array = []
@@ -830,7 +845,9 @@ func _process(delta: float) -> void:
 				if not bool(u["alive"]):
 					continue
 
-		var ws: Dictionary = WEAPON_STATS[String(u["weapon"])]
+		var w_key: String = String(u["weapon"])
+		var has_gun: bool = WEAPON_STATS.has(w_key)
+		var ws: Dictionary = WEAPON_STATS[w_key] if has_gun else {}
 		var nearest_e: Dictionary = _find_nearest_enemy(u, 32.0)
 
 		if bool(u["is_player"]):
@@ -842,16 +859,21 @@ func _process(delta: float) -> void:
 				var td: Vector3 = (nearest_e["pos"] as Vector3) - pos
 				u["yaw"] = atan2(td.x, td.z)
 			if want_fire and float(u["fire_cd"]) <= 0.0:
-				var fdir := Vector3(sin(float(u["yaw"])), 0.0, cos(float(u["yaw"])))
-				if not nearest_e.is_empty():
-					var td2: Vector3 = (nearest_e["pos"] as Vector3) - pos
-					td2.y = 0.0
-					if td2.length() < float(ws["range"]) and td2.length_squared() > 0.01:
-						fdir = td2.normalized()
-						u["yaw"] = atan2(fdir.x, fdir.z)
-				_spawn_bullet(pos + Vector3(0, 1.15, 0) + fdir * 1.1, fdir, String(u["weapon"]), sq, true)
-				u["fire_cd"] = float(ws["cd"])
-				_play_sfx("switch", -6.0)
+				if not has_gun:
+					if _no_gun_warn_cd <= 0.0:
+						_no_gun_warn_cd = 1.8
+						_show_banner("BELUM ADA SENJATA! KEJAR PETI YANG TURUN!")
+				else:
+					var fdir := Vector3(sin(float(u["yaw"])), 0.0, cos(float(u["yaw"])))
+					if not nearest_e.is_empty():
+						var td2: Vector3 = (nearest_e["pos"] as Vector3) - pos
+						td2.y = 0.0
+						if td2.length() < float(ws["range"]) and td2.length_squared() > 0.01:
+							fdir = td2.normalized()
+							u["yaw"] = atan2(fdir.x, fdir.z)
+					_spawn_bullet(pos + Vector3(0, 1.15, 0) + fdir * 1.1, fdir, w_key, sq, true)
+					u["fire_cd"] = float(ws["cd"])
+					_play_sfx("switch", -6.0)
 		else:
 			u["strafe_t"] = float(u["strafe_t"]) - delta
 			if float(u["strafe_t"]) <= 0.0:
@@ -894,14 +916,23 @@ func _process(delta: float) -> void:
 				var fa: float = float(u["flank_ang"])
 				var aim_p := Vector3(_tgt_c.x + cos(fa) * (_tgt_r * 0.45), 0.0, _tgt_c.y + sin(fa) * (_tgt_r * 0.45))
 				move_dir = _flat_dir(pos, aim_p)
-			# Prioritas 3: Cari senjata lebih bagus jika masih pistol (kecuali mode SEMBUNYI / IKUTI)
-			elif move_dir == Vector3.ZERO and String(u["weapon"]) == "pistol" and (not is_ally or _squad_order == "attack"):
-				var loot_p: Vector3 = _find_nearest_loot(pos, 28.0, false)
+			# Prioritas 3: Jika BELUM punya senjata -> WAJIB lari cari peti senjata yang turun (termasuk yg sedang turun!)
+			if move_dir == Vector3.ZERO and not has_gun:
+				var loot_p: Vector3 = _find_nearest_loot(pos, 160.0, false, true)
 				if loot_p != Vector3.ZERO:
-					move_dir = _flat_dir(pos, loot_p)
+					if Vector2(pos.x - loot_p.x, pos.z - loot_p.z).length() > 1.8:
+						move_dir = _flat_dir(pos, loot_p)
+				elif not nearest_e.is_empty():
+					# Menghindar dari musuh bersenjata sambil menunggu peti turun
+					var away_e: Vector3 = _flat_dir(nearest_e["pos"], pos)
+					move_dir = away_e
+			elif move_dir == Vector3.ZERO and w_key == "pistol" and (not is_ally or _squad_order == "attack"):
+				var loot_p2: Vector3 = _find_nearest_loot(pos, 28.0, false, false)
+				if loot_p2 != Vector3.ZERO:
+					move_dir = _flat_dir(pos, loot_p2)
 
-			# Prioritas 4: Pertempuran dengan hysteresis jarak + strafe stabil (ANTI maju-mundur!)
-			if move_dir == Vector3.ZERO and not nearest_e.is_empty() and not (is_ally and _squad_order == "hide"):
+			# Prioritas 4: Pertempuran hanya jika SUDAH punya senjata!
+			if move_dir == Vector3.ZERO and has_gun and not nearest_e.is_empty() and not (is_ally and _squad_order == "hide"):
 				var ep: Vector3 = nearest_e["pos"]
 				var dir_e: Vector3 = _flat_dir(pos, ep)
 				var d_e: float = Vector2(ep.x - pos.x, ep.z - pos.z).length()
@@ -951,13 +982,13 @@ func _process(delta: float) -> void:
 					pos.x += push_v.x
 					pos.z += push_v.y
 
-			if not nearest_e.is_empty():
+			if has_gun and not nearest_e.is_empty():
 				var td3: Vector3 = _flat_dir(pos, nearest_e["pos"])
 				var d3: float = Vector2((nearest_e["pos"] as Vector3).x - pos.x, (nearest_e["pos"] as Vector3).z - pos.z).length()
 				if td3.length_squared() > 0.01:
 					u["yaw"] = atan2(td3.x, td3.z)
 				if not hold_fire and d3 < float(ws["range"]) and float(u["fire_cd"]) <= 0.0:
-					_spawn_bullet(pos + Vector3(0, 1.15, 0) + td3 * 1.1, td3, String(u["weapon"]), sq, false)
+					_spawn_bullet(pos + Vector3(0, 1.15, 0) + td3 * 1.1, td3, w_key, sq, false)
 					u["fire_cd"] = float(ws["cd"]) * (1.6 if difficulty == "easy" else (1.05 if difficulty == "hard" else 1.3))
 			elif move_dir.length_squared() > 0.04:
 				u["yaw"] = atan2(move_dir.x, move_dir.z)
@@ -989,7 +1020,7 @@ func _process(delta: float) -> void:
 				elif k == "shield" and float(u["shield"]) < 90.0:
 					u["shield"] = 100.0
 					taken = true
-				elif WEAPON_STATS.has(k) and (bool(u["is_player"]) or String(u["weapon"]) == "pistol" or bool(lt["is_drop"])):
+				elif WEAPON_STATS.has(k) and (bool(u["is_player"]) or String(u["weapon"]) == "none" or String(u["weapon"]) == "pistol" or bool(lt["is_drop"])):
 					u["weapon"] = k
 					taken = true
 				if taken:
@@ -1100,7 +1131,8 @@ func _process(delta: float) -> void:
 	if _alive_lbl != null:
 		_alive_lbl.text = "HIDUP: %d  ·  SKUAD: %d/%d  ·  KILL: %d" % [alive_count, alive_sq_map.size(), total_squads, _kills]
 	if _stats_lbl != null and not _active_unit.is_empty():
-		var wn: String = String(WEAPON_STATS[String(_active_unit["weapon"])]["name"])
+		var aw: String = String(_active_unit["weapon"])
+		var wn: String = String(WEAPON_STATS[aw]["name"]) if WEAPON_STATS.has(aw) else "TANGAN KOSONG"
 		_stats_lbl.text = "HP: %d  ·  SHIELD: %d  ·  %s" % [int(ceilf(float(_active_unit["hp"]))), int(ceilf(float(_active_unit["shield"]))), wn]
 	if _danger_rect != null:
 		var ta: float = (0.14 + 0.06 * sin(_anim_t * 6.0)) if player_in_storm else 0.0
@@ -1179,11 +1211,11 @@ func _find_nearest_cover(pos: Vector3, enemy: Dictionary) -> Vector3:
 			best = Vector3(cp2.x, pos.y, cp2.y)
 	return best
 
-func _find_nearest_loot(pos: Vector3, max_r: float, drops_only: bool = false) -> Vector3:
+func _find_nearest_loot(pos: Vector3, max_r: float, drops_only: bool = false, include_falling: bool = false) -> Vector3:
 	var best := Vector3.ZERO
 	var best_d2: float = max_r * max_r
 	for lt in _loots:
-		if not bool(lt["active"]) or bool(lt["falling"]):
+		if not bool(lt["active"]) or (not include_falling and bool(lt["falling"])):
 			continue
 		if drops_only and not bool(lt["is_drop"]):
 			continue
@@ -1285,7 +1317,7 @@ func _build_hud() -> void:
 	var pill_l := PanelContainer.new()
 	pill_l.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.88), 16, Color(0.22, 0.88, 1.0), 2))
 	top.add_child(pill_l)
-	_stats_lbl = _hud_lbl("HP: 180 · SHIELD: 0 · PISTOL", 16, Color(0.96, 0.98, 1.0))
+	_stats_lbl = _hud_lbl("HP: 180 · SHIELD: 0 · TANGAN KOSONG", 16, Color(0.96, 0.98, 1.0))
 	_stats_lbl.custom_minimum_size = Vector2(260, 0)
 	pill_l.add_child(_stats_lbl)
 
