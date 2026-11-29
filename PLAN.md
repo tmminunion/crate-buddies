@@ -10,7 +10,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 - **Engine:** Godot 4.3-stable (`GL Compatibility` renderer untuk performa stabil di Android)
 - **Direktori Lokal Termux:** `~/crate-buddies`
 - **Repository GitHub:** `tmminunion/crate-buddies` (branch `main`)
-- **Rilis Stabil Terakhir:** `v1.0.27+27` (Build 27)
+- **Rilis Stabil Terakhir:** `v1.0.28+28` (Build 28)
 - **Pipeline Build:** 100% di cloud via GitHub Actions (`.github/workflows/build-apk.yml`), tidak perlu build lokal di Termux. Push ke `main` otomatis menghasilkan APK, GitHub Release, dan notifikasi Telegram. *(Gunakan `[skip ci]` di pesan commit jika hanya mengubah dokumen `.md`.)*
 
 ---

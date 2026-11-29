@@ -242,10 +242,11 @@ func _detonate_bomb() -> void:
 	for u in get_tree().get_nodes_in_group("units"):
 		if not is_instance_valid(u) or u.is_dead:
 			continue
-		var d := boom_pos.distance_to(u.global_position)
+		var u_pos: Vector3 = u.global_position
+		var d: float = boom_pos.distance_to(u_pos)
 		if d <= blast_r:
-			var falloff := 1.0 - clampf(d / (blast_r + 0.6), 0.0, 0.55)
-			var dir := (u.global_position - boom_pos)
+			var falloff: float = 1.0 - clampf(d / (blast_r + 0.6), 0.0, 0.55)
+			var dir: Vector3 = u_pos - boom_pos
 			dir.y = 0.0
 			if dir.length_squared() < 0.01:
 				dir = Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0))

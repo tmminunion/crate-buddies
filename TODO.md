@@ -1,6 +1,6 @@
 # TODO — The Cup Tip (Godot 4 Android)
 
-> **Status Terakhir:** `v1.0.27+27` (Build 27, `id.nufat.thecuptip`) — **29 November 2026**
+> **Status Terakhir:** `v1.0.28+28` (Build 28, `id.nufat.thecuptip`) — **29 November 2026**
 > Lihat [`PLAN.md`](./PLAN.md) untuk arsitektur lengkap, kontrak antar-script, dan panduan melanjutkan di sesi berikutnya.
 
 ## Phase 1: MVP Single-Player vs AI (Done)

@@ -276,6 +276,23 @@ func _build_terrain(map_key: String) -> void:
 			rbases.append(base_xz(rt))
 		_hud.set_radar_terrain(ImageTexture.create_from_image(rimg), _terrain.arena_half(), rbases)
 
+func _make_terrain_detail_tex() -> ImageTexture:
+	var fn := FastNoiseLite.new()
+	fn.seed = 42
+	fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fn.frequency = 0.09
+	var sz := 128
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for y in range(sz):
+		for x in range(sz):
+			var u := float(x) / float(sz) * TAU
+			var v := float(y) / float(sz) * TAU
+			var n := fn.get_noise_3d(cos(u) * 14.0, sin(u) * 14.0, cos(v) * 14.0 + sin(v) * 9.0)
+			var shade := clampf(0.955 + n * 0.055, 0.88, 1.0)
+			img.set_pixel(x, y, Color(shade, shade, shade, 1.0))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
 func _build_center_pad(pal: Dictionary) -> void:
 	var ch: float = _terrain.center_h
 	var center_col: Color = pal["center"]
