@@ -32,8 +32,9 @@ var _danger_rect: ColorRect
 var _anim_t: float = 0.0
 var _main_node: Node = null
 
-func setup(main_ref: Node, arena_half: Vector2, opts: Dictionary) -> void:
+func setup(main_ref: Node, opts: Dictionary) -> void:
 	_main_node = main_ref
+	var arena_half: Vector2 = main_ref.get_arena_half() if (main_ref != null and main_ref.has_method("get_arena_half")) else Vector2(64.0, 64.0)
 	var z_key: String = String(opts.get("zone", "normal"))
 	total_phases = int(PHASE_COUNTS.get(z_key, 4))
 	wait_duration = float(WAIT_TIMES.get(z_key, 18.0))
@@ -182,6 +183,12 @@ func _sync_visual_radii() -> void:
 
 func is_outside_safe(pos: Vector3) -> bool:
 	return Vector2(pos.x, pos.z).length() > target_radius - 1.5
+
+func ai_outside(pos: Vector3, margin: float = 0.0) -> bool:
+	return Vector2(pos.x, pos.z).length() > maxf(4.0, target_radius - margin)
+
+func ai_center() -> Vector2:
+	return Vector2.ZERO
 
 func is_in_storm(pos: Vector3) -> bool:
 	return Vector2(pos.x, pos.z).length() > current_radius
