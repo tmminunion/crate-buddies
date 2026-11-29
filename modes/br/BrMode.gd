@@ -138,7 +138,7 @@ var _end_sub: Label
 
 
 class BrRadar extends Control:
-	var half_size: float = 390.0
+	var half_size: float = 500.0
 	var cur_c: Vector2 = Vector2.ZERO
 	var cur_r: float = 200.0
 	var tgt_c: Vector2 = Vector2.ZERO
@@ -941,7 +941,7 @@ func _sync_unit_gun(u: Dictionary) -> void:
 func _setup_camera() -> void:
 	_cam = Camera3D.new()
 	_cam.fov = 46.0
-	_cam.far = 1200.0
+	_cam.far = 1600.0
 	add_child(_cam)
 	_cam.current = true
 

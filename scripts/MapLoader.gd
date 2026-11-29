@@ -165,8 +165,8 @@ static func colors(v: Array) -> Array:
 	return out
 
 # peta untuk Battle Royale: pulau 1.35x lebih luas, dengan bukit tambahan agar tidak datar
-# setengah sisi pulau Battle Royale (unit); 390 = pulau 780 x 780
-const BR_HALF: float = 390.0
+# setengah sisi pulau Battle Royale (unit); 500 = pulau 1000 x 1000
+const BR_HALF: float = 500.0
 
 static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 	# Pulau BR lebih luas: semua elemen medan ikut diperbesar (jangan buang parameter ke-5 dst.
@@ -177,7 +177,7 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 	if d.has("arena"):
 		d["arena"]["half_x"] = float(d["arena"]["half_x"]) * sc
 		d["arena"]["half_z"] = float(d["arena"]["half_z"]) * sc
-		d["arena"]["cell"] = 6.0
+		d["arena"]["cell"] = 8.0
 	if d.has("bases"):
 		var nb: Array = []
 		for b in d["bases"]:
