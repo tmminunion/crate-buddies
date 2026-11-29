@@ -13,6 +13,9 @@ const MapLoader = preload("res://scripts/MapLoader.gd")
 const CinematicLensShader = preload("res://shaders/cinematic_lens.gdshader")
 
 const NUM_TEAMS: int = 4
+const TEAM_SQUAD_SIZE: int = 4
+const RESPAWN_DELAY_SEC: float = 10.0
+const SQUAD_ROLES: Array = ["soldier", "medic", "engineer", "soldier"]
 const BASE_MAX_HP: float = 500.0
 const FLAG_TOP_Y: float = 7.45
 const FLAG_BOT_Y: float = 4.40
@@ -38,6 +41,8 @@ var team_color_idx: Array = [0, 1, 2, 3]   # warna tiap tim (4 markas)
 
 var base_hp: Array = [500.0, 500.0, 500.0, 500.0]
 var team_alive: Array = [true, true, true, true]
+var _respawn_queues: Array = [[], [], [], []]
+var _respawn_timers: Array = [0.0, 0.0, 0.0, 0.0]
 var blue_order_attack: bool = false
 
 var _crate_timer: float = 2.0
@@ -730,6 +735,8 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	_spectate_target = null
 	base_hp = [500.0, 500.0, 500.0, 500.0]
 	team_alive = [true, true, true, true]
+	_respawn_queues = [[], [], [], []]
+	_respawn_timers = [0.0, 0.0, 0.0, 0.0]
 	_init_ai_diplomacy()
 	player_xp = 0
 	_npc_spawn_timer = 12.0
@@ -761,12 +768,12 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 
 func _spawn_initial_teams() -> void:
 	for t in range(NUM_TEAMS):
-		var first := spawn_unit(t, get_spawn_point(t, 0), t == 0, "soldier")
-		if t == 0:
-			_active_player = first
-		spawn_unit(t, get_spawn_point(t, 1), false, "medic")
-		if t != 0 and current_difficulty == "hard":
-			spawn_unit(t, get_spawn_point(t, 2), false, "engineer")
+		for slot in range(TEAM_SQUAD_SIZE):
+			var u_role: String = String(SQUAD_ROLES[slot % SQUAD_ROLES.size()])
+			var is_player: bool = (t == 0 and slot == 0)
+			var u := spawn_unit(t, get_spawn_point(t, slot), is_player, u_role)
+			if is_player:
+				_active_player = u
 
 func spawn_unit(team_id: int, pos: Vector3, player_ctrl: bool, unit_role: String = "soldier") -> Node3D:
 	var unit := CharacterBody3D.new()
@@ -778,19 +785,23 @@ func spawn_unit(team_id: int, pos: Vector3, player_ctrl: bool, unit_role: String
 	unit.global_position = Vector3(pos.x, get_ground_height(pos.x, pos.z), pos.z)
 	return unit
 
-# titik spawn pasukan di depan markas (slot 0/1 di kiri-kanan pad, slot 2 lebih ke depan)
+# titik spawn 4 pasukan di depan markas (formasi 2x2 rapi tanpa bertumpuk)
 func get_spawn_point(team_id: int, slot: int = 0) -> Vector3:
 	var b: Vector2 = base_xz(team_id)
 	var d: Vector2 = team_dir(team_id)
 	var perp := Vector2(-d.y, d.x)
-	var fwd: float = 9.0
+	var fwd: float = 8.8
 	var side: float = 0.0
 	if slot == 0:
-		side = 2.6
+		side = -3.4
 	elif slot == 1:
-		side = -2.6
+		side = 3.4
+	elif slot == 2:
+		fwd = 12.2
+		side = -2.2
 	else:
-		fwd = 12.0
+		fwd = 12.2
+		side = 2.2
 	var p: Vector2 = b + d * fwd + perp * side
 	return Vector3(p.x, get_ground_height(p.x, p.y), p.y)
 
@@ -1009,6 +1020,7 @@ func _process(delta: float) -> void:
 		_spawn_crate()
 
 	_update_neutral_npcs(delta)
+	_update_respawn_queues(delta)
 
 	var cam_unit: Node3D = null
 	if is_spectating:
@@ -1413,6 +1425,9 @@ func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 func _eliminate_team(team_id: int) -> void:
 	base_hp[team_id] = 0.0
 	team_alive[team_id] = false
+	if team_id >= 0 and team_id < _respawn_queues.size():
+		(_respawn_queues[team_id] as Array).clear()
+		_respawn_timers[team_id] = 0.0
 
 	var base_node = _bases[team_id]
 	if base_node != null and is_instance_valid(base_node):
@@ -1663,18 +1678,33 @@ func on_unit_died(unit: Node3D) -> void:
 
 	if not bool(team_alive[team_id]):
 		return
-	if get_team_unit_count(team_id) <= 1:
-		var tw := create_tween()
-		tw.tween_interval(3.5)
-		tw.tween_callback(func():
-			if match_over or not match_started or not bool(team_alive[team_id]):
-				return
-			var spawn_pos: Vector3 = get_spawn_point(team_id, randi() % 2)
-			var make_player := (team_id == 0 and (_active_player == null or not is_instance_valid(_active_player)))
-			var nu := spawn_unit(team_id, spawn_pos, make_player)
+	var q: Array = _respawn_queues[team_id]
+	# Antrean respawn berurutan (jeda 10 detik per unit agar tidak muncul bersamaan)
+	if get_team_unit_count(team_id) + q.size() < TEAM_SQUAD_SIZE:
+		var dead_role: String = String(unit.role) if unit.role != "" else "soldier"
+		q.append(dead_role)
+		if float(_respawn_timers[team_id]) <= 0.0:
+			_respawn_timers[team_id] = RESPAWN_DELAY_SEC
+
+func _update_respawn_queues(delta: float) -> void:
+	for t in range(NUM_TEAMS):
+		if not bool(team_alive[t]):
+			continue
+		var q: Array = _respawn_queues[t]
+		if q.is_empty():
+			_respawn_timers[t] = 0.0
+			continue
+		_respawn_timers[t] = float(_respawn_timers[t]) - delta
+		if float(_respawn_timers[t]) <= 0.0:
+			var next_role: String = String(q.pop_front())
+			var spawn_pos: Vector3 = get_spawn_point(t, randi() % TEAM_SQUAD_SIZE)
+			var make_player: bool = (t == 0 and (_active_player == null or not is_instance_valid(_active_player)))
+			var nu := spawn_unit(t, spawn_pos, make_player, next_role)
 			if make_player:
 				_active_player = nu
-		)
+			if t == 0:
+				show_banner("UNIT %s RESPAWN!" % next_role.to_upper())
+			_respawn_timers[t] = RESPAWN_DELAY_SEC if not q.is_empty() else 0.0
 
 func _assign_next_blue_player() -> void:
 	for u in get_tree().get_nodes_in_group("units"):

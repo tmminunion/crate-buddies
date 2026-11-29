@@ -1,7 +1,7 @@
 extends VBoxContainer
 # Menu utama & lobi bergaya Vector Cartoon Game:
 #   - Beranda: profil + pratinjau KARAKTER 3D ASLI (buddy.glb) + kartu mode kartun
-#   - Lobi   : 4 slot 2v2 dengan KARAKTER 3D ASLI, pilih warna tim (Biru Dongker, Merah, Kuning, Hijau),
+#   - Lobi   : 4 slot skuad pemain (4v4v4v4, 4 markas) dengan warna pilihan user,
 #              pilih arena, level AI, dan tombol mulai chunky bergaris tepi tebal.
 
 const TeamColors = preload("res://scripts/TeamColors.gd")
@@ -29,7 +29,7 @@ const COL_CYAN := Color(0.20, 0.86, 1.0)
 const COL_GREEN := Color(0.14, 0.82, 0.44)
 
 const MODES: Array = [
-	{"id": "tdm", "name": "TEAM DEATHMATCH", "sub": "2 vs 2  ·  Offline lawan AI", "open": true},
+	{"id": "tdm", "name": "TEAM DEATHMATCH", "sub": "4v4v4v4  ·  4 Markas Offline AI", "open": true},
 	{"id": "br", "name": "BATTLE ROYALE", "sub": "Terkunci  ·  segera hadir", "open": false},
 	{"id": "ranked", "name": "RANKED", "sub": "Terkunci  ·  segera hadir", "open": false},
 	{"id": "tournament", "name": "TURNAMEN", "sub": "Terkunci  ·  segera hadir", "open": false},
@@ -44,25 +44,25 @@ const DIFFS: Dictionary = {
 }
 
 var _slots: Array = [
-	{"team": 0, "name": "KAMU", "status": "Pemain", "is_ai": false},
-	{"team": 0, "name": "REKAN", "status": "AI · slot terbuka", "is_ai": true},
-	{"team": 1, "name": "BOT 1", "status": "AI", "is_ai": true},
-	{"team": 1, "name": "BOT 2", "status": "AI", "is_ai": true},
+	{"team": 0, "name": "KAMU", "status": "Pemain · Soldier", "is_ai": false},
+	{"team": 0, "name": "REKAN 1", "status": "AI · Medic", "is_ai": true},
+	{"team": 0, "name": "REKAN 2", "status": "AI · Engineer", "is_ai": true},
+	{"team": 0, "name": "REKAN 3", "status": "AI · Soldier", "is_ai": true},
 ]
 
 var _map: String = MapLoader.DEFAULT_ID
 var _diff: String = "normal"
 var _pc: int = 0   # Biru Dongker default
-var _ec: int = 1   # Merah default
+var _ec: int = 1   # Warna tim lawan pertama (otomatis berbeda dari user)
 
 var _home: Control
 var _lobby: Control
 var _hint: Label
 var _home_avatar: BuddyPortrait
 var _home_color_label: Label
-var _slot_avatars: Array = []     # {"avatar": BuddyPortrait, "team": int}
-var _team_titles: Array = [null, null]
-var _swatches: Array = [{}, {}]   # [team] -> {idx: Button}
+var _slot_avatars: Array = []     # Array of BuddyPortrait (semua warna tim user)
+var _team_title: Label = null
+var _swatches: Dictionary = {}    # idx -> Button (pemilih warna tim user)
 var _map_cards: Dictionary = {}
 var _diff_btns: Dictionary = {}
 
@@ -110,7 +110,7 @@ func _ready() -> void:
 func show_home() -> void:
 	_home.visible = true
 	_lobby.visible = false
-	_hint.text = "Ketuk TEAM DEATHMATCH untuk masuk ke lobi pertempuran!"
+	_hint.text = "Ketuk TEAM DEATHMATCH untuk masuk ke lobi 4v4v4v4!"
 	_hint.add_theme_color_override("font_color", COL_MUTED)
 	_refresh()
 
@@ -206,7 +206,7 @@ func _style_segment(btn: Button, selected: bool, col: Color) -> void:
 	btn.add_theme_color_override("font_outline_color", COL_OUTLINE)
 	btn.add_theme_constant_override("outline_size", 5 if selected else 0)
 
-func _style_swatch(btn: Button, col: Color, selected: bool, taken: bool) -> void:
+func _style_swatch(btn: Button, col: Color, selected: bool) -> void:
 	var border_col := COL_GOLD if selected else COL_OUTLINE
 	var sb := _comic_box(col, 24, border_col, 4 if selected else 3, 6 if selected else 5)
 	if selected:
@@ -222,7 +222,6 @@ func _style_swatch(btn: Button, col: Color, selected: bool, taken: bool) -> void
 	btn.add_theme_color_override("font_color", Color(1, 1, 1))
 	btn.add_theme_color_override("font_outline_color", COL_OUTLINE)
 	btn.add_theme_constant_override("outline_size", 5)
-	btn.modulate.a = 0.45 if taken else 1.0
 
 
 # ---------------------------------------------------------------- BERANDA (HOME)
@@ -253,7 +252,7 @@ func _build_home() -> Control:
 	var sp := Control.new()
 	sp.custom_minimum_size = Vector2(0, 12)
 	pv.add_child(sp)
-	pv.add_child(_pill("OFFLINE · VS AI", COL_GREEN, COL_OUTLINE))
+	pv.add_child(_pill("OFFLINE · 4v4v4v4", COL_GREEN, COL_OUTLINE))
 	pv.add_child(_label("Mode online & mabar:\nsegera hadir!", 13, COL_MUTED))
 
 	# Tengah: Karakter 3D Asli (buddy.glb) di atas podium kartun
@@ -316,7 +315,7 @@ func _make_mode_card(m: Dictionary) -> Control:
 	return card
 
 
-# ---------------------------------------------------------------- LOBI (2 vs 2)
+# ---------------------------------------------------------------- LOBI (4v4v4v4 — Skuad 4 Pemain)
 func _build_lobby() -> Control:
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 12)
@@ -328,7 +327,7 @@ func _build_lobby() -> Control:
 	var back := _btn("◀ Kembali", Color(0.28, 0.34, 0.48), 17, Vector2(138, 48))
 	back.pressed.connect(show_home)
 	head.add_child(back)
-	var title := _label("TEAM DEATHMATCH", 34, COL_GOLD, 9)
+	var title := _label("TEAM DEATHMATCH · 4v4v4v4", 30, COL_GOLD, 9)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	head.add_child(_pill("OFFLINE · AI", COL_GREEN, Color(1, 1, 1)))
@@ -339,27 +338,12 @@ func _build_lobby() -> Control:
 	body.add_theme_constant_override("separation", 18)
 	root.add_child(body)
 
-	# Kiri: 4 Slot Karakter 3D Asli (2 vs 2) + Pemilih Warna Tim
+	# Kiri: 4 Slot Skuad User (warna user) + Pemilih Warna Tim User
 	var left := PanelContainer.new()
 	left.custom_minimum_size = Vector2(620, 0)
 	left.add_theme_stylebox_override("panel", _comic_box(COL_PANEL, 24, COL_OUTLINE, 4, 8, 14))
 	body.add_child(left)
-	var teams := HBoxContainer.new()
-	teams.add_theme_constant_override("separation", 8)
-	left.add_child(teams)
-	teams.add_child(_build_team_col(0))
-
-	# Emblem VS kartun bulat oranye-emas
-	var vs_badge := PanelContainer.new()
-	vs_badge.custom_minimum_size = Vector2(54, 54)
-	vs_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	vs_badge.add_theme_stylebox_override("panel", _comic_box(COL_ORANGE, 27, COL_OUTLINE, 4, 6))
-	var vs_lbl := _label("VS", 22, Color(1, 1, 1), 6)
-	vs_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	vs_badge.add_child(vs_lbl)
-	teams.add_child(vs_badge)
-
-	teams.add_child(_build_team_col(1))
+	left.add_child(_build_player_squad_col())
 
 	# Kanan: Pilih Arena, Level AI, Tombol Mulai
 	var right := VBoxContainer.new()
@@ -424,57 +408,61 @@ func _pill(txt: String, bg: Color, fg: Color) -> Label:
 	l.add_theme_stylebox_override("normal", sb)
 	return l
 
-func _build_team_col(team: int) -> Control:
+func _build_player_squad_col() -> Control:
 	var col := VBoxContainer.new()
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_theme_constant_override("separation", 8)
+	col.add_theme_constant_override("separation", 10)
 
-	var t := _label("TIM KAMU" if team == 0 else "TIM LAWAN", 18, COL_TEXT, 6)
-	col.add_child(t)
-	_team_titles[team] = t
+	var top_bar := HBoxContainer.new()
+	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_bar.add_theme_constant_override("separation", 12)
+	col.add_child(top_bar)
+
+	_team_title = _label("SKUAD KAMU · 4 PEMAIN", 19, COL_TEXT, 6)
+	top_bar.add_child(_team_title)
+	top_bar.add_child(_pill("VS 3 TIM AI (4v4v4v4)", COL_ORANGE, Color(1, 1, 1)))
 
 	var slots_row := HBoxContainer.new()
 	slots_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	slots_row.add_theme_constant_override("separation", 8)
+	slots_row.add_theme_constant_override("separation", 10)
 	col.add_child(slots_row)
 	for s in _slots:
-		if int(s["team"]) == team:
-			slots_row.add_child(_make_slot_card(s))
+		slots_row.add_child(_make_slot_card(s))
 
-	col.add_child(_label("PILIH WARNA TIM", 13, COL_MUTED, 4))
-	var sw_row := HBoxContainer.new()
-	sw_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	sw_row.add_theme_constant_override("separation", 8)
-	col.add_child(sw_row)
+	var color_bar := HBoxContainer.new()
+	color_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	color_bar.add_theme_constant_override("separation", 12)
+	col.add_child(color_bar)
+	color_bar.add_child(_label("PILIH WARNA TIM:", 14, COL_MUTED, 4))
 	for i in range(TeamColors.NAMES.size()):
 		var sw := Button.new()
 		sw.focus_mode = Control.FOCUS_NONE
-		sw.custom_minimum_size = Vector2(48, 48)
-		sw.pressed.connect(func(): _pick_color(team, i))
-		sw_row.add_child(sw)
-		_swatches[team][i] = sw
+		sw.custom_minimum_size = Vector2(46, 46)
+		sw.pressed.connect(func(): _pick_color(i))
+		color_bar.add_child(sw)
+		_swatches[i] = sw
+
+	col.add_child(_label("3 tim AI lawan otomatis memakai 3 warna lainnya · Respawn jeda 10 dtk/unit", 12, COL_MUTED))
 	return col
 
 func _make_slot_card(s: Dictionary) -> Control:
 	var is_me: bool = not bool(s["is_ai"])
-	var team_id: int = int(s["team"])
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(128, 0)
+	card.custom_minimum_size = Vector2(134, 0)
 	card.add_theme_stylebox_override("panel", _comic_box(COL_CARD, 18, COL_GOLD if is_me else COL_OUTLINE, 4 if is_me else 3, 7, 6))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	card.add_child(v)
 
-	# Karakter PNG hasil render 3D asli buddy.glb (tim lawan di-flip agar saling berhadapan)
-	var av := BuddyPortrait.new(116, 138, is_me, team_id == 1)
+	var av := BuddyPortrait.new(118, 140, is_me, false)
 	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(av)
 	v.add_child(_label(String(s["name"]), 15, COL_GOLD if is_me else COL_TEXT, 5))
 	var st := _label(String(s["status"]), 11, COL_MUTED)
 	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	st.custom_minimum_size = Vector2(108, 28)
+	st.custom_minimum_size = Vector2(114, 28)
 	v.add_child(st)
-	_slot_avatars.append({"avatar": av, "team": team_id})
+	_slot_avatars.append(av)
 	return card
 
 func _make_map_card(key: String) -> Control:
@@ -519,15 +507,9 @@ func _make_map_card(key: String) -> Control:
 	)
 	return card
 
-func _pick_color(team: int, idx: int) -> void:
-	if team == 0:
-		_pc = idx
-		if _ec == _pc:
-			_ec = TeamColors.enemy_for(_pc)
-	else:
-		_ec = idx
-		if _pc == _ec:
-			_pc = TeamColors.enemy_for(_ec)
+func _pick_color(idx: int) -> void:
+	_pc = idx
+	_ec = TeamColors.enemy_for(_pc)
 	_refresh()
 	colors_changed.emit(_pc, _ec)
 
@@ -537,7 +519,6 @@ func _refresh() -> void:
 	if _home_avatar == null:
 		return
 	var pp: Dictionary = TeamColors.palette(_pc)
-	var ep: Dictionary = TeamColors.palette(_ec)
 	_home_avatar.set_team_color_idx(_pc)
 	_home_color_label.text = "TIM: " + TeamColors.color_name(_pc).to_upper()
 	var hc_sb := _comic_box(pp["main"], 14, COL_OUTLINE, 3, 5)
@@ -547,20 +528,13 @@ func _refresh() -> void:
 	hc_sb.content_margin_bottom = 5
 	_home_color_label.add_theme_stylebox_override("normal", hc_sb)
 
-	for e in _slot_avatars:
-		var av: BuddyPortrait = e["avatar"]
-		av.set_team_color_idx(_pc if int(e["team"]) == 0 else _ec)
-	for team in range(2):
-		var tl: Label = _team_titles[team]
-		if tl != null:
-			var glow_col: Color = pp["glow"] if team == 0 else ep["glow"]
-			tl.add_theme_color_override("font_color", glow_col)
-		var own_idx: int = _pc if team == 0 else _ec
-		var other_idx: int = _ec if team == 0 else _pc
-		var sw: Dictionary = _swatches[team]
-		for i in sw.keys():
-			var pal: Dictionary = TeamColors.palette(int(i))
-			_style_swatch(sw[i], pal["main"], int(i) == own_idx, int(i) == other_idx)
+	for av in _slot_avatars:
+		(av as BuddyPortrait).set_team_color_idx(_pc)
+	if _team_title != null:
+		_team_title.add_theme_color_override("font_color", pp["glow"])
+	for i in _swatches.keys():
+		var pal: Dictionary = TeamColors.palette(int(i))
+		_style_swatch(_swatches[i], pal["main"], int(i) == _pc)
 
 	for k in _map_cards.keys():
 		var card: PanelContainer = _map_cards[k]
