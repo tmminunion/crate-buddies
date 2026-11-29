@@ -74,6 +74,8 @@ var _score_a: int = 0
 var _score_b: int = 0
 var _time_left: float = MATCH_SECONDS
 var _goal_pause: float = 0.0
+var _goal_team: int = -1
+var _goal_confetti: Array = []
 var _match_over: bool = false
 
 # Kontrol sentuh
@@ -201,6 +203,30 @@ func _auto_switch_closest_to_ball() -> void:
 	if best_idx != _active_player_idx and best_d + 2.4 < act_d:
 		_auto_switch_cd = 0.45
 		_set_active_player(best_idx, false)
+
+
+func _spawn_goal_celebration(origin: Vector3) -> void:
+	var cols: Array = [
+		Color(1.0, 0.84, 0.16), Color(0.20, 0.94, 1.0),
+		Color(1.0, 0.32, 0.58), Color(0.24, 0.96, 0.48)
+	]
+	for _i in range(26):
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new(); bm.size = Vector3(0.22, 0.22, 0.06)
+		mi.mesh = bm; mi.position = origin
+		var col: Color = cols[randi() % cols.size()]
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = col; mat.emission_enabled = true; mat.emission = col; mat.emission_energy_multiplier = 1.8
+		mi.material_override = mat
+		add_child(mi)
+		var ang: float = randf() * TAU
+		var spd: float = randf_range(3.5, 8.5)
+		_goal_confetti.append({
+			"node": mi,
+			"vel": Vector3(cos(ang) * spd, randf_range(5.0, 10.5), sin(ang) * spd),
+			"rv": Vector3(randf_range(-10, 10), randf_range(-10, 10), randf_range(-10, 10)),
+			"life": randf_range(1.6, 2.4),
+		})
 
 func _build_stadium() -> void:
 	var mdef: Dictionary = MapLoader.load_map(map_id)
@@ -803,9 +829,44 @@ func _process(delta: float) -> void:
 			_banner_lbl.visible = false
 	if _match_over:
 		return
+	# Update partikel selebrasi gol
+	if not _goal_confetti.is_empty():
+		var keep_c: Array = []
+		for cf in _goal_confetti:
+			var nd: Node3D = cf["node"]
+			var vel: Vector3 = cf["vel"]
+			vel.y -= 9.5 * delta
+			cf["vel"] = vel
+			nd.position += vel * delta
+			nd.rotation += (cf["rv"] as Vector3) * delta
+			cf["life"] = float(cf["life"]) - delta
+			if float(cf["life"]) <= 0.0:
+				nd.queue_free()
+			else:
+				keep_c.append(cf)
+		_goal_confetti = keep_c
+
 	if _goal_pause > 0.0:
 		_goal_pause -= delta
+		for p in _players:
+			var nd: Node3D = p["node"]
+			if int(p["team"]) == _goal_team:
+				var jp: float = absf(sin(_match_t * 9.5 + float(p["phase"]))) * 1.15
+				nd.position.y = jp
+				nd.rotation.y += 5.5 * delta
+				nd.rotation.z = sin(_match_t * 9.5 + float(p["phase"])) * 0.16
+			else:
+				nd.position.y = 0.0
+				nd.rotation.z = 0.0
+		var cam_tgt := Vector3(_ball_pos.x * 0.72, 11.5, _ball_pos.z * 0.45 + 15.5)
+		_cam.position = _cam.position.lerp(cam_tgt, minf(1.0, 5.0 * delta))
+		_cam.look_at(Vector3(_ball_pos.x * 0.9, 1.2, _ball_pos.z * 0.7), Vector3.UP)
 		if _goal_pause <= 0.0:
+			for p in _players:
+				var nd2: Node3D = p["node"]
+				nd2.position.y = 0.0
+				nd2.rotation.z = 0.0
+			_goal_team = -1
 			_reset_kickoff()
 		return
 
@@ -1049,13 +1110,16 @@ func _process(delta: float) -> void:
 		if absf(_ball_pos.z) < GOAL_HALF_Z:
 			if _ball_pos.x > 0.0:
 				_score_a += 1
-				_show_banner("GOOOAL!! TIM KAMU MENCETAK GOL! (%d - %d)" % [_score_a, _score_b])
-				_play_sfx("victory", 0.5)
+				_goal_team = 0
+				_show_banner("GOOOAL!! TIM KAMU MENCETAK GOL! (%d - %d)" % [_score_a, _score_b], 2.4)
+				_play_sfx("victory", 0.6)
 			else:
 				_score_b += 1
-				_show_banner("LAWAN MENCETAK GOL! (%d - %d)" % [_score_a, _score_b])
+				_goal_team = 1
+				_show_banner("LAWAN MENCETAK GOL! (%d - %d)" % [_score_a, _score_b], 2.2)
 				_play_sfx("explosion", 0.3)
-			_goal_pause = 2.0
+			_spawn_goal_celebration(Vector3(HALF_X * (1.0 if _goal_team == 0 else -1.0), 1.6, _ball_pos.z))
+			_goal_pause = 2.35
 		else:
 			_ball_pos.x = signf(_ball_pos.x) * (HALF_X - BALL_RADIUS)
 			_ball_vel.x = -_ball_vel.x * 0.86
