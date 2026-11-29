@@ -83,7 +83,8 @@ Warna = array `[r, g, b]` atau `[r, g, b, a]` bernilai 0..1.
 2. **Identitas Kawan/Lawan 360°:** Karakter memakai cincin warna tim penuh melingkar di badan (`BodyRingMain` + `WaistGlowRing`) agar jelas dari segala sudut kamera.
 3. **Kontrol Layar Sentuh:** Tombol aksi kanan bawah wajib **bulat berikon vektor tanpa teks** dan ditangani lewat `InputEventScreenTouch` per `touch_id` (bukan node `Button`) agar multi-touch mulus saat joystick aktif.
 4. **Cinematic & Nyaman di Mata:** Hindari pencahayaan over-bright/silau; pertahankan 2-point lighting lembut, bayangan soft, dan shader lensa di layer 1 (di bawah HUD layer 10).
-5. **Pratinjau Lobi:** Gunakan potret PNG pre-rendered dari model 3D asli `buddy.glb` (`tools/make_buddy_glb.py --portraits`) via `TextureRect`, bukan `SubViewport` (rawan kosong di Android GL Compatibility).
+5. **Basecamp Tetap per Warna (Kompas):** Di semua peta (`maps/*.json`), slot markas tetap per warna: `0` Biru Dongker = **Utara (N)**, `1` Merah = **Timur (E)**, `2` Kuning = **Selatan (S)**, `3` Hijau = **Barat (W)**. `Main.base_xz(team_id)` memetakan lewat `base_slot(team_id)` = `team_color_idx[team_id]` sehingga pilihan warna pemain langsung menentukan lokasi basecamp-nya.
+6. **Pratinjau Lobi:** Gunakan potret PNG pre-rendered dari model 3D asli `buddy.glb` (`tools/make_buddy_glb.py --portraits`) via `TextureRect`, bukan `SubViewport` (rawan kosong di Android GL Compatibility).
 
 ---
 

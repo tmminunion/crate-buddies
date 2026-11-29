@@ -514,6 +514,11 @@ func _build_team_objects() -> void:
 		pad.position = Vector3(pp.x, get_ground_height(pp.x, pp.y), pp.y)
 		_team_root.add_child(pad)
 		_pads[t] = pad
+	if _hud != null and _hud.has_method("set_radar_bases"):
+		var rbases: Array = []
+		for rt in range(NUM_TEAMS):
+			rbases.append(base_xz(rt))
+		_hud.set_radar_bases(rbases)
 
 func _create_base_core(team_id: int) -> void:
 	var bxz: Vector2 = base_xz(team_id)
@@ -816,13 +821,19 @@ func on_crate_lost(was_golden: bool) -> void:
 	if was_golden and match_started and not match_over:
 		_spawn_crate(true)
 
-# posisi & arah markas dari definisi peta aktif
+# slot markas tetap berdasarkan warna tim di semua peta:
+# 0 = Biru Dongker (Utara / N), 1 = Merah (Timur / E), 2 = Kuning (Selatan / S), 3 = Hijau (Barat / W)
+func base_slot(team_id: int) -> int:
+	return clampi(int(team_color_idx[clampi(team_id, 0, NUM_TEAMS - 1)]), 0, NUM_TEAMS - 1)
+
+# posisi & arah markas dari definisi peta aktif mengikuti warna tim
 func base_xz(team_id: int) -> Vector2:
+	var slot: int = base_slot(team_id)
 	if _terrain != null:
-		return _terrain.base_xz(team_id)
+		return _terrain.base_xz(slot)
 	var bl: Array = _map_def.get("bases", [])
-	if team_id >= 0 and team_id < bl.size():
-		return Vector2(float(bl[team_id][0]), float(bl[team_id][1]))
+	if slot >= 0 and slot < bl.size():
+		return Vector2(float(bl[slot][0]), float(bl[slot][1]))
 	return Vector2.ZERO
 
 func team_dir(team_id: int) -> Vector2:

@@ -52,6 +52,7 @@
 - [x] **Bendera Markas = Indikator HP + Efek Hancur Berantai**: bendera turun proporsional saat markas ditembak; saat menyentuh dasar, memicu ledakan berantai, shockwave, puing, asap, & runtuhnya benteng (`scripts/Main.gd`)
 - [x] **Varian Peti & Skill (`Crate.gd`, `Unit.gd`)**: Health Crate (+95 HP), Shield Crate (+100 perisai energi 3D), Turbo Crate (speed + rapid fire), & Prank Bomb Crate (berkedip merah & meledak 1.85 dtk — bisa dilempar ke musuh!)
 - [x] **Sistem Rakit Berwaktu (Stacking Pad) & Senjata 3D Jelas**: 1 Peti = Pistol (5 dtk), 2 Peti = Bazooka (10 dtk), 3 Peti = Heavy Cannon + Pasukan (15 dtk), 4 Peti = Mini Tank (20 dtk) dengan *progress bar 3D*, cincin hologram, dan objek 3D nyata muncul di Pad + model senjata di tangan diperbesar agar terlihat jelas (`scripts/StackingPad.gd`, `scripts/Unit.gd`)
+- [x] **Basecamp Tetap per Warna (Utara/Timur/Selatan/Barat)**: Biru Dongker selalu di **Utara (N)**, Merah di **Timur (E)**, Kuning di **Selatan (S)**, Hijau di **Barat (W)** di semua peta; lokasi spawn & markas player otomatis mengikuti warna tim yang dipilih (`maps/*.json`, `scripts/Main.gd`, `scripts/TouchControls.gd`)
 - [x] **Balancing HP Player & Unit**: HP dasar dinaikkan ke 200 HP (Heavy 260, Tank 380) agar pertempuran lebih seru & pemain sempat memakai Health/Shield Crate
 - [ ] Uji coba & tuning rasa main (balancing HP/damage, kekuatan blur tilt-shift, respons AI rekan)
 - [ ] Mode Multiplayer LAN (Wi-Fi lokal Host/Join memanfaatkan flag `is_ai` pada 4 slot lobi di `LobbyMenu.gd`)

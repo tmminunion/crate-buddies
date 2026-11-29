@@ -45,7 +45,7 @@ var _radar_radius: float = 76.0
 var _radar_range: float = 30.0
 var _radar_tex: Texture2D = null                      # peta kontur asli (dari Terrain.gd)
 var _radar_half: Vector2 = Vector2(72.0, 51.0)        # setengah ukuran arena (HX, HZ)
-var _radar_bases: Array = [Vector2(-52.0, 32.0), Vector2(52.0, -32.0), Vector2(52.0, 32.0), Vector2(-52.0, -32.0)]
+var _radar_bases: Array = [Vector2(0.0, -35.0), Vector2(54.0, 0.0), Vector2(0.0, 35.0), Vector2(-54.0, 0.0)]
 var _radar_player_pos: Vector2 = Vector2.ZERO
 var _radar_player_facing: Vector2 = Vector2(0.0, -1.0)
 var _radar_sweep_angle: float = 0.0
@@ -485,6 +485,11 @@ func set_team_colors(first, enemy_idx: int = -1) -> void:
 func set_radar_terrain(tex: Texture2D, half: Vector2 = Vector2(72.0, 51.0), bases: Array = []) -> void:
 	_radar_tex = tex
 	_radar_half = half
+	if bases.size() > 0:
+		_radar_bases = bases.duplicate()
+	queue_redraw()
+
+func set_radar_bases(bases: Array) -> void:
 	if bases.size() > 0:
 		_radar_bases = bases.duplicate()
 	queue_redraw()
