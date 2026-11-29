@@ -116,10 +116,6 @@ jobs:
           printf '%s' "${{ env.GODOT_TEMPLATE_DIR }}" > android/.build_version
           touch android/build/.gdignore
           chmod +x android/build/gradlew 2>/dev/null || true
-          if [ -f android/build/config.gradle ]; then
-            sed -i 's/compileSdk.*:.*/compileSdk          : 36,/' android/build/config.gradle
-            sed -i 's/targetSdk.*:.*/targetSdk           : 36,/' android/build/config.gradle
-          fi
 
           cat <<EOF > ~/.config/godot/editor_settings-4.3.tres
           [gd_resource type="EditorSettings" format=3]
