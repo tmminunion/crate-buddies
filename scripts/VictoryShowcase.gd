@@ -90,15 +90,16 @@ func _build_stage(squad_count: int) -> void:
 
 	# Piala Emas 3D melayang di belakang atas skuad
 	_trophy = _build_trophy()
-	_trophy.position = Vector3(0, 4.4, -2.2)
+	_trophy.position = Vector3(0, 3.6, -2.1)
+	_trophy.scale = Vector3(0.85, 0.85, 0.85)
 	add_child(_trophy)
 
 	# Kumpulkan skuad 4 pemain dalam formasi V juara!
 	var slots: Array = [
-		{"p": Vector3(0.0, 0.54, 0.8), "yaw": 0.0, "sc": 1.28, "ph": 0.0},
-		{"p": Vector3(-2.1, 0.54, -0.3), "yaw": 0.22, "sc": 1.12, "ph": 1.1},
-		{"p": Vector3(2.1, 0.54, -0.3), "yaw": -0.22, "sc": 1.12, "ph": 2.2},
-		{"p": Vector3(0.0, 0.54, -1.6), "yaw": 0.0, "sc": 1.08, "ph": 3.3},
+		{"p": Vector3(0.0, 0.54, 1.0), "yaw": PI, "sc": 1.24, "ph": 0.0},
+		{"p": Vector3(-2.2, 0.54, 0.0), "yaw": PI + 0.22, "sc": 1.10, "ph": 1.1},
+		{"p": Vector3(2.2, 0.54, 0.0), "yaw": PI - 0.22, "sc": 1.10, "ph": 2.2},
+		{"p": Vector3(0.0, 0.54, -1.3), "yaw": PI, "sc": 1.06, "ph": 3.3},
 	]
 	for i in range(squad_count):
 		var sd: Dictionary = slots[i]
@@ -223,7 +224,7 @@ func _process(delta: float) -> void:
 	# Piala berputar & melayang
 	if _trophy != null:
 		_trophy.rotation.y = _t * 1.4
-		_trophy.position.y = 4.4 + sin(_t * 2.6) * 0.28
+		_trophy.position.y = 3.6 + sin(_t * 2.6) * 0.22
 
 	# Update partikel konfeti & kembang api
 	var keep: Array = []
@@ -245,6 +246,6 @@ func _process(delta: float) -> void:
 	# Kamera orbit sinematik halus
 	if _cam != null:
 		var orbit_a: float = sin(_t * 0.45) * 0.55
-		var dist: float = 9.8 - minf(1.4, _t * 0.5)
+		var dist: float = 11.0 - minf(1.2, _t * 0.4)
 		_cam.position = Vector3(sin(orbit_a) * dist, 3.6 + sin(_t * 0.7) * 0.35, cos(orbit_a) * dist)
-		_cam.look_at(global_position + Vector3(0, 1.85, -0.3), Vector3.UP)
+		_cam.look_at(global_position + Vector3(0, 1.65, -0.2), Vector3.UP)
