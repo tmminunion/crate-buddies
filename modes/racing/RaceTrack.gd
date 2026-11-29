@@ -13,7 +13,10 @@ const TRACK_DIR: String = "res://modes/racing/tracks"
 
 const ROAD_HALF_WIDTH: float = 8.4
 const OFFROAD_LIMIT: float = 10.1
-const SAMPLES: int = 220
+# Jumlah sampel kini adaptif (jarak antar-sampel ±SAMPLE_SPACING m, minimal MIN_SAMPLES) agar trek panjang tetap halus
+const MIN_SAMPLES: int = 220
+const SAMPLE_SPACING: float = 3.5
+var SAMPLES: int = 220
 
 const TRACK_THEMES: Dictionary = {
 	"island": {
@@ -91,6 +94,13 @@ var item_boxes: Array = []   # Array of {node: Node3D, pos: Vector3, cooldown: f
 
 var _anim_t: float = 0.0
 
+# Data 3D per sampel (format trek v2). Trek lama (hanya [x,z]) -> tinggi 0 & lebar standar
+var heights: PackedFloat32Array = PackedFloat32Array()   # tinggi permukaan jalan (y)
+var widths: PackedFloat32Array = PackedFloat32Array()    # setengah lebar jalan
+var slopes: PackedFloat32Array = PackedFloat32Array()    # kemiringan dy/ds (+ = menanjak)
+var section_kind: PackedStringArray = PackedStringArray()  # "", "bridge", "tunnel", "jump", "ramp" (visual: fitur F3+)
+var track_length: float = 0.0
+
 var _active_name: String = "Mandalika Island GP"
 
 func _load_track_cfg(key: String) -> Dictionary:
@@ -103,8 +113,11 @@ func _load_track_cfg(key: String) -> Dictionary:
 		if typeof(parsed) == TYPE_DICTIONARY:
 			var d: Dictionary = parsed
 			var pts_v: Array = []
+			var wd_v: Array = []
 			for pt in d.get("pts", []):
-				pts_v.append(Vector3(float(pt[0]), 0.0, float(pt[1])))
+				# v1: [x, z]   v2: [x, z, y, setengah_lebar]
+				pts_v.append(Vector3(float(pt[0]), float(pt[2]) if pt.size() > 2 else 0.0, float(pt[1])))
+				wd_v.append(float(pt[3]) if pt.size() > 3 else ROAD_HALF_WIDTH)
 			var mdef: Dictionary = MapLoader.load_map(key)
 			var g_col: Color = MapLoader.color(d.get("ground", []), Color(0.24, 0.58, 0.28)) if has_custom else MapLoader.color(mdef["menu"]["ground"], Color(0.24, 0.58, 0.28))
 			var tname: String = String(d.get("name", key.capitalize() + " GP")) if has_custom else (String(mdef["menu"]["name"]) + " GP")
@@ -117,6 +130,8 @@ func _load_track_cfg(key: String) -> Dictionary:
 				"prop_a": MapLoader.color(d.get("prop_a", [0.16, 0.52, 0.22])),
 				"prop_b": MapLoader.color(d.get("prop_b", [0.46, 0.34, 0.22])),
 				"pts": pts_v,
+				"wd": wd_v,
+				"sections": d.get("sections", []),
 			}
 	return TRACK_THEMES.get(key, TRACK_THEMES["island"])
 
@@ -125,7 +140,7 @@ func build_track(key: String) -> void:
 	var cfg: Dictionary = _load_track_cfg(key)
 	_active_name = String(cfg.get("name", "GP Circuit"))
 	var ctrl_pts: Array = cfg["pts"]
-	_sample_closed_spline(ctrl_pts)
+	_sample_closed_spline(ctrl_pts, cfg.get("wd", []), cfg.get("sections", []))
 	_build_ground(cfg["ground"])
 	_build_road_mesh(cfg["road"], cfg["curb_a"], cfg["curb_b"])
 	_build_start_arch()
@@ -146,49 +161,123 @@ func _catmull_rom(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) 
 		+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
 	)
 
-func _sample_closed_spline(ctrl: Array) -> void:
+func _catmull_f(p0: float, p1: float, p2: float, p3: float, t: float) -> float:
+	var t2: float = t * t
+	var t3: float = t2 * t
+	return 0.5 * (
+		(2.0 * p1)
+		+ (-p0 + p2) * t
+		+ (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+		+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+	)
+
+# titik spline pada parameter u (0..n); y ikut diinterpolasi dari titik kontrol
+func _spline_at(ctrl: Array, u: float) -> Vector3:
+	var n: int = ctrl.size()
+	var seg: int = int(floor(u)) % n
+	var t: float = u - floor(u)
+	return _catmull_rom(ctrl[(seg - 1 + n) % n], ctrl[seg], ctrl[(seg + 1) % n], ctrl[(seg + 2) % n], t)
+
+func _width_at(wd: Array, u: float, n: int) -> float:
+	if wd.size() != n:
+		return ROAD_HALF_WIDTH
+	var seg: int = int(floor(u)) % n
+	var t: float = u - floor(u)
+	var w: float = _catmull_f(float(wd[(seg - 1 + n) % n]), float(wd[seg]), float(wd[(seg + 1) % n]), float(wd[(seg + 2) % n]), t)
+	return clampf(w, 4.5, 16.0)
+
+func _sample_closed_spline(ctrl: Array, wd: Array = [], secs: Array = []) -> void:
 	points.clear()
 	tangents.clear()
 	rights.clear()
+	heights = PackedFloat32Array()
+	widths = PackedFloat32Array()
+	slopes = PackedFloat32Array()
 	var n: int = ctrl.size()
+
+	# panjang horizontal perkiraan -> jumlah sampel adaptif
+	var est_len: float = 0.0
+	var prev_pt: Vector3 = _spline_at(ctrl, 0.0)
+	var steps: int = n * 8
+	for k in range(1, steps + 1):
+		var cur_pt: Vector3 = _spline_at(ctrl, float(k) / float(steps) * float(n))
+		est_len += Vector2(cur_pt.x - prev_pt.x, cur_pt.z - prev_pt.z).length()
+		prev_pt = cur_pt
+	track_length = est_len
+	SAMPLES = maxi(MIN_SAMPLES, int(ceil(est_len / SAMPLE_SPACING)))
+
 	for i in range(SAMPLES):
 		var u: float = float(i) / float(SAMPLES) * float(n)
-		var seg: int = int(floor(u)) % n
-		var t: float = u - floor(u)
-		var p0: Vector3 = ctrl[(seg - 1 + n) % n]
-		var p1: Vector3 = ctrl[seg]
-		var p2: Vector3 = ctrl[(seg + 1) % n]
-		var p3: Vector3 = ctrl[(seg + 2) % n]
-		var pt: Vector3 = _catmull_rom(p0, p1, p2, p3, t)
-		pt.y = 0.0
-		points.append(pt)
+		points.append(_spline_at(ctrl, u))
+		widths.append(_width_at(wd, u, n))
 
-	# 4 pass Laplacian smoothing agar tidak ada satu pun tikungan patah / terlalu tajam
+	# 4 pass Laplacian smoothing agar tidak ada satu pun tikungan patah / terlalu tajam (tinggi & lebar ikut halus)
 	for _pass in range(4):
 		var sm := PackedVector3Array()
 		sm.resize(SAMPLES)
+		var sw := PackedFloat32Array()
+		sw.resize(SAMPLES)
 		for i in range(SAMPLES):
-			var prev_p: Vector3 = points[(i - 1 + SAMPLES) % SAMPLES]
-			var next_p: Vector3 = points[(i + 1) % SAMPLES]
-			sm[i] = points[i] * 0.5 + (prev_p + next_p) * 0.25
+			var pi: int = (i - 1 + SAMPLES) % SAMPLES
+			var ni: int = (i + 1) % SAMPLES
+			sm[i] = points[i] * 0.5 + (points[pi] + points[ni]) * 0.25
+			sw[i] = widths[i] * 0.5 + (widths[pi] + widths[ni]) * 0.25
 		points = sm
+		widths = sw
 
+	heights.resize(SAMPLES)
+	slopes.resize(SAMPLES)
 	for i in range(SAMPLES):
 		var prev_p: Vector3 = points[(i - 1 + SAMPLES) % SAMPLES]
 		var next_p: Vector3 = points[(i + 1) % SAMPLES]
-		var tang: Vector3 = (next_p - prev_p).normalized()
+		var tang: Vector3 = (next_p - prev_p)
+		var horiz: float = Vector2(tang.x, tang.z).length()
+		slopes[i] = tang.y / maxf(horiz, 0.001)
+		heights[i] = points[i].y
 		tang.y = 0.0
 		tang = tang.normalized()
 		var rgt: Vector3 = tang.cross(Vector3.UP).normalized()
 		tangents.append(tang)
 		rights.append(rgt)
 
+	# tandai tipe section per sampel (indeks titik kontrol, melingkar)
+	section_kind = PackedStringArray()
+	section_kind.resize(SAMPLES)
+	for sec in secs:
+		var ca: int = int(sec.get("from", 0))
+		var cb: int = int(sec.get("to", 0))
+		var kind: String = String(sec.get("type", ""))
+		var i0: int = int(floor(float(ca) / float(n) * float(SAMPLES)))
+		var i1: int = int(ceil(float(cb) / float(n) * float(SAMPLES)))
+		var cnt: int = ((i1 - i0) % SAMPLES + SAMPLES) % SAMPLES
+		for k in range(cnt + 1):
+			section_kind[(i0 + k) % SAMPLES] = kind
+
+# ---- util trek 3D
+func road_half(seg: int) -> float:
+	return widths[clampi(seg, 0, widths.size() - 1)] if widths.size() > 0 else ROAD_HALF_WIDTH
+
+func offroad_limit(seg: int) -> float:
+	return road_half(seg) + (OFFROAD_LIMIT - ROAD_HALF_WIDTH)
+
+# indeks sampel setara posisi di trek 220-sampel lama (agar boost pad / item box mengikuti panjang trek)
+func _si(i: int) -> int:
+	return int(round(float(i) / 220.0 * float(SAMPLES))) % SAMPLES
+
 func _build_ground(col: Color) -> void:
 	var mi := MeshInstance3D.new()
 	var pl := PlaneMesh.new()
-	pl.size = Vector2(680.0, 680.0)
+	var bmin := Vector2(INF, INF)
+	var bmax := Vector2(-INF, -INF)
+	var ymin: float = 0.0
+	for gp in points:
+		bmin = Vector2(minf(bmin.x, gp.x), minf(bmin.y, gp.z))
+		bmax = Vector2(maxf(bmax.x, gp.x), maxf(bmax.y, gp.z))
+		ymin = minf(ymin, gp.y)
+	var gsize: float = maxf(680.0, maxf(bmax.x - bmin.x, bmax.y - bmin.y) + 320.0)
+	pl.size = Vector2(gsize, gsize)
 	mi.mesh = pl
-	mi.position = Vector3(0.0, -0.06, 0.0)
+	mi.position = Vector3((bmin.x + bmax.x) * 0.5, ymin - 0.06, (bmin.y + bmax.y) * 0.5)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
 	mat.roughness = 0.92
@@ -209,12 +298,14 @@ func _build_road_mesh(road_col: Color, curb_a: Color, curb_b: Color) -> void:
 		var p1: Vector3 = points[ni]
 		var r0: Vector3 = rights[i]
 		var r1: Vector3 = rights[ni]
+		var w0: float = widths[i]
+		var w1: float = widths[ni]
 
 		# Aspal utama
-		var l0 := p0 - r0 * ROAD_HALF_WIDTH + Vector3(0, 0.04, 0)
-		var rr0 := p0 + r0 * ROAD_HALF_WIDTH + Vector3(0, 0.04, 0)
-		var l1 := p1 - r1 * ROAD_HALF_WIDTH + Vector3(0, 0.04, 0)
-		var rr1 := p1 + r1 * ROAD_HALF_WIDTH + Vector3(0, 0.04, 0)
+		var l0 := p0 - r0 * w0 + Vector3(0, 0.04, 0)
+		var rr0 := p0 + r0 * w0 + Vector3(0, 0.04, 0)
+		var l1 := p1 - r1 * w1 + Vector3(0, 0.04, 0)
+		var rr1 := p1 + r1 * w1 + Vector3(0, 0.04, 0)
 		_add_quad(st_road, l0, rr0, rr1, l1, road_col)
 
 		# Garis putus-putus tengah jalan
@@ -227,12 +318,12 @@ func _build_road_mesh(road_col: Color, curb_a: Color, curb_b: Color) -> void:
 
 		# Kerb kiri & kanan bergantian warna
 		var ccol: Color = curb_a if ((i / 2) % 2 == 0) else curb_b
-		var kl0 := p0 - r0 * (ROAD_HALF_WIDTH + curb_w) + Vector3(0, 0.08, 0)
-		var kl1 := p1 - r1 * (ROAD_HALF_WIDTH + curb_w) + Vector3(0, 0.08, 0)
+		var kl0 := p0 - r0 * (w0 + curb_w) + Vector3(0, 0.08, 0)
+		var kl1 := p1 - r1 * (w1 + curb_w) + Vector3(0, 0.08, 0)
 		_add_quad(st_curb, kl0, l0 + Vector3(0, 0.04, 0), l1 + Vector3(0, 0.04, 0), kl1, ccol)
 
-		var kr0 := p0 + r0 * (ROAD_HALF_WIDTH + curb_w) + Vector3(0, 0.08, 0)
-		var kr1 := p1 + r1 * (ROAD_HALF_WIDTH + curb_w) + Vector3(0, 0.08, 0)
+		var kr0 := p0 + r0 * (w0 + curb_w) + Vector3(0, 0.08, 0)
+		var kr1 := p1 + r1 * (w1 + curb_w) + Vector3(0, 0.08, 0)
 		_add_quad(st_curb, rr0 + Vector3(0, 0.04, 0), kr0, kr1, rr1 + Vector3(0, 0.04, 0), ccol)
 
 	st_road.generate_normals()
@@ -280,6 +371,7 @@ func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, 
 func _build_start_arch() -> void:
 	var p: Vector3 = points[0]
 	var t: Vector3 = tangents[0]
+	var hw: float = widths[0]
 	var arch := Node3D.new()
 	arch.position = p
 	arch.rotation.y = atan2(t.x, t.z)
@@ -294,7 +386,7 @@ func _build_start_arch() -> void:
 	var black_mat := StandardMaterial3D.new()
 	black_mat.albedo_color = Color(0.08, 0.09, 0.12)
 
-	for sx in [-ROAD_HALF_WIDTH - 1.2, ROAD_HALF_WIDTH + 1.2]:
+	for sx in [-hw - 1.2, hw + 1.2]:
 		var pil := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3(1.1, 7.6, 1.1)
@@ -305,7 +397,7 @@ func _build_start_arch() -> void:
 
 	var top_bar := MeshInstance3D.new()
 	var tbm := BoxMesh.new()
-	tbm.size = Vector3((ROAD_HALF_WIDTH + 1.8) * 2.0, 1.4, 1.2)
+	tbm.size = Vector3((hw + 1.8) * 2.0, 1.4, 1.2)
 	top_bar.mesh = tbm
 	top_bar.position = Vector3(0, 7.4, 0)
 	var gold_mat := StandardMaterial3D.new()
@@ -317,14 +409,14 @@ func _build_start_arch() -> void:
 	arch.add_child(top_bar)
 
 	var cols: int = 12
-	var cell_w: float = (ROAD_HALF_WIDTH * 2.0) / float(cols)
+	var cell_w: float = (hw * 2.0) / float(cols)
 	for c_idx in range(cols):
 		for row in range(2):
 			var sq := MeshInstance3D.new()
 			var sqm := BoxMesh.new()
 			sqm.size = Vector3(cell_w, 0.05, 1.1)
 			sq.mesh = sqm
-			sq.position = Vector3(-ROAD_HALF_WIDTH + (float(c_idx) + 0.5) * cell_w, 0.09, (float(row) - 0.5) * 1.1)
+			sq.position = Vector3(-hw + (float(c_idx) + 0.5) * cell_w, 0.09, (float(row) - 0.5) * 1.1)
 			sq.material_override = white_mat if ((c_idx + row) % 2 == 0) else black_mat
 			arch.add_child(sq)
 
@@ -346,7 +438,7 @@ func _build_boost_pads() -> void:
 
 	var indices: Array = [24, 62, 104, 148, 190]
 	for idx_val in indices:
-		var idx: int = int(idx_val) % SAMPLES
+		var idx: int = _si(int(idx_val))
 		var pos: Vector3 = points[idx] + Vector3(0, 0.11, 0)
 		var tang: Vector3 = tangents[idx]
 		var pad := MeshInstance3D.new()
@@ -364,7 +456,7 @@ func _build_item_boxes() -> void:
 	var row_indices: Array = [42, 92, 140, 184]
 	var offsets: Array = [-4.6, -1.5, 1.5, 4.6]
 	for idx_val in row_indices:
-		var idx: int = int(idx_val) % SAMPLES
+		var idx: int = _si(int(idx_val))
 		var p: Vector3 = points[idx]
 		var r: Vector3 = rights[idx]
 		for off_val in offsets:
@@ -493,7 +585,11 @@ func project_position(pos: Vector3, hint_seg: int = -1) -> Dictionary:
 	var rgt: Vector3 = rights[best_i]
 	var rel: Vector3 = pos - center
 	var lat: float = rel.x * rgt.x + rel.z * rgt.z
+	var along: float = rel.x * tang.x + rel.z * tang.z
 	return {
+		"height": center.y + slopes[best_i] * along,
+		"slope": slopes[best_i],
+		"half": widths[best_i],
 		"seg": best_i,
 		"progress": float(best_i) / float(SAMPLES),
 		"lateral": lat,

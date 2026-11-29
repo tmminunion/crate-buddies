@@ -64,6 +64,9 @@ var _pad_cd: float = 0.0
 var _susp_y: float = 0.0
 var _susp_vy: float = 0.0
 var _pitch_ang: float = 0.0
+var _ground_y: float = 0.0        # tinggi permukaan jalan di bawah kart (trek 3D)
+var _ground_init: bool = false
+var _slope_now: float = 0.0       # kemiringan jalan (+ = menanjak)
 var _roll_ang: float = 0.0
 var _road_t: float = 0.0
 var _last_throttle: float = 0.0
@@ -589,7 +592,7 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 	var cur_seg: int = int(proj["seg"])
 	var lat: float = float(proj["lateral"])
 	var track_n: int = track.points.size()
-	_is_offroad = absf(lat) > track.ROAD_HALF_WIDTH + 0.6
+	_is_offroad = absf(lat) > track.road_half(cur_seg) + 0.6
 
 	if cur_seg > int(track_n * 0.35) and cur_seg < int(track_n * 0.75):
 		max_seg_seen = maxi(max_seg_seen, cur_seg)
@@ -609,6 +612,8 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 		speed = maxf(0.0, speed - BRAKE_DECEL * delta)
 		_kart_root.rotation.y += delta * 12.0
 		global_position += Vector3(sin(yaw), 0.0, cos(yaw)) * speed * delta
+		_follow_ground(float(proj["height"]), delta)
+		global_position.y = _ground_y + 0.14 + hop_y
 		_update_visuals(delta)
 		return
 	else:
@@ -652,7 +657,7 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 	# Lerp kemudi lebih halus agar belok tidak patah/terlalu sensitif
 	steer_input = lerpf(steer_input, want_steer, 6.2 * delta)
 
-	var target_max: float = MAX_SPEED
+	var target_max: float = MAX_SPEED * clampf(1.0 - _slope_now * 0.5, 0.88, 1.08)   # tanjakan sedikit memperlambat
 	if not is_player:
 		var rubber: float = clampf((leader_progress - race_progress) * 0.28, -0.08, 0.10)
 		target_max = MAX_SPEED * (ai_skill + rubber)
@@ -695,9 +700,10 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 
 	var new_proj: Dictionary = track.project_position(global_position, cur_seg)
 	var new_lat: float = float(new_proj["lateral"])
-	if absf(new_lat) > track.OFFROAD_LIMIT:
+	var off_lim: float = track.offroad_limit(int(new_proj["seg"]))
+	if absf(new_lat) > off_lim:
 		var side_s: float = signf(new_lat)
-		var clamped_lat: float = side_s * (track.OFFROAD_LIMIT - 0.15)
+		var clamped_lat: float = side_s * (off_lim - 0.15)
 		var rgt: Vector3 = new_proj["right"]
 		var ctr: Vector3 = new_proj["center"]
 		var tan_d: Vector3 = new_proj["tangent"]
@@ -736,8 +742,18 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 				break
 
 	rotation.y = yaw
-	global_position.y = 0.14 + hop_y
+	_slope_now = lerpf(_slope_now, float(new_proj["slope"]), minf(1.0, 10.0 * delta))
+	_follow_ground(float(new_proj["height"]), delta)
+	global_position.y = _ground_y + 0.14 + hop_y
+	rotation.x = lerpf(rotation.x, -atan(_slope_now), minf(1.0, 8.0 * delta))   # hidung naik di tanjakan
 	_update_visuals(delta)
+
+func _follow_ground(h: float, delta: float) -> void:
+	if not _ground_init:
+		_ground_y = h
+		_ground_init = true
+	else:
+		_ground_y = lerpf(_ground_y, h, minf(1.0, 22.0 * delta))
 
 func _update_visuals(delta: float) -> void:
 	# 1. Putar ke-4 roda + belokkan 2 roda depan sesuai arah kemudi

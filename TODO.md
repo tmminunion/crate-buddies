@@ -115,7 +115,7 @@
 
 ## Phase 11: Car Racing Futuristik, Panjang & Variatif (RENCANA — belum dikerjakan)
 Detail desain, file terkait, kriteria selesai & alur kerja: **`modes/racing/RACING_PLAN.md`**. Aturan: satu fitur = satu commit = satu push, lalu centang di sini & di plan.
-- [ ] F1 Fondasi trek 3D: JSON v2 (`pts` [x,z,y,w] + `sections`), `SAMPLES` adaptif, tinggi/lebar per sampel, kart mengikuti kemiringan (`RaceTrack.gd`, `KartRacer.gd`)
+- [x] F1 Fondasi trek 3D: JSON v2 (`pts` [x,z,y,w] + `sections`), `SAMPLES` adaptif, tinggi/lebar per sampel, kart mengikuti kemiringan (`RaceTrack.gd`, `KartRacer.gd`)
 - [ ] F2 Trek lebih panjang (1,8–3 km) & variatif untuk 4 map (+ `tools/validate_tracks.py`)
 - [ ] F3 Jembatan (dek, pagar, pilar, air/jurang di bawah) + overpass
 - [ ] F4 Terowongan (cangkang, lampu, portal, pencahayaan redup, kamera aman)

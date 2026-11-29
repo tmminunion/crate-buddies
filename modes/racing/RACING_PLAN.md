@@ -92,7 +92,8 @@ Aturan kerja bersama: tab (bukan spasi) di GDScript; Godot 4.3 GL Compatibility 
 - Pass performa (draw call, MultiMesh, batas partikel), AI di jalan 3D (kecepatan di tanjakan/jembatan), tes semua 4 map × GP/Street Runner, update `README.md`/`PLAN.md`/`TODO.md`.
 
 ## 4. Checklist progres (ubah `[ ]` → `[x]` + catatan saat selesai)
-- [ ] F1 Fondasi trek 3D (format v2, SAMPLES adaptif, tinggi/lebar per sampel, kart ikut kemiringan)
+- [x] F1 Fondasi trek 3D (format v2, SAMPLES adaptif, tinggi/lebar per sampel, kart ikut kemiringan)
+  - Dites di Godot (cloud, headless) saja, belum di HP: contoh `tracks/examples/hill_loop.json` (345 sampel, tinggi 0..12 m), island tetap 220 sampel & datar. Section `bridge`/`tunnel` baru berupa data; visual di F3/F4.
 - [ ] F2 Trek panjang & variatif (4 trek redesign + `tools/validate_tracks.py`)
 - [ ] F3 Jembatan (+ overpass)
 - [ ] F4 Terowongan (+ pencahayaan & kamera)
