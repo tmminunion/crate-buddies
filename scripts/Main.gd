@@ -940,24 +940,9 @@ func get_base_hp(team_id: int) -> float:
 		return 0.0
 	return float(base_hp[team_id])
 
-func heal_base(team_id: int, amount: float) -> void:
-	if match_over or not match_started:
-		return
-	if team_id < 0 or team_id >= NUM_TEAMS or not bool(team_alive[team_id]):
-		return
-	var before: float = float(base_hp[team_id])
-	if before >= BASE_MAX_HP:
-		return
-	base_hp[team_id] = minf(BASE_MAX_HP, before + amount)
-	var hp_ratio := clampf(float(base_hp[team_id]) / BASE_MAX_HP, 0.0, 1.0)
-	var target_flag_y := lerpf(FLAG_BOT_Y, FLAG_TOP_Y, hp_ratio)
-	if team_id < _flags.size() and _flags[team_id] != null and is_instance_valid(_flags[team_id]):
-		var fp: Node3D = _flags[team_id]
-		var ftw := fp.create_tween()
-		ftw.tween_property(fp, "position:y", target_flag_y, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		ftw.parallel().tween_property(fp, "rotation:z", -0.22 * (1.0 - hp_ratio), 0.30)
-	var bxz: Vector2 = base_xz(team_id)
-	spawn_text_popup(Vector3(bxz.x, get_ground_height(bxz.x, bxz.y) + 5.6, bxz.y), "+%d MARKAS" % int(roundf(amount)), Color(1.0, 0.85, 0.25))
+func heal_base(_team_id: int, _amount: float) -> void:
+	# Basecamp tidak memiliki auto-heal: kerusakan markas bersifat permanen
+	return
 
 func add_player_xp(delta_xp: int, popup_pos: Vector3 = Vector3.ZERO) -> void:
 	player_xp = maxi(0, player_xp + delta_xp)

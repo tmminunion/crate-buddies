@@ -686,14 +686,6 @@ func _process_specialist_role(delta: float) -> void:
 				healed_any = true
 		if healed_any:
 			_spawn_skill_ring(Color(0.18, 0.98, 0.46))
-	elif role == "engineer":
-		_role_cd = 2.2
-		if main_node != null and main_node.has_method("get_base_hp") and main_node.has_method("heal_base") and main_node.has_method("base_xz"):
-			var bxz: Vector2 = main_node.base_xz(team)
-			var d_base: float = Vector2(global_position.x - bxz.x, global_position.z - bxz.y).length()
-			if d_base <= 11.0 and main_node.get_base_hp(team) < 500.0:
-				main_node.heal_base(team, 14.0)
-				_spawn_skill_ring(Color(1.0, 0.80, 0.16))
 
 func _get_player_input() -> Vector3:
 	var main_node := get_tree().current_scene
@@ -813,15 +805,8 @@ func _run_ai(delta: float) -> Vector3:
 			return Vector3.ZERO
 		return _nav_dir(pad.global_position)
 
-	# 2c. Specialist Role AI: Engineer repairs damaged base; Medic escorts wounded ally
-	if role == "engineer" and main_node != null and main_node.has_method("get_base_hp") and main_node.has_method("base_xz"):
-		if main_node.get_base_hp(team) < 460.0 and carried_crate == null:
-			var bxz: Vector2 = main_node.base_xz(team)
-			var bpos := Vector3(bxz.x, global_position.y, bxz.y)
-			if global_position.distance_to(bpos) > 7.0:
-				return _nav_dir(bpos)
-			return Vector3.ZERO
-	elif role == "medic" and carried_crate == null:
+	# 2c. Specialist Role AI: Medic escorts wounded ally (basecamp tidak bisa di-heal)
+	if role == "medic" and carried_crate == null:
 		var wounded_ally: Node3D = null
 		var lowest_ratio: float = 0.80
 		for u in get_tree().get_nodes_in_group("units"):
