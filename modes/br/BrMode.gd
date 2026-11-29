@@ -9,6 +9,7 @@ extends Node3D
 const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
 const TerrainScript = preload("res://scripts/Terrain.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
+const BrSceneryScript = preload("res://modes/br/BrScenery.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
 
@@ -67,6 +68,8 @@ var _bullets: Array = []
 var _loots: Array = []       # {node, chute, beam, pos, ground_y, falling, kind, active}
 var _npcs: Array = []        # {node, pos, hp, max_hp, kind, speed, dmg, cd}
 var _obstacles: Array = []
+var _obs_grid: Dictionary = {}   # hash grid rintangan (ratusan objek tanpa membebani loop per-unit)
+const OBS_CELL: float = 40.0
 var _armories: Array = []    # Daftar titik Weapon Center / Armory tetap
 
 # Zona Badai Acak
@@ -324,123 +327,36 @@ func _build_br_terrain() -> void:
 		br.material_override = bridge_mat
 		add_child(br)
 
-	# 6 Kompleks POI (bangunan cover) + 44 pohon/batu mengikuti kontur bukit
+	# desa, pos jaga, reruntuhan, peternakan, menara radio, hutan, batu, rumput & bunga (lihat BrScenery.gd)
 	_obstacles.clear()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(map_id) + 4100
-	var bldg_mat := StandardMaterial3D.new()
-	bldg_mat.albedo_color = pal["rock"].lightened(0.14)
-	var roof_mat := StandardMaterial3D.new()
-	roof_mat.albedo_color = Color(0.22, 0.30, 0.44)
-	var trunk_mat := StandardMaterial3D.new()
-	trunk_mat.albedo_color = Color(0.42, 0.28, 0.16)
-	var leaf_mat := StandardMaterial3D.new()
-	leaf_mat.albedo_color = MapLoader.color(d["menu"]["ground"]).darkened(0.16)
+	_obs_grid.clear()
+	var scenery = BrSceneryScript.new()
+	var obs_list: Array = scenery.build(self, _terrain, d, pal, map_id)
+	for o in obs_list:
+		_add_obstacle(o["pos"], float(o["r"]))
 
-	for i in range(6):
-		var a: float = float(i) / 6.0 * TAU + 0.35
-		var dist: float = minf(_arena_half.x, _arena_half.y) * (0.56 if i % 2 == 0 else 0.32)
-		var cx: float = cos(a) * dist
-		var cz: float = sin(a) * dist
-		for k in range(3):
-			var ox: float = cx + rng.randf_range(-10.0, 10.0)
-			var oz: float = cz + rng.randf_range(-10.0, 10.0)
-			var bw: float = rng.randf_range(4.0, 6.8)
-			var bd: float = rng.randf_range(3.5, 5.5)
-			var bh: float = rng.randf_range(2.6, 3.8)
-			var gh: float = _gh(ox, oz)
-			var b := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = Vector3(bw, bh, bd)
-			b.mesh = bm
-			b.position = Vector3(ox, gh + bh * 0.5, oz)
-			b.material_override = bldg_mat if k % 2 == 0 else roof_mat
-			add_child(b)
-			_obstacles.append({"pos": Vector2(ox, oz), "r": maxf(bw, bd) * 0.56})
+func _add_obstacle(p: Vector2, r: float) -> void:
+	var o: Dictionary = {"pos": p, "r": r}
+	_obstacles.append(o)
+	var key := Vector2i(int(floorf(p.x / OBS_CELL)), int(floorf(p.y / OBS_CELL)))
+	if not _obs_grid.has(key):
+		_obs_grid[key] = []
+	(_obs_grid[key] as Array).append(o)
 
-	# vegetasi & batu mengikuti kontur (kluster rimbun/lapang dari Terrain.scatter)
-	var ground_col: Color = MapLoader.color(d["menu"]["ground"])
-	var leaf_cols: Array = [ground_col.darkened(0.22), ground_col.darkened(0.08), ground_col.lightened(0.10), ground_col.darkened(0.34)]
-	var leaf_mats: Array = []
-	for lc in leaf_cols:
-		var lm := StandardMaterial3D.new()
-		lm.albedo_color = lc
-		lm.roughness = 0.9
-		leaf_mats.append(lm)
-	var rock_mat := StandardMaterial3D.new()
-	rock_mat.albedo_color = pal["rock"]
-	rock_mat.roughness = 0.95
-	var tr_m := CylinderMesh.new()
-	tr_m.top_radius = 0.30
-	tr_m.bottom_radius = 0.48
-	tr_m.height = 2.6
-	tr_m.radial_segments = 6
-	var lf_m := SphereMesh.new()
-	lf_m.radius = 1.8
-	lf_m.height = 3.2
-	lf_m.radial_segments = 7
-	lf_m.rings = 5
-	var pine_m := CylinderMesh.new()
-	pine_m.top_radius = 0.0
-	pine_m.bottom_radius = 1.7
-	pine_m.height = 4.6
-	pine_m.radial_segments = 7
-	var bush_m := SphereMesh.new()
-	bush_m.radius = 0.8
-	bush_m.height = 1.0
-	bush_m.radial_segments = 6
-	bush_m.rings = 3
-	var rock_m := SphereMesh.new()
-	rock_m.radius = 1.0
-	rock_m.height = 1.4
-	rock_m.radial_segments = 6
-	rock_m.rings = 3
-
-	for tp in _terrain.scatter(170, 0.1, 9.0, 0.75, 9.0):
-		if _hits_obstacle(Vector2(tp.x, tp.z), 3.0):
-			continue
-		var s: float = rng.randf_range(0.75, 1.55)
-		var trunk := MeshInstance3D.new()
-		trunk.mesh = tr_m
-		trunk.scale = Vector3(s, s, s)
-		trunk.position = Vector3(tp.x, tp.y + 1.3 * s, tp.z)
-		trunk.material_override = trunk_mat
-		add_child(trunk)
-		var crown := MeshInstance3D.new()
-		var pine: bool = rng.randf() < 0.4 or tp.y > 3.2   # di dataran tinggi dominan pinus
-		crown.mesh = pine_m if pine else lf_m
-		crown.scale = Vector3(s, s * rng.randf_range(0.9, 1.25), s)
-		crown.position = Vector3(tp.x, tp.y + (3.8 if pine else 3.3) * s, tp.z)
-		crown.rotation.y = rng.randf() * TAU
-		crown.material_override = leaf_mats[rng.randi() % leaf_mats.size()]
-		add_child(crown)
-		_obstacles.append({"pos": Vector2(tp.x, tp.z), "r": 1.1 * s})
-
-	for bp in _terrain.scatter(110, 0.0, 6.0, 0.9, 8.0):
-		var bs: float = rng.randf_range(0.7, 1.6)
-		var bush := MeshInstance3D.new()
-		bush.mesh = bush_m
-		bush.scale = Vector3(bs, bs * rng.randf_range(0.8, 1.2), bs)
-		bush.position = Vector3(bp.x, bp.y + 0.3 * bs, bp.z)
-		bush.material_override = leaf_mats[rng.randi() % leaf_mats.size()]
-		add_child(bush)
-
-	for rp in _terrain.scatter(60, 0.0, 9.0, 1.2, 8.0):
-		if _hits_obstacle(Vector2(rp.x, rp.z), 2.0):
-			continue
-		var rs: float = rng.randf_range(0.8, 2.2)
-		var rock := MeshInstance3D.new()
-		rock.mesh = rock_m
-		rock.scale = Vector3(rs * rng.randf_range(0.9, 1.4), rs * rng.randf_range(0.6, 1.0), rs * rng.randf_range(0.9, 1.4))
-		rock.position = Vector3(rp.x, rp.y + 0.25 * rs, rp.z)
-		rock.rotation = Vector3(rng.randf() * 0.5, rng.randf() * TAU, rng.randf() * 0.5)
-		rock.material_override = rock_mat
-		add_child(rock)
-		if rs > 1.3:
-			_obstacles.append({"pos": Vector2(rp.x, rp.z), "r": rs * 0.8})
+# rintangan di sekitar titik (sel 3x3, cakupan >= OBS_CELL)
+func _obstacles_near(p: Vector2) -> Array:
+	var out: Array = []
+	var cx: int = int(floorf(p.x / OBS_CELL))
+	var cz: int = int(floorf(p.y / OBS_CELL))
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var key := Vector2i(cx + dx, cz + dz)
+			if _obs_grid.has(key):
+				out.append_array(_obs_grid[key])
+	return out
 
 func _hits_obstacle(p: Vector2, pad: float) -> bool:
-	for o in _obstacles:
+	for o in _obstacles_near(p):
 		if p.distance_to(o["pos"]) < float(o["r"]) + pad:
 			return true
 	return false
@@ -1355,7 +1271,7 @@ func _process(delta: float) -> void:
 		# Batas pulau & tinggi bukit asli
 		pos.x = clampf(pos.x, -_arena_half.x - 18.0, _arena_half.x + 18.0)
 		pos.z = clampf(pos.z, -_arena_half.y + 2.0, _arena_half.y - 2.0)
-		for o in _obstacles:
+		for o in _obstacles_near(Vector2(pos.x, pos.z)):
 			var op: Vector2 = o["pos"]
 			var d2 := Vector2(pos.x - op.x, pos.z - op.y)
 			var mr: float = float(o["r"]) + 0.85
@@ -1775,7 +1691,7 @@ func _steer_around_obstacles(pos: Vector3, dir: Vector3, u: Dictionary) -> Vecto
 	var d2 := Vector2(dir.x, dir.z).normalized()
 	var steer := d2
 	var sgn: float = float(u["steer_sign"])
-	for o in _obstacles:
+	for o in _obstacles_near(p2):
 		var op: Vector2 = o["pos"]
 		var to_o: Vector2 = op - p2
 		var dist: float = to_o.length()
@@ -1794,7 +1710,7 @@ func _find_nearest_cover(pos: Vector3, enemy: Dictionary) -> Vector3:
 	var e2 := Vector2((enemy["pos"] as Vector3).x, (enemy["pos"] as Vector3).z) if not enemy.is_empty() else _cur_c
 	var best := pos
 	var best_d2: float = 34.0 * 34.0
-	for o in _obstacles:
+	for o in _obstacles_near(p2):
 		var op: Vector2 = o["pos"]
 		var d2: float = p2.distance_squared_to(op)
 		if d2 < best_d2:

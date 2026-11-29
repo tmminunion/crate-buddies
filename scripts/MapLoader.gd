@@ -183,14 +183,53 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 		for b in d["bases"]:
 			nb.append([float(b[0]) * sc, float(b[1]) * sc])
 		d["bases"] = nb
+	var half: float = float(d["arena"]["half_x"])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7741 + int(d["terrain"]["seed"])
+
+	# --- danau: yang asli (diperbesar & diperdalam) + danau acak + 2 sungai berkelok
+	var lakes: Array = []
 	if d.has("lakes"):
-		var nl: Array = []
 		for l in d["lakes"]:
 			var l2: Array = (l as Array).duplicate()
 			for k in range(mini(4, l2.size())):
 				l2[k] = float(l2[k]) * sc
-			nl.append(l2)
-		d["lakes"] = nl
+			if l2.size() >= 5:
+				l2[4] = maxf(float(l2[4]) + 5.0, 9.0)
+			lakes.append(l2)
+	var tries: int = 0
+	var added: int = 0
+	while added < 12 and tries < 700:
+		tries += 1
+		var lx: float = rng.randf_range(-0.8, 0.8) * half
+		var lz: float = rng.randf_range(-0.8, 0.8) * half
+		var lrx: float = rng.randf_range(28.0, 75.0)
+		var lrz: float = lrx * rng.randf_range(0.55, 1.0)
+		if Vector2(lx, lz).length() < 100.0:
+			continue
+		var lok: bool = true
+		for l in lakes:
+			if Vector2(lx, lz).distance_to(Vector2(float(l[0]), float(l[1]))) < (maxf(lrx, lrz) + maxf(float(l[2]), float(l[3]))) * 0.9:
+				lok = false
+				break
+		if lok:
+			lakes.append([lx, lz, lrx, lrz, rng.randf_range(9.0, 13.0)])
+			added += 1
+	for rv in range(2):
+		var rp := Vector2(rng.randf_range(-0.7, 0.7) * half, rng.randf_range(-0.7, 0.7) * half)
+		var ang: float = rng.randf() * TAU
+		for st in range(14):
+			ang += sin(float(st) * 0.7 + float(rv)) * 0.45
+			rp += Vector2(cos(ang), sin(ang)) * 36.0
+			if absf(rp.x) > half * 0.9 or absf(rp.y) > half * 0.9:
+				break
+			if rp.length() < 80.0:
+				continue
+			var rr: float = rng.randf_range(20.0, 30.0)
+			lakes.append([rp.x, rp.y, rr, rr * rng.randf_range(0.7, 1.0), 10.0])
+	d["lakes"] = lakes
+
+	# --- bukit: yang asli + punggungan, gunung, dataran tinggi (mesa) tersebar deterministik
 	var hills: Array = []
 	if d.has("hills"):
 		for h in d["hills"]:
@@ -199,35 +238,66 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 				h2[k] = float(h2[k]) * sc
 			h2[4] = float(h2[4]) * 3.0
 			hills.append(h2)
-	# bukit tambahan: tersebar deterministik, menghindari markas, danau, dan plato tengah
-	var half: float = float(d["arena"]["half_x"])
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7741 + int(d["terrain"]["seed"])
+	var target: int = mini(260, int(roundf(60.0 * (half / 118.0))))
 	var placed: int = 0
-	var tries: int = 0
-	while placed < mini(85, int(roundf(36.0 * (half / 118.0)))) and tries < 900:
+	tries = 0
+	while placed < target and tries < 5000:
 		tries += 1
-		var hx: float = rng.randf_range(-0.88, 0.88) * half
-		var hz: float = rng.randf_range(-0.88, 0.88) * half
-		var rx: float = rng.randf_range(26.0, 68.0)
-		var rz: float = rx * rng.randf_range(0.55, 1.0)
+		var hx: float = rng.randf_range(-0.9, 0.9) * half
+		var hz: float = rng.randf_range(-0.9, 0.9) * half
+		var kind: float = rng.randf()
+		var rx: float = 0.0
+		var rz: float = 0.0
+		var hh: float = 0.0
+		var flat: float = 0.0
+		if kind < 0.50:       # bukit kecil
+			rx = rng.randf_range(28.0, 70.0)
+			rz = rx * rng.randf_range(0.55, 1.0)
+			hh = rng.randf_range(6.0, 18.0)
+			flat = rng.randf_range(0.05, 0.40)
+		elif kind < 0.78:     # punggungan / bukit besar memanjang
+			rx = rng.randf_range(70.0, 140.0)
+			rz = rx * rng.randf_range(0.40, 0.80)
+			hh = rng.randf_range(14.0, 30.0)
+			flat = rng.randf_range(0.10, 0.45)
+		elif kind < 0.92:     # gunung
+			rx = rng.randf_range(110.0, 170.0)
+			rz = rx * rng.randf_range(0.60, 1.0)
+			hh = rng.randf_range(28.0, 44.0)
+			flat = rng.randf_range(0.0, 0.12)
+		else:                 # dataran tinggi (mesa)
+			rx = rng.randf_range(55.0, 100.0)
+			rz = rx * rng.randf_range(0.60, 1.0)
+			hh = rng.randf_range(7.0, 13.0)
+			flat = rng.randf_range(0.55, 0.75)
 		if Vector2(hx, hz).length() < 30.0:
 			continue
 		var ok: bool = true
-		for b in d["bases"]:
-			if Vector2(hx, hz).distance_to(Vector2(float(b[0]), float(b[1]))) < 34.0 + rx:
-				ok = false
-		for l in d["lakes"]:
-			if Vector2(hx, hz).distance_to(Vector2(float(l[0]), float(l[1]))) < maxf(float(l[2]), float(l[3])) * 1.3 + rx:
-				ok = false
+		if d.has("bases"):
+			for b in d["bases"]:
+				if Vector2(hx, hz).distance_to(Vector2(float(b[0]), float(b[1]))) < 34.0 + rx * 0.5:
+					ok = false
+					break
+		if ok:
+			for l in lakes:
+				if Vector2(hx, hz).distance_to(Vector2(float(l[0]), float(l[1]))) < maxf(float(l[2]), float(l[3])) * 1.15 + rx * 0.45:
+					ok = false
+					break
 		if not ok:
 			continue
-		hills.append([hx, hz, rx, rz, rng.randf_range(5.5, 16.5), rng.randf_range(0.08, 0.40), rng.randf_range(0.0, 3.14)])
+		hills.append([hx, hz, rx, rz, hh, flat, rng.randf_range(0.0, 3.14)])
 		placed += 1
 	d["hills"] = hills
 	if d.has("terrain"):
-		d["terrain"]["amp"] = float(d["terrain"]["amp"]) * 3.4
+		d["terrain"]["amp"] = float(d["terrain"]["amp"]) * 3.6
 		d["terrain"]["freq"] = float(d["terrain"]["freq"]) * 0.38
+		d["terrain"]["land_h"] = 2.2      # dasar daratan lebih tinggi: tanpa genangan liar, danau hanya yang direncanakan
+		d["terrain"]["flat_h"] = 2.2
+		d["terrain"]["floor"] = 0.9       # lembah dilandaikan di atas permukaan air
+	if d.has("center"):
+		d["center"]["height"] = 7.0       # bukit tengah pulau
+		d["center"]["flat_r"] = 16.0
+		d["center"]["blend_r"] = 70.0
 	if d.has("props"):
 		for pr in d["props"]:
 			pr["count"] = int(round(float(pr["count"]) * 2.8))

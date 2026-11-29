@@ -25,6 +25,7 @@ var center_blend_r: float = 20.0
 var terrace_step: float = 0.0   # tinggi satu undakan (0 = tanpa undakan)
 var terrace_amt: float = 0.0    # kekuatan undakan 0..1
 var clump: float = 0.6          # kekuatan pengelompokan prop (rimbun/lapang) 0..1
+var floor_h: float = -1000.0    # lantai lembah (smooth-max); -1000 = nonaktif
 
 var map_key: String = ""
 var cfg: Dictionary = {}
@@ -39,6 +40,9 @@ var _noise2: FastNoiseLite
 var _rng := RandomNumberGenerator.new()
 var _occ: Dictionary = {}
 var _hills: Array = []
+var _hill_cells: Dictionary = {}   # indeks spasial: sel -> bukit yang menjangkau sel itu
+var _lake_cells: Dictionary = {}
+const SHAPE_CELL: float = 64.0
 var _lakes: Array = []
 var _vcol: PackedColorArray = PackedColorArray()
 var _vnorm: PackedVector3Array = PackedVector3Array()
@@ -79,6 +83,7 @@ func build(def: Dictionary) -> void:
 	terrace_step = float(tcfg.get("terrace_step", 0.0))
 	terrace_amt = float(tcfg.get("terrace_amt", 0.0))
 	clump = clampf(float(tcfg.get("clump", 0.6)), 0.0, 1.0)
+	floor_h = float(tcfg.get("floor", -1000.0))
 	flat_h = float(tcfg["flat_h"])
 	base_flat_r = float(def["base_flat_r"])
 	base_blend_r = float(def["base_blend_r"])
@@ -100,6 +105,7 @@ func build(def: Dictionary) -> void:
 	}
 	_hills = cfg["hills"]
 	_lakes = cfg["lakes"]
+	_index_shapes()
 	var sd: int = int(cfg["seed"])
 	_noise = FastNoiseLite.new()
 	_noise.seed = sd
@@ -117,14 +123,42 @@ func build(def: Dictionary) -> void:
 	_build_vertex_colors()
 	_build_vertex_normals()
 
+func _shape_key(x: float, z: float) -> Vector2i:
+	return Vector2i(int(floorf(x / SHAPE_CELL)), int(floorf(z / SHAPE_CELL)))
+
+func _register_shape(store: Dictionary, item: Array, cx: float, cz: float, rad: float) -> void:
+	var x0: int = int(floorf((cx - rad) / SHAPE_CELL))
+	var x1: int = int(floorf((cx + rad) / SHAPE_CELL))
+	var z0: int = int(floorf((cz - rad) / SHAPE_CELL))
+	var z1: int = int(floorf((cz + rad) / SHAPE_CELL))
+	for gz in range(z0, z1 + 1):
+		for gx in range(x0, x1 + 1):
+			var key := Vector2i(gx, gz)
+			if not store.has(key):
+				store[key] = []
+			(store[key] as Array).append(item)
+
+func _index_shapes() -> void:
+	_hill_cells.clear()
+	_lake_cells.clear()
+	for hl in _hills:
+		_register_shape(_hill_cells, hl, float(hl[0]), float(hl[1]), maxf(float(hl[2]), float(hl[3])))
+	for lk in _lakes:
+		_register_shape(_lake_cells, lk, float(lk[0]), float(lk[1]), maxf(float(lk[2]), float(lk[3])) * 2.1)
+
 func _raw_height(x: float, z: float) -> float:
 	var amp: float = float(cfg["amp"])
 	var h: float = land_h + _noise.get_noise_2d(x, z) * amp + _noise2.get_noise_2d(x, z) * amp * 0.25
 
 	# bukit & dataran tinggi (elips, boleh diputar)
-	for hl in _hills:
+	var skey: Vector2i = _shape_key(x, z)
+	var hill_list: Array = _hill_cells.get(skey, [])
+	for hl in hill_list:
 		var dx: float = x - float(hl[0])
 		var dz: float = z - float(hl[1])
+		var rmax: float = maxf(float(hl[2]), float(hl[3]))
+		if absf(dx) >= rmax or absf(dz) >= rmax:
+			continue   # di luar jangkauan bukit (hasil sama, jauh lebih cepat)
 		var rot: float = float(hl[6])
 		if rot != 0.0:
 			var c: float = cos(rot)
@@ -139,10 +173,18 @@ func _raw_height(x: float, z: float) -> float:
 		if t < 1.0:
 			h += float(hl[4]) * (1.0 - smoothstep(float(hl[5]), 1.0, t))
 
+	# lantai lembah: dasar daratan dilandaikan agar tidak muncul genangan liar
+	if floor_h > -500.0:
+		var fd: float = h - floor_h
+		h = floor_h + 0.5 * (fd + sqrt(fd * fd + 4.0))
+
 	# danau (garis pantai dibuat tidak beraturan oleh noise)
-	for lk in _lakes:
+	var lake_list: Array = _lake_cells.get(skey, [])
+	for lk in lake_list:
 		var ldx: float = (x - float(lk[0])) / float(lk[2])
 		var ldz: float = (z - float(lk[1])) / float(lk[3])
+		if absf(ldx) > 2.1 or absf(ldz) > 2.1:
+			continue
 		var lt: float = sqrt(ldx * ldx + ldz * ldz)
 		lt *= 1.0 + 0.28 * _noise2.get_noise_2d(x * 1.7 + 50.0, z * 1.7)
 		if lt < 1.5:
