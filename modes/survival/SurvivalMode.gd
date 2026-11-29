@@ -3,6 +3,7 @@ extends Node3D
 
 const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
 const TeamColors = preload("res://scripts/TeamColors.gd")
+const MapLoader = preload("res://scripts/MapLoader.gd")
 const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
@@ -99,7 +100,11 @@ func _show_banner(txt: String) -> void:
 		_banner_t = 2.6
 
 func _build_arena() -> void:
-	var th: Dictionary = THEME_COLORS.get(map_id, THEME_COLORS["island"])
+	var mdef: Dictionary = MapLoader.load_map(map_id)
+	var th: Dictionary = {
+		"floor": MapLoader.color(mdef["menu"]["ground"], Color(0.24, 0.54, 0.26)),
+		"ring": MapLoader.color(mdef["palette"].get("center", [0.20, 0.86, 1.0]), Color(0.20, 0.86, 1.0)),
+	}
 	var floor_mi := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = ARENA_RADIUS + 2.0

@@ -4,6 +4,7 @@ extends Node3D
 
 const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
 const TeamColors = preload("res://scripts/TeamColors.gd")
+const MapLoader = preload("res://scripts/MapLoader.gd")
 const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")

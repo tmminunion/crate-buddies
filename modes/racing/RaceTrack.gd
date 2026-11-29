@@ -7,6 +7,8 @@ extends Node3D
 # Dilengkapi smoothing spline otomatis agar setiap tikungan mulus, lebar, dan enak di-drift!
 
 const CrateGoldModel: PackedScene = preload("res://assets/models/crate_gold.glb")
+const MapLoader = preload("res://scripts/MapLoader.gd")
+const TRACK_DIR: String = "res://modes/racing/tracks"
 
 const ROAD_HALF_WIDTH: float = 8.4
 const OFFROAD_LIMIT: float = 12.2
@@ -88,9 +90,39 @@ var item_boxes: Array = []   # Array of {node: Node3D, pos: Vector3, cooldown: f
 
 var _anim_t: float = 0.0
 
+var _active_name: String = "Mandalika Island GP"
+
+func _load_track_cfg(key: String) -> Dictionary:
+	var path: String = "%s/%s.json" % [TRACK_DIR, key]
+	var has_custom: bool = FileAccess.file_exists(path)
+	if not has_custom:
+		path = "%s/island.json" % TRACK_DIR
+	if FileAccess.file_exists(path):
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if typeof(parsed) == TYPE_DICTIONARY:
+			var d: Dictionary = parsed
+			var pts_v: Array = []
+			for pt in d.get("pts", []):
+				pts_v.append(Vector3(float(pt[0]), 0.0, float(pt[1])))
+			var mdef: Dictionary = MapLoader.load_map(key)
+			var g_col: Color = MapLoader.color(d.get("ground", []), Color(0.24, 0.58, 0.28)) if has_custom else MapLoader.color(mdef["menu"]["ground"], Color(0.24, 0.58, 0.28))
+			var tname: String = String(d.get("name", key.capitalize() + " GP")) if has_custom else (String(mdef["menu"]["name"]) + " GP")
+			return {
+				"name": tname,
+				"ground": g_col,
+				"road": MapLoader.color(d.get("road", [0.18, 0.20, 0.24])),
+				"curb_a": MapLoader.color(d.get("curb_a", [0.92, 0.20, 0.20])),
+				"curb_b": MapLoader.color(d.get("curb_b", [0.96, 0.96, 0.98])),
+				"prop_a": MapLoader.color(d.get("prop_a", [0.16, 0.52, 0.22])),
+				"prop_b": MapLoader.color(d.get("prop_b", [0.46, 0.34, 0.22])),
+				"pts": pts_v,
+			}
+	return TRACK_THEMES.get(key, TRACK_THEMES["island"])
+
 func build_track(key: String) -> void:
-	track_id = key if TRACK_THEMES.has(key) else "island"
-	var cfg: Dictionary = TRACK_THEMES[track_id]
+	track_id = key
+	var cfg: Dictionary = _load_track_cfg(key)
+	_active_name = String(cfg.get("name", "GP Circuit"))
 	var ctrl_pts: Array = cfg["pts"]
 	_sample_closed_spline(ctrl_pts)
 	_build_ground(cfg["ground"])
@@ -293,7 +325,7 @@ func _build_start_arch() -> void:
 			arch.add_child(sq)
 
 	var lbl := Label3D.new()
-	lbl.text = String(TRACK_THEMES[track_id]["name"]).to_upper()
+	lbl.text = _active_name.to_upper()
 	lbl.position = Vector3(0, 7.45, 0.7)
 	lbl.font_size = 50
 	lbl.outline_size = 10

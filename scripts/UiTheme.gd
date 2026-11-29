@@ -224,9 +224,14 @@ static func make_map_card(key: String, on_select: Callable, thumb_h: float = 84.
 	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	clip.add_child(frame)
 
-	if MAP_THUMBS.has(key):
+	var thumb_tex: Texture2D = MAP_THUMBS.get(key, null)
+	if thumb_tex == null:
+		var tpath: String = "res://assets/maps/%s.png" % key
+		if ResourceLoader.exists(tpath):
+			thumb_tex = load(tpath) as Texture2D
+	if thumb_tex != null:
 		var pic := TextureRect.new()
-		pic.texture = MAP_THUMBS[key]
+		pic.texture = thumb_tex
 		pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
