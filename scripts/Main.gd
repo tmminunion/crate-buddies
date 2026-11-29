@@ -198,11 +198,31 @@ func get_team_palette(team_id: int) -> Dictionary:
 	return TeamColors.palette(int(team_color_idx[clampi(team_id, 0, NUM_TEAMS - 1)]))
 
 # ------------------------------------------------------------------ arena
+func _scale_map_for_br(raw_def: Dictionary) -> Dictionary:
+	var d: Dictionary = raw_def.duplicate(true)
+	var sc: float = 1.35
+	if d.has("arena"):
+		d["arena"]["half_x"] = float(d["arena"]["half_x"]) * sc
+		d["arena"]["half_z"] = float(d["arena"]["half_z"]) * sc
+	if d.has("bases"):
+		var nb: Array = []
+		for b in d["bases"]:
+			nb.append([float(b[0]) * sc, float(b[1]) * sc])
+		d["bases"] = nb
+	if d.has("lakes"):
+		var nl: Array = []
+		for l in d["lakes"]:
+			nl.append([float(l[0]) * sc, float(l[1]) * sc, float(l[2]) * sc, float(l[3]) * sc])
+		d["lakes"] = nl
+	return d
+
 func _build_arena(map_key: String) -> void:
-	_map_def = MapLoader.load_map(map_key)
+	var raw_def: Dictionary = MapLoader.load_map(map_key)
+	var eff_key: String = map_key + "_br" if (match_started and match_mode == "br") else map_key
+	_map_def = _scale_map_for_br(raw_def) if (match_started and match_mode == "br") else raw_def
 	_apply_map_environment(_map_def)
-	if _terrain == null or _terrain_key != map_key:
-		_build_terrain(map_key)
+	if _terrain == null or _terrain_key != eff_key:
+		_build_terrain(eff_key)
 	_build_team_objects()
 
 func _apply_map_environment(def: Dictionary) -> void:
@@ -845,10 +865,25 @@ func _setup_battle_royale() -> void:
 		_max_crates = MAX_CRATES
 		_crate_interval = 1.7
 	_br_no_respawn = String(match_options.get("respawn", "off")) == "off"
+	_airdrop_timer = 16.0
+	# Loadout langsung di Battle Royale (tanpa perlu rakit di Pad):
+	# 1) Bekali semua unit Pistol awal
+	for u in get_tree().get_nodes_in_group("units"):
+		if is_instance_valid(u) and not u.is_dead and u.has_method("equip_weapon"):
+			u.equip_weapon("pistol")
+	# 2) Sebar peti senjata langsung (Pistol, Bazooka, Heavy Cannon) di seluruh pulau luas
+	var w_count: int = 12 if loot == "low" else (26 if loot == "high" else 18)
+	var w_pool: Array = ["pistol", "bazooka", "bazooka", "heavy"]
+	for _i in range(w_count):
+		var wp: Vector2 = _random_crate_point()
+		var wk: String = String(w_pool[randi() % w_pool.size()])
+		_spawn_weapon_crate_at(wp, wk)
+
 	_storm = Node3D.new()
 	_storm.set_script(StormZoneScript)
 	add_child(_storm)
 	_storm.setup(self, match_options)
+	show_banner("BATTLE ROYALE PULAU LUAS! REBUT SENJATA & MASUK ZONA AMAN!")
 
 func _free_storm() -> void:
 	if _storm != null and is_instance_valid(_storm):
