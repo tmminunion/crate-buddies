@@ -1,8 +1,8 @@
 extends Node3D
 # Pengelola Mode CUP RACING (CTR-Style Arcade Kart Racing):
 #   - 6 pembalap (1 pemain + 5 AI), 3-2-1-GO countdown, kamera chase dinamis dengan FOV boost
-#   - Sistem proyektil Homing Missile & Rear Bomb di lintasan
-#   - HUD sentuh responsif: Kiri/Kanan, DRIFT/BOOST (3-tier charge), ITEM, Lap, Posisi, Speed, Podium
+#   - 6 Senjata/Item CTR: Turbo, Misil, Triple Misil, Perisai, Bom, Shockwave
+#   - HUD sentuh presisi: STIR ANALOG berputar (kiri) + GAS, REM/MUNDUR, DRIFT/BOOST, & SENJATA (kanan)
 
 const RaceTrackScript = preload("res://modes/racing/RaceTrack.gd")
 const KartRacerScript = preload("res://modes/racing/KartRacer.gd")
@@ -13,18 +13,22 @@ signal restart_requested
 
 const AI_NAMES: Array = ["NITRO BOT", "TURBO REX", "DRIFT MAX", "BLITZ CUP", "APEX Z"]
 const ITEM_LABELS: Dictionary = {
-	"": "KOSONG",
-	"turbo": "TURBO ⚡",
-	"missile": "MISIL 🚀",
-	"shield": "PERISAI 🛡",
-	"bomb": "BOM 💣",
+	"": "SENJATA\nKOSONG",
+	"turbo": "TURBO\n⚡",
+	"missile": "MISIL\n🚀",
+	"triple_missile": "3x MISIL\n🚀🚀",
+	"shield": "PERISAI\n🛡",
+	"bomb": "BOM\n💣",
+	"shockwave": "SHOCK\nWAVE 💥",
 }
 const ITEM_COLORS: Dictionary = {
-	"": Color(0.22, 0.26, 0.36),
+	"": Color(0.20, 0.24, 0.34, 0.85),
 	"turbo": Color(0.14, 0.86, 0.44),
 	"missile": Color(0.96, 0.32, 0.20),
+	"triple_missile": Color(0.92, 0.16, 0.38),
 	"shield": Color(0.18, 0.84, 1.0),
 	"bomb": Color(0.98, 0.68, 0.12),
+	"shockwave": Color(0.68, 0.24, 0.98),
 }
 
 var track_id: String = "island"
@@ -37,8 +41,8 @@ var _track: Node3D
 var _racers: Array = []
 var _player: Node3D = null
 var _cam: Camera3D
-var _missiles: Array = []    # {node: Node3D, owner: Node3D, target: Node3D, pos: Vector3, dir: Vector3, life: float}
-var _bombs: Array = []       # {node: Node3D, owner: Node3D, pos: Vector3, arm: float, life: float}
+var _missiles: Array = []
+var _bombs: Array = []
 
 var _countdown: float = 3.2
 var _last_cd_int: int = 4
@@ -47,8 +51,9 @@ var _race_over: bool = false
 var _race_time: float = 0.0
 
 # Input sentuh & keyboard
-var _hold_left: bool = false
-var _hold_right: bool = false
+var _wheel: SteeringWheel
+var _hold_gas: bool = false
+var _hold_brake: bool = false
 var _hold_drift: bool = false
 
 # HUD nodes
@@ -65,6 +70,83 @@ var _drift_bar: ProgressBar
 var _finish_overlay: Control
 var _finish_title: Label
 var _finish_list: Label
+
+
+# ---------------------------------------------------------------- Roda Stir Analog Interaktif
+class SteeringWheel extends Control:
+	var steer_val: float = 0.0       # +1.0 = kiri, -1.0 = kanan
+	var _touch_id: int = -1
+	var _vis_angle: float = 0.0
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(184, 184)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _gui_input(ev: InputEvent) -> void:
+		var ctr := size * 0.5
+		if ev is InputEventScreenTouch:
+			var st := ev as InputEventScreenTouch
+			if st.pressed and _touch_id == -1:
+				_touch_id = st.index
+				_update_from_pos(st.position - ctr)
+				accept_event()
+			elif not st.pressed and st.index == _touch_id:
+				_touch_id = -1
+				steer_val = 0.0
+				accept_event()
+		elif ev is InputEventScreenDrag:
+			var sd := ev as InputEventScreenDrag
+			if sd.index == _touch_id:
+				_update_from_pos(sd.position - ctr)
+				accept_event()
+		elif ev is InputEventMouseButton:
+			var mb := ev as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					_touch_id = 99
+					_update_from_pos(mb.position - ctr)
+				else:
+					_touch_id = -1
+					steer_val = 0.0
+				accept_event()
+		elif ev is InputEventMouseMotion and _touch_id == 99:
+			_update_from_pos((ev as InputEventMouseMotion).position - ctr)
+			accept_event()
+
+	func _update_from_pos(rel: Vector2) -> void:
+		var max_x: float = maxf(size.x * 0.38, 1.0)
+		# Geser ke kiri (rel.x < 0) -> steer_val positif (+1), geser ke kanan -> negatif (-1)
+		steer_val = clampf(-rel.x / max_x, -1.0, 1.0)
+
+	func _process(delta: float) -> void:
+		var target_ang: float = -steer_val * 1.25
+		_vis_angle = lerpf(_vis_angle, target_ang, minf(1.0, 14.0 * delta))
+		queue_redraw()
+
+	func _draw() -> void:
+		var ctr := size * 0.5
+		var rad: float = minf(size.x, size.y) * 0.44
+		# Latar transparan gelap
+		draw_circle(ctr, rad + 6.0, Color(0.05, 0.09, 0.18, 0.58))
+		# Lingkaran luar stir
+		draw_arc(ctr, rad, 0.0, TAU, 48, Color(0.14, 0.20, 0.30, 0.95), 18.0, true)
+		draw_arc(ctr, rad, 0.0, TAU, 48, Color(0.22, 0.86, 1.0, 0.85), 4.0, true)
+
+		# 3 Palang stir ikut berputar sesuai _vis_angle
+		for a_off in [0.0, PI * 0.72, -PI * 0.72]:
+			var a: float = _vis_angle - PI * 0.5 + a_off
+			var p_end := ctr + Vector2(cos(a), sin(a)) * (rad - 6.0)
+			draw_line(ctr, p_end, Color(0.24, 0.30, 0.42, 0.96), 11.0, true)
+
+		# Penanda merah di puncak atas stir (top-center marker)
+		var top_a: float = _vis_angle - PI * 0.5
+		var top_p := ctr + Vector2(cos(top_a), sin(top_a)) * rad
+		draw_circle(top_p, 8.5, Color(1.0, 0.28, 0.20))
+
+		# Pusat stir (klakson / emblem emas)
+		draw_circle(ctr, 24.0, Color(0.08, 0.12, 0.22))
+		draw_arc(ctr, 24.0, 0.0, TAU, 28, Color(1.0, 0.82, 0.16), 3.5, true)
+
 
 func start_mode(cfg: Dictionary) -> void:
 	var opts: Dictionary = cfg.get("options", {})
@@ -101,7 +183,6 @@ func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node
 func _spawn_racers() -> void:
 	_racers.clear()
 	var base_skill: float = 0.88 if difficulty == "easy" else (1.06 if difficulty == "hard" else 0.97)
-	# 6 pembalap: pemain di grid ke-6 (belakang, seru menyalip!) atau grid ke-4
 	for i in range(6):
 		var is_p: bool = (i == 5)
 		var cidx: int = player_color_idx if is_p else ((player_color_idx + i + 1) % TeamColors.NAMES.size())
@@ -164,23 +245,24 @@ func _process(delta: float) -> void:
 	if _race_active:
 		_race_time += delta
 
-	# Input kemudi gabungan tombol sentuh + keyboard
-	var p_steer: float = 0.0
-	if _hold_left or Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-		p_steer += 1.0
-	if _hold_right or Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-		p_steer -= 1.0
+	# Input kemudi analog dari Stir + Keyboard
+	var p_steer: float = _wheel.steer_val if _wheel != null else 0.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+		p_steer = 1.0
+	elif Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+		p_steer = -1.0
+	var p_gas: bool = _hold_gas or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
+	var p_brake: bool = _hold_brake or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
 	var p_drift: bool = _hold_drift or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_SPACE)
 
-	# Hitung progress pemimpin balapan untuk rubber-banding AI
 	var leader_prog: float = 0.0
 	for r in _racers:
 		leader_prog = maxf(leader_prog, float(r.race_progress))
 
 	for r in _racers:
-		r.step_racer(delta, _track, _race_active, total_laps, _race_time, p_steer, p_drift, leader_prog, self)
+		r.step_racer(delta, _track, _race_active, total_laps, _race_time, p_steer, p_gas, p_brake, p_drift, leader_prog, self)
 
-	# Tabrakan antar kart (push-apart ringan agar tidak tembus)
+	# Tabrakan antar kart
 	for i in range(_racers.size()):
 		for j in range(i + 1, _racers.size()):
 			var a: Node3D = _racers[i]
@@ -229,30 +311,28 @@ func _update_hud() -> void:
 	var mins: int = int(_race_time) / 60
 	var secs: float = fmod(_race_time, 60.0)
 	_time_lbl.text = "%02d:%04.1f" % [mins, secs]
-	_speed_lbl.text = "%d KM/H" % int(roundf(_player.speed * 3.8))
+	_speed_lbl.text = "%d KM/H" % int(roundf(absf(_player.speed) * 3.8))
 
-	# Update Drift Charge Bar
 	if _drift_bar != null:
 		_drift_bar.value = clampf(_player.drift_charge / 2.2 * 100.0, 0.0, 100.0)
 
-	# Update Tombol Item
 	if _item_btn != null:
 		var it: String = _player.held_item
-		_item_btn.text = String(ITEM_LABELS.get(it, "KOSONG"))
+		_item_btn.text = String(ITEM_LABELS.get(it, "SENJATA\nKOSONG"))
 		var col: Color = ITEM_COLORS.get(it, ITEM_COLORS[""])
 		var sb := _make_box(col, 22, Color(1, 1, 1) if it != "" else Color(0.05, 0.08, 0.14), 4)
 		_item_btn.add_theme_stylebox_override("normal", sb)
 		_item_btn.add_theme_stylebox_override("hover", sb)
 		_item_btn.add_theme_stylebox_override("pressed", sb)
 
-# ---------------------------------------------------------------- Item System (CTR)
+# ---------------------------------------------------------------- 6 Senjata & Item CTR
 func use_racer_item(racer: Node3D) -> void:
 	if racer == null or racer.held_item == "" or not _race_active:
 		return
 	var it: String = racer.held_item
 	racer.held_item = ""
 	if it == "turbo":
-		racer.apply_boost(2.0)
+		racer.apply_boost(2.2)
 		if racer.is_player:
 			_play_sfx("build", 1.2)
 			_show_banner("TURBO BOOST AKTIF!!")
@@ -262,23 +342,68 @@ func use_racer_item(racer: Node3D) -> void:
 			_play_sfx("switch", 1.0)
 			_show_banner("PERISAI ENERGI AKTIF!")
 	elif it == "missile":
-		_spawn_missile(racer)
+		_spawn_missile(racer, 0.0)
 		if racer.is_player:
 			_play_sfx("explosion", -3.0)
 			_show_banner("MISIL PELACAK DILUNCURKAN!")
+	elif it == "triple_missile":
+		for ang_off in [-0.22, 0.0, 0.22]:
+			_spawn_missile(racer, ang_off)
+		if racer.is_player:
+			_play_sfx("explosion", 0.5)
+			_show_banner("TRIPLE MISIL DILUNCURKAN!!")
 	elif it == "bomb":
 		_spawn_bomb(racer)
 		if racer.is_player:
 			_play_sfx("drop")
 			_show_banner("BOM DIJATUHKAN DI BELAKANG!")
+	elif it == "shockwave":
+		_trigger_shockwave(racer)
 
-func _spawn_missile(owner_r: Node3D) -> void:
+func _trigger_shockwave(owner_r: Node3D) -> void:
+	var origin: Vector3 = owner_r.global_position
+	# Efek cincin gelombang kejut 3D
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 1.0
+	tor.outer_radius = 1.5
+	ring.mesh = tor
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.75, 0.30, 1.0, 0.90)
+	mat.emission_enabled = true
+	mat.emission = Color(0.80, 0.35, 1.0)
+	mat.emission_energy_multiplier = 2.0
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = mat
+	ring.position = origin + Vector3(0, 0.7, 0)
+	add_child(ring)
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "scale", Vector3(11.0, 1.0, 11.0), 0.45)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.45)
+	tw.tween_callback(ring.queue_free)
+
+	var hits: int = 0
+	for r in _racers:
+		if r == owner_r:
+			continue
+		if Vector2(origin.x - r.global_position.x, origin.z - r.global_position.z).length() < 14.5:
+			if r.apply_hit():
+				hits += 1
+				if r.is_player:
+					_play_sfx("explosion", 0.6)
+					_show_banner("TERKENA SHOCKWAVE LAWAN!")
+	if owner_r.is_player:
+		_play_sfx("explosion", 1.0)
+		_show_banner("SHOCKWAVE!! (%d LAWAN TERPENTAL)" % hits if hits > 0 else "SHOCKWAVE AKTIF!")
+
+func _spawn_missile(owner_r: Node3D, yaw_offset: float) -> void:
 	var standings: Array = _get_sorted_standings()
 	var idx: int = standings.find(owner_r)
 	var target_r: Node3D = standings[idx - 1] if idx > 0 else standings[0]
 	if target_r == owner_r:
 		target_r = null
-	var fwd := Vector3(sin(owner_r.yaw), 0.0, cos(owner_r.yaw))
+	var m_yaw: float = owner_r.yaw + yaw_offset
+	var fwd := Vector3(sin(m_yaw), 0.0, cos(m_yaw))
 	var mi := MeshInstance3D.new()
 	var sph := SphereMesh.new()
 	sph.radius = 0.45
@@ -370,7 +495,6 @@ func _update_projectiles(delta: float) -> void:
 			keep_b.append(b)
 	_bombs = keep_b
 
-# Callbacks dari KartRacer
 func on_player_drift_boost(tier: int) -> void:
 	_play_sfx("switch", 1.2)
 	var names: Array = ["", "MINI TURBO!", "SUPER TURBO!!", "ULTRA TURBO CTR!!!"]
@@ -382,7 +506,7 @@ func on_player_pad_boost() -> void:
 
 func on_player_got_item(it: String) -> void:
 	_play_sfx("switch", 0.5)
-	_show_banner("ITEM: " + String(ITEM_LABELS.get(it, it.to_upper())))
+	_show_banner("SENJATA: " + String(ITEM_LABELS.get(it, it.to_upper())).replace("\n", " "))
 
 func on_racer_finished(racer: Node3D) -> void:
 	if racer.is_player and not _race_over:
@@ -405,7 +529,7 @@ func _show_finish_screen(rank: int, standings: Array) -> void:
 	_finish_list.text = "\n".join(lines)
 	_finish_overlay.visible = true
 
-# ---------------------------------------------------------------- HUD Sentuh Balapan
+# ---------------------------------------------------------------- HUD Sentuh: STIR + GAS + REM + DRIFT + SENJATA
 func _make_box(bg: Color, radius: int, border: Color = Color(0.05, 0.08, 0.14), bw: int = 4) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
@@ -471,7 +595,6 @@ func _build_hud() -> void:
 	exit_btn.pressed.connect(func(): exit_requested.emit())
 	top_bar.add_child(exit_btn)
 
-	# Banner notifikasi tengah atas
 	_banner_lbl = _hud_lbl("", 24, Color(1.0, 0.86, 0.18))
 	_banner_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_banner_lbl.offset_left = -280
@@ -480,7 +603,6 @@ func _build_hud() -> void:
 	_banner_lbl.visible = false
 	root.add_child(_banner_lbl)
 
-	# Countdown 3-2-1-GO!
 	_cd_lbl = _hud_lbl("3", 96, Color(1.0, 0.82, 0.14))
 	_cd_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_cd_lbl.offset_left = -160
@@ -489,73 +611,76 @@ func _build_hud() -> void:
 	_cd_lbl.offset_bottom = 70
 	root.add_child(_cd_lbl)
 
-	# Kontrol Sentuh Kiri Bawah: BELOK KIRI & BELOK KANAN
-	var steer_row := HBoxContainer.new()
-	steer_row.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	steer_row.offset_left = 26
-	steer_row.offset_bottom = -24
-	steer_row.offset_top = -132
-	steer_row.offset_right = 290
-	steer_row.add_theme_constant_override("separation", 18)
-	root.add_child(steer_row)
+	# Kiri Bawah: STIR ANALOG berputar
+	_wheel = SteeringWheel.new()
+	_wheel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_wheel.offset_left = 26
+	_wheel.offset_bottom = -20
+	_wheel.offset_top = -204
+	_wheel.offset_right = 210
+	root.add_child(_wheel)
 
-	var left_btn := Button.new()
-	left_btn.text = "◀"
-	left_btn.focus_mode = Control.FOCUS_NONE
-	left_btn.custom_minimum_size = Vector2(118, 104)
-	left_btn.add_theme_font_size_override("font_size", 40)
-	left_btn.add_theme_stylebox_override("normal", _make_box(Color(0.12, 0.22, 0.42, 0.82), 28, Color(0.22, 0.86, 1.0), 4))
-	left_btn.button_down.connect(func(): _hold_left = true)
-	left_btn.button_up.connect(func(): _hold_left = false)
-	steer_row.add_child(left_btn)
-
-	var right_btn := Button.new()
-	right_btn.text = "▶"
-	right_btn.focus_mode = Control.FOCUS_NONE
-	right_btn.custom_minimum_size = Vector2(118, 104)
-	right_btn.add_theme_font_size_override("font_size", 40)
-	right_btn.add_theme_stylebox_override("normal", _make_box(Color(0.12, 0.22, 0.42, 0.82), 28, Color(0.22, 0.86, 1.0), 4))
-	right_btn.button_down.connect(func(): _hold_right = true)
-	right_btn.button_up.connect(func(): _hold_right = false)
-	steer_row.add_child(right_btn)
-
-	# Kontrol Sentuh Kanan Bawah: ITEM + DRIFT/BOOST + Bar Charge
-	var act_col := VBoxContainer.new()
-	act_col.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	act_col.offset_right = -26
-	act_col.offset_bottom = -24
-	act_col.offset_left = -310
-	act_col.offset_top = -156
-	act_col.add_theme_constant_override("separation", 8)
-	root.add_child(act_col)
+	# Kanan Bawah: Grid 2 baris — Atas: [SENJATA] [DRIFT/BOOST] + bar charge · Bawah: [REM] [GAS]
+	var right_col := VBoxContainer.new()
+	right_col.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	right_col.offset_right = -22
+	right_col.offset_bottom = -18
+	right_col.offset_left = -296
+	right_col.offset_top = -236
+	right_col.add_theme_constant_override("separation", 8)
+	root.add_child(right_col)
 
 	_drift_bar = ProgressBar.new()
-	_drift_bar.custom_minimum_size = Vector2(0, 18)
+	_drift_bar.custom_minimum_size = Vector2(0, 14)
 	_drift_bar.show_percentage = false
-	act_col.add_child(_drift_bar)
+	right_col.add_child(_drift_bar)
 
-	var act_row := HBoxContainer.new()
-	act_row.add_theme_constant_override("separation", 14)
-	act_col.add_child(act_row)
+	var top_act := HBoxContainer.new()
+	top_act.add_theme_constant_override("separation", 12)
+	right_col.add_child(top_act)
 
 	_item_btn = Button.new()
-	_item_btn.text = "KOSONG"
+	_item_btn.text = "SENJATA\nKOSONG"
 	_item_btn.focus_mode = Control.FOCUS_NONE
-	_item_btn.custom_minimum_size = Vector2(130, 104)
-	_item_btn.add_theme_font_size_override("font_size", 18)
+	_item_btn.custom_minimum_size = Vector2(126, 86)
+	_item_btn.add_theme_font_size_override("font_size", 16)
 	_item_btn.add_theme_stylebox_override("normal", _make_box(ITEM_COLORS[""], 22))
 	_item_btn.pressed.connect(func(): use_racer_item(_player))
-	act_row.add_child(_item_btn)
+	top_act.add_child(_item_btn)
 
 	var drift_btn := Button.new()
 	drift_btn.text = "DRIFT\nBOOST"
 	drift_btn.focus_mode = Control.FOCUS_NONE
-	drift_btn.custom_minimum_size = Vector2(138, 104)
-	drift_btn.add_theme_font_size_override("font_size", 20)
-	drift_btn.add_theme_stylebox_override("normal", _make_box(Color(1.0, 0.50, 0.12, 0.92), 28, Color(1.0, 0.86, 0.18), 4))
+	drift_btn.custom_minimum_size = Vector2(126, 86)
+	drift_btn.add_theme_font_size_override("font_size", 18)
+	drift_btn.add_theme_stylebox_override("normal", _make_box(Color(1.0, 0.50, 0.12, 0.92), 22, Color(1.0, 0.86, 0.18), 4))
 	drift_btn.button_down.connect(func(): _hold_drift = true)
 	drift_btn.button_up.connect(func(): _hold_drift = false)
-	act_row.add_child(drift_btn)
+	top_act.add_child(drift_btn)
+
+	var pedals := HBoxContainer.new()
+	pedals.add_theme_constant_override("separation", 12)
+	right_col.add_child(pedals)
+
+	var brake_btn := Button.new()
+	brake_btn.text = "REM /\nMUNDUR"
+	brake_btn.focus_mode = Control.FOCUS_NONE
+	brake_btn.custom_minimum_size = Vector2(114, 96)
+	brake_btn.add_theme_font_size_override("font_size", 16)
+	brake_btn.add_theme_stylebox_override("normal", _make_box(Color(0.86, 0.20, 0.22, 0.92), 22, Color(1, 1, 1), 4))
+	brake_btn.button_down.connect(func(): _hold_brake = true)
+	brake_btn.button_up.connect(func(): _hold_brake = false)
+	pedals.add_child(brake_btn)
+
+	var gas_btn := Button.new()
+	gas_btn.text = "GAS\n▲"
+	gas_btn.focus_mode = Control.FOCUS_NONE
+	gas_btn.custom_minimum_size = Vector2(138, 96)
+	gas_btn.add_theme_font_size_override("font_size", 22)
+	gas_btn.add_theme_stylebox_override("normal", _make_box(Color(0.14, 0.82, 0.44, 0.94), 22, Color(1.0, 0.90, 0.24), 4))
+	gas_btn.button_down.connect(func(): _hold_gas = true)
+	gas_btn.button_up.connect(func(): _hold_gas = false)
+	pedals.add_child(gas_btn)
 
 	# Overlay Podium Finis
 	_finish_overlay = CenterContainer.new()

@@ -182,6 +182,7 @@ func _build_kart_visual() -> void:
 		var buddy := BuddyModel.instantiate()
 		buddy.scale = Vector3(0.76, 0.76, 0.76)
 		buddy.position = Vector3(0, 0.52, -0.05)
+		buddy.rotation.y = PI
 		_apply_team_mats(buddy, main_col, plate_col, glow_col)
 		_kart_root.add_child(buddy)
 
@@ -286,7 +287,7 @@ func apply_hit() -> bool:
 	drift_charge = 0.0
 	return true
 
-func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int, race_time: float, player_steer: float, player_drift_held: bool, leader_progress: float, race_mode: Node3D) -> void:
+func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int, race_time: float, player_steer: float, player_gas: bool, player_brake: bool, player_drift_held: bool, leader_progress: float, race_mode: Node3D) -> void:
 	if _pad_cd > 0.0:
 		_pad_cd = maxf(0.0, _pad_cd - delta)
 	if boost_timer > 0.0:
@@ -339,13 +340,16 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 	else:
 		_kart_root.rotation.y = lerpf(_kart_root.rotation.y, 0.0, 10.0 * delta)
 
-	# Tentukan input kemudi & drift
+	# Tentukan input kemudi, gas, rem/mundur & drift
 	var throttle: float = 1.0
+	var braking: bool = false
 	var want_steer: float = 0.0
 	if is_player and not finished:
 		want_steer = clampf(player_steer, -1.0, 1.0)
+		throttle = 1.0 if (player_gas or boost_timer > 0.0) else 0.0
+		braking = player_brake
 		if player_drift_held:
-			if not is_drifting and absf(want_steer) > 0.12 and speed > 14.0:
+			if not is_drifting and absf(want_steer) > 0.12 and speed > 12.0:
 				start_drift(want_steer)
 		elif is_drifting:
 			var tier: int = release_drift()
@@ -386,19 +390,36 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 		target_max += BOOST_BONUS
 
 	var accel_rate: float = ACCEL * (1.8 if boost_timer > 0.0 else 1.0)
-	if speed < target_max:
-		speed = minf(target_max, speed + accel_rate * throttle * delta)
+	if braking:
+		if speed > 1.0:
+			speed = maxf(0.0, speed - BRAKE_DECEL * 1.35 * delta)
+		else:
+			# Mundur pelan saat tombol REM ditahan dari posisi berhenti
+			speed = maxf(-10.0, speed - 18.0 * delta)
+	elif throttle > 0.0:
+		if speed < target_max:
+			speed = minf(target_max, speed + accel_rate * throttle * delta)
+		else:
+			speed = maxf(target_max, speed - 18.0 * delta)
 	else:
-		speed = maxf(target_max, speed - 18.0 * delta)
+		# Lepas gas -> melambat alami (engine braking halus)
+		if speed > 0.0:
+			speed = maxf(0.0, speed - 14.0 * delta)
+		elif speed < 0.0:
+			speed = minf(0.0, speed + 18.0 * delta)
 
-	# Rotasi kemudi & drift
-	var spd_factor: float = clampf(speed / 12.0, 0.25, 1.0)
-	if is_drifting:
+	# Rotasi kemudi & drift (arah belok dibalik saat mundur agar natural)
+	var spd_factor: float = clampf(absf(speed) / 10.0, 0.20, 1.0)
+	var rev_sign: float = -1.0 if speed < -0.5 else 1.0
+	if is_drifting and speed > 8.0:
 		drift_charge = minf(3.0, drift_charge + delta)
-		var drift_steer: float = drift_dir * 0.72 + steer_input * 0.55
+		var drift_steer: float = drift_dir * 0.68 + steer_input * 0.58
 		yaw += drift_steer * TURN_RATE * DRIFT_TURN_BONUS * spd_factor * delta
 	else:
-		yaw += steer_input * TURN_RATE * spd_factor * delta
+		if is_drifting and speed <= 8.0:
+			is_drifting = false
+			drift_charge = 0.0
+		yaw += steer_input * TURN_RATE * spd_factor * rev_sign * delta
 
 	var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
 	global_position += fwd * speed * delta
@@ -436,7 +457,7 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 				var ib_node: Node3D = ib["node"]
 				if ib_node != null and is_instance_valid(ib_node):
 					ib_node.visible = false
-				var pool: Array = ["turbo", "missile", "shield", "bomb"]
+				var pool: Array = ["turbo", "missile", "triple_missile", "shield", "bomb", "shockwave"]
 				held_item = String(pool[randi() % pool.size()])
 				if is_player and race_mode != null and race_mode.has_method("on_player_got_item"):
 					race_mode.on_player_got_item(held_item)
