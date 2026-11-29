@@ -46,6 +46,7 @@
 - [x] 6.5 Menu (`LobbyMenu.gd`, `TouchControls.gd`) mengambil daftar peta, nama, deskripsi, warna dari `MapLoader`
 - [x] 6.6 `export_presets.cfg`: `include_filter="maps/*.json"` + `tools/validate_maps.py` (cek skema semua peta) + dokumentasi `PLAN.md`
 - [x] 6.7 Peta ke-4 `maps/arctic.json` (arena lebih kecil 128×92, markas & air berbeda) sebagai bukti: hanya tambah 1 file JSON
+- [x] 6.9 Peta Deathmatch lebih alami & tidak kaku: tata letak "kincir" (rotasi 90° per tim → adil, tapi tidak simetris cermin), mesa/dataran tinggi, punggung bukit, danau berbeda tiap peta; prop berkelompok (rimbun/lapang per jenis); tebing berwarna batu; undakan teras opsional (`terrace_step/terrace_amt`) di Canyon & Factory. Diverifikasi model Python: semua markas terhubung ke tengah, tidak ada petak peti terisolasi, fitur tiap markas identik.
 - [ ] 6.8 Uji build CI: pastikan 4 peta muncul di lobi, kontur/prop/cahaya sama seperti sebelumnya, `maps/*.json` ikut terekspor di APK
 
 ## Phase 5: Gameplay Depth, Multiplayer & Play Store (In Progress)

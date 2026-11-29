@@ -22,6 +22,9 @@ var base_flat_r: float = 13.0
 var base_blend_r: float = 23.0
 var center_flat_r: float = 7.0
 var center_blend_r: float = 20.0
+var terrace_step: float = 0.0   # tinggi satu undakan (0 = tanpa undakan)
+var terrace_amt: float = 0.0    # kekuatan undakan 0..1
+var clump: float = 0.6          # kekuatan pengelompokan prop (rimbun/lapang) 0..1
 
 var map_key: String = ""
 var cfg: Dictionary = {}
@@ -73,6 +76,9 @@ func build(def: Dictionary) -> void:
 	water_y = float(def["water_y"])
 	var tcfg: Dictionary = def["terrain"]
 	land_h = float(tcfg["land_h"])
+	terrace_step = float(tcfg.get("terrace_step", 0.0))
+	terrace_amt = float(tcfg.get("terrace_amt", 0.0))
+	clump = clampf(float(tcfg.get("clump", 0.6)), 0.0, 1.0)
 	flat_h = float(tcfg["flat_h"])
 	base_flat_r = float(def["base_flat_r"])
 	base_blend_r = float(def["base_blend_r"])
@@ -141,6 +147,14 @@ func _raw_height(x: float, z: float) -> float:
 		lt *= 1.0 + 0.28 * _noise2.get_noise_2d(x * 1.7 + 50.0, z * 1.7)
 		if lt < 1.5:
 			h -= float(lk[4]) * (1.0 - smoothstep(0.35, 1.5, lt))
+
+	# undakan bertingkat (mesa/teras) di atas permukaan dasar
+	if terrace_step > 0.1 and terrace_amt > 0.0:
+		var tq: float = (h - land_h) / terrace_step
+		if tq > 0.0:
+			var tf: float = floorf(tq)
+			var stepped: float = land_h + (tf + smoothstep(0.55, 0.95, tq - tf)) * terrace_step
+			h = lerpf(h, stepped, terrace_amt)
 
 	# area markas dirata
 	var fw: float = 0.0
@@ -283,6 +297,7 @@ func _build_vertex_colors() -> void:
 	var g2: Color = pal["g2"]
 	var sand: Color = pal["sand"]
 	var high: Color = pal["high"]
+	var rockc: Color = pal["rock"]
 	var bed: Color = pal["bed"]
 	var plaza: Color = pal["plaza"]
 	var centerc: Color = pal["center"]
@@ -300,6 +315,8 @@ func _build_vertex_colors() -> void:
 			var col: Color = g1.lerp(g2, n)
 			if h > 2.2:
 				col = col.lerp(high, clampf((h - 2.2) / 2.2, 0.0, 0.85))
+			var sl: float = _vc_slope(ix, iz)
+			col = col.lerp(rockc, smoothstep(0.5, 1.05, sl) * 0.8)   # sisi curam = batu/tebing
 			var shore_top: float = water_y + 0.6
 			if h < shore_top:
 				col = col.lerp(sand, clampf((shore_top - h) / 0.45, 0.0, 1.0))
@@ -316,6 +333,21 @@ func _build_vertex_colors() -> void:
 				col = col.lerp(roade, smoothstep(0.02, 0.45, rw) * 0.55)
 				col = col.lerp(roadc, smoothstep(0.32, 0.88, rw) * 0.84)
 			_vcol[idx] = col
+
+# kemiringan terbesar ke tetangga (per satuan jarak) — untuk mewarnai tebing
+func _vc_slope(ix: int, iz: int) -> float:
+	var w: int = n_x + 1
+	var h0: float = heights[iz * w + ix]
+	var m: float = 0.0
+	if ix > 0:
+		m = maxf(m, absf(heights[iz * w + ix - 1] - h0))
+	if ix < n_x:
+		m = maxf(m, absf(heights[iz * w + ix + 1] - h0))
+	if iz > 0:
+		m = maxf(m, absf(heights[(iz - 1) * w + ix] - h0))
+	if iz < n_z:
+		m = maxf(m, absf(heights[(iz + 1) * w + ix] - h0))
+	return m / cell
 
 func _build_vertex_normals() -> void:
 	var w: int = n_x + 1
@@ -526,7 +558,8 @@ func block_circle(x: float, z: float, r: float) -> void:
 func scatter(count: int, min_h: float, max_h: float, max_slope: float, margin: float = 9.0) -> Array:
 	var out: Array = []
 	var tries: int = 0
-	var max_tries: int = count * 40
+	var max_tries: int = count * 90
+	var dens_off: float = _rng.randf_range(0.0, 600.0)   # tiap jenis prop punya pola rimbun/lapang sendiri
 	while out.size() < count and tries < max_tries:
 		tries += 1
 		var x: float = _rng.randf_range(-hx + margin, hx - margin)
@@ -534,6 +567,11 @@ func scatter(count: int, min_h: float, max_h: float, max_slope: float, margin: f
 		var h: float = height_at(x, z)
 		if h < min_h or h > max_h:
 			continue
+		if clump > 0.01:
+			var dn: float = _noise2.get_noise_2d(x * 0.3 + dens_off, z * 0.3 + dens_off) * 0.5 + 0.5
+			var keep: float = lerpf(1.0, smoothstep(0.35, 0.7, dn), clump)
+			if _rng.randf() > keep:
+				continue
 		if _dist_to_bases(x, z) < base_flat_r + 1.0:
 			continue
 		if x * x + z * z < 64.0:

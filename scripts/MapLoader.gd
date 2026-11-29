@@ -28,7 +28,7 @@ static func _defaults() -> Dictionary:
 		"base_flat_r": 13.0,
 		"base_blend_r": 23.0,
 		"center": {"height": 2.4, "flat_r": 7.0, "blend_r": 20.0},
-		"terrain": {"seed": 1, "amp": 0.9, "freq": 0.05, "rim": 6.5, "land_h": 0.75, "flat_h": 0.6},
+		"terrain": {"seed": 1, "amp": 0.9, "freq": 0.05, "rim": 6.5, "land_h": 0.75, "flat_h": 0.6, "terrace_step": 0.0, "terrace_amt": 0.0, "clump": 0.6},
 		"lakes": [],
 		"hills": [],
 		"roads": [[0, 1], [1, 2], [2, 3], [3, 0], [0, 2], [1, 3]],

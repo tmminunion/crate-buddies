@@ -58,7 +58,7 @@ Setiap peta = satu file `maps/<id>.json`. Menambah peta cukup menambah file; kod
 | `water_y` | tinggi permukaan air |
 | `bases`, `base_flat_r`, `base_blend_r` | 4 posisi markas `[x, z]`, radius area datar & transisi |
 | `center` | `height`, `flat_r`, `blend_r` — dataran tengah (Golden Crate selalu di titik 0,0) |
-| `terrain` | `seed`, `amp`, `freq`, `rim`, `land_h`, `flat_h` |
+| `terrain` | `seed`, `amp`, `freq`, `rim`, `land_h`, `flat_h`; opsional `terrace_step`/`terrace_amt` (undakan, amt 0..0.5), `clump` (0..1, pengelompokan prop) |
 | `lakes` | `[cx, cz, rx, rz, kedalaman]` |
 | `hills` | `[cx, cz, rx, rz, tinggi, kerataan 0..0.95, rotasi]` |
 | `roads` | pasangan tim `[a, b]` yang dihubungkan jalan |
@@ -74,6 +74,7 @@ Warna = array `[r, g, b]` atau `[r, g, b, a]` bernilai 0..1.
 - `export_presets.cfg` memakai `include_filter="maps/*.json"` agar JSON ikut masuk APK (tanpa ini peta hilang di build).
 - Urutan `props` mempengaruhi hasil acak (seed = hash id peta); ubah urutan = tata letak prop berubah.
 - Peta rusak ditolak `MapLoader.validate()` dan tidak tampil di menu; jika `island.json` sendiri rusak, game tidak bisa memuat arena.
+- Tata letak adil: buat fitur untuk tim Utara lalu putar 90° untuk tiga tim lain (pola kincir). Bukit harus landai (kemiringan puncak ≤ ~1.0, selisih tinggi antar-sel < 2.4) agar dataran tinggi tidak terisolasi.
 - Batasan yang masih tetap: titik tengah (0,0), 4 tim, dan pola jalan antar-markas berbasis indeks tim 0..3.
 
 ---

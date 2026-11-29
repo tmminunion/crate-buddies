@@ -93,6 +93,14 @@ def validate(path):
         if not (isinstance(pr, list) and len(pr) >= 2 and all(isinstance(x, int) and 0 <= x <= 3 for x in pr[:2])):
             errs.append("jalan harus [tim_a, tim_b] dengan tim 0..3")
 
+    tr = d.get("terrain", {})
+    if not (0.0 <= tr.get("clump", 0.6) <= 1.0):
+        errs.append("terrain.clump harus 0..1")
+    if not (0.0 <= tr.get("terrace_amt", 0.0) <= 0.5):
+        errs.append("terrain.terrace_amt harus 0..0.5 (lebih dari itu tebing undakan memblok jalan)")
+    if tr.get("terrace_step", 0.0) < 0:
+        errs.append("terrain.terrace_step tidak boleh negatif")
+
     menu = d.get("menu", {})
     if not menu.get("name"):
         errs.append("menu.name wajib diisi")
