@@ -10,7 +10,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 - **Engine:** Godot 4.3-stable (`GL Compatibility` renderer untuk performa stabil di Android)
 - **Direktori Lokal Termux:** `~/crate-buddies`
 - **Repository GitHub:** `tmminunion/crate-buddies` (branch `main`)
-- **Rilis Stabil Terakhir:** `v1.0.20+20` (Build 20)
+- **Rilis Stabil Terakhir:** `v1.0.21+21` (Build 21)
 - **Pipeline Build:** 100% di cloud via GitHub Actions (`.github/workflows/build-apk.yml`), tidak perlu build lokal di Termux. Push ke `main` otomatis menghasilkan APK, GitHub Release, dan notifikasi Telegram. *(Gunakan `[skip ci]` di pesan commit jika hanya mengubah dokumen `.md`.)*
 
 ---
@@ -31,7 +31,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 ### UI, Lobi & Visual (`scripts/` & `shaders/`)
 | File | Tanggung Jawab |
 | :--- | :--- |
-| `TouchControls.gd` | Root HUD layar sentuh (`PRESET_FULL_RECT`), multi-touch joystick kiri, 4 tombol aksi bulat berikon vektor (Tembak/Crosshair, Peti, Build/Palu, Ganti/Panah) yang mendukung multi-touch bersamaan dengan joystick, radar minimap kanan atas, serta container menu & layar akhir. |
+| `TouchControls.gd` | Root HUD layar sentuh (`PRESET_FULL_RECT`), multi-touch joystick kiri, 4 tombol aksi bulat berikon vektor (Tembak/Crosshair, Peti, Build/Palu, Ganti/Panah) yang mendukung multi-touch bersamaan dengan joystick, radar minimap lingkaran futuristik player-centered (dengan N/S/W/E, sonar sweep, grid bergerak, & arah pandang player) di kanan atas, serta container menu & layar akhir. |
 | `LobbyMenu.gd` | Menu Beranda (pilih mode) & Lobi 2v2 ala CODM bergaya **Vector Cartoon Game** (outline tebal, bevel chunky). Menampilkan pratinjau **model 3D asli `buddy.glb`** via inner class `Buddy3DView` (`SubViewportContainer` dengan `UPDATE_WHEN_VISIBLE`). Menyimpan array `_slots` ber-flag `is_ai` untuk persiapan multiplayer. |
 | `LauncherScreen.gd` | Layar pembuka dengan logo + bar loading serta overlay loading sebelum masuk arena. |
 | `shaders/cinematic_lens.gdshader` | Post-processing *tilt-shift* (fokus tajam di pita tengah arena, blur lembut atas/bawah), *filmic highlight roll-off*, *color grading tint* per arena, dan *vignette* halus. |

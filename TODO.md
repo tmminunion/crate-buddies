@@ -1,6 +1,6 @@
 # TODO — The Cup Tip (Godot 4 Android)
 
-> **Status Terakhir:** `v1.0.20+20` (Build 20, `id.nufat.thecuptip`, commit `316a60b`) — **29 November 2026**
+> **Status Terakhir:** `v1.0.21+21` (Build 21, `id.nufat.thecuptip`) — **29 November 2026**
 > Lihat [`PLAN.md`](./PLAN.md) untuk arsitektur lengkap, kontrak antar-script, dan panduan melanjutkan di sesi berikutnya.
 
 ## Phase 1: MVP Single-Player vs AI (Done)
@@ -32,6 +32,7 @@
 - [x] Kontrol tombol aksi bulat berikon vektor (tanpa teks) dengan multi-touch asli + ukuran ~22% lebih besar & deteksi tombol terdekat (`scripts/TouchControls.gd`)
 - [x] Pencahayaan **Cinematic Diorama** (2-point lighting lembut, soft shadows, kabut atmosfer, palet mata-nyaman) + shader fokus lensa *tilt-shift* (`shaders/cinematic_lens.gdshader`)
 - [x] Menu Beranda & Lobi ala CODM bergaya **Vector Cartoon Game** dengan pratinjau **karakter 3D asli (`buddy.glb`)** pada 4 slot 2v2 (`scripts/LobbyMenu.gd`)
+- [x] Radar minimap **lingkaran futuristik** mengikuti pergerakan player (player-centered), lengkap dengan arah mata angin **N/S/W/E**, grid dinamis, *sonar sweep*, dan kerucut arah pandang (`scripts/TouchControls.gd`, `scripts/Main.gd`)
 
 ## Phase 5: Gameplay Depth, Multiplayer & Play Store (Next)
 - [ ] Uji coba & tuning rasa main (balancing HP/damage, kekuatan blur tilt-shift, respons AI rekan)

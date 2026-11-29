@@ -39,7 +39,13 @@ var _round_btns: Array = [
 	{"id": "switch", "pos": Vector2(1076, 514), "radius": 48.0, "color": Color(0.24, 0.46, 0.96), "touch_id": -1, "pressed": false},
 ]
 
-var _radar_rect: Rect2 = Rect2(1070, 126, 190, 128)
+var _radar_center: Vector2 = Vector2(1174, 214)
+var _radar_radius: float = 78.0
+var _radar_range: float = 21.0
+var _radar_player_pos: Vector2 = Vector2.ZERO
+var _radar_player_facing: Vector2 = Vector2(0.0, -1.0)
+var _radar_sweep_angle: float = 0.0
+var _radar_pulse: float = 0.0
 var _radar_units: Array = []
 var _radar_crates: Array = []
 
@@ -121,7 +127,7 @@ func _reposition_layout() -> void:
 	_joy_center = Vector2(155.0, vp.y - 155.0)
 	if _joy_touch_id == -1:
 		_joy_knob_pos = _joy_center
-	_radar_rect = Rect2(vp.x - 208.0, 126.0, 190.0, 126.0)
+	_radar_center = Vector2(vp.x - 108.0, 214.0)
 
 	# Ergonomic bottom-right thumb arc for circular icon buttons
 	_round_btns[0]["pos"] = Vector2(vp.x - 112.0, vp.y - 118.0) # FIRE (large, bottom-right)
@@ -130,9 +136,13 @@ func _reposition_layout() -> void:
 	_round_btns[3]["pos"] = Vector2(vp.x - 236.0, vp.y - 236.0) # SWITCH (diagonal top-left)
 	queue_redraw()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _menu_open or (_end_center != null and _end_center.visible):
 		return
+	# Animate futuristic radar sweep & pulse
+	_radar_sweep_angle = fmod(_radar_sweep_angle + delta * 1.9, TAU)
+	_radar_pulse = fmod(_radar_pulse + delta * 4.2, TAU)
+	queue_redraw()
 	# Hold-to-fire support for the FIRE button
 	if _round_btns[0]["pressed"]:
 		fire_pressed.emit()
@@ -496,9 +506,12 @@ func set_bgm_muted(is_muted: bool) -> void:
 	_bgm_btn.text = "BGM OFF" if is_muted else "BGM ON"
 	_recolor_btn(_bgm_btn, Color(0.45, 0.18, 0.2, 0.92) if is_muted else Color(0.18, 0.34, 0.58, 0.92))
 
-func update_radar(units_data: Array, crates_data: Array) -> void:
+func update_radar(units_data: Array, crates_data: Array, player_pos: Vector2 = Vector2.ZERO, player_facing: Vector2 = Vector2(0.0, -1.0)) -> void:
 	_radar_units = units_data
 	_radar_crates = crates_data
+	_radar_player_pos = player_pos
+	if player_facing.length_squared() > 0.001:
+		_radar_player_facing = player_facing.normalized()
 	queue_redraw()
 
 func _make_pill_label(txt: String, bg: Color) -> Label:
@@ -595,13 +608,169 @@ func _update_joystick(pos: Vector2) -> void:
 	joystick_vector = diff / _joy_radius
 	queue_redraw()
 
-func _world_to_radar(wx: float, wz: float) -> Vector2:
-	var nx := clampf((wx + 22.5) / 45.0, 0.04, 0.96)
-	var nz := clampf((wz + 15.5) / 31.0, 0.06, 0.94)
-	return Vector2(
-		_radar_rect.position.x + nx * _radar_rect.size.x,
-		_radar_rect.position.y + nz * _radar_rect.size.y
-	)
+func _world_to_radar_rel(wx: float, wz: float) -> Dictionary:
+	var rel := Vector2(wx - _radar_player_pos.x, wz - _radar_player_pos.y)
+	var scale := (_radar_radius - 6.0) / _radar_range
+	var p := rel * scale
+	var max_r := _radar_radius - 7.0
+	var dist := p.length()
+	var clamped := dist > max_r
+	if clamped:
+		p = p.normalized() * max_r
+	return {"pos": _radar_center + p, "clamped": clamped}
+
+func _draw_futuristic_radar() -> void:
+	var c := _radar_center
+	var r := _radar_radius
+	var cyan := Color(0.08, 0.88, 1.0)
+
+	# 1. Outer drop shadow + dark translucent tactical glass disc
+	draw_circle(c + Vector2(0, 4), r + 7.0, Color(0.0, 0.0, 0.0, 0.42))
+	draw_circle(c, r + 4.0, Color(0.02, 0.06, 0.13, 0.86))
+	draw_circle(c, r, Color(0.04, 0.10, 0.19, 0.84))
+
+	# 2. Scrolling world tactical grid (clipped to circle) so player movement feels live
+	var grid_step := 6.0
+	var scale := (r - 6.0) / _radar_range
+	var inner_r := r - 3.0
+	var grid_col := Color(0.10, 0.78, 1.0, 0.13)
+	var start_x := floorf((_radar_player_pos.x - _radar_range) / grid_step) * grid_step
+	var gx := start_x
+	while gx <= _radar_player_pos.x + _radar_range:
+		var dx := (gx - _radar_player_pos.x) * scale
+		if absf(dx) < inner_r:
+			var half_y := sqrt(maxf(0.0, inner_r * inner_r - dx * dx))
+			draw_line(Vector2(c.x + dx, c.y - half_y), Vector2(c.x + dx, c.y + half_y), grid_col, 1.0)
+		gx += grid_step
+	var start_z := floorf((_radar_player_pos.y - _radar_range) / grid_step) * grid_step
+	var gz := start_z
+	while gz <= _radar_player_pos.y + _radar_range:
+		var dy := (gz - _radar_player_pos.y) * scale
+		if absf(dy) < inner_r:
+			var half_x := sqrt(maxf(0.0, inner_r * inner_r - dy * dy))
+			draw_line(Vector2(c.x - half_x, c.y + dy), Vector2(c.x + half_x, c.y + dy), grid_col, 1.0)
+		gz += grid_step
+
+	# 3. Concentric range rings & fine tactical crosshairs
+	draw_arc(c, r * 0.36, 0.0, TAU, 36, Color(cyan.r, cyan.g, cyan.b, 0.22), 1.2)
+	draw_arc(c, r * 0.70, 0.0, TAU, 44, Color(cyan.r, cyan.g, cyan.b, 0.22), 1.2)
+	draw_line(c + Vector2(-r + 14.0, 0), c + Vector2(r - 14.0, 0), Color(cyan.r, cyan.g, cyan.b, 0.18), 1.0)
+	draw_line(c + Vector2(0, -r + 14.0), c + Vector2(0, r - 14.0), Color(cyan.r, cyan.g, cyan.b, 0.18), 1.0)
+
+	# 4. Animated futuristic sonar sweep beam
+	var sweep_steps := 10
+	var sweep_span := 0.75
+	for s in range(sweep_steps):
+		var t0 := float(s) / float(sweep_steps)
+		var t1 := float(s + 1) / float(sweep_steps)
+		var a0 := _radar_sweep_angle - t0 * sweep_span
+		var a1 := _radar_sweep_angle - t1 * sweep_span
+		var alpha := (1.0 - t0) * 0.22
+		var pts := PackedVector2Array([
+			c,
+			c + Vector2(cos(a0), sin(a0)) * (r - 2.0),
+			c + Vector2(cos(a1), sin(a1)) * (r - 2.0),
+		])
+		draw_colored_polygon(pts, Color(0.08, 0.92, 1.0, alpha))
+	var sweep_end := c + Vector2(cos(_radar_sweep_angle), sin(_radar_sweep_angle)) * (r - 2.0)
+	draw_line(c, sweep_end, Color(0.45, 0.98, 1.0, 0.72), 1.8)
+
+	# 5. Bases (relative to player, clamped to perimeter if far)
+	var base_coords := [Vector2(-18.5, 0.0), Vector2(18.5, 0.0)]
+	for bi in range(2):
+		var info := _world_to_radar_rel(base_coords[bi].x, base_coords[bi].y)
+		var bp: Vector2 = info["pos"]
+		var bcol: Color = _team_cols[bi]
+		var sz := 4.8 if info["clamped"] else 6.4
+		var diamond := PackedVector2Array([
+			bp + Vector2(0, -sz),
+			bp + Vector2(sz, 0),
+			bp + Vector2(0, sz),
+			bp + Vector2(-sz, 0),
+		])
+		draw_colored_polygon(diamond, bcol)
+		draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), Color(1, 1, 1, 0.85), 1.4)
+
+	# 6. Crates (normal inside circle; Golden Crate always tracked even at rim)
+	for cr in _radar_crates:
+		var info := _world_to_radar_rel(cr["x"], cr["z"])
+		var cp: Vector2 = info["pos"]
+		if cr["golden"]:
+			var pr := 5.2 + sin(_radar_pulse) * 1.4
+			draw_circle(cp, 3.8, Color(1.0, 0.92, 0.28))
+			draw_arc(cp, pr, 0.0, TAU, 16, Color(1.0, 0.80, 0.12, 0.92), 1.5)
+		elif not info["clamped"]:
+			draw_rect(Rect2(cp - Vector2(2.4, 2.4), Vector2(4.8, 4.8)), Color(0.98, 0.76, 0.18, 0.92), true)
+
+	# 7. Ally & Enemy Units (enemies clamped to rim as threat indicators when far)
+	for u in _radar_units:
+		if u["player"]:
+			continue
+		var info := _world_to_radar_rel(u["x"], u["z"])
+		var up: Vector2 = info["pos"]
+		var ucol: Color = _team_cols[0] if u["team"] == 0 else _team_cols[1]
+		var rad := (4.8 if u["tank"] else 3.4) if info["clamped"] else (6.0 if u["tank"] else 4.2)
+		draw_circle(up, rad, ucol)
+		draw_arc(up, rad + 0.6, 0.0, TAU, 14, Color(1, 1, 1, 0.55), 1.0)
+		if u["tank"]:
+			draw_arc(up, rad + 2.0, 0.0, TAU, 16, Color(1.0, 0.86, 0.2), 1.6)
+
+	# 8. Player at exact center: directional FOV cone + glowing chevron arrow
+	var f_ang := atan2(_radar_player_facing.y, _radar_player_facing.x)
+	var cone_half := 0.44
+	var cone_len := 24.0
+	var cone_pts := PackedVector2Array([
+		c,
+		c + Vector2(cos(f_ang - cone_half), sin(f_ang - cone_half)) * cone_len,
+		c + Vector2(cos(f_ang), sin(f_ang)) * (cone_len + 3.0),
+		c + Vector2(cos(f_ang + cone_half), sin(f_ang + cone_half)) * cone_len,
+	])
+	draw_colored_polygon(cone_pts, Color(0.15, 0.95, 1.0, 0.22))
+
+	var fwd := Vector2(cos(f_ang), sin(f_ang))
+	var right := Vector2(-fwd.y, fwd.x)
+	var arrow := PackedVector2Array([
+		c + fwd * 8.5,
+		c - fwd * 5.2 + right * 5.6,
+		c - fwd * 2.2,
+		c - fwd * 5.2 - right * 5.6,
+	])
+	draw_colored_polygon(arrow, Color(0.25, 0.98, 1.0))
+	draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[3], arrow[0]]), Color(1, 1, 1, 0.95), 1.4)
+
+	# 9. Futuristic double neon bezel + 12 perimeter degree ticks + 4 outer corner tech arcs
+	draw_arc(c, r, 0.0, TAU, 64, Color(cyan.r, cyan.g, cyan.b, 0.88), 2.4)
+	draw_arc(c, r + 4.5, 0.0, TAU, 64, Color(cyan.r, cyan.g, cyan.b, 0.28), 1.4)
+	for ti in range(12):
+		var ta := float(ti) * (TAU / 12.0)
+		var is_cardinal := (ti % 3 == 0)
+		var t_in := r - (5.0 if is_cardinal else 3.5)
+		draw_line(
+			c + Vector2(cos(ta), sin(ta)) * t_in,
+			c + Vector2(cos(ta), sin(ta)) * (r + 1.0),
+			Color(1.0, 0.85, 0.25, 0.85) if ti == 9 else Color(cyan.r, cyan.g, cyan.b, 0.65),
+			2.0 if is_cardinal else 1.2
+		)
+	for qi in range(4):
+		var qa := float(qi) * (PI * 0.5) + PI * 0.25
+		draw_arc(c, r + 6.5, qa - 0.26, qa + 0.26, 12, Color(cyan.r, cyan.g, cyan.b, 0.72), 2.4)
+
+	# 10. Compass Labels: N, S, W, E with dark pill badges on the rim
+	var font := ThemeDB.fallback_font
+	if font != null:
+		var cardinals := [
+			{"txt": "N", "off": Vector2(0, -r - 1.0), "col": Color(1.0, 0.84, 0.18)},
+			{"txt": "S", "off": Vector2(0, r + 1.0), "col": Color(0.75, 0.92, 1.0)},
+			{"txt": "W", "off": Vector2(-r - 1.0, 0), "col": Color(0.75, 0.92, 1.0)},
+			{"txt": "E", "off": Vector2(r + 1.0, 0), "col": Color(0.75, 0.92, 1.0)},
+		]
+		for item in cardinals:
+			var lp: Vector2 = c + item["off"]
+			draw_circle(lp, 10.0, Color(0.03, 0.07, 0.14, 0.94))
+			draw_arc(lp, 10.0, 0.0, TAU, 16, item["col"] * Color(1, 1, 1, 0.65), 1.4)
+			var txt: String = item["txt"]
+			var tsz := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 13)
+			draw_string(font, lp + Vector2(-tsz.x * 0.5, tsz.y * 0.30), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, item["col"])
 
 func _draw_round_action_buttons() -> void:
 	for b in _round_btns:
@@ -699,40 +868,8 @@ func _draw() -> void:
 	if _end_center == null or not _end_center.visible:
 		_draw_round_action_buttons()
 
-	# 3. Tactical Minimap Radar (Top-Right)
-	draw_rect(_radar_rect, Color(0.05, 0.09, 0.16, 0.78), true)
-	draw_rect(_radar_rect, Color(0.0, 0.88, 1.0, 0.75), false, 2.0)
-
-	var mid_x := _radar_rect.position.x + _radar_rect.size.x * 0.5
-	draw_line(
-		Vector2(mid_x, _radar_rect.position.y + 4),
-		Vector2(mid_x, _radar_rect.end.y - 4),
-		Color(1, 1, 1, 0.14),
-		1.0
-	)
-
-	var bpos := _world_to_radar(-18.5, 0.0)
-	var rpos := _world_to_radar(18.5, 0.0)
-	draw_rect(Rect2(bpos - Vector2(6, 9), Vector2(12, 18)), _team_cols[0], true)
-	draw_rect(Rect2(rpos - Vector2(6, 9), Vector2(12, 18)), _team_cols[1], true)
-
-	for c in _radar_crates:
-		var cp := _world_to_radar(c["x"], c["z"])
-		if c["golden"]:
-			draw_circle(cp, 4.5, Color(1.0, 0.92, 0.25))
-			draw_arc(cp, 6.5, 0.0, TAU, 16, Color(1.0, 0.8, 0.1, 0.9), 1.5)
-		else:
-			draw_rect(Rect2(cp - Vector2(2.5, 2.5), Vector2(5, 5)), Color(0.96, 0.74, 0.14), true)
-
-	for u in _radar_units:
-		var up := _world_to_radar(u["x"], u["z"])
-		var col: Color = _team_cols[0] if u["team"] == 0 else _team_cols[1]
-		var rad := 6.0 if u["tank"] else 4.2
-		draw_circle(up, rad, col)
-		if u["tank"]:
-			draw_arc(up, rad + 1.5, 0.0, TAU, 16, Color(1.0, 0.86, 0.2), 1.8)
-		if u["player"]:
-			draw_arc(up, rad + 3.2, 0.0, TAU, 18, Color(0.0, 1.0, 0.95), 2.0)
+	# 3. Futuristic Circular Player-Following Radar with N/S/W/E (Top-Right)
+	_draw_futuristic_radar()
 
 func update_hud(time_left: float, blue_hp: float, red_hp: float, blue_units: int, red_units: int, weapon_name: String, ammo: int, order_attack: bool) -> void:
 	var mins := int(time_left) / 60

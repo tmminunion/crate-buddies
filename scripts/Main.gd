@@ -792,10 +792,17 @@ func _process(delta: float) -> void:
 
 	_radar_timer -= delta
 	if _radar_timer <= 0.0:
-		_radar_timer = 0.08
+		_radar_timer = 0.033
 		_push_radar_snapshot()
 
 func _push_radar_snapshot() -> void:
+	var p_pos := Vector2.ZERO
+	var p_face := Vector2(0.0, -1.0)
+	if _active_player != null and is_instance_valid(_active_player):
+		p_pos = Vector2(_active_player.global_position.x, _active_player.global_position.z)
+		var f3: Vector3 = _active_player._facing
+		if f3.length_squared() > 0.001:
+			p_face = Vector2(f3.x, f3.z).normalized()
 	var udata: Array = []
 	for u in get_tree().get_nodes_in_group("units"):
 		if is_instance_valid(u) and not u.is_dead:
@@ -814,7 +821,7 @@ func _push_radar_snapshot() -> void:
 				"z": c.global_position.z,
 				"golden": c.is_golden,
 			})
-	_hud.update_radar(udata, cdata)
+	_hud.update_radar(udata, cdata, p_pos, p_face)
 
 func get_team_palette(team_id: int) -> Dictionary:
 	return TeamColors.palette(player_color_idx if team_id == 0 else enemy_color_idx)
