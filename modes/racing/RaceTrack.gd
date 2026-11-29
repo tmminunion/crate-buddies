@@ -8,6 +8,7 @@ extends Node3D
 
 const CrateGoldModel: PackedScene = preload("res://assets/models/crate_gold.glb")
 const MapLoader = preload("res://scripts/MapLoader.gd")
+const TrackScenery = preload("res://modes/racing/TrackScenery.gd")
 const TRACK_DIR: String = "res://modes/racing/tracks"
 
 const ROAD_HALF_WIDTH: float = 8.4
@@ -130,7 +131,10 @@ func build_track(key: String) -> void:
 	_build_start_arch()
 	_build_boost_pads()
 	_build_item_boxes()
-	_build_roadside_props(cfg["prop_a"], cfg["prop_b"])
+	# dekor tepi jalan kini dibangun TrackScenery.gd (MultiMesh, hemat draw call di HP)
+	var scenery := TrackScenery.new()
+	add_child(scenery)
+	scenery.setup(points, tangents, rights, key, cfg["ground"], cfg["prop_a"], cfg["prop_b"], cfg["curb_a"])
 
 func _catmull_rom(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
 	var t2: float = t * t

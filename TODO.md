@@ -92,3 +92,9 @@
 - [x] Efek ledakan/serpihan/bekas hangus, angka damage melayang, camera shake, combo kill
 - [x] Modifikator wave: Geruduk Stalker / Brute Berlapis Baja / Pasukan Phantom; musuh tidak bertumpuk
 - [ ] Uji di Godot/HP: performa partikel & efek, keseimbangan damage lingkaran
+
+## Phase 9: Car Racing Lebih Hidup (Kode selesai, BELUM diuji di Godot/HP)
+- [x] Mobil baru (`KartRacer.gd`): bodi mengkilap, kap miring + scoop, kaca depan, roll hoop, spoiler + endplate, lampu depan/belakang menyala, knalpot krom, fender, underglow, nomor start, panji berkibar, ban lebar + velg neon
+- [x] Partikel mobil: asap drift / debu offroad, percikan drift (warna sesuai tier), jejak turbo
+- [x] `TrackScenery.gd`: tribun + penonton melompat, bendera berkibar, lampu jalan, papan sponsor THE CUP TIP, pagar tikungan, bukit jauh, awan, blimp, dekor per tema (palem / kaktus & batu / kontainer & cerobong berasap / pinus & kristal es), partikel atmosfer
+- [ ] Uji di Godot/HP: jumlah draw call & FPS (6 mobil), tampilan tiap tema

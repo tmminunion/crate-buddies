@@ -48,6 +48,13 @@ var _front_pivots: Array = []      # Pivot roda depan agar ikut berbelok visual
 var _flame_l: MeshInstance3D
 var _flame_r: MeshInstance3D
 var _spark_mat: StandardMaterial3D
+var _pennant: Node3D = null
+var _smoke_l: CPUParticles3D = null
+var _smoke_r: CPUParticles3D = null
+var _sparks_l: CPUParticles3D = null
+var _sparks_r: CPUParticles3D = null
+var _trail_l: CPUParticles3D = null
+var _trail_r: CPUParticles3D = null
 var _shield_mesh: MeshInstance3D
 var _ai_lane: float = 0.0
 var _ai_item_cd: float = 2.0
@@ -81,6 +88,65 @@ func setup_racer(idx: int, rname: String, cidx: int, player_flag: bool, skill: f
 	_ai_lane = randf_range(-4.0, 4.0)
 	_build_kart_visual()
 
+func _kbox(parent: Node3D, size: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+func _kcyl(parent: Node3D, top: float, bottom: float, h: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO, seg: int = 10) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = top
+	cm.bottom_radius = bottom
+	cm.height = h
+	cm.radial_segments = seg
+	mi.mesh = cm
+	mi.position = pos
+	mi.rotation_degrees = rot_deg
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+# emitter partikel kecil untuk asap drift / debu / percikan / jejak turbo
+func _make_fx(parent: Node3D, pos: Vector3, size: float, life: float, amount: int, grav: Vector3, vmin: float, vmax: float, spread: float, dir_v: Vector3, fade: bool) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.position = pos
+	p.amount = amount
+	p.lifetime = life
+	p.local_coords = false
+	p.emitting = false
+	p.direction = dir_v
+	p.spread = spread
+	p.gravity = grav
+	p.initial_velocity_min = vmin
+	p.initial_velocity_max = vmax
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.3
+	var sm := SphereMesh.new()
+	sm.radius = size
+	sm.height = size * 2.0
+	sm.radial_segments = 6
+	sm.rings = 3
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.vertex_color_use_as_albedo = true
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.material = pm
+	p.mesh = sm
+	if fade:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 0.85))
+		g.set_color(1, Color(1, 1, 1, 0.0))
+		p.color_ramp = g
+	parent.add_child(p)
+	return p
+
 func _build_kart_visual() -> void:
 	_kart_root = Node3D.new()
 	add_child(_kart_root)
@@ -95,75 +161,127 @@ func _build_kart_visual() -> void:
 
 	var body_mat := StandardMaterial3D.new()
 	body_mat.albedo_color = main_col
-	body_mat.roughness = 0.30
-	body_mat.metallic = 0.32
+	body_mat.roughness = 0.20
+	body_mat.metallic = 0.55
 
 	var trim_mat := StandardMaterial3D.new()
 	trim_mat.albedo_color = plate_col
-	trim_mat.roughness = 0.42
-	trim_mat.metallic = 0.22
+	trim_mat.roughness = 0.36
+	trim_mat.metallic = 0.30
 
 	var dark_mat := StandardMaterial3D.new()
-	dark_mat.albedo_color = Color(0.10, 0.11, 0.15)
-	dark_mat.roughness = 0.72
+	dark_mat.albedo_color = Color(0.08, 0.09, 0.12)
+	dark_mat.roughness = 0.70
 
 	var chrome_mat := StandardMaterial3D.new()
-	chrome_mat.albedo_color = Color(0.76, 0.82, 0.90)
-	chrome_mat.metallic = 0.75
-	chrome_mat.roughness = 0.25
+	chrome_mat.albedo_color = Color(0.80, 0.86, 0.94)
+	chrome_mat.metallic = 0.85
+	chrome_mat.roughness = 0.18
 
 	var rim_mat := StandardMaterial3D.new()
 	rim_mat.albedo_color = glow_col
 	rim_mat.emission_enabled = true
 	rim_mat.emission = glow_col
-	rim_mat.emission_energy_multiplier = 0.95
+	rim_mat.emission_energy_multiplier = 1.4
 
-	# Chassis utama kart (di dalam _body_pivot agar ikut mengayun suspensi)
-	var chassis := MeshInstance3D.new()
-	var cbox := BoxMesh.new()
-	cbox.size = Vector3(1.56, 0.44, 2.58)
-	chassis.mesh = cbox
-	chassis.position = Vector3(0, 0.48, 0)
-	chassis.material_override = body_mat
-	_body_pivot.add_child(chassis)
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.10, 0.20, 0.32, 0.55)
+	glass_mat.metallic = 0.6
+	glass_mat.roughness = 0.08
+	glass_mat.emission_enabled = true
+	glass_mat.emission = glow_col
+	glass_mat.emission_energy_multiplier = 0.18
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
-	# Side pods samping aerodinamis
-	for sx in [-0.84, 0.84]:
-		var pod := MeshInstance3D.new()
-		var pbox := BoxMesh.new()
-		pbox.size = Vector3(0.28, 0.28, 1.35)
-		pod.mesh = pbox
-		pod.position = Vector3(sx, 0.44, 0.02)
-		pod.material_override = trim_mat
-		_body_pivot.add_child(pod)
+	var head_mat := StandardMaterial3D.new()
+	head_mat.albedo_color = Color(1.0, 0.96, 0.80)
+	head_mat.emission_enabled = true
+	head_mat.emission = Color(1.0, 0.95, 0.75)
+	head_mat.emission_energy_multiplier = 2.6
 
-	# Moncong depan aerodinamis + lampu depan
-	var nose := MeshInstance3D.new()
-	var nbox := BoxMesh.new()
-	nbox.size = Vector3(1.18, 0.32, 0.88)
-	nose.mesh = nbox
-	nose.position = Vector3(0, 0.40, 1.50)
-	nose.material_override = trim_mat
-	_body_pivot.add_child(nose)
+	var tail_mat := StandardMaterial3D.new()
+	tail_mat.albedo_color = Color(1.0, 0.10, 0.10)
+	tail_mat.emission_enabled = true
+	tail_mat.emission = Color(1.0, 0.08, 0.08)
+	tail_mat.emission_energy_multiplier = 2.4
 
-	# Spoiler belakang
-	var wing := MeshInstance3D.new()
-	var wbox := BoxMesh.new()
-	wbox.size = Vector3(1.78, 0.14, 0.44)
-	wing.mesh = wbox
-	wing.position = Vector3(0, 1.18, -1.20)
-	wing.material_override = rim_mat
-	_body_pivot.add_child(wing)
-	for sx in [-0.56, 0.56]:
-		var strut := MeshInstance3D.new()
-		var sbox := BoxMesh.new()
-		sbox.size = Vector3(0.12, 0.54, 0.18)
-		strut.mesh = sbox
-		strut.position = Vector3(sx, 0.88, -1.14)
-		strut.material_override = dark_mat
-		_body_pivot.add_child(strut)
+	var under_mat := StandardMaterial3D.new()
+	under_mat.albedo_color = Color(glow_col.r, glow_col.g, glow_col.b, 0.55)
+	under_mat.emission_enabled = true
+	under_mat.emission = glow_col
+	under_mat.emission_energy_multiplier = 2.0
+	under_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	under_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	# 4 Lengan Suspensi & Shock Absorber (terlihat keren menghubungkan chassis ke roda)
+	var b: Node3D = _body_pivot
+	# --- lantai + underglow (kart "melayang" bercahaya di jalan)
+	_kbox(b, Vector3(1.70, 0.12, 2.90), Vector3(0, 0.30, 0), dark_mat)
+	_kbox(b, Vector3(1.90, 0.02, 3.10), Vector3(0, 0.18, 0), under_mat)
+
+	# --- bak utama + rok samping + strip neon
+	_kbox(b, Vector3(1.50, 0.40, 2.50), Vector3(0, 0.52, 0), body_mat)
+	for sx in [-0.86, 0.86]:
+		_kbox(b, Vector3(0.16, 0.24, 2.00), Vector3(sx, 0.40, 0.0), trim_mat)
+		_kbox(b, Vector3(0.05, 0.07, 2.30), Vector3(sx * 1.07, 0.54, 0.0), rim_mat)
+
+	# --- kap mesin miring + scoop udara + moncong + splitter
+	_kbox(b, Vector3(1.30, 0.22, 1.30), Vector3(0, 0.68, 0.98), body_mat, Vector3(9, 0, 0))
+	_kbox(b, Vector3(0.46, 0.14, 0.52), Vector3(0, 0.84, 0.66), dark_mat)
+	_kbox(b, Vector3(0.30, 0.04, 0.40), Vector3(0, 0.92, 0.66), rim_mat)
+	_kbox(b, Vector3(1.10, 0.26, 0.70), Vector3(0, 0.46, 1.62), trim_mat, Vector3(12, 0, 0))
+	_kbox(b, Vector3(1.76, 0.06, 0.52), Vector3(0, 0.27, 1.80), chrome_mat)
+	for sx in [-0.42, 0.42]:
+		_kbox(b, Vector3(0.30, 0.12, 0.07), Vector3(sx, 0.54, 1.96), head_mat)
+
+	# --- kaca depan + roll hoop di belakang pembalap
+	_kbox(b, Vector3(1.10, 0.46, 0.06), Vector3(0, 1.00, 0.50), glass_mat, Vector3(-36, 0, 0))
+	for sx in [-0.44, 0.44]:
+		_kbox(b, Vector3(0.07, 0.95, 0.07), Vector3(sx, 1.02, -0.62), chrome_mat, Vector3(-8, 0, 0))
+	_kbox(b, Vector3(0.95, 0.07, 0.07), Vector3(0, 1.50, -0.68), chrome_mat)
+
+	# --- cover mesin belakang + ventilasi + lampu belakang + diffuser
+	_kbox(b, Vector3(1.20, 0.34, 0.90), Vector3(0, 0.74, -1.00), body_mat)
+	_kbox(b, Vector3(0.96, 0.05, 0.52), Vector3(0, 0.93, -1.00), dark_mat)
+	_kbox(b, Vector3(0.80, 0.03, 0.08), Vector3(0, 0.955, -0.86), rim_mat)
+	_kbox(b, Vector3(1.44, 0.10, 0.06), Vector3(0, 0.62, -1.47), tail_mat)
+	_kbox(b, Vector3(1.30, 0.10, 0.42), Vector3(0, 0.31, -1.58), dark_mat, Vector3(-12, 0, 0))
+
+	# --- spoiler besar dengan endplate + tiang
+	_kbox(b, Vector3(1.86, 0.10, 0.52), Vector3(0, 1.28, -1.32), trim_mat)
+	_kbox(b, Vector3(1.86, 0.04, 0.20), Vector3(0, 1.35, -1.24), rim_mat)
+	for sx in [-0.93, 0.93]:
+		_kbox(b, Vector3(0.07, 0.44, 0.64), Vector3(sx, 1.22, -1.32), trim_mat)
+	for sx in [-0.50, 0.50]:
+		_kbox(b, Vector3(0.10, 0.56, 0.14), Vector3(sx, 0.98, -1.28), dark_mat)
+
+	# --- knalpot kembar krom
+	for sx in [-0.42, 0.42]:
+		_kcyl(b, 0.10, 0.12, 0.46, Vector3(sx, 0.50, -1.60), chrome_mat, Vector3(90, 0, 0))
+
+	# --- fender di atas roda
+	for sx in [-0.98, 0.98]:
+		_kbox(b, Vector3(0.50, 0.07, 1.00), Vector3(sx, 0.86, 0.94), body_mat)
+		_kbox(b, Vector3(0.56, 0.07, 1.08), Vector3(sx * 1.03, 0.90, -0.88), body_mat)
+
+	# --- antena + panji berkibar warna tim
+	_kcyl(b, 0.015, 0.02, 1.2, Vector3(0.70, 1.40, -1.05), chrome_mat, Vector3.ZERO, 5)
+	_pennant = Node3D.new()
+	_pennant.position = Vector3(0.70, 1.92, -1.05)
+	b.add_child(_pennant)
+	_kbox(_pennant, Vector3(0.03, 0.22, 0.60), Vector3(0, 0, -0.30), rim_mat)
+
+	# --- nomor start di kap mesin
+	var num := Label3D.new()
+	num.text = str(racer_index + 1)
+	num.font_size = 46
+	num.outline_size = 8
+	num.modulate = Color(1, 1, 1)
+	num.position = Vector3(0, 0.80, 1.22)
+	num.rotation_degrees = Vector3(-90, 0, 0)
+	num.pixel_size = 0.006
+	b.add_child(num)
+
+	# --- 4 lengan suspensi krom
 	var arm_m := CylinderMesh.new()
 	arm_m.top_radius = 0.06
 	arm_m.bottom_radius = 0.06
@@ -178,21 +296,36 @@ func _build_kart_visual() -> void:
 		arm.position = sp
 		arm.rotation.z = 0.42 * signf(sp.x)
 		arm.material_override = chrome_mat
-		_body_pivot.add_child(arm)
+		b.add_child(arm)
 
-	# 4 Roda menempel di jalan (di _kart_root, terpisah dari _body_pivot) + velg menyala agar putaran terlihat jelas!
+	# --- 4 roda: ban lebar + velg krom + cincin neon + jari-jari menyala (roda belakang lebih besar)
 	_wheels.clear()
 	_front_pivots.clear()
-	var tire_m := CylinderMesh.new()
-	tire_m.top_radius = 0.39
-	tire_m.bottom_radius = 0.39
-	tire_m.height = 0.35
-	tire_m.radial_segments = 14
+	var tire_f := CylinderMesh.new()
+	tire_f.top_radius = 0.40
+	tire_f.bottom_radius = 0.40
+	tire_f.height = 0.38
+	tire_f.radial_segments = 16
+	var rim_m := CylinderMesh.new()
+	rim_m.top_radius = 0.27
+	rim_m.bottom_radius = 0.27
+	rim_m.height = 0.40
+	rim_m.radial_segments = 14
+	var ring_m := TorusMesh.new()
+	ring_m.inner_radius = 0.28
+	ring_m.outer_radius = 0.34
+	ring_m.rings = 18
+	ring_m.ring_segments = 5
 	var spoke_m := BoxMesh.new()
-	spoke_m.size = Vector3(0.38, 0.46, 0.12)
+	spoke_m.size = Vector3(0.42, 0.52, 0.10)
+	var hub_m := CylinderMesh.new()
+	hub_m.top_radius = 0.09
+	hub_m.bottom_radius = 0.09
+	hub_m.height = 0.50
+	hub_m.radial_segments = 8
 	var w_positions: Array = [
-		Vector3(-0.96, 0.39, 0.94), Vector3(0.96, 0.39, 0.94),
-		Vector3(-1.00, 0.41, -0.88), Vector3(1.00, 0.41, -0.88),
+		Vector3(-0.96, 0.40, 0.94), Vector3(0.96, 0.40, 0.94),
+		Vector3(-1.02, 0.44, -0.88), Vector3(1.02, 0.44, -0.88),
 	]
 	for idx_w in range(w_positions.size()):
 		var wp: Vector3 = w_positions[idx_w]
@@ -203,19 +336,45 @@ func _build_kart_visual() -> void:
 			_front_pivots.append(piv)
 
 		var spin_node := Node3D.new()
+		if idx_w >= 2:
+			spin_node.scale = Vector3(1.08, 1.08, 1.08)
 		piv.add_child(spin_node)
-		var wh := MeshInstance3D.new()
-		wh.mesh = tire_m
-		wh.rotation.z = PI * 0.5
-		wh.material_override = dark_mat
-		spin_node.add_child(wh)
+		var tire := MeshInstance3D.new()
+		tire.mesh = tire_f
+		tire.rotation.z = PI * 0.5
+		tire.material_override = dark_mat
+		spin_node.add_child(tire)
+		var rim_mi := MeshInstance3D.new()
+		rim_mi.mesh = rim_m
+		rim_mi.rotation.z = PI * 0.5
+		rim_mi.material_override = chrome_mat
+		spin_node.add_child(rim_mi)
+		var out_sign: float = signf(wp.x)
+		var ring_mi := MeshInstance3D.new()
+		ring_mi.mesh = ring_m
+		ring_mi.rotation.z = PI * 0.5
+		ring_mi.position = Vector3(out_sign * 0.20, 0.0, 0.0)
+		ring_mi.material_override = rim_mat
+		spin_node.add_child(ring_mi)
 		var spk := MeshInstance3D.new()
 		spk.mesh = spoke_m
+		spk.position = Vector3(out_sign * 0.12, 0.0, 0.0)
 		spk.material_override = rim_mat
 		spin_node.add_child(spk)
+		var spk2 := MeshInstance3D.new()
+		spk2.mesh = spoke_m
+		spk2.position = Vector3(out_sign * 0.12, 0.0, 0.0)
+		spk2.rotation.x = PI * 0.5
+		spk2.material_override = rim_mat
+		spin_node.add_child(spk2)
+		var hub := MeshInstance3D.new()
+		hub.mesh = hub_m
+		hub.rotation.z = PI * 0.5
+		hub.material_override = chrome_mat
+		spin_node.add_child(hub)
 		_wheels.append(spin_node)
 
-	# Knalpot kembar + api turbo / percikan drift
+	# --- api turbo / percikan drift di knalpot
 	_spark_mat = StandardMaterial3D.new()
 	_spark_mat.albedo_color = Color(0.20, 0.92, 1.0)
 	_spark_mat.emission_enabled = true
@@ -228,7 +387,7 @@ func _build_kart_visual() -> void:
 	_flame_l = MeshInstance3D.new()
 	_flame_l.mesh = fl_m
 	_flame_l.rotation.x = -PI * 0.5
-	_flame_l.position = Vector3(-0.42, 0.52, -1.70)
+	_flame_l.position = Vector3(-0.42, 0.52, -1.95)
 	_flame_l.material_override = _spark_mat
 	_flame_l.visible = false
 	_body_pivot.add_child(_flame_l)
@@ -236,12 +395,20 @@ func _build_kart_visual() -> void:
 	_flame_r = MeshInstance3D.new()
 	_flame_r.mesh = fl_m
 	_flame_r.rotation.x = -PI * 0.5
-	_flame_r.position = Vector3(0.42, 0.52, -1.70)
+	_flame_r.position = Vector3(0.42, 0.52, -1.95)
 	_flame_r.material_override = _spark_mat
 	_flame_r.visible = false
 	_body_pivot.add_child(_flame_r)
 
-	# Karakter buddy.glb duduk di dalam kokpit (ikut goyang suspensi)
+	# --- partikel: asap drift / debu offroad, percikan drift, jejak turbo
+	_smoke_l = _make_fx(_kart_root, Vector3(-1.0, 0.18, -0.9), 0.26, 0.7, 14, Vector3(0, 0.6, 0), 0.6, 1.8, 40.0, Vector3(0, 1, -0.3), true)
+	_smoke_r = _make_fx(_kart_root, Vector3(1.0, 0.18, -0.9), 0.26, 0.7, 14, Vector3(0, 0.6, 0), 0.6, 1.8, 40.0, Vector3(0, 1, -0.3), true)
+	_sparks_l = _make_fx(_kart_root, Vector3(-1.0, 0.22, -0.9), 0.06, 0.45, 16, Vector3(0, -9.0, 0), 3.0, 6.5, 55.0, Vector3(0, 1, -0.6), false)
+	_sparks_r = _make_fx(_kart_root, Vector3(1.0, 0.22, -0.9), 0.06, 0.45, 16, Vector3(0, -9.0, 0), 3.0, 6.5, 55.0, Vector3(0, 1, -0.6), false)
+	_trail_l = _make_fx(_body_pivot, Vector3(-0.42, 0.52, -1.9), 0.17, 0.5, 18, Vector3.ZERO, 0.5, 1.4, 12.0, Vector3(0, 0, -1), true)
+	_trail_r = _make_fx(_body_pivot, Vector3(0.42, 0.52, -1.9), 0.17, 0.5, 18, Vector3.ZERO, 0.5, 1.4, 12.0, Vector3(0, 0, -1), true)
+
+	# --- karakter buddy.glb duduk di kokpit (ikut goyang suspensi)
 	if BuddyModel != null:
 		var buddy := BuddyModel.instantiate()
 		buddy.scale = Vector3(0.76, 0.76, 0.76)
@@ -250,7 +417,7 @@ func _build_kart_visual() -> void:
 		_apply_team_mats(buddy, main_col, plate_col, glow_col)
 		_body_pivot.add_child(buddy)
 
-	# Gelembung perisai energi
+	# --- gelembung perisai energi
 	_shield_mesh = MeshInstance3D.new()
 	var sph := SphereMesh.new()
 	sph.radius = 1.65
@@ -278,6 +445,41 @@ func _build_kart_visual() -> void:
 		lbl.outline_size = 7
 		lbl.modulate = glow_col
 		add_child(lbl)
+
+# efek visual tambahan (dipanggil dari _update_visuals)
+func _update_fx() -> void:
+	if _smoke_l == null:
+		return
+	var spd: float = absf(speed)
+	var drift_smoke: bool = is_drifting and spd > 6.0
+	var dust: bool = _is_offroad and spd > 8.0
+	var smoke_on: bool = drift_smoke or dust
+	_smoke_l.emitting = smoke_on
+	_smoke_r.emitting = smoke_on
+	if smoke_on:
+		var sc: Color = Color(0.74, 0.62, 0.44, 1.0) if dust else Color(0.94, 0.94, 0.98, 1.0)
+		_smoke_l.color = sc
+		_smoke_r.color = sc
+	var spark_on: bool = is_drifting and drift_charge > 0.35
+	_sparks_l.emitting = spark_on
+	_sparks_r.emitting = spark_on
+	if spark_on:
+		var pc: Color = Color(0.20, 0.94, 1.0)
+		if drift_charge >= 2.1:
+			pc = Color(0.95, 0.28, 1.0)
+		elif drift_charge >= 1.25:
+			pc = Color(1.0, 0.56, 0.12)
+		_sparks_l.color = pc
+		_sparks_r.color = pc
+	var trail_on: bool = boost_timer > 0.0
+	_trail_l.emitting = trail_on
+	_trail_r.emitting = trail_on
+	if trail_on:
+		var tc: Color = Color(0.95, 0.28, 1.0)
+		_trail_l.color = tc
+		_trail_r.color = tc
+	if _pennant != null:
+		_pennant.rotation.y = sin(_road_t * 2.4) * 0.45
 
 func _apply_team_mats(node: Node, tcol: Color, pcol: Color, gcol: Color) -> void:
 	if node is MeshInstance3D:
@@ -591,3 +793,5 @@ func _update_visuals(delta: float) -> void:
 		var sc: float = 1.35 if boost_timer > 0.0 else (0.7 + drift_charge * 0.3)
 		_flame_l.scale = Vector3(1.0, sc, 1.0)
 		_flame_r.scale = Vector3(1.0, sc, 1.0)
+
+	_update_fx()
