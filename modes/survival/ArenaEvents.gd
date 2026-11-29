@@ -75,7 +75,7 @@ func setup(h: Node3D, max_r: float, rim: MeshInstance3D, floor_col: Color, core_
 	_safe_disc.position = Vector3(0, 0.05, 0)
 	var smat := StandardMaterial3D.new()
 	smat.albedo_texture = FLOOR_TEX
-	smat.albedo_color = Color(0.95, 0.98, 1.0)
+	smat.albedo_color = Color(0.82, 0.88, 0.96).lerp(floor_col, 0.52)
 	smat.roughness = 0.48
 	smat.metallic = 0.28
 	smat.uv1_triplanar = true

@@ -145,7 +145,7 @@ func _build_arena() -> void:
 	disc.position = Vector3(0, 0.01, 0)
 	var dmat := StandardMaterial3D.new()
 	dmat.albedo_texture = FLOOR_TEX
-	dmat.albedo_color = Color(0.95, 0.98, 1.0)
+	dmat.albedo_color = Color(0.82, 0.88, 0.96).lerp(th["floor"], 0.52)
 	dmat.roughness = 0.48
 	dmat.metallic = 0.28
 	dmat.uv1_triplanar = true
@@ -202,6 +202,120 @@ func _build_arena() -> void:
 	_core_node.add_child(crystal)
 
 	# Portal spawn musuh dibangun oleh ArenaEvents.gd (hidup & ikut radius arena)
+	_build_map_atmosphere(mdef, th)
+
+
+func _build_map_atmosphere(mdef: Dictionary, th: Dictionary) -> void:
+	var env_d: Dictionary = mdef.get("environment", {})
+	var sky_top: Color = MapLoader.color(env_d.get("sky_top", [0.12, 0.24, 0.48]))
+	var sky_hor: Color = MapLoader.color(env_d.get("sky_hor", [0.45, 0.68, 0.88]))
+	var fog_c: Color = MapLoader.color(env_d.get("fog_col", [0.45, 0.65, 0.85]))
+
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = sky_top
+	sky_mat.sky_horizon_color = sky_hor
+	sky_mat.ground_bottom_color = sky_top.darkened(0.55)
+	sky_mat.ground_horizon_color = sky_hor.darkened(0.25)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.65
+	env.fog_enabled = true
+	env.fog_light_color = fog_c
+	env.fog_density = 0.0045
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.light_color = MapLoader.color(env_d.get("sun_col", [1.0, 0.94, 0.84]))
+	sun.light_energy = float(env_d.get("sun_energy", 0.9))
+	sun.rotation_degrees = Vector3(-52, 36, 0)
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	# Lantai dasar laut/gurun/kota/es di bawah platform agar 4 peta terasa beda total
+	var outer := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(360, 360)
+	outer.mesh = pm
+	outer.position = Vector3(0, -1.2, 0)
+	var omat := StandardMaterial3D.new()
+	omat.albedo_color = MapLoader.color(mdef["palette"].get("water", mdef["menu"]["ground"]), th["floor"]).darkened(0.18)
+	omat.roughness = 0.78
+	outer.material_override = omat
+	add_child(outer)
+
+	# 4 Pilar energi bertema peta di dalam arena
+	var pil_mat := StandardMaterial3D.new()
+	pil_mat.albedo_color = th["floor"].darkened(0.35)
+	pil_mat.metallic = 0.45
+	var neon_mat := StandardMaterial3D.new()
+	neon_mat.albedo_color = th["ring"]
+	neon_mat.emission_enabled = true
+	neon_mat.emission = th["ring"]
+	neon_mat.emission_energy_multiplier = 1.8
+	for k in range(4):
+		var a: float = float(k) * (TAU * 0.25) + PI * 0.25
+		var px: float = cos(a) * 14.5
+		var pz: float = sin(a) * 14.5
+		var pnode := Node3D.new()
+		pnode.position = Vector3(px, 0.0, pz)
+		add_child(pnode)
+		var col_m := MeshInstance3D.new()
+		var cm := CylinderMesh.new(); cm.top_radius = 0.75; cm.bottom_radius = 0.95; cm.height = 3.2; cm.radial_segments = 8
+		col_m.mesh = cm; col_m.position = Vector3(0, 1.6, 0); col_m.material_override = pil_mat
+		pnode.add_child(col_m)
+		var cap := MeshInstance3D.new()
+		var tm := TorusMesh.new(); tm.inner_radius = 0.72; tm.outer_radius = 0.94; tm.rings = 16
+		cap.mesh = tm; cap.position = Vector3(0, 3.15, 0); cap.material_override = neon_mat
+		pnode.add_child(cap)
+
+	# 16 Landmark dekorasi khas tiap peta di sekeliling luar cincin arena
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(map_id) + 912
+	for i in range(16):
+		var ang: float = float(i) / 16.0 * TAU + rng.randf_range(-0.12, 0.12)
+		var rad: float = ARENA_RADIUS + rng.randf_range(7.0, 22.0)
+		var lx: float = cos(ang) * rad
+		var lz: float = sin(ang) * rad
+		var sc: float = rng.randf_range(0.9, 1.7)
+		if map_id == "canyon":
+			var mesa := MeshInstance3D.new()
+			var bm := CylinderMesh.new(); bm.top_radius = 2.4 * sc; bm.bottom_radius = 4.2 * sc; bm.height = 7.5 * sc; bm.radial_segments = 7
+			mesa.mesh = bm; mesa.position = Vector3(lx, 2.2 * sc, lz)
+			var mm := StandardMaterial3D.new(); mm.albedo_color = Color(0.76, 0.42, 0.24)
+			mesa.material_override = mm; add_child(mesa)
+		elif map_id == "factory":
+			var bldg := MeshInstance3D.new()
+			var bm := BoxMesh.new(); bm.size = Vector3(4.5 * sc, 9.0 * sc, 4.5 * sc)
+			bldg.mesh = bm; bldg.position = Vector3(lx, 3.2 * sc, lz)
+			var bm_mat := StandardMaterial3D.new(); bm_mat.albedo_color = Color(0.14, 0.18, 0.26); bm_mat.metallic = 0.6
+			bldg.material_override = bm_mat; add_child(bldg)
+			var strip := MeshInstance3D.new()
+			var sm2 := BoxMesh.new(); sm2.size = Vector3(4.7 * sc, 0.45, 4.7 * sc)
+			strip.mesh = sm2; strip.position = Vector3(lx, 7.2 * sc, lz); strip.material_override = neon_mat
+			add_child(strip)
+		elif map_id == "arctic":
+			var ice := MeshInstance3D.new()
+			var im := CylinderMesh.new(); im.top_radius = 0.15; im.bottom_radius = 2.6 * sc; im.height = 8.5 * sc; im.radial_segments = 6
+			ice.mesh = im; ice.position = Vector3(lx, 2.8 * sc, lz)
+			var imat := StandardMaterial3D.new(); imat.albedo_color = Color(0.76, 0.92, 1.0); imat.emission_enabled = true; imat.emission = Color(0.24, 0.72, 1.0); imat.emission_energy_multiplier = 0.45
+			ice.material_override = imat; add_child(ice)
+		else:
+			var trunk := MeshInstance3D.new()
+			var tm2 := CylinderMesh.new(); tm2.top_radius = 0.35 * sc; tm2.bottom_radius = 0.55 * sc; tm2.height = 4.2 * sc; tm2.radial_segments = 6
+			trunk.mesh = tm2; trunk.position = Vector3(lx, 1.0 * sc, lz)
+			var tr_m := StandardMaterial3D.new(); tr_m.albedo_color = Color(0.45, 0.28, 0.14)
+			trunk.material_override = tr_m; add_child(trunk)
+			var leaf := MeshInstance3D.new()
+			var lm := SphereMesh.new(); lm.radius = 2.2 * sc; lm.height = 3.0 * sc; lm.radial_segments = 7
+			leaf.mesh = lm; leaf.position = Vector3(lx, 3.6 * sc, lz)
+			var lf_m := StandardMaterial3D.new(); lf_m.albedo_color = Color(0.16, 0.62, 0.26)
+			leaf.material_override = lf_m; add_child(leaf)
 
 func _spawn_squad() -> void:
 	_allies.clear()
