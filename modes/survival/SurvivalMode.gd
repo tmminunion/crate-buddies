@@ -7,6 +7,7 @@ const MapLoader = preload("res://scripts/MapLoader.gd")
 const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
+const ArenaEvents = preload("res://modes/survival/ArenaEvents.gd")
 
 signal exit_requested
 signal restart_requested
@@ -44,6 +45,13 @@ var _orbs: Array = []        # {node, pos, kind, life}
 var _spinners: Array = []    # Gangsing raksasa berputar di arena: {node, spin, pos, vel, hit_cd}
 var _drops: Array = []       # Supply Drop parasut: {node, chute, beam, pos, kind, falling, active}
 var _drop_cd: float = 1.6
+var _events: ArenaEvents = null      # ArenaEvents.gd: lingkaran dinamis, portal, efek
+var _rim_node: MeshInstance3D = null
+var _floor_col: Color = Color(0.24, 0.54, 0.26)
+var _arena_r: float = ARENA_RADIUS
+var _streak: int = 0
+var _streak_t: float = 0.0
+var _wave_mod: String = "normal"
 var _crowd_mmi: MultiMeshInstance3D = null
 var _crowd_base: Array = []
 var _crowd_t: float = 0.0
@@ -85,6 +93,9 @@ func start_mode(cfg: Dictionary) -> void:
 	_build_stadium_surround()
 	_spawn_spinners()
 	_spawn_squad()
+	_events = ArenaEvents.new()
+	add_child(_events)
+	_events.setup(self, ARENA_RADIUS, _rim_node, _floor_col, CORE_MAX_HP)
 	_setup_camera()
 	_build_hud()
 	_start_wave(1)
@@ -105,6 +116,7 @@ func _build_arena() -> void:
 		"floor": MapLoader.color(mdef["menu"]["ground"], Color(0.24, 0.54, 0.26)),
 		"ring": MapLoader.color(mdef["palette"].get("center", [0.20, 0.86, 1.0]), Color(0.20, 0.86, 1.0)),
 	}
+	_floor_col = th["floor"]
 	var floor_mi := MeshInstance3D.new()
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = ARENA_RADIUS + 2.0
@@ -134,6 +146,7 @@ func _build_arena() -> void:
 	rmat.emission_energy_multiplier = 1.4
 	rim.material_override = rmat
 	add_child(rim)
+	_rim_node = rim
 
 	# Inti Piala (Cup Core) di tengah arena
 	_core_node = Node3D.new()
@@ -164,21 +177,7 @@ func _build_arena() -> void:
 	crystal.material_override = cmat
 	_core_node.add_child(crystal)
 
-	# 4 Portal Spawn Musuh di 4 arah mata angin
-	var port_mat := StandardMaterial3D.new()
-	port_mat.albedo_color = Color(0.92, 0.20, 0.26)
-	port_mat.emission_enabled = true
-	port_mat.emission = Color(1.0, 0.22, 0.28)
-	port_mat.emission_energy_multiplier = 1.5
-	for a in [0.0, PI * 0.5, PI, PI * 1.5]:
-		var p_mi := MeshInstance3D.new()
-		var ptor := TorusMesh.new()
-		ptor.inner_radius = 1.4
-		ptor.outer_radius = 1.75
-		p_mi.mesh = ptor
-		p_mi.position = Vector3(cos(a) * (ARENA_RADIUS - 2.2), 0.3, sin(a) * (ARENA_RADIUS - 2.2))
-		p_mi.material_override = port_mat
-		add_child(p_mi)
+	# Portal spawn musuh dibangun oleh ArenaEvents.gd (hidup & ikut radius arena)
 
 func _spawn_squad() -> void:
 	_allies.clear()
@@ -376,7 +375,7 @@ func _spawn_parachute_drop() -> void:
 	var kinds: Array = ["plasma", "rocket", "health"]
 	for i in range(2):
 		var ang: float = randf() * TAU
-		var rad: float = randf_range(7.0, ARENA_RADIUS - 6.0)
+		var rad: float = randf_range(7.0, _arena_r - 6.0)
 		var kind: String = String(kinds[randi() % kinds.size()]) if i == 1 else ("plasma" if randf() < 0.58 else "rocket")
 		var start_pos := Vector3(cos(ang) * rad, 34.0, sin(ang) * rad)
 		var col: Color = Color(0.18, 0.96, 0.46) if kind == "health" else (Color(0.20, 0.92, 1.0) if kind == "plasma" else Color(1.0, 0.56, 0.14))
@@ -424,12 +423,30 @@ func _start_wave(w: int) -> void:
 	for a in _allies:
 		if float(a["hp"]) > 0.0:
 			a["hp"] = minf(float(a["max_hp"]), float(a["hp"]) + 65.0)
+	_wave_mod = "normal"
+	if w >= 3 and w % 3 != 0:
+		var mods: Array = ["horde", "armored", "ghost", "normal"]
+		_wave_mod = String(mods[randi() % mods.size()])
+	if _wave_mod == "horde":
+		_pending_spawns = int(roundf(float(_pending_spawns) * 1.4))
+	elif _wave_mod == "armored":
+		_pending_spawns = int(roundf(float(_pending_spawns) * 0.8))
+	var pat_name: String = ""
+	if _events != null:
+		pat_name = String(_events.on_wave(w, w % 3 == 0))
+	var mod_txt: String = ""
+	if _wave_mod == "horde":
+		mod_txt = " · GERUDUK STALKER!"
+	elif _wave_mod == "armored":
+		mod_txt = " · BRUTE BERLAPIS BAJA!"
+	elif _wave_mod == "ghost":
+		mod_txt = " · PASUKAN PHANTOM!"
 	if w % 3 == 0:
 		_spawn_enemy(true)
-		_show_banner("WAVE %d — BOSS MEGA WELDER MUNCUL!!" % w)
+		_show_banner("WAVE %d — BOSS MEGA WELDER! · %s" % [w, pat_name])
 		_play_sfx("explosion", 0.5)
 	else:
-		_show_banner("WAVE %d DIMULAI! BERTAHAN!" % w)
+		_show_banner("WAVE %d · %s%s" % [w, pat_name, mod_txt])
 		_play_sfx("build", 0.5)
 
 func _mat_monster(col: Color, emit: Color = Color(0, 0, 0), emit_e: float = 0.0, rough: float = 0.45, metal: float = 0.35) -> StandardMaterial3D:
@@ -558,21 +575,27 @@ func _build_monster_visual(root: Node3D, kind: String) -> Dictionary:
 
 func _spawn_enemy(is_boss: bool) -> void:
 	var ang: float = randf() * TAU
-	var pos := Vector3(cos(ang) * (ARENA_RADIUS - 2.4), 0.0, sin(ang) * (ARENA_RADIUS - 2.4))
+	var pos := Vector3(cos(ang) * (_arena_r - 2.4), 0.0, sin(ang) * (_arena_r - 2.4))
+	if _events != null:
+		pos = _events.pick_spawn()
 	var root := Node3D.new()
 	root.position = pos
 	add_child(root)
 
 	var kind: String = "boss"
 	if not is_boss:
-		var pool: Array = ["stalker", "brute", "phantom"]
-		kind = String(pool[randi() % pool.size()])
+		kind = _pick_kind()
 	var parts: Dictionary = _build_monster_visual(root, kind)
 
 	var diff_m: float = 0.85 if difficulty == "easy" else (1.22 if difficulty == "hard" else 1.0)
 	var base_hp: float = 280.0 + float(_wave) * 58.0 if is_boss else (36.0 + float(_wave) * 8.0 if kind == "stalker" else (62.0 + float(_wave) * 14.0 if kind == "brute" else 46.0 + float(_wave) * 10.0))
 	var base_spd: float = 4.5 if is_boss else (7.6 if kind == "stalker" else (4.9 if kind == "brute" else 6.1))
 	var hp: float = base_hp * diff_m
+	if not is_boss:
+		if _wave_mod == "armored":
+			hp *= 1.3
+		elif _wave_mod == "horde":
+			hp *= 0.8
 	_enemies.append({
 		"node": root,
 		"vis": parts["vis"],
@@ -588,6 +611,18 @@ func _spawn_enemy(is_boss: bool) -> void:
 		"is_boss": is_boss,
 		"atk_cd": 0.0,
 	})
+
+# jenis musuh dipilih menurut modifikator wave
+func _pick_kind() -> String:
+	var r: float = randf()
+	if _wave_mod == "horde":
+		return "stalker" if r < 0.72 else ("phantom" if r < 0.88 else "brute")
+	elif _wave_mod == "armored":
+		return "brute" if r < 0.65 else ("stalker" if r < 0.85 else "phantom")
+	elif _wave_mod == "ghost":
+		return "phantom" if r < 0.65 else ("stalker" if r < 0.85 else "brute")
+	var pool: Array = ["stalker", "brute", "phantom"]
+	return String(pool[randi() % pool.size()])
 
 func _spawn_bullet(pos: Vector3, dir: Vector3, dmg: float, is_ally: bool, is_rocket: bool = false) -> void:
 	var mi := MeshInstance3D.new()
@@ -641,16 +676,23 @@ func _process(delta: float) -> void:
 			var bounce: float = absf(sin(_crowd_t * 3.8 + float(ce["phase"]))) * 0.20
 			mm_c.set_instance_transform(ci, Transform3D(Basis(Vector3.UP, float(ce["yaw"])), bp + Vector3(0.0, bounce, 0.0)))
 
+	if _events != null:
+		_events.tick(delta)
+		_arena_r = _events.arena_r
+	_streak_t = maxf(0.0, _streak_t - delta)
+	if _streak_t <= 0.0:
+		_streak = 0
+
 	for sp in _spinners:
 		var spos: Vector3 = sp["pos"]
 		var svel: Vector3 = sp["vel"]
 		sp["hit_cd"] = maxf(0.0, float(sp["hit_cd"]) - delta)
 		spos += svel * delta
 		var r_sp: float = Vector2(spos.x, spos.z).length()
-		if r_sp > ARENA_RADIUS - 2.2:
+		if r_sp > _arena_r - 2.2:
 			var nrm := Vector3(spos.x / r_sp, 0.0, spos.z / r_sp)
 			svel = svel.bounce(nrm)
-			spos = nrm * (ARENA_RADIUS - 2.3)
+			spos = nrm * (_arena_r - 2.3)
 		elif r_sp < 3.8 and r_sp > 0.01:
 			var nrm2 := Vector3(spos.x / r_sp, 0.0, spos.z / r_sp)
 			svel = svel.bounce(nrm2)
@@ -861,12 +903,15 @@ func _process(delta: float) -> void:
 
 		# Batasi dalam arena
 		var r2: float = Vector2(pos.x, pos.z).length()
-		if r2 > ARENA_RADIUS - 1.2:
-			pos.x = pos.x / r2 * (ARENA_RADIUS - 1.2)
-			pos.z = pos.z / r2 * (ARENA_RADIUS - 1.2)
+		if r2 > _arena_r - 1.2:
+			pos.x = pos.x / r2 * (_arena_r - 1.2)
+			pos.z = pos.z / r2 * (_arena_r - 1.2)
+		var prev_pos: Vector3 = a["pos"]
+		var moved_spd: float = pos.distance_to(prev_pos) / maxf(delta, 0.0001)
 		a["pos"] = pos
 		var nd: Node3D = a["node"]
-		nd.position = pos
+		var bob: float = absf(sin(_crowd_t * 14.0 + float(_allies.find(a)))) * 0.14 if moved_spd > 1.5 else 0.0
+		nd.position = pos + Vector3(0.0, bob, 0.0)
 		nd.rotation.y = float(a["yaw"])
 
 	# Update Enemies
@@ -898,6 +943,14 @@ func _process(delta: float) -> void:
 					(tgt_ally["node"] as Node3D).visible = false
 			else:
 				_core_hp = maxf(0.0, _core_hp - float(e["dmg"]))
+		for e2 in _enemies:
+			if e2 == e:
+				continue
+			var op: Vector3 = e2["pos"]
+			var sep := Vector3(ep.x - op.x, 0.0, ep.z - op.z)
+			var sl: float = sep.length()
+			if sl < 1.3 and sl > 0.001:
+				ep += sep / sl * (1.3 - sl) * 0.5
 		e["pos"] = ep
 		var enode: Node3D = e["node"]
 		if dist > 0.1:
@@ -943,7 +996,11 @@ func _process(delta: float) -> void:
 					var rad: float = 2.0 if bool(e["is_boss"]) else 1.25
 					if Vector2(bpos.x - (e["pos"] as Vector3).x, bpos.z - (e["pos"] as Vector3).z).length() < rad:
 						e["hp"] = float(e["hp"]) - float(b["dmg"])
+						if _events != null:
+							_events.popup(e["pos"], "%d" % int(float(b["dmg"])), Color(1.0, 0.95, 0.4))
 						if bool(b.get("is_rocket", false)):
+							if _events != null:
+								_events.burst(bpos, false, Color(1.0, 0.56, 0.14))
 							for e2 in _enemies:
 								if e2 != e and bpos.distance_to(e2["pos"]) < 4.6:
 									e2["hp"] = float(e2["hp"]) - float(b["dmg"]) * 0.60
@@ -963,6 +1020,13 @@ func _process(delta: float) -> void:
 		if float(e["hp"]) <= 0.0:
 			var is_b: bool = bool(e["is_boss"])
 			_score += 250 if is_b else 40
+			_streak += 1
+			_streak_t = 3.0
+			if _streak >= 5 and _streak % 5 == 0:
+				_score += _streak * 4
+				_show_banner("COMBO x%d! +%d" % [_streak, _streak * 4])
+			if _events != null:
+				_events.burst(e["pos"], is_b, Color(1.0, 0.55, 0.16) if is_b else Color(1.0, 0.32, 0.28))
 			if is_b or randf() < 0.25:
 				_spawn_orb(e["pos"])
 			if is_instance_valid(e["node"]):
@@ -1001,6 +1065,10 @@ func _process(delta: float) -> void:
 	var cam_focus: Vector3 = player_entry["pos"] if float(player_entry["hp"]) > 0.0 else Vector3.ZERO
 	_cam.position = _cam.position.lerp(cam_focus + Vector3(0, 19.5, 16.5), minf(1.0, 6.0 * delta))
 	_cam.look_at(cam_focus + Vector3(0, 0.8, 0), Vector3.UP)
+	if _events != null:
+		var shk: float = _events.get_shake()
+		_cam.h_offset = randf_range(-shk, shk) * 0.6
+		_cam.v_offset = randf_range(-shk, shk) * 0.4
 
 	# Cek kalah (Core hancur atau seluruh skuad tumbang)
 	if _core_hp <= 0.0 or alive_allies == 0:
