@@ -38,6 +38,10 @@ var _occ: Dictionary = {}
 var _hills: Array = []
 var _lakes: Array = []
 var _vcol: PackedColorArray = PackedColorArray()
+var _vnorm: PackedVector3Array = PackedVector3Array()
+var _road_w: PackedFloat32Array = PackedFloat32Array()
+# true = bayangan halus (normal per titik, warna per titik); false = low-poly datar lama
+var smooth_shading: bool = true
 var _bases: Array = []
 var _roads: Array = []
 
@@ -105,6 +109,7 @@ func build(def: Dictionary) -> void:
 	_build_solid_and_astar()
 	_build_roads()
 	_build_vertex_colors()
+	_build_vertex_normals()
 
 func _raw_height(x: float, z: float) -> float:
 	var amp: float = float(cfg["amp"])
@@ -212,6 +217,8 @@ func _build_roads() -> void:
 	var w: int = n_x + 1
 	road.resize(w * (n_z + 1))
 	road.fill(0)
+	_road_w.resize(w * (n_z + 1))
+	_road_w.fill(0.0)
 	var pairs: Array = _roads
 	for pr in pairs:
 		var pa: Vector2 = base_xz(int(pr[0]))
@@ -246,8 +253,8 @@ func _build_roads() -> void:
 func _stamp_road(p: Vector2) -> void:
 	var cx: int = roundi((p.x + hx) / cell)
 	var cz: int = roundi((p.y + hz) / cell)
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
 			var ix: int = cx + dx
 			var iz: int = cz + dz
 			if ix < 0 or ix > n_x or iz < 0 or iz > n_z:
@@ -256,6 +263,9 @@ func _stamp_road(p: Vector2) -> void:
 			var vz: float = float(iz) * cell - hz
 			var d: float = Vector2(vx, vz).distance_to(p)
 			var idx: int = iz * (n_x + 1) + ix
+			var wv: float = 1.0 - smoothstep(1.0, 3.3, d)
+			if wv > _road_w[idx]:
+				_road_w[idx] = wv
 			if d < 1.5:
 				road[idx] = 1
 			elif d < 2.6 and road[idx] == 0:
@@ -301,12 +311,28 @@ func _build_vertex_colors() -> void:
 			var cd: float = sqrt(x * x + z * z)
 			if cd < 9.0:
 				col = col.lerp(centerc, clampf((9.0 - cd) / 3.0, 0.0, 0.8))
-			var rv: int = road[idx]
-			if rv == 1:
-				col = col.lerp(roadc, 0.82)
-			elif rv == 2:
-				col = col.lerp(roade, 0.5)
+			var rw: float = _road_w[idx]
+			if rw > 0.01:
+				col = col.lerp(roade, smoothstep(0.02, 0.45, rw) * 0.55)
+				col = col.lerp(roadc, smoothstep(0.32, 0.88, rw) * 0.84)
 			_vcol[idx] = col
+
+func _build_vertex_normals() -> void:
+	var w: int = n_x + 1
+	_vnorm.resize(w * (n_z + 1))
+	for iz in range(n_z + 1):
+		for ix in range(w):
+			var xl: int = maxi(ix - 1, 0)
+			var xr: int = mini(ix + 1, n_x)
+			var zl: int = maxi(iz - 1, 0)
+			var zr: int = mini(iz + 1, n_z)
+			var dx: float = heights[iz * w + xl] - heights[iz * w + xr]
+			var dz: float = heights[zl * w + ix] - heights[zr * w + ix]
+			var sx: float = float(xr - xl) * cell
+			var sz: float = float(zr - zl) * cell
+			# n = normalisasi(-dh/dx, 1, -dh/dz) dengan jarak sampel sebenarnya
+			var nv := Vector3(dx / sx, 1.0, dz / sz)
+			_vnorm[iz * w + ix] = nv.normalized()
 
 # ---------------------------------------------------------------- mesh
 func make_mesh() -> ArrayMesh:
@@ -329,12 +355,43 @@ func make_mesh() -> ArrayMesh:
 			var p10 := Vector3(x1, heights[i10], z0)
 			var p01 := Vector3(x0, heights[i01], z1)
 			var p11 := Vector3(x1, heights[i11], z1)
-			var ca: Color = (_vcol[i00] + _vcol[i10] + _vcol[i01]) / 3.0
-			var cb: Color = (_vcol[i10] + _vcol[i11] + _vcol[i01]) / 3.0
 			# diagonal p10-p01 (harus sama dengan height_at)
-			_add_tri(st, p00, p10, p01, ca, rock, ix * 31 + iz * 17)
-			_add_tri(st, p10, p11, p01, cb, rock, ix * 31 + iz * 17 + 7)
+			if smooth_shading:
+				_add_tri_smooth(st, p00, p10, p01, i00, i10, i01, rock)
+				_add_tri_smooth(st, p10, p11, p01, i10, i11, i01, rock)
+			else:
+				var ca: Color = (_vcol[i00] + _vcol[i10] + _vcol[i01]) / 3.0
+				var cb: Color = (_vcol[i10] + _vcol[i11] + _vcol[i01]) / 3.0
+				_add_tri(st, p00, p10, p01, ca, rock, ix * 31 + iz * 17)
+				_add_tri(st, p10, p11, p01, cb, rock, ix * 31 + iz * 17 + 7)
+	if smooth_shading:
+		st.index()
 	return st.commit()
+
+# segitiga berbayang halus: warna dan normal per titik (tanpa jitter acak per sisi)
+func _vertex_out_color(idx: int, rock: Color) -> Color:
+	var col: Color = _vcol[idx]
+	var ny: float = _vnorm[idx].y
+	if ny < 0.9:
+		col = col.lerp(rock, clampf((0.9 - ny) / 0.3, 0.0, 0.8))
+	col.a = 1.0
+	return col
+
+func _add_tri_smooth(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, ia: int, ib: int, ic: int, rock: Color) -> void:
+	var inv_w: float = 1.0 / maxf(hx * 2.0, 1.0)
+	var inv_h: float = 1.0 / maxf(hz * 2.0, 1.0)
+	st.set_uv(Vector2((a.x + hx) * inv_w, (a.z + hz) * inv_h))
+	st.set_color(_vertex_out_color(ia, rock))
+	st.set_normal(_vnorm[ia])
+	st.add_vertex(a)
+	st.set_uv(Vector2((b.x + hx) * inv_w, (b.z + hz) * inv_h))
+	st.set_color(_vertex_out_color(ib, rock))
+	st.set_normal(_vnorm[ib])
+	st.add_vertex(b)
+	st.set_uv(Vector2((c.x + hx) * inv_w, (c.z + hz) * inv_h))
+	st.set_color(_vertex_out_color(ic, rock))
+	st.set_normal(_vnorm[ic])
+	st.add_vertex(c)
 
 func _add_tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color, rock: Color, seed_i: int) -> void:
 	var n: Vector3 = (c - a).cross(b - a)

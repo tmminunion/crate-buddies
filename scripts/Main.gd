@@ -228,13 +228,16 @@ func _build_terrain(map_key: String) -> void:
 	outer.material_override = omat
 	_terrain_root.add_child(outer)
 
-	# permukaan tanah berbukit (low-poly, warna vertex)
+	# permukaan tanah berbukit halus (smooth normals + vertex color + detail organik)
 	var ground := MeshInstance3D.new()
 	ground.mesh = _terrain.make_mesh()
 	var gmat := StandardMaterial3D.new()
 	gmat.vertex_color_use_as_albedo = true
 	gmat.vertex_color_is_srgb = true
-	gmat.roughness = 0.92
+	gmat.albedo_texture = _make_terrain_detail_tex()
+	gmat.uv1_scale = Vector3(16.0, 12.0, 1.0)
+	gmat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	gmat.roughness = 0.90
 	gmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	ground.material_override = gmat
 	_terrain_root.add_child(ground)
