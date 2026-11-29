@@ -19,12 +19,15 @@ var blue_order_attack: bool = false
 var _crate_timer: float = 2.0
 var _crate_spawn_count: int = 0
 var _radar_timer: float = 0.0
+var _flag_phase: float = 0.0
 var _camera: Camera3D
 var _world_env: WorldEnvironment
+var _sun: DirectionalLight3D
 var _hud: Control
 var _sfx: Node
 var _arena_root: Node3D
 var _entities_root: Node3D
+var _flags: Array[Node3D] = []
 
 var _active_player: Node3D = null
 var _blue_pad: Node3D = null
@@ -50,21 +53,71 @@ func _ready() -> void:
 
 func _setup_environment() -> void:
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.32, 0.68, 0.96)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.85, 0.9, 1.0)
-	env.ambient_light_energy = 0.72
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.14, 0.48, 0.94)
+	sky_mat.sky_horizon_color = Color(0.62, 0.85, 1.0)
+	sky_mat.ground_bottom_color = Color(0.12, 0.32, 0.56)
+	sky_mat.ground_horizon_color = Color(0.55, 0.78, 0.95)
+	sky.sky_material = sky_mat
+
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.65
+	env.ambient_light_energy = 0.85
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_intensity = 0.45
+	env.glow_bloom = 0.12
+	env.glow_hdr_threshold = 1.15
 
 	_world_env = WorldEnvironment.new()
 	_world_env.environment = env
 	add_child(_world_env)
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52, 32, 0)
-	sun.light_energy = 1.25
-	sun.shadow_enabled = true
-	add_child(sun)
+	_sun = DirectionalLight3D.new()
+	_sun.rotation_degrees = Vector3(-52, 32, 0)
+	_sun.light_energy = 1.3
+	_sun.light_color = Color(1.0, 0.97, 0.9)
+	_sun.shadow_enabled = true
+	_sun.shadow_bias = 0.04
+	add_child(_sun)
+
+func _make_checker_texture(c1: Color, c2: Color, line_col: Color, tile_px: int = 32, add_rivets: bool = false) -> ImageTexture:
+	var sz := tile_px * 2
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for y in range(sz):
+		for x in range(sz):
+			var tx := x / tile_px
+			var ty := y / tile_px
+			var lx := x % tile_px
+			var ly := y % tile_px
+			var col := c1 if ((tx + ty) % 2 == 0) else c2
+			if lx == 0 or ly == 0:
+				col = col.lerp(line_col, 0.35)
+			elif add_rivets and ((lx == 4 or lx == tile_px - 5) and (ly == 4 or ly == tile_px - 5)):
+				col = line_col
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+func _make_road_texture(base_col: Color, border_col: Color, stripe_col: Color, hazard: bool = false) -> ImageTexture:
+	var sz := 64
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for y in range(sz):
+		for x in range(sz):
+			var col := base_col
+			if y < 6 or y >= sz - 6:
+				if hazard:
+					col = stripe_col if (((x + y) / 8) % 2 == 0) else border_col
+				else:
+					col = border_col if ((x / 8) % 2 == 0) else border_col.darkened(0.14)
+			elif y >= 30 and y <= 33 and (x % 16) < 9:
+				col = stripe_col
+			elif ((x + y * 3) % 11) == 0:
+				col = base_col.darkened(0.06)
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
 
 func _clear_node_children(node: Node) -> void:
 	for child in node.get_children():
@@ -72,106 +125,200 @@ func _clear_node_children(node: Node) -> void:
 
 func _build_arena(map_key: String) -> void:
 	_clear_node_children(_arena_root)
+	_flags.clear()
 
-	var sky_col := Color(0.32, 0.68, 0.96)
-	var ground_col := Color(0.18, 0.72, 0.22)
-	var road_col := Color(0.58, 0.52, 0.48)
-	var center_col := Color(0.75, 0.65, 0.3)
-	var wall_col := Color(0.35, 0.38, 0.44)
-	var pillar_col := Color(0.48, 0.46, 0.42)
+	var sky_top := Color(0.14, 0.48, 0.94)
+	var sky_hor := Color(0.62, 0.85, 1.0)
+	var sun_col := Color(1.0, 0.97, 0.9)
+	var g1 := Color(0.20, 0.72, 0.25)
+	var g2 := Color(0.16, 0.65, 0.21)
+	var gline := Color(0.10, 0.45, 0.14)
+	var road_base := Color(0.64, 0.56, 0.46)
+	var road_edge := Color(0.48, 0.44, 0.40)
+	var road_stripe := Color(0.86, 0.80, 0.68)
+	var center_col := Color(0.92, 0.78, 0.28)
+	var wall_col := Color(0.42, 0.46, 0.52)
+	var pillar_col := Color(0.55, 0.52, 0.46)
+	var hazard_road := false
+	var rivets := false
 
 	if map_key == "canyon":
-		sky_col = Color(0.95, 0.66, 0.42)
-		ground_col = Color(0.76, 0.44, 0.24)
-		road_col = Color(0.56, 0.34, 0.22)
-		center_col = Color(0.88, 0.62, 0.24)
-		wall_col = Color(0.46, 0.24, 0.16)
-		pillar_col = Color(0.62, 0.32, 0.18)
+		sky_top = Color(0.85, 0.42, 0.22)
+		sky_hor = Color(1.0, 0.78, 0.50)
+		sun_col = Color(1.0, 0.86, 0.68)
+		g1 = Color(0.80, 0.48, 0.26)
+		g2 = Color(0.73, 0.42, 0.22)
+		gline = Color(0.55, 0.28, 0.14)
+		road_base = Color(0.56, 0.34, 0.22)
+		road_edge = Color(0.42, 0.22, 0.14)
+		road_stripe = Color(0.88, 0.64, 0.34)
+		center_col = Color(0.94, 0.64, 0.22)
+		wall_col = Color(0.52, 0.26, 0.16)
+		pillar_col = Color(0.68, 0.36, 0.20)
 	elif map_key == "factory":
-		sky_col = Color(0.1, 0.14, 0.22)
-		ground_col = Color(0.24, 0.27, 0.32)
-		road_col = Color(0.16, 0.18, 0.22)
-		center_col = Color(0.92, 0.72, 0.12)
-		wall_col = Color(0.14, 0.16, 0.2)
-		pillar_col = Color(0.85, 0.62, 0.12)
+		sky_top = Color(0.06, 0.10, 0.18)
+		sky_hor = Color(0.16, 0.24, 0.36)
+		sun_col = Color(0.86, 0.92, 1.0)
+		g1 = Color(0.25, 0.28, 0.34)
+		g2 = Color(0.21, 0.24, 0.29)
+		gline = Color(0.12, 0.14, 0.18)
+		road_base = Color(0.15, 0.17, 0.21)
+		road_edge = Color(0.12, 0.12, 0.14)
+		road_stripe = Color(0.96, 0.76, 0.12)
+		center_col = Color(0.95, 0.74, 0.12)
+		wall_col = Color(0.16, 0.19, 0.24)
+		pillar_col = Color(0.88, 0.64, 0.12)
+		hazard_road = true
+		rivets = true
 
-	if _world_env != null and _world_env.environment != null:
-		_world_env.environment.background_color = sky_col
+	if _world_env != null and _world_env.environment != null and _world_env.environment.sky != null:
+		var sm := _world_env.environment.sky.sky_material as ProceduralSkyMaterial
+		if sm != null:
+			sm.sky_top_color = sky_top
+			sm.sky_horizon_color = sky_hor
+			sm.ground_horizon_color = sky_hor.darkened(0.15)
+			sm.ground_bottom_color = sky_top.darkened(0.35)
+	if _sun != null:
+		_sun.light_color = sun_col
 
+	# Surrounding sea / canyon floor / industrial pit backdrop
+	var outer := MeshInstance3D.new()
+	var oplane := PlaneMesh.new()
+	oplane.size = Vector2(180, 140)
+	outer.mesh = oplane
+	outer.position = Vector3(0, -1.6, 0)
+	var omat := StandardMaterial3D.new()
+	if map_key == "island":
+		omat.albedo_color = Color(0.08, 0.44, 0.78)
+		omat.roughness = 0.25
+		omat.metallic = 0.15
+	elif map_key == "canyon":
+		omat.albedo_color = Color(0.46, 0.22, 0.12)
+		omat.roughness = 0.95
+	else:
+		omat.albedo_color = Color(0.08, 0.10, 0.14)
+		omat.roughness = 0.8
+	outer.material_override = omat
+	_arena_root.add_child(outer)
+
+	# Main ground with crisp procedural tile texture
 	var ground_body := StaticBody3D.new()
 	var gcol := CollisionShape3D.new()
 	var gshape := BoxShape3D.new()
-	gshape.size = Vector3(46, 1, 32)
+	gshape.size = Vector3(46, 2.2, 32)
 	gcol.shape = gshape
-	gcol.position = Vector3(0, -0.5, 0)
+	gcol.position = Vector3(0, -1.1, 0)
 	ground_body.add_child(gcol)
 
 	var gmesh := MeshInstance3D.new()
 	var gbox := BoxMesh.new()
-	gbox.size = Vector3(46, 1, 32)
+	gbox.size = Vector3(46, 2.2, 32)
 	gmesh.mesh = gbox
-	gmesh.position = Vector3(0, -0.5, 0)
+	gmesh.position = Vector3(0, -1.1, 0)
 	var grass_mat := StandardMaterial3D.new()
-	grass_mat.albedo_color = ground_col
-	grass_mat.roughness = 0.85
+	grass_mat.albedo_texture = _make_checker_texture(g1, g2, gline, 32, rivets)
+	grass_mat.uv1_scale = Vector3(14, 10, 1)
+	grass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	grass_mat.roughness = 0.78 if not rivets else 0.5
+	grass_mat.metallic = 0.25 if rivets else 0.0
 	gmesh.material_override = grass_mat
 	ground_body.add_child(gmesh)
 	_arena_root.add_child(ground_body)
 
+	# Central textured lane
 	var road := MeshInstance3D.new()
 	var rbox := BoxMesh.new()
-	rbox.size = Vector3(38, 0.06, 6.5)
+	rbox.size = Vector3(38, 0.08, 6.6)
 	road.mesh = rbox
-	road.position = Vector3(0, 0.03, 0)
+	road.position = Vector3(0, 0.04, 0)
 	var road_mat := StandardMaterial3D.new()
-	road_mat.albedo_color = road_col
+	road_mat.albedo_texture = _make_road_texture(road_base, road_edge, road_stripe, hazard_road)
+	road_mat.uv1_scale = Vector3(10, 1, 1)
+	road_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	road_mat.roughness = 0.72
 	road.material_override = road_mat
 	_arena_root.add_child(road)
 
+	# Center drop zone platform + glowing target ring
 	var center_pad := MeshInstance3D.new()
 	var cbox := CylinderMesh.new()
 	cbox.top_radius = 3.2
-	cbox.bottom_radius = 3.6
-	cbox.height = 0.16
+	cbox.bottom_radius = 3.7
+	cbox.height = 0.22
 	center_pad.mesh = cbox
-	center_pad.position = Vector3(0, 0.08, 0)
+	center_pad.position = Vector3(0, 0.11, 0)
 	var cmat := StandardMaterial3D.new()
 	cmat.albedo_color = center_col
+	cmat.roughness = 0.55
 	center_pad.material_override = cmat
 	_arena_root.add_child(center_pad)
 
+	var center_ring := MeshInstance3D.new()
+	var crt := TorusMesh.new()
+	crt.inner_radius = 2.4
+	crt.outer_radius = 2.75
+	center_ring.mesh = crt
+	center_ring.position = Vector3(0, 0.24, 0)
+	var crmat := StandardMaterial3D.new()
+	crmat.albedo_color = Color(1.0, 0.9, 0.25)
+	crmat.emission_enabled = true
+	crmat.emission = Color(1.0, 0.78, 0.12)
+	crmat.emission_energy_multiplier = 1.2
+	center_ring.material_override = crmat
+	_arena_root.add_child(center_ring)
+
+	# 4 symmetrical tactical cover structures (stylized per map)
 	var pillar_mat := StandardMaterial3D.new()
 	pillar_mat.albedo_color = pillar_col
-	pillar_mat.roughness = 0.7
+	pillar_mat.roughness = 0.6
+	pillar_mat.metallic = 0.25 if map_key == "factory" else 0.0
+
+	var cap_mat := StandardMaterial3D.new()
+	cap_mat.albedo_color = wall_col.lightened(0.15)
+	cap_mat.roughness = 0.55
+
 	var cover_positions := [
-		Vector3(-6.0, 0.9, -8.5),
-		Vector3(6.0, 0.9, -8.5),
-		Vector3(-6.0, 0.9, 8.5),
-		Vector3(6.0, 0.9, 8.5),
+		Vector3(-6.0, 0.0, -8.5),
+		Vector3(6.0, 0.0, -8.5),
+		Vector3(-6.0, 0.0, 8.5),
+		Vector3(6.0, 0.0, 8.5),
 	]
 	for cp in cover_positions:
 		var obs := StaticBody3D.new()
 		obs.position = cp
 		var ocol := CollisionShape3D.new()
 		var oshape := BoxShape3D.new()
-		oshape.size = Vector3(2.4, 1.8, 2.4)
+		oshape.size = Vector3(2.4, 2.0, 2.4)
 		ocol.shape = oshape
+		ocol.position = Vector3(0, 1.0, 0)
 		obs.add_child(ocol)
+
 		var om := MeshInstance3D.new()
 		var ob := BoxMesh.new()
-		ob.size = Vector3(2.4, 1.8, 2.4)
+		ob.size = Vector3(2.4, 1.7, 2.4)
 		om.mesh = ob
+		om.position = Vector3(0, 0.85, 0)
 		om.material_override = pillar_mat
 		obs.add_child(om)
+
+		var cap := MeshInstance3D.new()
+		var cb := BoxMesh.new()
+		cb.size = Vector3(2.65, 0.28, 2.65)
+		cap.mesh = cb
+		cap.position = Vector3(0, 1.82, 0)
+		cap.material_override = cap_mat
+		obs.add_child(cap)
 		_arena_root.add_child(obs)
 
+	# Perimeter walls + corner watch posts
 	var wall_mat := StandardMaterial3D.new()
 	wall_mat.albedo_color = wall_col
+	wall_mat.roughness = 0.72
 	var borders := [
-		[Vector3(0, 0.6, -15.5), Vector3(45, 1.2, 1.2)],
-		[Vector3(0, 0.6, 15.5), Vector3(45, 1.2, 1.2)],
-		[Vector3(-22.5, 0.6, 0), Vector3(1.2, 1.2, 32)],
-		[Vector3(22.5, 0.6, 0), Vector3(1.2, 1.2, 32)],
+		[Vector3(0, 0.65, -15.5), Vector3(45, 1.3, 1.3)],
+		[Vector3(0, 0.65, 15.5), Vector3(45, 1.3, 1.3)],
+		[Vector3(-22.5, 0.65, 0), Vector3(1.3, 1.3, 32)],
+		[Vector3(22.5, 0.65, 0), Vector3(1.3, 1.3, 32)],
 	]
 	for b in borders:
 		var wm := MeshInstance3D.new()
@@ -182,6 +329,20 @@ func _build_arena(map_key: String) -> void:
 		wm.material_override = wall_mat
 		_arena_root.add_child(wm)
 
+	for cx in [-22.5, 22.5]:
+		for cz in [-15.5, 15.5]:
+			var post := MeshInstance3D.new()
+			var pb := BoxMesh.new()
+			pb.size = Vector3(2.1, 2.2, 2.1)
+			post.mesh = pb
+			post.position = Vector3(cx, 1.1, cz)
+			post.material_override = cap_mat
+			_arena_root.add_child(post)
+
+	# Decorative environmental props around arena perimeter
+	_build_map_props(map_key)
+
+	# Fortress Bases & Stacking Pads
 	_create_base_core(0, Vector3(-18.5, 0, 0))
 	_create_base_core(1, Vector3(18.5, 0, 0))
 
@@ -197,6 +358,107 @@ func _build_arena(map_key: String) -> void:
 	_red_pad.position = Vector3(13.5, 0, 0)
 	_arena_root.add_child(_red_pad)
 
+func _build_map_props(map_key: String) -> void:
+	var prop_spots := [
+		Vector3(-16.0, 0, -13.2), Vector3(-10.5, 0, -13.4), Vector3(0.0, 0, -13.6),
+		Vector3(10.5, 0, -13.4), Vector3(16.0, 0, -13.2),
+		Vector3(-16.0, 0, 13.2), Vector3(-10.5, 0, 13.4), Vector3(0.0, 0, 13.6),
+		Vector3(10.5, 0, 13.4), Vector3(16.0, 0, 13.2),
+	]
+
+	if map_key == "island":
+		var trunk_mat := StandardMaterial3D.new()
+		trunk_mat.albedo_color = Color(0.45, 0.27, 0.14)
+		var leaf_mat := StandardMaterial3D.new()
+		leaf_mat.albedo_color = Color(0.14, 0.62, 0.18)
+		var leaf_hi := StandardMaterial3D.new()
+		leaf_hi.albedo_color = Color(0.24, 0.78, 0.24)
+		for i in range(prop_spots.size()):
+			var p: Vector3 = prop_spots[i]
+			var tree := Node3D.new()
+			tree.position = p
+			var trunk := MeshInstance3D.new()
+			var tm := CylinderMesh.new()
+			tm.top_radius = 0.22
+			tm.bottom_radius = 0.32
+			tm.height = 1.6
+			trunk.mesh = tm
+			trunk.position = Vector3(0, 0.8, 0)
+			trunk.material_override = trunk_mat
+			tree.add_child(trunk)
+
+			var crown := MeshInstance3D.new()
+			var cm := SphereMesh.new()
+			cm.radius = 1.15
+			cm.height = 2.1
+			cm.radial_segments = 8
+			cm.rings = 5
+			crown.mesh = cm
+			crown.position = Vector3(0, 2.2, 0)
+			crown.material_override = leaf_mat if i % 2 == 0 else leaf_hi
+			tree.add_child(crown)
+			_arena_root.add_child(tree)
+	elif map_key == "canyon":
+		var rock_mat := StandardMaterial3D.new()
+		rock_mat.albedo_color = Color(0.62, 0.30, 0.16)
+		var cactus_mat := StandardMaterial3D.new()
+		cactus_mat.albedo_color = Color(0.20, 0.58, 0.26)
+		for i in range(prop_spots.size()):
+			var p: Vector3 = prop_spots[i]
+			if i % 2 == 0:
+				var spire := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.45
+				cm.bottom_radius = 1.15
+				cm.height = 2.6
+				cm.radial_segments = 7
+				spire.mesh = cm
+				spire.position = p + Vector3(0, 1.3, 0)
+				spire.material_override = rock_mat
+				_arena_root.add_child(spire)
+			else:
+				var cac := MeshInstance3D.new()
+				var ccm := CylinderMesh.new()
+				ccm.top_radius = 0.24
+				ccm.bottom_radius = 0.26
+				ccm.height = 1.9
+				ccm.radial_segments = 8
+				cac.mesh = ccm
+				cac.position = p + Vector3(0, 0.95, 0)
+				cac.material_override = cactus_mat
+				_arena_root.add_child(cac)
+	else:
+		var cont_mat1 := StandardMaterial3D.new()
+		cont_mat1.albedo_color = Color(0.18, 0.44, 0.68)
+		cont_mat1.metallic = 0.45
+		var cont_mat2 := StandardMaterial3D.new()
+		cont_mat2.albedo_color = Color(0.86, 0.48, 0.12)
+		cont_mat2.metallic = 0.45
+		var beacon_mat := StandardMaterial3D.new()
+		beacon_mat.albedo_color = Color(0.0, 0.92, 1.0)
+		beacon_mat.emission_enabled = true
+		beacon_mat.emission = Color(0.0, 0.92, 1.0)
+		beacon_mat.emission_energy_multiplier = 2.0
+		for i in range(prop_spots.size()):
+			var p: Vector3 = prop_spots[i]
+			var box := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(2.4, 1.5, 1.3)
+			box.mesh = bm
+			box.position = p + Vector3(0, 0.75, 0)
+			box.material_override = cont_mat1 if i % 2 == 0 else cont_mat2
+			_arena_root.add_child(box)
+
+			var light_cap := MeshInstance3D.new()
+			var lm := CylinderMesh.new()
+			lm.top_radius = 0.2
+			lm.bottom_radius = 0.2
+			lm.height = 0.24
+			light_cap.mesh = lm
+			light_cap.position = p + Vector3(0, 1.62, 0)
+			light_cap.material_override = beacon_mat
+			_arena_root.add_child(light_cap)
+
 func _create_base_core(team_id: int, pos: Vector3) -> void:
 	var base := Node3D.new()
 	base.position = pos
@@ -204,33 +466,95 @@ func _create_base_core(team_id: int, pos: Vector3) -> void:
 	base.add_to_group("bases")
 
 	var col := Color(0.12, 0.52, 1.0) if team_id == 0 else Color(0.95, 0.2, 0.2)
+	var dark_col := col.darkened(0.35)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
-	mat.roughness = 0.4
+	mat.roughness = 0.42
+	mat.metallic = 0.15
 
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = dark_col
+	trim_mat.roughness = 0.55
+
+	var core_mat := StandardMaterial3D.new()
+	core_mat.albedo_color = Color(0.1, 0.95, 1.0) if team_id == 0 else Color(1.0, 0.55, 0.15)
+	core_mat.emission_enabled = true
+	core_mat.emission = core_mat.albedo_color
+	core_mat.emission_energy_multiplier = 2.2
+
+	# Lower fortified plinth
+	var plinth := MeshInstance3D.new()
+	var pb := BoxMesh.new()
+	pb.size = Vector3(3.9, 1.1, 5.2)
+	plinth.mesh = pb
+	plinth.position = Vector3(0, 0.55, 0)
+	plinth.material_override = trim_mat
+	base.add_child(plinth)
+
+	# Main citadel tower
 	var tower := MeshInstance3D.new()
 	var tbox := BoxMesh.new()
-	tbox.size = Vector3(3.2, 3.6, 4.4)
+	tbox.size = Vector3(3.1, 3.2, 4.2)
 	tower.mesh = tbox
-	tower.position = Vector3(0, 1.8, 0)
+	tower.position = Vector3(0, 2.5, 0)
 	tower.material_override = mat
 	base.add_child(tower)
 
-	var roof := MeshInstance3D.new()
-	var rmesh := CylinderMesh.new()
-	rmesh.top_radius = 0.2
-	rmesh.bottom_radius = 2.0
-	rmesh.height = 1.6
-	roof.mesh = rmesh
-	roof.position = Vector3(0, 4.4, 0)
-	var roof_mat := StandardMaterial3D.new()
-	roof_mat.albedo_color = Color(0.95, 0.82, 0.18) if team_id == 0 else Color(0.22, 0.22, 0.28)
-	roof.material_override = roof_mat
-	base.add_child(roof)
+	# Battlements / crenellations on fortress roof
+	for bx in [-1.25, 0.0, 1.25]:
+		for bz in [-1.8, 1.8]:
+			var merlon := MeshInstance3D.new()
+			var mb := BoxMesh.new()
+			mb.size = Vector3(0.65, 0.65, 0.65)
+			merlon.mesh = mb
+			merlon.position = Vector3(bx, 4.35, bz)
+			merlon.material_override = trim_mat
+			base.add_child(merlon)
+
+	# Glowing energy crystal on arena-facing side
+	var crystal := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.45, 1.4, 1.4)
+	crystal.mesh = cm
+	crystal.position = Vector3(1.55 if team_id == 0 else -1.55, 2.4, 0)
+	crystal.rotation.x = PI * 0.25
+	crystal.material_override = core_mat
+	base.add_child(crystal)
+
+	# Tall flagpole + animated waving team flag
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.08
+	pm.bottom_radius = 0.1
+	pm.height = 3.2
+	pole.mesh = pm
+	pole.position = Vector3(0, 5.5, 0)
+	var pole_mat := StandardMaterial3D.new()
+	pole_mat.albedo_color = Color(0.85, 0.88, 0.92)
+	pole_mat.metallic = 0.7
+	pole.material_override = pole_mat
+	base.add_child(pole)
+
+	var flag_pivot := Node3D.new()
+	flag_pivot.position = Vector3(0, 6.65, 0)
+	var flag := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(2.1, 1.15, 0.08)
+	flag.mesh = fm
+	flag.position = Vector3(1.05 if team_id == 0 else -1.05, 0, 0)
+	var fmat := StandardMaterial3D.new()
+	fmat.albedo_color = col
+	fmat.emission_enabled = true
+	fmat.emission = col
+	fmat.emission_energy_multiplier = 0.35
+	flag.material_override = fmat
+	flag_pivot.add_child(flag)
+	base.add_child(flag_pivot)
+	_flags.append(flag_pivot)
 
 	var lbl := Label3D.new()
 	lbl.text = "MARKAS BIRU" if team_id == 0 else "MARKAS MERAH"
-	lbl.position = Vector3(0, 5.8, 0)
+	lbl.position = Vector3(0, 7.8, 0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 48
 	lbl.outline_size = 10
@@ -328,6 +652,11 @@ func _spawn_crate(force_golden: bool = false) -> void:
 		crate.global_position = Vector3(rx, 14.0, rz)
 
 func _process(delta: float) -> void:
+	_flag_phase += delta * 3.2
+	for i in range(_flags.size()):
+		if is_instance_valid(_flags[i]):
+			_flags[i].rotation.y = sin(_flag_phase + i * 1.4) * 0.24
+
 	if _shake_strength > 0.01:
 		_shake_strength = lerpf(_shake_strength, 0.0, 9.0 * delta)
 	else:
@@ -467,7 +796,7 @@ func damage_base(team_id: int, amount: float) -> void:
 		return
 	add_camera_shake(0.32)
 	play_sfx("explosion", -2.0)
-	var base_pos := Vector3(-18.5, 4.5, 0) if team_id == 0 else Vector3(18.5, 4.5, 0)
+	var base_pos := Vector3(-18.5, 5.2, 0) if team_id == 0 else Vector3(18.5, 5.2, 0)
 	spawn_damage_popup(base_pos, int(roundf(amount)), Color(1.0, 0.55, 0.15))
 
 	if team_id == 0:

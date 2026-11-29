@@ -1,5 +1,8 @@
 extends Node3D
 
+const CrateModel: PackedScene = preload("res://assets/models/crate.glb")
+const CrateGoldModel: PackedScene = preload("res://assets/models/crate_gold.glb")
+
 var is_carried: bool = false
 var is_on_pad: bool = false
 var is_golden: bool = false
@@ -8,7 +11,8 @@ var pad_owner: Node3D = null
 var velocity: Vector3 = Vector3.ZERO
 var is_falling: bool = true
 
-var _mesh: MeshInstance3D
+var _visual_root: Node3D
+var _aura_ring: MeshInstance3D
 var _spin_phase: float = 0.0
 
 func _ready() -> void:
@@ -16,45 +20,70 @@ func _ready() -> void:
 	_build_visual()
 
 func _build_visual() -> void:
-	_mesh = MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(1.15, 1.15, 1.15) if is_golden else Vector3(1.1, 1.1, 1.1)
-	_mesh.mesh = box
-	_mesh.position = Vector3(0, 0.55, 0)
+	_visual_root = Node3D.new()
+	add_child(_visual_root)
 
-	var mat := StandardMaterial3D.new()
-	if is_golden:
-		mat.albedo_color = Color(1.0, 0.86, 0.15)
-		mat.metallic = 0.65
-		mat.roughness = 0.25
-		mat.emission_enabled = true
-		mat.emission = Color(1.0, 0.72, 0.08)
-		mat.emission_energy_multiplier = 1.1
+	var scene: PackedScene = CrateGoldModel if is_golden else CrateModel
+	if scene != null:
+		var inst := scene.instantiate()
+		_visual_root.add_child(inst)
+		if is_golden:
+			_apply_gold_glow(inst)
 	else:
-		mat.albedo_color = Color(0.96, 0.76, 0.14)
-		mat.roughness = 0.55
-		mat.metallic = 0.08
-	_mesh.material_override = mat
-	add_child(_mesh)
+		# Fallback procedural crate
+		var mesh := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = Vector3(1.1, 1.1, 1.1)
+		mesh.mesh = box
+		mesh.position = Vector3(0, 0.55, 0)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(1.0, 0.86, 0.15) if is_golden else Color(0.92, 0.68, 0.22)
+		mesh.material_override = mat
+		_visual_root.add_child(mesh)
 
-	var band_mat := StandardMaterial3D.new()
-	band_mat.albedo_color = Color(1.0, 0.98, 0.75) if is_golden else Color(0.45, 0.25, 0.08)
-	band_mat.roughness = 0.35 if is_golden else 0.8
+	if is_golden:
+		_aura_ring = MeshInstance3D.new()
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.72
+		torus.outer_radius = 0.88
+		_aura_ring.mesh = torus
+		_aura_ring.position = Vector3(0, 0.08, 0)
+		var amat := StandardMaterial3D.new()
+		amat.albedo_color = Color(1.0, 0.85, 0.15, 0.85)
+		amat.emission_enabled = true
+		amat.emission = Color(1.0, 0.78, 0.1)
+		amat.emission_energy_multiplier = 1.8
+		amat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_aura_ring.material_override = amat
+		add_child(_aura_ring)
 
-	for axis_rot in [0.0, PI * 0.5]:
-		var band := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(1.18, 0.22, 1.18) if is_golden else Vector3(1.14, 0.22, 1.14)
-		band.mesh = bm
-		band.position = Vector3(0, 0.55, 0)
-		band.rotation.y = axis_rot
-		band.material_override = band_mat
-		add_child(band)
+func _apply_gold_glow(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			for s in range(mi.mesh.get_surface_count()):
+				var src_mat := mi.mesh.surface_get_material(s)
+				if src_mat is StandardMaterial3D and src_mat.resource_name.contains("CrateWood"):
+					var dup := src_mat.duplicate() as StandardMaterial3D
+					dup.emission_enabled = true
+					dup.emission = Color(1.0, 0.75, 0.12)
+					dup.emission_energy_multiplier = 0.65
+					mi.set_surface_override_material(s, dup)
+	for child in node.get_children():
+		_apply_gold_glow(child)
 
 func _physics_process(delta: float) -> void:
-	if is_golden and not is_carried and not is_on_pad:
-		_spin_phase += delta * 2.2
-		rotation.y = _spin_phase
+	if is_golden:
+		_spin_phase += delta * 2.4
+		if not is_carried and not is_on_pad:
+			_visual_root.rotation.y = _spin_phase
+			_visual_root.position.y = absf(sin(_spin_phase * 1.5)) * 0.16
+		else:
+			_visual_root.position.y = 0.0
+		if _aura_ring != null:
+			_aura_ring.visible = (not is_carried and not is_falling)
+			var pulse := 1.0 + sin(_spin_phase * 3.0) * 0.12
+			_aura_ring.scale = Vector3(pulse, 1.0, pulse)
 
 	if is_carried:
 		return
@@ -79,6 +108,9 @@ func pick_up(by_unit: Node3D) -> void:
 	is_falling = false
 	velocity = Vector3.ZERO
 	carrier = by_unit
+	if _visual_root != null:
+		_visual_root.rotation.y = 0.0
+		_visual_root.position.y = 0.0
 
 func drop_or_throw(drop_pos: Vector3, throw_vel: Vector3) -> void:
 	is_carried = false

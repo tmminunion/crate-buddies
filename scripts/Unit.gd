@@ -1,6 +1,9 @@
 extends CharacterBody3D
 
 const ProjectileScript = preload("res://scripts/Projectile.gd")
+const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
+const BazookaModel: PackedScene = preload("res://assets/models/bazooka.glb")
+const MiniTankModel: PackedScene = preload("res://assets/models/mini_tank.glb")
 
 var team: int = 0 # 0 = Blue (Player), 1 = Red (Enemy)
 var is_player_controlled: bool = false
@@ -21,18 +24,49 @@ var _knockback: Vector3 = Vector3.ZERO
 var _ai_timer: float = 0.0
 var _ai_wander_dir: Vector3 = Vector3.ZERO
 var _bob_phase: float = 0.0
+var _recoil_timer: float = 0.0
 
 var _body_root: Node3D
 var _soldier_group: Node3D
 var _tank_group: Node3D
-var _weapon_mesh: MeshInstance3D
+var _weapon_holder: Node3D
+var _pistol_mesh: MeshInstance3D
+var _bazooka_node: Node3D
 var _select_ring: MeshInstance3D
 var _hp_bar_fill: MeshInstance3D
+
+# GLB bone/pivot references for procedural limb animation
+var _leg_l: Node3D = null
+var _leg_r: Node3D = null
+var _arm_l: Node3D = null
+var _arm_r: Node3D = null
+var _head_node: Node3D = null
+var _tank_barrel: Node3D = null
 
 func _ready() -> void:
 	add_to_group("units")
 	_build_visual()
 	_update_visual_state()
+
+func _apply_team_materials(root: Node, team_col: Color, plate_col: Color) -> void:
+	if root is MeshInstance3D:
+		var mi := root as MeshInstance3D
+		if mi.mesh != null:
+			for s in range(mi.mesh.get_surface_count()):
+				var m := mi.mesh.surface_get_material(s)
+				if m == null:
+					continue
+				var mname := m.resource_name
+				if mname.contains("TeamColor"):
+					var dup := (m.duplicate() as StandardMaterial3D) if (m is StandardMaterial3D) else StandardMaterial3D.new()
+					dup.albedo_color = team_col
+					mi.set_surface_override_material(s, dup)
+				elif mname.contains("Plate"):
+					var dup2 := (m.duplicate() as StandardMaterial3D) if (m is StandardMaterial3D) else StandardMaterial3D.new()
+					dup2.albedo_color = plate_col
+					mi.set_surface_override_material(s, dup2)
+	for child in root.get_children():
+		_apply_team_materials(child, team_col, plate_col)
 
 func _build_visual() -> void:
 	var col_shape := CollisionShape3D.new()
@@ -46,190 +80,125 @@ func _build_visual() -> void:
 	_body_root = Node3D.new()
 	add_child(_body_root)
 
-	_soldier_group = Node3D.new()
-	_body_root.add_child(_soldier_group)
-
-	var team_col := Color(0.15, 0.55, 1.0) if team == 0 else Color(0.95, 0.22, 0.22)
-	var accent_col := Color(0.95, 0.85, 0.2) if team == 0 else Color(0.18, 0.18, 0.22)
-
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = team_col
-	body_mat.roughness = 0.45
-
+	var team_col := Color(0.14, 0.54, 1.0) if team == 0 else Color(0.95, 0.20, 0.20)
+	var plate_col := Color(0.08, 0.30, 0.64) if team == 0 else Color(0.58, 0.10, 0.12)
 	var dark_mat := StandardMaterial3D.new()
 	dark_mat.albedo_color = Color(0.12, 0.14, 0.18)
 
-	var visor_mat := StandardMaterial3D.new()
-	visor_mat.albedo_color = Color(0.96, 0.96, 0.98)
+	# 1. Soldier 3D Model (Blender GLB)
+	_soldier_group = Node3D.new()
+	_body_root.add_child(_soldier_group)
 
-	var torso := MeshInstance3D.new()
-	var tm := CylinderMesh.new()
-	tm.top_radius = 0.48
-	tm.bottom_radius = 0.52
-	tm.height = 1.15
-	torso.mesh = tm
-	torso.position = Vector3(0, 0.8, 0)
-	torso.material_override = body_mat
-	_soldier_group.add_child(torso)
+	if BuddyModel != null:
+		var buddy_inst := BuddyModel.instantiate()
+		_apply_team_materials(buddy_inst, team_col, plate_col)
+		_soldier_group.add_child(buddy_inst)
+		_leg_l = buddy_inst.find_child("LegL", true, false) as Node3D
+		_leg_r = buddy_inst.find_child("LegR", true, false) as Node3D
+		_arm_l = buddy_inst.find_child("ArmL", true, false) as Node3D
+		_arm_r = buddy_inst.find_child("ArmR", true, false) as Node3D
+		_head_node = buddy_inst.find_child("Head", true, false) as Node3D
 
-	var head := MeshInstance3D.new()
-	var hm := SphereMesh.new()
-	hm.radius = 0.48
-	hm.height = 0.92
-	head.mesh = hm
-	head.position = Vector3(0, 1.38, 0)
-	head.material_override = body_mat
-	_soldier_group.add_child(head)
+	# Weapon holder on right shoulder/hand
+	_weapon_holder = Node3D.new()
+	_weapon_holder.position = Vector3(0.54, 1.12, -0.18)
+	_soldier_group.add_child(_weapon_holder)
 
-	var visor := MeshInstance3D.new()
-	var vm := BoxMesh.new()
-	vm.size = Vector3(0.62, 0.24, 0.18)
-	visor.mesh = vm
-	visor.position = Vector3(0, 1.38, -0.42)
-	visor.material_override = dark_mat
-	_soldier_group.add_child(visor)
+	if BazookaModel != null:
+		_bazooka_node = BazookaModel.instantiate()
+		_bazooka_node.scale = Vector3(0.88, 0.88, 0.88)
+		_bazooka_node.visible = false
+		_weapon_holder.add_child(_bazooka_node)
 
-	for ex in [-0.15, 0.15]:
-		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = 0.06
-		em.height = 0.12
-		eye.mesh = em
-		eye.position = Vector3(ex, 1.39, -0.51)
-		eye.material_override = visor_mat
-		_soldier_group.add_child(eye)
+	# Stylized sci-fi pistol mesh for 1-crate weapon
+	_pistol_mesh = MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.18, 0.20, 0.62)
+	_pistol_mesh.mesh = pm
+	_pistol_mesh.position = Vector3(0.0, -0.12, -0.25)
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.22, 0.26, 0.34)
+	pmat.metallic = 0.65
+	pmat.roughness = 0.3
+	_pistol_mesh.material_override = pmat
+	var muzzle_tip := MeshInstance3D.new()
+	var mtm := CylinderMesh.new()
+	mtm.top_radius = 0.08
+	mtm.bottom_radius = 0.08
+	mtm.height = 0.16
+	muzzle_tip.mesh = mtm
+	muzzle_tip.rotation.x = PI * 0.5
+	muzzle_tip.position = Vector3(0, 0.02, -0.34)
+	var tip_mat := StandardMaterial3D.new()
+	tip_mat.albedo_color = Color(0.0, 0.88, 1.0) if team == 0 else Color(1.0, 0.45, 0.15)
+	tip_mat.emission_enabled = true
+	tip_mat.emission = tip_mat.albedo_color
+	tip_mat.emission_energy_multiplier = 1.4
+	muzzle_tip.material_override = tip_mat
+	_pistol_mesh.add_child(muzzle_tip)
+	_pistol_mesh.visible = false
+	_weapon_holder.add_child(_pistol_mesh)
 
-	var belt := MeshInstance3D.new()
-	var blm := CylinderMesh.new()
-	blm.top_radius = 0.53
-	blm.bottom_radius = 0.53
-	blm.height = 0.16
-	belt.mesh = blm
-	belt.position = Vector3(0, 0.68, 0)
-	var belt_mat := StandardMaterial3D.new()
-	belt_mat.albedo_color = accent_col
-	belt.material_override = belt_mat
-	_soldier_group.add_child(belt)
-
-	for fx in [-0.22, 0.22]:
-		var foot := MeshInstance3D.new()
-		var fm := BoxMesh.new()
-		fm.size = Vector3(0.28, 0.22, 0.42)
-		foot.mesh = fm
-		foot.position = Vector3(fx, 0.12, -0.05)
-		foot.material_override = dark_mat
-		_soldier_group.add_child(foot)
-
-	_weapon_mesh = MeshInstance3D.new()
-	var wm := BoxMesh.new()
-	wm.size = Vector3(0.24, 0.24, 1.05)
-	_weapon_mesh.mesh = wm
-	_weapon_mesh.position = Vector3(0.58, 0.95, -0.35)
-	var wmat := StandardMaterial3D.new()
-	wmat.albedo_color = Color(0.92, 0.18, 0.15)
-	_weapon_mesh.material_override = wmat
-	_weapon_mesh.visible = false
-	_soldier_group.add_child(_weapon_mesh)
-
-	# Mini Tank 3D Vehicle Mesh
+	# 2. Mini Tank 3D Model (Blender GLB)
 	_tank_group = Node3D.new()
 	_tank_group.visible = false
 	_body_root.add_child(_tank_group)
 
-	var hull_mat := StandardMaterial3D.new()
-	hull_mat.albedo_color = team_col.darkened(0.15)
-	hull_mat.metallic = 0.35
-	hull_mat.roughness = 0.4
+	if MiniTankModel != null:
+		var tank_inst := MiniTankModel.instantiate()
+		_apply_team_materials(tank_inst, team_col, plate_col)
+		_tank_group.add_child(tank_inst)
+		_tank_barrel = tank_inst.find_child("Barrel", true, false) as Node3D
 
-	var tread_mat := StandardMaterial3D.new()
-	tread_mat.albedo_color = Color(0.14, 0.15, 0.18)
-	tread_mat.roughness = 0.85
+	# 3. Ground shadow disc for crisp visual grounding
+	var shadow := MeshInstance3D.new()
+	var smesh := CylinderMesh.new()
+	smesh.top_radius = 0.65
+	smesh.bottom_radius = 0.65
+	smesh.height = 0.02
+	shadow.mesh = smesh
+	shadow.position = Vector3(0, 0.02, 0)
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.0, 0.0, 0.0, 0.34)
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shadow.material_override = smat
+	add_child(shadow)
 
-	var gold_mat := StandardMaterial3D.new()
-	gold_mat.albedo_color = Color(0.98, 0.8, 0.18)
-	gold_mat.metallic = 0.5
-
-	for tx in [-0.88, 0.88]:
-		var tread := MeshInstance3D.new()
-		var trb := BoxMesh.new()
-		trb.size = Vector3(0.42, 0.55, 2.25)
-		tread.mesh = trb
-		tread.position = Vector3(tx, 0.28, 0)
-		tread.material_override = tread_mat
-		_tank_group.add_child(tread)
-
-	var hull := MeshInstance3D.new()
-	var hb := BoxMesh.new()
-	hb.size = Vector3(1.55, 0.68, 2.05)
-	hull.mesh = hb
-	hull.position = Vector3(0, 0.56, 0)
-	hull.material_override = hull_mat
-	_tank_group.add_child(hull)
-
-	var turret := MeshInstance3D.new()
-	var turm := CylinderMesh.new()
-	turm.top_radius = 0.62
-	turm.bottom_radius = 0.72
-	turm.height = 0.55
-	turret.mesh = turm
-	turret.position = Vector3(0, 1.15, 0.05)
-	turret.material_override = body_mat
-	_tank_group.add_child(turret)
-
-	var barrel := MeshInstance3D.new()
-	var barm := CylinderMesh.new()
-	barm.top_radius = 0.14
-	barm.bottom_radius = 0.18
-	barm.height = 1.65
-	barrel.mesh = barm
-	barrel.rotation.x = PI * 0.5
-	barrel.position = Vector3(0, 1.18, -1.1)
-	barrel.material_override = dark_mat
-	_tank_group.add_child(barrel)
-
-	var muzzle := MeshInstance3D.new()
-	var mzm := CylinderMesh.new()
-	mzm.top_radius = 0.2
-	mzm.bottom_radius = 0.2
-	mzm.height = 0.22
-	muzzle.mesh = mzm
-	muzzle.rotation.x = PI * 0.5
-	muzzle.position = Vector3(0, 1.18, -1.9)
-	muzzle.material_override = gold_mat
-	_tank_group.add_child(muzzle)
-
+	# 4. Active player glowing selection ring
 	_select_ring = MeshInstance3D.new()
 	var ring := TorusMesh.new()
-	ring.inner_radius = 0.62
-	ring.outer_radius = 0.82
+	ring.inner_radius = 0.68
+	ring.outer_radius = 0.86
 	_select_ring.mesh = ring
 	_select_ring.position = Vector3(0, 0.06, 0)
 	var rmat := StandardMaterial3D.new()
 	rmat.albedo_color = Color(0.0, 0.95, 1.0)
 	rmat.emission_enabled = true
 	rmat.emission = Color(0.0, 0.95, 1.0)
-	rmat.emission_energy_multiplier = 1.6
+	rmat.emission_energy_multiplier = 1.8
 	_select_ring.material_override = rmat
 	add_child(_select_ring)
 
+	# 5. Overhead HP bar
 	var hp_bg := MeshInstance3D.new()
 	var bgm := BoxMesh.new()
-	bgm.size = Vector3(1.2, 0.13, 0.08)
+	bgm.size = Vector3(1.24, 0.14, 0.08)
 	hp_bg.mesh = bgm
-	hp_bg.position = Vector3(0, 2.35, 0)
+	hp_bg.position = Vector3(0, 2.55, 0)
 	hp_bg.material_override = dark_mat
 	add_child(hp_bg)
 
 	_hp_bar_fill = MeshInstance3D.new()
 	var fbm := BoxMesh.new()
-	fbm.size = Vector3(1.14, 0.15, 0.1)
+	fbm.size = Vector3(1.18, 0.16, 0.1)
 	_hp_bar_fill.mesh = fbm
-	_hp_bar_fill.position = Vector3(0, 2.35, 0)
+	_hp_bar_fill.position = Vector3(0, 2.55, 0)
 	var hp_mat := StandardMaterial3D.new()
 	hp_mat.albedo_color = Color(0.15, 0.95, 0.45) if team == 0 else Color(1.0, 0.3, 0.25)
 	hp_mat.emission_enabled = true
 	hp_mat.emission = hp_mat.albedo_color
-	hp_mat.emission_energy_multiplier = 0.8
+	hp_mat.emission_energy_multiplier = 0.85
 	_hp_bar_fill.material_override = hp_mat
 	add_child(_hp_bar_fill)
 
@@ -260,29 +229,72 @@ func equip_weapon(kind: String) -> void:
 func _update_visual_state() -> void:
 	if _select_ring != null:
 		_select_ring.visible = is_player_controlled
-		var rscale := 1.45 if is_tank else 1.0
+		var rscale := 1.55 if is_tank else 1.0
 		_select_ring.scale = Vector3(rscale, 1.0, rscale)
 	if _tank_group != null:
 		_tank_group.visible = is_tank
 	if _soldier_group != null:
-		_soldier_group.position.y = 0.65 if is_tank else 0.0
-		_soldier_group.scale = Vector3(0.72, 0.72, 0.72) if is_tank else Vector3.ONE
-	if _weapon_mesh != null:
-		_weapon_mesh.visible = (not is_tank and weapon != "none" and carried_crate == null)
-		var mat := _weapon_mesh.material_override as StandardMaterial3D
-		if mat != null:
-			if weapon == "pistol":
-				mat.albedo_color = Color(0.85, 0.85, 0.9)
-				_weapon_mesh.scale = Vector3(0.7, 0.7, 0.65)
-			elif weapon == "bazooka":
-				mat.albedo_color = Color(0.95, 0.2, 0.15)
-				_weapon_mesh.scale = Vector3(1.15, 1.15, 1.25)
-			elif weapon == "heavy":
-				mat.albedo_color = Color(1.0, 0.78, 0.1)
-				_weapon_mesh.scale = Vector3(1.3, 1.3, 1.35)
+		# Pilot peeks out of tank hatch when driving Mini Tank
+		_soldier_group.position = Vector3(-0.22, 0.72, 0.25) if is_tank else Vector3.ZERO
+		_soldier_group.scale = Vector3(0.62, 0.62, 0.62) if is_tank else Vector3.ONE
+
+	var show_weapon := (not is_tank and weapon != "none" and carried_crate == null)
+	if _pistol_mesh != null:
+		_pistol_mesh.visible = show_weapon and weapon == "pistol"
+	if _bazooka_node != null:
+		_bazooka_node.visible = show_weapon and (weapon == "bazooka" or weapon == "heavy")
+		if weapon == "heavy":
+			_bazooka_node.scale = Vector3(1.08, 1.08, 1.08)
+		else:
+			_bazooka_node.scale = Vector3(0.88, 0.88, 0.88)
+
 	if _hp_bar_fill != null:
 		var ratio := clampf(hp / max_hp, 0.01, 1.0)
 		_hp_bar_fill.scale.x = ratio
+
+func _animate_limbs(moving: bool, delta: float) -> void:
+	if is_tank:
+		if _tank_barrel != null:
+			var target_z := 0.25 if _recoil_timer > 0.0 else 0.0
+			_tank_barrel.position.z = lerpf(_tank_barrel.position.z, target_z, 14.0 * delta)
+		return
+
+	if moving:
+		_bob_phase += delta * 14.0
+		_body_root.position.y = absf(sin(_bob_phase)) * 0.14
+		var swing := sin(_bob_phase) * 0.65
+		if _leg_l != null:
+			_leg_l.rotation.x = swing
+		if _leg_r != null:
+			_leg_r.rotation.x = -swing
+	else:
+		_body_root.position.y = lerpf(_body_root.position.y, 0.0, 10.0 * delta)
+		if _leg_l != null:
+			_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.0, 10.0 * delta)
+		if _leg_r != null:
+			_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.0, 10.0 * delta)
+
+	# Arm poses: carrying crate overhead, aiming weapon, or walking swing
+	if carried_crate != null:
+		if _arm_l != null:
+			_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -2.55, 14.0 * delta)
+		if _arm_r != null:
+			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -2.55, 14.0 * delta)
+	elif weapon != "none":
+		var kick := 0.35 if _recoil_timer > 0.0 else 0.0
+		if _arm_r != null:
+			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -1.35 - kick, 16.0 * delta)
+		if _arm_l != null:
+			var idle_swing := -sin(_bob_phase) * 0.35 if moving else 0.0
+			_arm_l.rotation.x = lerpf(_arm_l.rotation.x, idle_swing, 10.0 * delta)
+		if _weapon_holder != null:
+			_weapon_holder.position.z = lerpf(_weapon_holder.position.z, -0.04 if _recoil_timer > 0.0 else -0.18, 16.0 * delta)
+	else:
+		var arm_swing := sin(_bob_phase) * 0.55 if moving else 0.0
+		if _arm_l != null:
+			_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -arm_swing, 10.0 * delta)
+		if _arm_r != null:
+			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, arm_swing, 10.0 * delta)
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -294,6 +306,8 @@ func _physics_process(delta: float) -> void:
 
 	if fire_cooldown > 0.0:
 		fire_cooldown -= delta
+	if _recoil_timer > 0.0:
+		_recoil_timer -= delta
 
 	if _knockback.length_squared() > 0.05:
 		_knockback = _knockback.lerp(Vector3.ZERO, 8.0 * delta)
@@ -324,22 +338,18 @@ func _physics_process(delta: float) -> void:
 	global_position.x = clampf(global_position.x, -21.0, 21.0)
 	global_position.z = clampf(global_position.z, -14.0, 14.0)
 
-	if move_dir.length_squared() > 0.04:
+	var moving := move_dir.length_squared() > 0.04
+	if moving:
 		_facing = move_dir.normalized()
 		var target_yaw := atan2(-_facing.x, -_facing.z)
 		var turn_spd := 7.0 if is_tank else 12.0
 		_body_root.rotation.y = lerp_angle(_body_root.rotation.y, target_yaw, turn_spd * delta)
-		if not is_tank:
-			_bob_phase += delta * 14.0
-			_body_root.position.y = absf(sin(_bob_phase)) * 0.16
-		else:
-			_body_root.position.y = 0.0
-	else:
-		_body_root.position.y = lerpf(_body_root.position.y, 0.0, 10.0 * delta)
+
+	_animate_limbs(moving, delta)
 
 	if carried_crate != null:
 		if is_instance_valid(carried_crate):
-			carried_crate.global_position = global_position + Vector3(0, 1.95, 0)
+			carried_crate.global_position = global_position + Vector3(0, 2.05, 0)
 			carried_crate.rotation.y = _body_root.rotation.y
 		else:
 			carried_crate = null
@@ -505,6 +515,29 @@ func _auto_aim_for_player() -> void:
 			_facing = dir.normalized()
 			_body_root.rotation.y = atan2(-_facing.x, -_facing.z)
 
+func _spawn_muzzle_flash(pos: Vector3, col: Color, radius: float) -> void:
+	var root := get_tree().current_scene
+	if root == null:
+		return
+	var fx := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = radius
+	sph.height = radius * 2.0
+	fx.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 3.0
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fx.material_override = mat
+	root.add_child(fx)
+	fx.global_position = pos
+	var tw := fx.create_tween()
+	tw.tween_property(fx, "scale", Vector3(1.8, 1.8, 1.8), 0.1)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.1)
+	tw.tween_callback(fx.queue_free)
+
 func action_crate() -> void:
 	if is_dead or is_tank:
 		return
@@ -581,6 +614,7 @@ func action_fire() -> void:
 
 	if weapon == "none" or ammo <= 0:
 		fire_cooldown = 0.55 * cd_mult
+		_recoil_timer = 0.14
 		var enemy := _find_nearest_enemy_unit()
 		if enemy != null and global_position.distance_to(enemy.global_position) < 2.6:
 			enemy.take_damage(16.0, _facing * 5.0)
@@ -595,10 +629,14 @@ func action_fire() -> void:
 				main_node.play_sfx("hit")
 		return
 
+	_recoil_timer = 0.16
 	var proj := Node3D.new()
 	proj.set_script(ProjectileScript)
 	proj.team = team
 	proj.direction = _facing.normalized()
+
+	var flash_col := Color(1.0, 0.85, 0.25)
+	var flash_rad := 0.35
 
 	if weapon == "pistol":
 		fire_cooldown = 0.35 * cd_mult
@@ -606,6 +644,8 @@ func action_fire() -> void:
 		proj.damage = 22.0
 		proj.splash_radius = 0.0
 		proj.color = Color(0.2, 0.95, 1.0) if team == 0 else Color(1.0, 0.55, 0.2)
+		flash_col = proj.color
+		flash_rad = 0.28
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("pistol", -2.0)
 	elif weapon == "bazooka":
@@ -614,6 +654,8 @@ func action_fire() -> void:
 		proj.damage = 55.0
 		proj.splash_radius = 3.5
 		proj.color = Color(1.0, 0.35, 0.1)
+		flash_col = Color(1.0, 0.6, 0.15)
+		flash_rad = 0.48
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("bazooka")
 	elif weapon == "tank":
@@ -623,6 +665,8 @@ func action_fire() -> void:
 		proj.splash_radius = 4.6
 		proj.is_tank_shell = true
 		proj.color = Color(1.0, 0.9, 0.2)
+		flash_col = Color(1.0, 0.85, 0.2)
+		flash_rad = 0.65
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("tank", 1.0)
 		if main_node != null and main_node.has_method("add_camera_shake"):
@@ -633,6 +677,8 @@ func action_fire() -> void:
 		proj.damage = 42.0
 		proj.splash_radius = 2.6
 		proj.color = Color(1.0, 0.85, 0.15)
+		flash_col = Color(1.0, 0.85, 0.2)
+		flash_rad = 0.45
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("bazooka", -1.5)
 
@@ -645,9 +691,11 @@ func action_fire() -> void:
 			hp = minf(hp, 100.0)
 
 	get_tree().current_scene.add_child(proj)
-	var muzzle_dist := 1.85 if is_tank else 0.95
-	var muzzle_y := 1.2 if is_tank else 1.05
-	proj.global_position = global_position + Vector3(0, muzzle_y, 0) + _facing.normalized() * muzzle_dist
+	var muzzle_dist := 1.95 if is_tank else 1.0
+	var muzzle_y := 1.22 if is_tank else 1.15
+	var muzzle_pos := global_position + Vector3(0, muzzle_y, 0) + _facing.normalized() * muzzle_dist
+	proj.global_position = muzzle_pos
+	_spawn_muzzle_flash(muzzle_pos, flash_col, flash_rad)
 	_update_visual_state()
 
 func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO) -> void:
@@ -659,7 +707,7 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO) -> void:
 
 	if main_node != null and main_node.has_method("spawn_damage_popup"):
 		main_node.spawn_damage_popup(
-			global_position + Vector3(0, 2.4, 0),
+			global_position + Vector3(0, 2.6, 0),
 			int(roundf(amount)),
 			Color(1.0, 0.92, 0.2) if amount >= 50.0 else Color(1.0, 0.4, 0.35)
 		)

@@ -20,6 +20,7 @@
 - [x] Auto-Aim Assist untuk tombol tembak layar sentuh Android
 - [x] Golden Crate (jatuh di tengah arena, heal +30 HP & bernilai 2x peti di Stacking Pad)
 
-## Phase 4: Assets & Multiplayer (Next)
-- [ ] Model 3D `.glb` dari Blender (karakter, bazooka, tank mini, lingkungan)
+## Phase 4: Visual 3D Upgrade & Multiplayer (In Progress)
+- [x] Model 3D `.glb` dari Blender (`buddy.glb`, `bazooka.glb`, `mini_tank.glb`, `crate.glb`, `crate_gold.glb`) + animasi sendi & recoil
+- [x] Upgrade visual arena (ProceduralSky + ACES glow, tekstur lantai/jalan prosedural, benteng markas + bendera berkibar, properti pohon/batu/kontainer)
 - [ ] Mode Multiplayer LAN / Online
