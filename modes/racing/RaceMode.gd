@@ -4,8 +4,8 @@ extends Node3D
 #   - Sistem proyektil Homing Missile & Rear Bomb di lintasan
 #   - HUD sentuh responsif: Kiri/Kanan, DRIFT/BOOST (3-tier charge), ITEM, Lap, Posisi, Speed, Podium
 
-const RaceTrackScript = preload("res://scripts/RaceTrack.gd")
-const KartRacerScript = preload("res://scripts/KartRacer.gd")
+const RaceTrackScript = preload("res://modes/racing/RaceTrack.gd")
+const KartRacerScript = preload("res://modes/racing/KartRacer.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 
 signal exit_requested
@@ -65,6 +65,16 @@ var _drift_bar: ProgressBar
 var _finish_overlay: Control
 var _finish_title: Label
 var _finish_list: Label
+
+func start_mode(cfg: Dictionary) -> void:
+	var opts: Dictionary = cfg.get("options", {})
+	start_race(
+		String(cfg.get("map", "island")),
+		int(opts.get("laps", 3)),
+		String(cfg.get("difficulty", "normal")),
+		int(cfg.get("player_color", 0)),
+		cfg.get("sfx_owner", null)
+	)
 
 func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node: Node) -> void:
 	track_id = map_key
