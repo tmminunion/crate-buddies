@@ -1,9 +1,11 @@
 extends RefCounted
 # Registry Modular Mode Game — satu-satunya tempat mendaftarkan mode baru.
-# Setiap mode dikerjakan terisolasi di folder `res://modes/<id>/` oleh agent AI masing-masing:
-#   - `lobby_script` : Control (VBoxContainer) dengan sinyal `back_requested`, `state_changed(state)`, `start_mode_requested(mode_id, opts)`
-#   - `game_script`  : Node3D mandiri (opsional) dengan metode `start_mode(cfg: Dictionary)` & sinyal `exit_requested`, `restart_requested`
-#                      Jika kosong (""), Main.gd menjalankan mesin arena 4-markas bawaan.
+# Semua 5 mode kini AKTIF & terisolasi di folder `res://modes/<id>/`:
+#   1. tdm      — Team Deathmatch 4v4v4v4 (4 Markas)
+#   2. br       — Battle Royale 16 Pemain (Zona Badai 3D)
+#   3. racing   — Cup Racing CTR Arcade (6 Pembalap, Drift & Item Box)
+#   4. survival — Survival Wave Ranked (Co-op 4 Skuad, Boss tiap 3 Wave, Rank Permanen)
+#   5. cupball  — Cup Ball 3v3 Turnamen (Sepak Bola Arcade 2 Menit, 3 Babak Piala Emas)
 
 const MODES: Array = [
 	{
@@ -52,34 +54,34 @@ const MODES: Array = [
 		"game_script": "res://modes/racing/RaceMode.gd",
 	},
 	{
-		"id": "ranked",
-		"name": "RANKED\nARENA",
-		"badge": "KOMPETITIF",
-		"sub": "Peringkat musim · segera hadir",
-		"open": false,
-		"top_col": Color(0.42, 0.10, 0.18),
+		"id": "survival",
+		"name": "SURVIVAL\nWAVE",
+		"badge": "RANKED · CO-OP BOSS",
+		"sub": "Tahan gelombang robot & naikkan Rank",
+		"open": true,
+		"top_col": Color(0.46, 0.10, 0.18),
 		"bot_col": Color(0.14, 0.05, 0.10),
 		"accent": Color(1.0, 0.78, 0.18),
 		"portrait": 1,
 		"rival_portrait": -1,
 		"theme": "ranked",
-		"lobby_script": "",
-		"game_script": "",
+		"lobby_script": "res://modes/survival/SurvivalLobby.gd",
+		"game_script": "res://modes/survival/SurvivalMode.gd",
 	},
 	{
-		"id": "tournament",
-		"name": "TURNAMEN\nCUP",
-		"badge": "PIALA SKUAD",
-		"sub": "Kejuaraan 4 markas · segera hadir",
-		"open": false,
-		"top_col": Color(0.05, 0.34, 0.38),
+		"id": "cupball",
+		"name": "CUP BALL\n3v3",
+		"badge": "TURNAMEN · PIALA",
+		"sub": "Sepak bola arcade 3v3 · 3 babak piala",
+		"open": true,
+		"top_col": Color(0.05, 0.36, 0.34),
 		"bot_col": Color(0.04, 0.14, 0.18),
-		"accent": Color(0.16, 0.92, 0.62),
+		"accent": Color(0.16, 0.94, 0.56),
 		"portrait": 3,
 		"rival_portrait": -1,
 		"theme": "tournament",
-		"lobby_script": "",
-		"game_script": "",
+		"lobby_script": "res://modes/cupball/CupBallLobby.gd",
+		"game_script": "res://modes/cupball/CupBallMode.gd",
 	},
 ]
 
