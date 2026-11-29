@@ -10,7 +10,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 - **Engine:** Godot 4.3-stable (`GL Compatibility` renderer untuk performa stabil di Android)
 - **Direktori Lokal Termux:** `~/crate-buddies`
 - **Repository GitHub:** `tmminunion/crate-buddies` (branch `main`)
-- **Rilis Stabil Terakhir:** `v1.0.23+23` (Build 23)
+- **Rilis Stabil Terakhir:** `v1.0.24+24` (Build 24)
 - **Pipeline Build:** 100% di cloud via GitHub Actions (`.github/workflows/build-apk.yml`), tidak perlu build lokal di Termux. Push ke `main` otomatis menghasilkan APK, GitHub Release, dan notifikasi Telegram. *(Gunakan `[skip ci]` di pesan commit jika hanya mengubah dokumen `.md`.)*
 
 ---
@@ -36,7 +36,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 | `TouchControls.gd` | Root HUD layar sentuh (`PRESET_FULL_RECT`), multi-touch joystick kiri, 4 tombol aksi bulat berikon vektor (Tembak/Crosshair, Peti, Build/Palu, Ganti/Panah) yang mendukung multi-touch bersamaan dengan joystick, radar minimap lingkaran futuristik player-centered (dengan N/S/W/E, sonar sweep, grid bergerak, & arah pandang player) di kanan atas, serta container menu & layar akhir. |
 | `LobbyMenu.gd` | Menu Beranda (pilih mode) & Lobi 2v2 ala CODM bergaya **Vector Cartoon Game** (outline tebal, bevel chunky). Menampilkan potret PNG transparan hasil render 3D `buddy.glb` (`assets/portraits/buddy_0..3.png`) via inner class `BuddyPortrait` (`TextureRect`) agar 100% tampil stabil & ringan di semua GPU Android `GL Compatibility`. Menyimpan array `_slots` ber-flag `is_ai` untuk persiapan multiplayer. |
 | `LauncherScreen.gd` | Layar pembuka dengan logo + bar loading serta overlay loading sebelum masuk arena. |
-| `shaders/cinematic_lens.gdshader` | Post-processing **Dark & Sharp Cinematic Lens**: *unsharp-mask* clarity sharpening di pita tengah, *tilt-shift bokeh* di tepi atas/bawah, *black crush* & kontras S-curve gelap, *cool shadow split-toning*, saturasi kaya, dan *vignette* sinematik. |
+| `shaders/cinematic_lens.gdshader` | Post-processing **Clean Balanced Lens**: *clarity sharpen* ringan di tengah, blur tepi sangat tipis, kontras & saturasi natural tanpa *black crush* (agar warna gelap seperti Biru Dongker & peta Canyon tetap bersih nyaman di mata), serta *vignette* tipis. |
 
 ### Aset & Generator (`assets/` & `tools/`)
 - `tools/make_buddy_glb.py`: Generator Python murni (jalan langsung di Termux tanpa Blender) untuk `assets/models/buddy.glb`.

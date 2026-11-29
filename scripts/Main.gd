@@ -95,38 +95,35 @@ func _setup_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.42, 0.52, 0.68)
-	env.ambient_light_energy = 0.28
+	env.ambient_light_color = Color(0.62, 0.70, 0.82)
+	env.ambient_light_energy = 0.52
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.84
-	env.tonemap_white = 3.8
+	env.tonemap_exposure = 0.96
+	env.tonemap_white = 4.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.34
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 1.25
-	env.adjustment_enabled = true
-	env.adjustment_brightness = 0.92
-	env.adjustment_contrast = 1.15
-	env.adjustment_saturation = 1.16
+	env.glow_intensity = 0.22
+	env.glow_bloom = 0.03
+	env.glow_hdr_threshold = 1.35
+	env.adjustment_enabled = false
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_density = 0.0020   # kabut sangat tipis & gelap agar arena tajam, tidak berkabut putih
-	env.fog_sky_affect = 0.30
-	env.fog_light_color = Color(0.36, 0.48, 0.62)
-	env.fog_light_energy = 0.52
+	env.fog_density = 0.0022
+	env.fog_sky_affect = 0.28
+	env.fog_light_color = Color(0.62, 0.72, 0.84)
+	env.fog_light_energy = 0.70
 
 	_world_env = WorldEnvironment.new()
 	_world_env.environment = env
 	add_child(_world_env)
 
-	# Dramatic cinematic key light with crisp, deeper shadows
+	# Clean natural key light with readable shadows (no pitch-black crush)
 	_sun = DirectionalLight3D.new()
 	_sun.rotation_degrees = Vector3(-44, 38, 0)
-	_sun.light_energy = 0.98
-	_sun.light_color = Color(1.0, 0.93, 0.82)
+	_sun.light_energy = 0.88
+	_sun.light_color = Color(1.0, 0.96, 0.90)
 	_sun.shadow_enabled = true
-	_sun.shadow_opacity = 0.80
-	_sun.shadow_blur = 1.15
+	_sun.shadow_opacity = 0.56
+	_sun.shadow_blur = 1.6
 	_sun.shadow_bias = 0.04
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sun.directional_shadow_max_distance = 70.0
@@ -193,9 +190,9 @@ func _apply_map_environment(def: Dictionary) -> void:
 
 	if _world_env != null and _world_env.environment != null:
 		var env := _world_env.environment
-		env.ambient_light_color = amb_col.darkened(0.22)
-		env.ambient_light_energy = amb_energy * 0.62
-		env.fog_light_color = fog_col.darkened(0.35)
+		env.ambient_light_color = amb_col
+		env.ambient_light_energy = amb_energy * 0.95
+		env.fog_light_color = fog_col
 		if env.sky != null:
 			var sm := env.sky.sky_material as ProceduralSkyMaterial
 			if sm != null:
@@ -205,7 +202,7 @@ func _apply_map_environment(def: Dictionary) -> void:
 				sm.ground_bottom_color = sky_top.darkened(0.35)
 	if _sun != null:
 		_sun.light_color = sun_col
-		_sun.light_energy = sun_energy * 1.14
+		_sun.light_energy = sun_energy
 	if _fill_light != null:
 		_fill_light.light_color = fill_col
 	if _lens_mat != null:

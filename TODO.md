@@ -1,6 +1,6 @@
 # TODO — The Cup Tip (Godot 4 Android)
 
-> **Status Terakhir:** `v1.0.23+23` (Build 23, `id.nufat.thecuptip`) — **29 November 2026**
+> **Status Terakhir:** `v1.0.24+24` (Build 24, `id.nufat.thecuptip`) — **29 November 2026**
 > Lihat [`PLAN.md`](./PLAN.md) untuk arsitektur lengkap, kontrak antar-script, dan panduan melanjutkan di sesi berikutnya.
 
 ## Phase 1: MVP Single-Player vs AI (Done)
@@ -34,7 +34,7 @@
 - [x] Menu Beranda & Lobi ala CODM bergaya **Vector Cartoon Game** dengan potret PNG anti-aliased hasil render 3D `buddy.glb` + podium neon (`assets/portraits/buddy_0..3.png`) pada Beranda & 4 slot 2v2 (`scripts/LobbyMenu.gd`)
 - [x] Radar minimap **lingkaran futuristik** mengikuti pergerakan player (player-centered), lengkap dengan arah mata angin **N/S/W/E**, grid dinamis, *sonar sweep*, dan kerucut arah pandang (`scripts/TouchControls.gd`, `scripts/Main.gd`)
 - [x] HUD Clean: **Ikon Gerigi Pengaturan** (dropdown kaca SFX/BGM/Lobi) di kiri atas + tombol bulat **Komando AI** di kanan bawah dekat kontrol (`scripts/TouchControls.gd`)
-- [x] **Dark & Sharp Cinematic Lens**: unsharp-mask clarity sharpening di tengah, kontras S-curve gelap, bayangan tajam (`shadow_opacity = 0.80`), kabut tipis gelap, & vignette sinematik (`shaders/cinematic_lens.gdshader`, `scripts/Main.gd`)
+- [x] **Clean Balanced Cinematic Lens**: penajaman halus (*clarity sharpen*), kontras & saturasi natural (bebas *over-saturation* & *black crush*), bayangan terbaca (`shadow_opacity = 0.56`), & vignette tipis (`shaders/cinematic_lens.gdshader`, `scripts/Main.gd`)
 
 ## Phase 6: Sistem Peta Dinamis — satu file per peta (Kode selesai, BELUM diuji di Godot/HP)
 > Tujuan: tiap peta = satu file `maps/<id>.json` yang berisi semua atribut (bentuk medan, ukuran arena, posisi markas, air, palet, cahaya/langit, prop, info menu). Menambah peta cukup menambah file, tanpa mengubah kode. Dikerjakan berurutan; centang tiap langkah setelah selesai.
