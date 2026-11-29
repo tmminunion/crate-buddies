@@ -41,7 +41,7 @@ var _round_btns: Array = [
 var _ai_order_attack: bool = false
 
 var _radar_center: Vector2 = Vector2(1174, 214)
-var _radar_radius: float = 78.0
+var _radar_radius: float = 76.0
 var _radar_range: float = 30.0
 var _radar_tex: Texture2D = null                      # peta kontur asli (dari Terrain.gd)
 var _radar_half: Vector2 = Vector2(72.0, 51.0)        # setengah ukuran arena (HX, HZ)
@@ -53,7 +53,7 @@ var _radar_pulse: float = 0.0
 var _radar_units: Array = []
 var _radar_crates: Array = []
 
-var _top_bar: HBoxContainer
+var _team_grid: GridContainer
 var _timer_label: Label
 var _team_pills: Array = []
 var _weapon_label: Label
@@ -130,7 +130,7 @@ func _reposition_layout() -> void:
 	_joy_center = Vector2(155.0, vp.y - 155.0)
 	if _joy_touch_id == -1:
 		_joy_knob_pos = _joy_center
-	_radar_center = Vector2(vp.x - 108.0, 214.0)
+	_radar_center = Vector2(vp.x - 102.0, 166.0)
 
 	# Ergonomic bottom-right thumb arc for circular icon buttons
 	_round_btns[0]["pos"] = Vector2(vp.x - 112.0, vp.y - 118.0) # FIRE (large, bottom-right)
@@ -152,40 +152,44 @@ func _process(delta: float) -> void:
 		fire_pressed.emit()
 
 func _build_hud() -> void:
-	_top_bar = HBoxContainer.new()
-	_top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_top_bar.offset_left = 18
-	_top_bar.offset_right = -18
-	_top_bar.offset_top = 14
-	_top_bar.offset_bottom = 66
-	_top_bar.add_theme_constant_override("separation", 12)
-	add_child(_top_bar)
+	# All 4 team status pills clustered neatly at top-left (2x2 grid)
+	_team_grid = GridContainer.new()
+	_team_grid.columns = 2
+	_team_grid.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_team_grid.offset_left = 18
+	_team_grid.offset_top = 14
+	_team_grid.add_theme_constant_override("h_separation", 8)
+	_team_grid.add_theme_constant_override("v_separation", 6)
+	add_child(_team_grid)
 
-	for ti in range(2):
+	for ti in range(4):
 		var pl: Label = _make_pill_label("%s: 500 HP | 0" % _team_names[ti], _team_cols[ti])
-		pl.add_theme_font_size_override("font_size", 16)
-		_top_bar.add_child(pl)
+		pl.add_theme_font_size_override("font_size", 14)
+		_restyle_pill(pl, _team_cols[ti])
+		_team_grid.add_child(pl)
 		_team_pills.append(pl)
 
-	var spacer1 := Control.new()
-	spacer1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_top_bar.add_child(spacer1)
-
+	# Match timer centered independently at top-center
 	_timer_label = _make_pill_label("05:00", Color(0.08, 0.1, 0.16, 0.9))
+	_timer_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_timer_label.offset_left = -64
+	_timer_label.offset_right = 64
+	_timer_label.offset_top = 14
+	_timer_label.offset_bottom = 58
 	_timer_label.add_theme_font_size_override("font_size", 24)
-	_top_bar.add_child(_timer_label)
+	add_child(_timer_label)
 
-	var spacer2 := Control.new()
-	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_top_bar.add_child(spacer2)
+	# Weapon status pill at top-right (left of gear icon)
+	_weapon_label = _make_pill_label("SENJATA: TANGAN", Color(0.12, 0.15, 0.24, 0.88))
+	_weapon_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_weapon_label.offset_left = -282
+	_weapon_label.offset_right = -78
+	_weapon_label.offset_top = 18
+	_weapon_label.offset_bottom = 60
+	_weapon_label.add_theme_font_size_override("font_size", 15)
+	add_child(_weapon_label)
 
-	for ti in range(2, 4):
-		var pl2: Label = _make_pill_label("%s: 500 HP | 0" % _team_names[ti], _team_cols[ti])
-		pl2.add_theme_font_size_override("font_size", 16)
-		_top_bar.add_child(pl2)
-		_team_pills.append(pl2)
-
-	# Clean single Settings Gear icon button (top-left) + frosted dropdown popover
+	# Clean single Settings Gear icon button (top-right corner) + frosted dropdown popover
 	_settings_backdrop = Control.new()
 	_settings_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_settings_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -198,8 +202,11 @@ func _build_hud() -> void:
 
 	_settings_btn = Button.new()
 	_settings_btn.focus_mode = Control.FOCUS_NONE
-	_settings_btn.position = Vector2(18, 76)
-	_settings_btn.size = Vector2(52, 52)
+	_settings_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_settings_btn.offset_left = -70
+	_settings_btn.offset_right = -18
+	_settings_btn.offset_top = 14
+	_settings_btn.offset_bottom = 66
 	_settings_btn.pressed.connect(func(): _set_settings_open(not _settings_open))
 	add_child(_settings_btn)
 
@@ -209,7 +216,11 @@ func _build_hud() -> void:
 	_settings_btn.add_child(_settings_icon)
 
 	_settings_panel = PanelContainer.new()
-	_settings_panel.position = Vector2(18, 136)
+	_settings_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_settings_panel.offset_left = -242
+	_settings_panel.offset_right = -18
+	_settings_panel.offset_top = 74
+	_settings_panel.offset_bottom = 74
 	_settings_panel.custom_minimum_size = Vector2(224, 0)
 	var sp_sb := _box(Color(0.05, 0.08, 0.16, 0.95), 20, Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.72), 2)
 	sp_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
@@ -254,20 +265,12 @@ func _build_hud() -> void:
 
 	_style_settings_btn(false)
 
-	_weapon_label = _make_pill_label("SENJATA: TANGAN", Color(0.12, 0.15, 0.24, 0.88))
-	_weapon_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_weapon_label.offset_left = -265
-	_weapon_label.offset_right = -18
-	_weapon_label.offset_top = 76
-	_weapon_label.offset_bottom = 118
-	add_child(_weapon_label)
-
 	_banner_label = _make_pill_label("", Color(0.05, 0.45, 0.4, 0.94))
 	_banner_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_banner_label.offset_left = -255
 	_banner_label.offset_right = 255
-	_banner_label.offset_top = 126
-	_banner_label.offset_bottom = 170
+	_banner_label.offset_top = 68
+	_banner_label.offset_bottom = 110
 	_banner_label.visible = false
 	add_child(_banner_label)
 
@@ -489,11 +492,11 @@ func set_radar_terrain(tex: Texture2D, half: Vector2 = Vector2(72.0, 51.0), base
 func _restyle_pill(lbl: Label, col: Color) -> void:
 	if lbl == null:
 		return
-	var sb := _box(Color(0.05, 0.08, 0.15, 0.8), 14, Color(col.r, col.g, col.b, 0.95), 2)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
+	var sb := _box(Color(0.05, 0.08, 0.15, 0.84), 12, Color(col.r, col.g, col.b, 0.95), 2)
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
 	lbl.add_theme_stylebox_override("normal", sb)
 
 func _style_chunky(btn: Button, col: Color, radius: int = 20) -> void:
@@ -599,7 +602,8 @@ func set_menu_visible(vis: bool) -> void:
 	_setup_dim.visible = vis
 	_end_center.visible = false
 	_end_dim.visible = false
-	_top_bar.visible = not vis
+	_team_grid.visible = not vis
+	_timer_label.visible = not vis
 	_settings_btn.visible = not vis
 	_weapon_label.visible = not vis
 	if vis:
