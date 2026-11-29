@@ -157,11 +157,10 @@ func _build_kart_visual() -> void:
 	_spark_mat.emission_enabled = true
 	_spark_mat.emission = Color(0.20, 0.92, 1.0)
 	_spark_mat.emission_energy_multiplier = 2.2
-	var fl_m := ConeMesh.new() if ClassDB.class_exists("ConeMesh") else CylinderMesh.new()
-	if fl_m is CylinderMesh:
-		(fl_m as CylinderMesh).top_radius = 0.02
-		(fl_m as CylinderMesh).bottom_radius = 0.18
-		(fl_m as CylinderMesh).height = 0.85
+	var fl_m := CylinderMesh.new()
+	fl_m.top_radius = 0.02
+	fl_m.bottom_radius = 0.18
+	fl_m.height = 0.85
 	_flame_l = MeshInstance3D.new()
 	_flame_l.mesh = fl_m
 	_flame_l.rotation.x = -PI * 0.5

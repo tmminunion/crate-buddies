@@ -184,7 +184,9 @@ func _build_road_mesh(road_col: Color, curb_a: Color, curb_b: Color) -> void:
 	road_mi.mesh = st_road.commit()
 	var rmat := StandardMaterial3D.new()
 	rmat.vertex_color_use_as_albedo = true
+	rmat.vertex_color_is_srgb = true
 	rmat.roughness = 0.78
+	rmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	road_mi.material_override = rmat
 	add_child(road_mi)
 
@@ -193,23 +195,31 @@ func _build_road_mesh(road_col: Color, curb_a: Color, curb_b: Color) -> void:
 	curb_mi.mesh = st_curb.commit()
 	var cmat := StandardMaterial3D.new()
 	cmat.vertex_color_use_as_albedo = true
+	cmat.vertex_color_is_srgb = true
 	cmat.roughness = 0.60
+	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	curb_mi.material_override = cmat
 	add_child(curb_mi)
 
 func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
+	st.set_normal(Vector3.UP)
 	st.set_color(col)
 	st.add_vertex(a)
+	st.set_normal(Vector3.UP)
+	st.set_color(col)
+	st.add_vertex(c)
+	st.set_normal(Vector3.UP)
 	st.set_color(col)
 	st.add_vertex(b)
-	st.set_color(col)
-	st.add_vertex(c)
+	st.set_normal(Vector3.UP)
 	st.set_color(col)
 	st.add_vertex(a)
-	st.set_color(col)
-	st.add_vertex(c)
+	st.set_normal(Vector3.UP)
 	st.set_color(col)
 	st.add_vertex(d)
+	st.set_normal(Vector3.UP)
+	st.set_color(col)
+	st.add_vertex(c)
 
 func _build_start_arch() -> void:
 	var p: Vector3 = points[0]
