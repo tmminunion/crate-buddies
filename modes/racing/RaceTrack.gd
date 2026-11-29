@@ -1,70 +1,80 @@
 extends Node3D
-# Sirkuit balapan arcade ala CTR: spline tertutup prosedural, jalan aspal + kerb merah-putih,
-# gerbang start/finish, boost pad bercahaya, baris Item Box (?), dan prop pinggir lintasan.
+# Sirkuit balapan arcade ala CTR dengan 4 layout terinspirasi sirkuit GP internasional:
+#   - island:  Mandalika GP (sweeping S-curves + fast back straight)
+#   - canyon:  Monza Temple of Speed (trek lurus panjang + Parabolica lebar)
+#   - factory: Suzuka Flow (Esses ritmis lebar + Spoon sweeping curve)
+#   - arctic:  Spa-Francorchamps (Kemmel straight + Pouhon double-apex)
+# Dilengkapi smoothing spline otomatis agar setiap tikungan mulus, lebar, dan enak di-drift!
 
 const CrateGoldModel: PackedScene = preload("res://assets/models/crate_gold.glb")
 
-const ROAD_HALF_WIDTH: float = 7.6
-const OFFROAD_LIMIT: float = 11.2
-const SAMPLES: int = 180
+const ROAD_HALF_WIDTH: float = 8.4
+const OFFROAD_LIMIT: float = 12.2
+const SAMPLES: int = 220
 
 const TRACK_THEMES: Dictionary = {
 	"island": {
-		"name": "Island Circuit",
-		"ground": Color(0.24, 0.56, 0.24),
+		"name": "Mandalika Island GP",
+		"ground": Color(0.24, 0.58, 0.28),
 		"road": Color(0.18, 0.20, 0.24),
 		"curb_a": Color(0.92, 0.20, 0.20),
 		"curb_b": Color(0.96, 0.96, 0.98),
-		"prop_a": Color(0.16, 0.48, 0.20),
+		"prop_a": Color(0.16, 0.52, 0.22),
 		"prop_b": Color(0.46, 0.34, 0.22),
+		# Terinspirasi Mandalika: trek lurus utama -> T1 lebar -> S-curve mengalir -> back straight panjang
 		"pts": [
-			Vector3(0, 0, 52), Vector3(48, 0, 52), Vector3(84, 0, 28),
-			Vector3(80, 0, -24), Vector3(42, 0, -56), Vector3(-6, 0, -34),
-			Vector3(-50, 0, -58), Vector3(-86, 0, -18), Vector3(-76, 0, 34),
-			Vector3(-40, 0, 54),
+			Vector3(0, 0, 74), Vector3(58, 0, 74), Vector3(106, 0, 56),
+			Vector3(120, 0, 12), Vector3(96, 0, -28), Vector3(56, 0, -40),
+			Vector3(24, 0, -72), Vector3(-28, 0, -82), Vector3(-84, 0, -64),
+			Vector3(-114, 0, -20), Vector3(-104, 0, 34), Vector3(-62, 0, 68),
 		],
 	},
 	"canyon": {
-		"name": "Canyon Speedway",
-		"ground": Color(0.72, 0.44, 0.24),
-		"road": Color(0.26, 0.22, 0.20),
-		"curb_a": Color(0.98, 0.62, 0.12),
-		"curb_b": Color(0.96, 0.94, 0.88),
-		"prop_a": Color(0.62, 0.32, 0.18),
-		"prop_b": Color(0.48, 0.26, 0.14),
+		"name": "Monza Canyon GP",
+		"ground": Color(0.62, 0.66, 0.72),
+		"road": Color(0.20, 0.22, 0.26),
+		"curb_a": Color(0.98, 0.64, 0.12),
+		"curb_b": Color(0.96, 0.96, 0.98),
+		"prop_a": Color(0.42, 0.48, 0.56),
+		"prop_b": Color(0.20, 0.64, 0.36),
+		# Terinspirasi Monza: trek kecepatan tinggi, Curva Grande lebar, back straight & Parabolica mulus
 		"pts": [
-			Vector3(0, 0, 58), Vector3(62, 0, 58), Vector3(96, 0, 12),
-			Vector3(64, 0, -48), Vector3(12, 0, -16), Vector3(-28, 0, -64),
-			Vector3(-88, 0, -42), Vector3(-92, 0, 20), Vector3(-52, 0, 58),
+			Vector3(0, 0, 76), Vector3(72, 0, 76), Vector3(122, 0, 54),
+			Vector3(132, 0, 4), Vector3(102, 0, -44), Vector3(44, 0, -64),
+			Vector3(-24, 0, -74), Vector3(-88, 0, -64), Vector3(-124, 0, -24),
+			Vector3(-118, 0, 32), Vector3(-76, 0, 70),
 		],
 	},
 	"factory": {
-		"name": "Factory Night",
-		"ground": Color(0.12, 0.15, 0.22),
-		"road": Color(0.15, 0.17, 0.22),
+		"name": "Suzuka Factory GP",
+		"ground": Color(0.64, 0.69, 0.76),
+		"road": Color(0.20, 0.23, 0.28),
 		"curb_a": Color(0.18, 0.86, 1.0),
 		"curb_b": Color(0.98, 0.80, 0.14),
-		"prop_a": Color(0.26, 0.32, 0.42),
-		"prop_b": Color(0.18, 0.82, 0.98),
+		"prop_a": Color(0.32, 0.40, 0.52),
+		"prop_b": Color(0.18, 0.78, 0.96),
+		# Terinspirasi Suzuka: rangkaian Esses lebar yang ritmis -> Spoon sweeping curve -> straight cepat
 		"pts": [
-			Vector3(0, 0, 54), Vector3(58, 0, 54), Vector3(88, 0, 22),
-			Vector3(56, 0, -12), Vector3(86, 0, -50), Vector3(24, 0, -64),
-			Vector3(-36, 0, -56), Vector3(-86, 0, -24), Vector3(-62, 0, 16),
-			Vector3(-84, 0, 48), Vector3(-36, 0, 56),
+			Vector3(0, 0, 74), Vector3(64, 0, 74), Vector3(114, 0, 48),
+			Vector3(112, 0, 2), Vector3(74, 0, -24), Vector3(84, 0, -68),
+			Vector3(36, 0, -90), Vector3(-28, 0, -84), Vector3(-86, 0, -58),
+			Vector3(-116, 0, -10), Vector3(-98, 0, 44), Vector3(-56, 0, 72),
 		],
 	},
 	"arctic": {
-		"name": "Arctic Drift",
+		"name": "Spa Arctic GP",
 		"ground": Color(0.80, 0.89, 0.96),
-		"road": Color(0.26, 0.34, 0.46),
-		"curb_a": Color(0.16, 0.56, 0.96),
+		"road": Color(0.24, 0.32, 0.44),
+		"curb_a": Color(0.16, 0.58, 0.98),
 		"curb_b": Color(0.96, 0.98, 1.0),
-		"prop_a": Color(0.68, 0.84, 0.96),
-		"prop_b": Color(0.24, 0.46, 0.58),
+		"prop_a": Color(0.66, 0.82, 0.96),
+		"prop_b": Color(0.22, 0.48, 0.56),
+		# Terinspirasi Spa-Francorchamps: aliran cepat Eau Rouge -> Kemmel straight -> Pouhon double-apex lebar
 		"pts": [
-			Vector3(0, 0, 56), Vector3(54, 0, 52), Vector3(90, 0, 4),
-			Vector3(62, 0, -52), Vector3(0, 0, -62), Vector3(-62, 0, -52),
-			Vector3(-90, 0, 4), Vector3(-54, 0, 52),
+			Vector3(0, 0, 78), Vector3(62, 0, 76), Vector3(116, 0, 46),
+			Vector3(124, 0, -8), Vector3(96, 0, -56), Vector3(44, 0, -86),
+			Vector3(-18, 0, -76), Vector3(-76, 0, -82), Vector3(-120, 0, -44),
+			Vector3(-118, 0, 16), Vector3(-84, 0, 62), Vector3(-42, 0, 76),
 		],
 	},
 }
@@ -117,6 +127,16 @@ func _sample_closed_spline(ctrl: Array) -> void:
 		pt.y = 0.0
 		points.append(pt)
 
+	# 4 pass Laplacian smoothing agar tidak ada satu pun tikungan patah / terlalu tajam
+	for _pass in range(4):
+		var sm := PackedVector3Array()
+		sm.resize(SAMPLES)
+		for i in range(SAMPLES):
+			var prev_p: Vector3 = points[(i - 1 + SAMPLES) % SAMPLES]
+			var next_p: Vector3 = points[(i + 1) % SAMPLES]
+			sm[i] = points[i] * 0.5 + (prev_p + next_p) * 0.25
+		points = sm
+
 	for i in range(SAMPLES):
 		var prev_p: Vector3 = points[(i - 1 + SAMPLES) % SAMPLES]
 		var next_p: Vector3 = points[(i + 1) % SAMPLES]
@@ -130,7 +150,7 @@ func _sample_closed_spline(ctrl: Array) -> void:
 func _build_ground(col: Color) -> void:
 	var mi := MeshInstance3D.new()
 	var pl := PlaneMesh.new()
-	pl.size = Vector2(560.0, 560.0)
+	pl.size = Vector2(680.0, 680.0)
 	mi.mesh = pl
 	mi.position = Vector3(0.0, -0.06, 0.0)
 	var mat := StandardMaterial3D.new()
@@ -146,7 +166,7 @@ func _build_road_mesh(road_col: Color, curb_a: Color, curb_b: Color) -> void:
 	var st_curb := SurfaceTool.new()
 	st_curb.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var curb_w: float = 1.05
+	var curb_w: float = 1.15
 	for i in range(SAMPLES):
 		var ni: int = (i + 1) % SAMPLES
 		var p0: Vector3 = points[i]
@@ -260,7 +280,6 @@ func _build_start_arch() -> void:
 	top_bar.material_override = gold_mat
 	arch.add_child(top_bar)
 
-	# Garis start/finish kotak-kotak hitam-putih di aspal
 	var cols: int = 12
 	var cell_w: float = (ROAD_HALF_WIDTH * 2.0) / float(cols)
 	for c_idx in range(cols):
@@ -274,9 +293,9 @@ func _build_start_arch() -> void:
 			arch.add_child(sq)
 
 	var lbl := Label3D.new()
-	lbl.text = "START / FINISH"
+	lbl.text = String(TRACK_THEMES[track_id]["name"]).to_upper()
 	lbl.position = Vector3(0, 7.45, 0.7)
-	lbl.font_size = 56
+	lbl.font_size = 50
 	lbl.outline_size = 10
 	lbl.modulate = Color(1, 1, 1)
 	arch.add_child(lbl)
@@ -289,25 +308,25 @@ func _build_boost_pads() -> void:
 	pad_mat.emission = Color(0.12, 0.95, 0.55)
 	pad_mat.emission_energy_multiplier = 1.6
 
-	var indices: Array = [22, 54, 92, 128, 158]
+	var indices: Array = [24, 62, 104, 148, 190]
 	for idx_val in indices:
 		var idx: int = int(idx_val) % SAMPLES
 		var pos: Vector3 = points[idx] + Vector3(0, 0.11, 0)
 		var tang: Vector3 = tangents[idx]
 		var pad := MeshInstance3D.new()
 		var bm := BoxMesh.new()
-		bm.size = Vector3(3.6, 0.06, 5.4)
+		bm.size = Vector3(3.8, 0.06, 5.8)
 		pad.mesh = bm
 		pad.position = pos
 		pad.rotation.y = atan2(tang.x, tang.z)
 		pad.material_override = pad_mat
 		add_child(pad)
-		boost_pads.append({"pos": pos, "dir": tang, "radius": 3.4})
+		boost_pads.append({"pos": pos, "dir": tang, "radius": 3.6})
 
 func _build_item_boxes() -> void:
 	item_boxes.clear()
-	var row_indices: Array = [36, 78, 118, 152]
-	var offsets: Array = [-4.2, -1.4, 1.4, 4.2]
+	var row_indices: Array = [42, 92, 140, 184]
+	var offsets: Array = [-4.6, -1.5, 1.5, 4.6]
 	for idx_val in row_indices:
 		var idx: int = int(idx_val) % SAMPLES
 		var p: Vector3 = points[idx]
@@ -365,16 +384,15 @@ func _build_roadside_props(col_a: Color, col_b: Color) -> void:
 	crown_m.radial_segments = 7
 	crown_m.rings = 5
 
-	for i in range(0, SAMPLES, 4):
+	for i in range(0, SAMPLES, 5):
 		var p: Vector3 = points[i]
 		var r: Vector3 = rights[i]
 		for side in [-1.0, 1.0]:
-			var dist: float = ROAD_HALF_WIDTH + rng.randf_range(5.5, 16.0)
+			var dist: float = ROAD_HALF_WIDTH + rng.randf_range(6.5, 18.0)
 			var cand: Vector3 = p + r * (side * dist)
-			# Pastikan tidak terlalu dekat ke segmen jalan lain
 			var too_close: bool = false
 			for j in range(0, SAMPLES, 6):
-				if cand.distance_squared_to(points[j]) < 125.0:
+				if cand.distance_squared_to(points[j]) < 160.0:
 					too_close = true
 					break
 			if too_close:
@@ -409,11 +427,10 @@ func _process(delta: float) -> void:
 			box_node.position.y = base_p.y + sin(_anim_t * 3.5 + base_p.x) * 0.22
 
 func get_start_grid_transform(grid_idx: int) -> Dictionary:
-	# Grid 2 kolom di belakang garis start (indeks 0)
 	var row: int = grid_idx / 2
 	var col: int = grid_idx % 2
 	var seg: int = (SAMPLES - 2 - row * 2) % SAMPLES
-	var side: float = -2.6 if col == 0 else 2.6
+	var side: float = -2.8 if col == 0 else 2.8
 	var pos: Vector3 = points[seg] + rights[seg] * side + Vector3(0, 0.15, 0)
 	var tang: Vector3 = tangents[seg]
 	return {"pos": pos, "yaw": atan2(tang.x, tang.z), "seg": seg}
@@ -422,7 +439,7 @@ func project_position(pos: Vector3, hint_seg: int = -1) -> Dictionary:
 	var best_i: int = 0
 	var best_d2: float = INF
 	if hint_seg >= 0 and hint_seg < SAMPLES:
-		for off in range(-18, 19):
+		for off in range(-22, 23):
 			var i: int = (hint_seg + off + SAMPLES) % SAMPLES
 			var d2: float = Vector2(pos.x - points[i].x, pos.z - points[i].z).length_squared()
 			if d2 < best_d2:
