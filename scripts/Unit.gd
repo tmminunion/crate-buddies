@@ -32,7 +32,10 @@ var shield_max_hp: float = 100.0
 var shield_timer: float = 0.0
 var turbo_timer: float = 0.0
 var _low_hp_warn_cd: float = 0.0
-var move_speed: float = 8.2
+var move_speed: float = 5.8
+var _vel_smooth: Vector3 = Vector3.ZERO   # kecepatan yang dihaluskan (percepatan & pengereman)
+const ACCEL: float = 20.0                 # m/s^2 saat mulai bergerak
+const DECEL: float = 26.0                 # m/s^2 saat berhenti / melepas joystick
 
 var weapon: String = "none" # none, pistol, bazooka, heavy, tank
 var ammo: int = 0
@@ -452,7 +455,7 @@ func _animate_limbs(moving: bool, delta: float) -> void:
 		return
 
 	if moving:
-		_bob_phase += delta * 14.0
+		_bob_phase += delta * 10.5 * clampf(_vel_smooth.length() / maxf(move_speed, 0.1), 0.45, 1.5)
 		_body_root.position.y = absf(sin(_bob_phase)) * 0.14
 		var swing := sin(_bob_phase) * 0.65
 		if _leg_l != null:
@@ -546,8 +549,11 @@ func _physics_process(delta: float) -> void:
 		var slope: float = (h_ahead - h_now) / 1.2
 		spd *= clampf(1.0 - slope * 0.45, 0.6, 1.2)
 
-	velocity.x = move_dir.x * spd + _knockback.x
-	velocity.z = move_dir.z * spd + _knockback.z
+	var want := Vector3(move_dir.x, 0.0, move_dir.z) * spd
+	var rate: float = ACCEL if want.length_squared() > _vel_smooth.length_squared() else DECEL
+	_vel_smooth = _vel_smooth.move_toward(want, rate * delta)
+	velocity.x = _vel_smooth.x + _knockback.x
+	velocity.z = _vel_smooth.z + _knockback.z
 	velocity.y = 0.0
 
 	var prev_pos: Vector3 = global_position
@@ -598,7 +604,7 @@ func _physics_process(delta: float) -> void:
 	if moving:
 		_facing = move_dir.normalized()
 		var target_yaw := atan2(-_facing.x, -_facing.z)
-		var turn_spd := 7.0 if is_tank else 12.0
+		var turn_spd := 5.5 if is_tank else 9.0
 		_body_root.rotation.y = lerp_angle(_body_root.rotation.y, target_yaw, turn_spd * delta)
 
 	_animate_limbs(moving, delta)
@@ -698,8 +704,14 @@ func _get_player_input() -> Vector3:
 	var kx := Input.get_axis("ui_left", "ui_right")
 	var kz := Input.get_axis("ui_up", "ui_down")
 	var vec := Vector2(joy.x + kx, joy.y + kz)
-	if vec.length() > 1.0:
+	var mag: float = vec.length()
+	if mag > 1.0:
 		vec = vec.normalized()
+		mag = 1.0
+	if mag < 0.1:
+		return Vector3.ZERO
+	var curved: float = pow((mag - 0.1) / 0.9, 1.2)
+	vec = vec / mag * maxf(curved, 0.12)
 	return Vector3(vec.x, 0.0, vec.y)
 
 # arah menuju goal: lurus kalau jalur bersih, kalau tidak ikuti jalur A* (menghindari danau & rintangan)

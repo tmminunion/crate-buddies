@@ -1055,7 +1055,7 @@ func _process(delta: float) -> void:
 			_camera.position = target_cam
 			_cam_snap = false
 		else:
-			_camera.position = _camera.position.lerp(target_cam, 6.0 * delta)
+			_camera.position = _camera.position.lerp(target_cam, 1.0 - exp(-4.2 * delta))
 		_camera.look_at(pp + Vector3(0, 0.5, 0), Vector3.UP)
 
 	var weapon_name := "none"
