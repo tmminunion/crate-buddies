@@ -937,6 +937,10 @@ func _draw_futuristic_radar() -> void:
 			var pr := 5.2 + sin(_radar_pulse) * 1.4
 			draw_circle(cp, 3.8, Color(1.0, 0.92, 0.28))
 			draw_arc(cp, pr, 0.0, TAU, 16, Color(1.0, 0.80, 0.12, 0.92), 1.5)
+		elif ctype == "weapon":
+			var wr := 4.6 + sin(_radar_pulse) * 1.2
+			draw_circle(cp, 3.4, Color(1.0, 0.55, 0.12))
+			draw_arc(cp, wr, 0.0, TAU, 14, Color(1.0, 0.9, 0.4, 0.9), 1.4)
 		elif not info["clamped"]:
 			if ctype == "health":
 				draw_circle(cp, 3.2, Color(0.20, 0.98, 0.45))

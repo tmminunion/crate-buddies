@@ -50,6 +50,8 @@ var blue_order_attack: bool = false
 
 var _crate_timer: float = 2.0
 var _crate_spawn_count: int = 0
+var _airdrop_timer: float = 12.0          # hitung mundur Supply Drop berikutnya
+var _airdrop_count: int = 0
 var _radar_timer: float = 0.0
 var _flag_phase: float = 0.0
 var _camera: Camera3D
@@ -785,6 +787,8 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	blue_order_attack = false
 	_crate_timer = 2.5
 	_crate_spawn_count = 0
+	_airdrop_timer = 12.0
+	_airdrop_count = 0
 	_active_player = null
 	_cam_snap = true
 
@@ -914,6 +918,43 @@ func _spawn_crate(force_golden: bool = false, allow_near_base: bool = true) -> v
 			_spawn_crate_near(pick)
 			return
 	_spawn_crate_at(_random_crate_point(), _pick_variant_crate_type())
+
+# Supply Drop: 4 peti senjata turun dengan parasut, satu per kuadran (di antara dua markas), isi SAMA agar adil
+func _pick_airdrop_kind() -> String:
+	if _airdrop_count <= 1:
+		return "bazooka"   # drop pertama: semua tim langsung bersenjata
+	var r: float = randf()
+	if r < 0.30:
+		return "pistol"
+	elif r < 0.80:
+		return "bazooka"
+	return "heavy"
+
+func _spawn_airdrop_wave() -> void:
+	_airdrop_count += 1
+	var kind: String = _pick_airdrop_kind()
+	var radius: float = base_xz(0).length() * 0.62
+	var dropped: int = 0
+	for q in range(4):
+		var ang: float = PI * 0.25 + float(q) * PI * 0.5
+		var center := Vector2(cos(ang), sin(ang)) * radius
+		for attempt in range(14):
+			var p: Vector2 = center + Vector2(randf_range(-5.0, 5.0), randf_range(-5.0, 5.0)) * (1.0 + float(attempt) * 0.25)
+			if is_free_point(p.x, p.y):
+				_spawn_weapon_crate_at(p, kind)
+				dropped += 1
+				break
+	if dropped > 0:
+		var title: String = "HEAVY CANNON" if kind == "heavy" else kind.to_upper()
+		show_banner("SUPPLY DROP! %d PETI %s TURUN DARI LANGIT" % [dropped, title])
+
+func _spawn_weapon_crate_at(p: Vector2, kind: String) -> void:
+	var crate := Node3D.new()
+	crate.set_script(CrateScript)
+	crate.crate_type = "weapon"
+	crate.weapon_kind = kind
+	_entities_root.add_child(crate)
+	crate.global_position = Vector3(p.x, get_ground_height(p.x, p.y) + 38.0, p.y)
 
 # peti tenggelam di danau -> Golden Crate dijatuhkan ulang di tengah
 func on_crate_lost(was_golden: bool) -> void:
@@ -1046,6 +1087,12 @@ func _process(delta: float) -> void:
 	if _crate_timer <= 0.0:
 		_crate_timer = 1.7
 		_spawn_crate()
+
+	if match_started:
+		_airdrop_timer -= delta
+		if _airdrop_timer <= 0.0:
+			_airdrop_timer = randf_range(32.0, 42.0)
+			_spawn_airdrop_wave()
 
 	_update_neutral_npcs(delta)
 	_update_respawn_queues(delta)

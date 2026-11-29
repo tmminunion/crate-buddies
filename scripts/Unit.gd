@@ -24,6 +24,9 @@ var _last_attacker_team: int = -1
 const BASE_MAX_HP: float = 200.0
 const HEAVY_MAX_HP: float = 260.0
 const TANK_MAX_HP: float = 380.0
+const TANK_ARMOR: float = 0.70            # tank menerima 70% damage (armor 30%)
+const TANK_AMMO: int = 20                 # peluru tank (dulu 12 = hanya ~8,6 detik tembak)
+const WEAPON_RANK: Dictionary = {"none": 0, "pistol": 1, "bazooka": 2, "heavy": 3, "tank": 4}
 
 var max_hp: float = BASE_MAX_HP
 var hp: float = BASE_MAX_HP
@@ -332,7 +335,7 @@ func equip_weapon(kind: String) -> void:
 		max_hp = HEAVY_MAX_HP
 		hp = max_hp
 	elif kind == "tank":
-		ammo = 12
+		ammo = TANK_AMMO
 		max_hp = TANK_MAX_HP
 		hp = max_hp
 		if carried_crate != null and is_instance_valid(carried_crate):
@@ -342,6 +345,16 @@ func equip_weapon(kind: String) -> void:
 		ammo = 0
 		is_tank = false
 	_update_visual_state()
+
+# ambil isi peti Supply Drop: ganti senjata bila lebih baik / peluru habis, kalau tidak tambah amunisi
+func collect_airdrop(kind: String) -> String:
+	var cur: int = int(WEAPON_RANK.get(weapon, 0))
+	var nw: int = int(WEAPON_RANK.get(kind, 1))
+	if ammo <= 0 or nw >= cur:
+		equip_weapon(kind)
+		return kind.to_upper()
+	ammo += 8
+	return "AMUNISI +8"
 
 func heal(amount: float) -> void:
 	if is_dead:
@@ -913,6 +926,8 @@ func _find_nearest_free_crate() -> Node3D:
 			bonus = 10.0
 		elif c.crate_type == "shield" or c.crate_type == "turbo":
 			bonus = 3.5
+		elif c.crate_type == "weapon":
+			bonus = 16.0 if (weapon == "none" or ammo <= 2) else 5.0
 		var score := d - bonus
 		if score < best_score:
 			best_score = score
@@ -1091,6 +1106,14 @@ func action_crate() -> void:
 			activate_turbo(9.0)
 			if team == 0 and main_node != null and main_node.has_method("show_banner"):
 				main_node.show_banner("TURBO CRATE! (SPEED & RAPID FIRE!)")
+			nearest.queue_free()
+			return
+		elif nearest.crate_type == "weapon":
+			var got: String = collect_airdrop(String(nearest.weapon_kind))
+			if team == 0 and main_node != null and main_node.has_method("show_banner"):
+				main_node.show_banner("SUPPLY DROP: %s!" % got)
+			if main_node != null and main_node.has_method("play_sfx"):
+				main_node.play_sfx("pickup", 2.0)
 			nearest.queue_free()
 			return
 
@@ -1274,6 +1297,8 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: 
 			_update_visual_state()
 			return
 
+	if is_tank:
+		remaining *= TANK_ARMOR
 	hp -= remaining
 	_knockback += impulse * (0.25 if is_tank else 1.0)
 

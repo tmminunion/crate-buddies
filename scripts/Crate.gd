@@ -3,7 +3,7 @@ extends Node3D
 const CrateModel: PackedScene = preload("res://assets/models/crate.glb")
 const CrateGoldModel: PackedScene = preload("res://assets/models/crate_gold.glb")
 
-# crate_type: "normal", "golden", "health", "shield", "turbo", "bomb"
+# crate_type: "normal", "golden", "health", "shield", "turbo", "bomb", "weapon" (Supply Drop)
 var crate_type: String = "normal"
 var is_carried: bool = false
 var is_on_pad: bool = false
@@ -12,6 +12,9 @@ var carrier: Node3D = null
 var pad_owner: Node3D = null
 var velocity: Vector3 = Vector3.ZERO
 var is_falling: bool = true
+var weapon_kind: String = "bazooka"   # isi peti senjata ("weapon"): pistol / bazooka / heavy
+var _canopy: Node3D = null
+var _flare: MeshInstance3D = null
 
 var _bomb_armed: bool = false
 var _bomb_timer: float = 0.0
@@ -30,6 +33,8 @@ func _ready() -> void:
 	is_golden = (crate_type == "golden")
 	add_to_group("crates")
 	_build_visual()
+	if crate_type == "weapon":
+		_build_parachute_and_flare()
 
 func is_instant_pickup() -> bool:
 	return crate_type == "health" or crate_type == "shield" or crate_type == "turbo"
@@ -53,6 +58,9 @@ func _build_visual() -> void:
 			_tint_crate(inst, Color(0.22, 0.62, 0.95), Color(0.15, 0.88, 1.0), 0.50)
 		elif crate_type == "turbo":
 			_tint_crate(inst, Color(0.62, 0.24, 0.95), Color(0.92, 0.35, 1.0), 0.55)
+		elif crate_type == "weapon":
+			_tint_crate(inst, Color(0.95, 0.32, 0.14), Color(1.0, 0.55, 0.12), 0.6)
+			_visual_root.scale = Vector3(1.3, 1.3, 1.3)
 		elif crate_type == "bomb":
 			# Disguised as normal wooden crate; collect materials so we can flash red when armed
 			_collect_crate_mats(inst)
@@ -81,6 +89,9 @@ func _build_visual() -> void:
 	elif crate_type == "turbo":
 		_make_aura_ring(Color(0.92, 0.32, 1.0, 0.85), Color(0.90, 0.28, 1.0), 1.5)
 		_build_turbo_emblem()
+	elif crate_type == "weapon":
+		_make_aura_ring(Color(1.0, 0.45, 0.12, 0.85), Color(1.0, 0.5, 0.1), 1.7)
+		_build_weapon_badge()
 	elif crate_type == "bomb":
 		# Tiny sneaky red fuse tip on top (subtle clue for sharp players)
 		var fuse := MeshInstance3D.new()
@@ -309,7 +320,10 @@ func _physics_process(delta: float) -> void:
 	var has_terrain: bool = main_node != null and main_node.has_method("get_ground_height")
 
 	if is_falling or velocity.length_squared() > 0.01:
-		velocity.y -= 26.0 * delta
+		if crate_type == "weapon" and is_falling:
+			velocity.y = -5.5   # turun pelan dengan parasut
+		else:
+			velocity.y -= 26.0 * delta
 		global_position += velocity * delta
 		var half_v := Vector2(21.0, 14.0)
 		if main_node != null and main_node.has_method("get_arena_half"):
@@ -332,6 +346,11 @@ func _physics_process(delta: float) -> void:
 			global_position.y = ground_y
 			velocity = Vector3.ZERO
 			is_falling = false
+			if _canopy != null:
+				_canopy.queue_free()
+				_canopy = null
+			if crate_type == "weapon" and main_node != null and main_node.has_method("play_sfx"):
+				main_node.play_sfx("drop", 2.0)
 
 func pick_up(by_unit: Node3D) -> void:
 	if is_on_pad and pad_owner != null and pad_owner.has_method("remove_crate"):
@@ -352,3 +371,94 @@ func drop_or_throw(drop_pos: Vector3, throw_vel: Vector3) -> void:
 	global_position = drop_pos
 	velocity = throw_vel
 	is_falling = true
+
+# ------------------------------------------------------------------ Supply Drop (peti senjata dari langit)
+func _weapon_title() -> String:
+	match weapon_kind:
+		"pistol":
+			return "PISTOL"
+		"heavy":
+			return "HEAVY CANNON"
+	return "BAZOOKA"
+
+func _build_weapon_badge() -> void:
+	_badge_root = Node3D.new()
+	_badge_root.position = Vector3(0, 1.9, 0)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.85, 0.18)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.5, 0.1)
+	mat.emission_energy_multiplier = 1.8
+	var dia := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.5, 0.5, 0.5)
+	dia.mesh = bm
+	dia.rotation_degrees = Vector3(45, 45, 0)
+	dia.material_override = mat
+	_badge_root.add_child(dia)
+	_visual_root.add_child(_badge_root)
+
+	var lbl := Label3D.new()
+	lbl.text = _weapon_title()
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.font_size = 56
+	lbl.pixel_size = 0.012
+	lbl.outline_size = 14
+	lbl.modulate = Color(1.0, 0.9, 0.35)
+	lbl.position = Vector3(0, 2.9, 0)
+	add_child(lbl)
+
+func _build_parachute_and_flare() -> void:
+	# parasut (hilang saat mendarat)
+	_canopy = Node3D.new()
+	var dome := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.5
+	sm.height = 2.0
+	sm.radial_segments = 14
+	sm.rings = 6
+	dome.mesh = sm
+	dome.position = Vector3(0, 4.3, 0)
+	dome.scale = Vector3(1.0, 0.7, 1.0)
+	var dm := StandardMaterial3D.new()
+	dm.albedo_color = Color(0.98, 0.94, 0.88)
+	dm.emission_enabled = true
+	dm.emission = Color(1.0, 0.5, 0.15)
+	dm.emission_energy_multiplier = 0.7
+	dm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	dome.material_override = dm
+	_canopy.add_child(dome)
+	for i in range(4):
+		var a: float = float(i) * PI * 0.5 + PI * 0.25
+		var rope := MeshInstance3D.new()
+		var rb := BoxMesh.new()
+		rb.size = Vector3(0.05, 3.0, 0.05)
+		rope.mesh = rb
+		rope.position = Vector3(cos(a) * 0.9, 2.7, sin(a) * 0.9)
+		rope.rotation = Vector3(sin(a) * 0.3, 0.0, -cos(a) * 0.3)
+		var rm := StandardMaterial3D.new()
+		rm.albedo_color = Color(0.95, 0.9, 0.8)
+		rope.material_override = rm
+		_canopy.add_child(rope)
+	add_child(_canopy)
+
+	# sinar penanda ke langit agar mudah dilihat dari jauh
+	_flare = MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.3
+	cm.bottom_radius = 0.45
+	cm.height = 70.0
+	cm.radial_segments = 8
+	_flare.mesh = cm
+	_flare.position = Vector3(0, 35.0, 0)
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = Color(1.0, 0.55, 0.15, 0.22)
+	fm.emission_enabled = true
+	fm.emission = Color(1.0, 0.5, 0.1)
+	fm.emission_energy_multiplier = 1.2
+	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_flare.material_override = fm
+	_flare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_flare)

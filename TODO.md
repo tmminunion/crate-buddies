@@ -79,3 +79,7 @@
   - **Medic Buddy**: mengikuti rekan satu tim & memulihkan HP kawan di sekitar secara berkala.
   - **Engineer Buddy**: memperbaiki HP markas sendiri sehingga bendera markas yang sudah turun bisa naik lagi perlahan.
   - **Auto-Turret Markas**: meriam otomatis statis di depan markas (hasil rakitan Pad) untuk menahan serbuan mendadak.
+
+- [x] **Supply Drop (peti senjata dari langit)**: tiap 32–42 dtk (pertama ~12 dtk setelah mulai) 4 peti senjata turun dengan parasut + sinar oranye ke langit, satu per kuadran di antara dua markas, isi sama untuk semua tim (drop pertama Bazooka; lalu Pistol 30%, Bazooka 50%, Heavy Cannon 20%). Ikon radar oranye berdenyut, AI yang tanpa senjata memprioritaskannya. Senjata diganti bila lebih baik/peluru habis, kalau tidak +8 amunisi (`Crate.gd`, `Unit.gd`, `Main.gd`, `TouchControls.gd`)
+- [x] **Balancing Tank**: armor 30% (damage diterima x0,7) dan peluru 12 -> 20 (sebelumnya ~8,6 dtk tembak lalu kembali jadi prajurit)
+- [ ] Uji rasa main Supply Drop (interval, isi peti, posisi jatuh) dan armor tank di HP
