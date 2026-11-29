@@ -40,6 +40,17 @@ var _allies: Array = []      # {node, pos, yaw, hp, max_hp, is_player, fire_cd, 
 var _enemies: Array = []     # {node, pos, hp, max_hp, speed, dmg, is_boss, atk_cd}
 var _bullets: Array = []     # {node, pos, dir, dmg, life, is_ally}
 var _orbs: Array = []        # {node, pos, kind, life}
+var _spinners: Array = []    # Gangsing raksasa berputar di arena: {node, spin, pos, vel, hit_cd}
+var _drops: Array = []       # Supply Drop parasut: {node, chute, beam, pos, kind, falling, active}
+var _drop_cd: float = 1.6
+var _crowd_mmi: MultiMeshInstance3D = null
+var _crowd_base: Array = []
+var _crowd_t: float = 0.0
+var _active_slot: int = 0    # 0 = Plasma Rifle, 1 = Rocket Launcher
+var _ammo_slots: Array = [24, 4]
+var _gun_plasma: Node3D = null
+var _gun_rocket: Node3D = null
+var _no_ammo_cd: float = 0.0
 
 # Kontrol sentuh
 var _joy_vec: Vector2 = Vector2.ZERO
@@ -70,6 +81,8 @@ func start_mode(cfg: Dictionary) -> void:
 	_sfx_owner = cfg.get("sfx_owner", null)
 
 	_build_arena()
+	_build_stadium_surround()
+	_spawn_spinners()
 	_spawn_squad()
 	_setup_camera()
 	_build_hud()
@@ -189,6 +202,7 @@ func _spawn_squad() -> void:
 			rm.emission_energy_multiplier = 1.4
 			ring.material_override = rm
 			root.add_child(ring)
+			_attach_player_weapons(root)
 		_allies.append({
 			"node": root,
 			"pos": offsets[i],
@@ -226,6 +240,166 @@ func _apply_team_mats(node: Node, tcol: Color, pcol: Color, gcol: Color) -> void
 					mi.set_surface_override_material(s, d3)
 	for ch in node.get_children():
 		_apply_team_mats(ch, tcol, pcol, gcol)
+
+func _build_stadium_surround() -> void:
+	var wall_mat := _mat_monster(Color(0.10, 0.14, 0.24), Color(0, 0, 0), 0.0, 0.72, 0.30)
+	var tier_mat := _mat_monster(Color(0.14, 0.20, 0.34), Color(0, 0, 0), 0.0, 0.78, 0.20)
+	var neon_cyan := _mat_monster(Color(0.18, 0.88, 1.0), Color(0.18, 0.88, 1.0), 1.8, 0.2, 0.1)
+	var neon_gold := _mat_monster(Color(1.0, 0.80, 0.16), Color(1.0, 0.76, 0.12), 1.6, 0.2, 0.1)
+	var mast_mat := _mat_monster(Color(0.24, 0.28, 0.38), Color(0, 0, 0), 0.0, 0.5, 0.6)
+	var lamp_mat := _mat_monster(Color(1.0, 0.98, 0.90), Color(1.0, 0.96, 0.84), 2.8, 0.1, 0.0)
+
+	for t_idx in range(3):
+		var r_in: float = ARENA_RADIUS + 2.8 + float(t_idx) * 3.8
+		var h_tier: float = 2.6 + float(t_idx) * 2.4
+		var segs: int = 24
+		for i in range(segs):
+			var a: float = (float(i) / float(segs)) * TAU
+			var seg_w: float = (TAU * r_in / float(segs)) * 1.06
+			var blk := BoxMesh.new()
+			blk.size = Vector3(seg_w, h_tier, 3.6)
+			var pos := Vector3(cos(a) * (r_in + 1.8), h_tier * 0.5 - 0.5, sin(a) * (r_in + 1.8))
+			_add_part(self, blk, pos, tier_mat if t_idx % 2 == 0 else wall_mat, Vector3(0, -a + PI * 0.5, 0))
+		var led := TorusMesh.new()
+		led.inner_radius = r_in - 0.15
+		led.outer_radius = r_in + 0.15
+		led.rings = 48
+		_add_part(self, led, Vector3(0, h_tier - 0.45, 0), neon_cyan if t_idx % 2 == 0 else neon_gold)
+
+	var mast_m := CylinderMesh.new()
+	mast_m.top_radius = 0.45; mast_m.bottom_radius = 0.72; mast_m.height = 20.0; mast_m.radial_segments = 8
+	var head_m := BoxMesh.new()
+	head_m.size = Vector3(4.2, 1.8, 1.2)
+	for i in range(6):
+		var a: float = float(i) / 6.0 * TAU + 0.25
+		var r_m: float = ARENA_RADIUS + 14.5
+		var mx: float = cos(a) * r_m
+		var mz: float = sin(a) * r_m
+		_add_part(self, mast_m, Vector3(mx, 10.0, mz), mast_mat)
+		_add_part(self, head_m, Vector3(mx, 20.4, mz), lamp_mat, Vector3(0.35, -a + PI * 0.5, 0))
+
+	_crowd_base.clear()
+	var fan_mesh := CapsuleMesh.new()
+	fan_mesh.radius = 0.36; fan_mesh.height = 1.25; fan_mesh.radial_segments = 6; fan_mesh.rings = 2
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = fan_mesh
+	var palette: Array = [
+		Color(0.22, 0.86, 1.0), Color(1.0, 0.78, 0.16), Color(0.96, 0.28, 0.36),
+		Color(0.22, 0.90, 0.48), Color(0.76, 0.36, 1.0), Color(0.98, 0.98, 1.0),
+	]
+	mm.instance_count = 240
+	var f_idx: int = 0
+	for tier in range(3):
+		var rf: float = ARENA_RADIUS + 4.4 + float(tier) * 3.8
+		var yf: float = 2.6 + float(tier) * 2.4
+		for k in range(80):
+			var a: float = (float(k) / 80.0) * TAU + float(tier) * 0.04
+			var fp := Vector3(cos(a) * rf, yf, sin(a) * rf)
+			var fyaw: float = atan2(-fp.x, -fp.z)
+			mm.set_instance_transform(f_idx, Transform3D(Basis(Vector3.UP, fyaw), fp))
+			mm.set_instance_color(f_idx, palette[(k + tier * 2) % palette.size()])
+			_crowd_base.append({"pos": fp, "yaw": fyaw, "phase": randf() * TAU})
+			f_idx += 1
+	_crowd_mmi = MultiMeshInstance3D.new()
+	_crowd_mmi.multimesh = mm
+	var cmat := StandardMaterial3D.new()
+	cmat.vertex_color_use_as_albedo = true
+	cmat.roughness = 0.6
+	_crowd_mmi.material_override = cmat
+	add_child(_crowd_mmi)
+
+func _spawn_spinners() -> void:
+	_spinners.clear()
+	var specs: Array = [
+		{"pos": Vector3(14.0, 0.0, 10.0),  "vel": Vector3(-7.8, 0.0, 5.4),  "col": Color(0.18, 0.90, 1.0)},
+		{"pos": Vector3(-15.0, 0.0, -11.0), "vel": Vector3(6.8, 0.0, -6.5), "col": Color(1.0, 0.46, 0.14)},
+	]
+	for sp in specs:
+		var root := Node3D.new()
+		root.position = sp["pos"]
+		add_child(root)
+		var spin_node := Node3D.new()
+		root.add_child(spin_node)
+		var metal := _mat_monster(Color(0.22, 0.26, 0.34), Color(0, 0, 0), 0.0, 0.25, 0.85)
+		var glow := _mat_monster(sp["col"], sp["col"], 2.2, 0.2, 0.2)
+		var tip := CylinderMesh.new()
+		tip.top_radius = 1.45; tip.bottom_radius = 0.05; tip.height = 0.95; tip.radial_segments = 14
+		_add_part(spin_node, tip, Vector3(0, 0.50, 0), metal)
+		var disc := CylinderMesh.new()
+		disc.top_radius = 1.85; disc.bottom_radius = 1.75; disc.height = 0.26; disc.radial_segments = 16
+		_add_part(spin_node, disc, Vector3(0, 1.05, 0), glow)
+		var blade := BoxMesh.new(); blade.size = Vector3(3.9, 0.16, 0.36)
+		_add_part(spin_node, blade, Vector3(0, 1.08, 0), metal)
+		_add_part(spin_node, blade, Vector3(0, 1.08, 0), metal, Vector3(0, PI * 0.5, 0))
+		var cap := CylinderMesh.new()
+		cap.top_radius = 0.55; cap.bottom_radius = 0.95; cap.height = 0.48; cap.radial_segments = 10
+		_add_part(spin_node, cap, Vector3(0, 1.40, 0), metal)
+		_spinners.append({"node": root, "spin": spin_node, "pos": sp["pos"], "vel": sp["vel"], "hit_cd": 0.0})
+
+func _attach_player_weapons(root: Node3D) -> void:
+	var gun_dark := _mat_monster(Color(0.14, 0.17, 0.24), Color(0, 0, 0), 0.0, 0.35, 0.7)
+	var cyan_g := _mat_monster(Color(0.20, 0.94, 1.0), Color(0.20, 0.94, 1.0), 2.2, 0.2, 0.1)
+	var gold_g := _mat_monster(Color(1.0, 0.56, 0.14), Color(1.0, 0.50, 0.10), 2.0, 0.25, 0.3)
+
+	_gun_plasma = Node3D.new()
+	_gun_plasma.position = Vector3(0.58, 1.05, 0.45)
+	var p_body := BoxMesh.new(); p_body.size = Vector3(0.22, 0.26, 1.15)
+	_add_part(_gun_plasma, p_body, Vector3(0, 0, 0.25), gun_dark)
+	var p_core := BoxMesh.new(); p_core.size = Vector3(0.26, 0.10, 0.75)
+	_add_part(_gun_plasma, p_core, Vector3(0, 0.08, 0.35), cyan_g)
+	root.add_child(_gun_plasma)
+
+	_gun_rocket = Node3D.new()
+	_gun_rocket.position = Vector3(0.62, 1.24, 0.35)
+	var r_tube := CylinderMesh.new(); r_tube.top_radius = 0.20; r_tube.bottom_radius = 0.22; r_tube.height = 1.55; r_tube.radial_segments = 10
+	_add_part(_gun_rocket, r_tube, Vector3(0, 0, 0.25), gun_dark, Vector3(PI * 0.5, 0, 0))
+	var r_tip := CylinderMesh.new(); r_tip.top_radius = 0.24; r_tip.bottom_radius = 0.24; r_tip.height = 0.28; r_tip.radial_segments = 10
+	_add_part(_gun_rocket, r_tip, Vector3(0, 0, 0.95), gold_g, Vector3(PI * 0.5, 0, 0))
+	root.add_child(_gun_rocket)
+	_sync_weapon_mesh()
+
+func _sync_weapon_mesh() -> void:
+	var has_cur: bool = int(_ammo_slots[_active_slot]) > 0
+	if _gun_plasma != null:
+		_gun_plasma.visible = (_active_slot == 0 and has_cur)
+	if _gun_rocket != null:
+		_gun_rocket.visible = (_active_slot == 1 and has_cur)
+
+func _spawn_parachute_drop() -> void:
+	var kinds: Array = ["plasma", "rocket", "health"]
+	for i in range(2):
+		var ang: float = randf() * TAU
+		var rad: float = randf_range(7.0, ARENA_RADIUS - 6.0)
+		var kind: String = String(kinds[randi() % kinds.size()]) if i == 1 else ("plasma" if randf() < 0.58 else "rocket")
+		var start_pos := Vector3(cos(ang) * rad, 34.0, sin(ang) * rad)
+		var col: Color = Color(0.18, 0.96, 0.46) if kind == "health" else (Color(0.20, 0.92, 1.0) if kind == "plasma" else Color(1.0, 0.56, 0.14))
+		var node := Node3D.new()
+		node.position = start_pos
+		var bm := BoxMesh.new(); bm.size = Vector3(1.25, 1.0, 1.25)
+		_add_part(node, bm, Vector3.ZERO, _mat_monster(col, col, 1.35, 0.3, 0.2))
+		var lbl := Label3D.new()
+		lbl.text = "HEALTH +110" if kind == "health" else ("PLASMA +28" if kind == "plasma" else "ROCKET +6")
+		lbl.position = Vector3(0, 1.35, 0)
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.font_size = 36; lbl.outline_size = 6; lbl.modulate = col
+		node.add_child(lbl)
+
+		var chute := Node3D.new()
+		chute.position = Vector3(0, 2.7, 0)
+		var sph := SphereMesh.new(); sph.radius = 1.9; sph.height = 1.6; sph.is_hemisphere = true
+		_add_part(chute, sph, Vector3.ZERO, _mat_monster(col, col, 0.55, 0.4, 0.1))
+		node.add_child(chute)
+
+		var beam_m := CylinderMesh.new(); beam_m.top_radius = 0.28; beam_m.bottom_radius = 0.45; beam_m.height = 38.0
+		var bmat := _mat_monster(Color(col.r, col.g, col.b, 0.24), col, 1.6, 0.2, 0.0)
+		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var beam := _add_part(node, beam_m, Vector3(0, 19.0, 0), bmat)
+		add_child(node)
+		_drops.append({"node": node, "chute": chute, "beam": beam, "pos": start_pos, "kind": kind, "falling": true, "active": true})
+	_show_banner("LOADOUT PARASUT TURUN! AMBIL SENJATA & HEALTH!")
+	_play_sfx("build", 0.5)
 
 func _setup_camera() -> void:
 	_cam = Camera3D.new()
@@ -410,14 +584,17 @@ func _spawn_enemy(is_boss: bool) -> void:
 		"atk_cd": 0.0,
 	})
 
-func _spawn_bullet(pos: Vector3, dir: Vector3, dmg: float, is_ally: bool) -> void:
+func _spawn_bullet(pos: Vector3, dir: Vector3, dmg: float, is_ally: bool, is_rocket: bool = false) -> void:
 	var mi := MeshInstance3D.new()
 	var sph := SphereMesh.new()
 	sph.radius = 0.26 if is_ally else 0.30
 	sph.height = sph.radius * 2.0
 	mi.mesh = sph
 	var mat := StandardMaterial3D.new()
-	var col: Color = Color(0.20, 0.94, 1.0) if is_ally else Color(1.0, 0.30, 0.22)
+	if is_rocket:
+		sph.radius = 0.38
+		sph.height = 0.76
+	var col: Color = Color(1.0, 0.56, 0.14) if is_rocket else (Color(0.20, 0.94, 1.0) if is_ally else Color(1.0, 0.30, 0.22))
 	mat.albedo_color = col
 	mat.emission_enabled = true
 	mat.emission = col
@@ -425,7 +602,7 @@ func _spawn_bullet(pos: Vector3, dir: Vector3, dmg: float, is_ally: bool) -> voi
 	mi.material_override = mat
 	mi.position = pos
 	add_child(mi)
-	_bullets.append({"node": mi, "pos": pos, "dir": dir.normalized(), "dmg": dmg, "life": 1.6, "is_ally": is_ally})
+	_bullets.append({"node": mi, "pos": pos, "dir": dir.normalized(), "dmg": dmg, "life": 1.6, "is_ally": is_ally, "is_rocket": is_rocket})
 
 func _spawn_orb(pos: Vector3) -> void:
 	var kind: String = "heal" if randf() < 0.55 else "rapid"
@@ -450,6 +627,91 @@ func _process(delta: float) -> void:
 		_banner_t -= delta
 		if _banner_t <= 0.0 and _banner_lbl != null:
 			_banner_lbl.visible = false
+	_crowd_t += delta
+	if _crowd_mmi != null and not _crowd_base.is_empty():
+		var mm_c: MultiMesh = _crowd_mmi.multimesh
+		for ci in range(_crowd_base.size()):
+			var ce: Dictionary = _crowd_base[ci]
+			var bp: Vector3 = ce["pos"]
+			var bounce: float = absf(sin(_crowd_t * 3.8 + float(ce["phase"]))) * 0.20
+			mm_c.set_instance_transform(ci, Transform3D(Basis(Vector3.UP, float(ce["yaw"])), bp + Vector3(0.0, bounce, 0.0)))
+
+	for sp in _spinners:
+		var spos: Vector3 = sp["pos"]
+		var svel: Vector3 = sp["vel"]
+		sp["hit_cd"] = maxf(0.0, float(sp["hit_cd"]) - delta)
+		spos += svel * delta
+		var r_sp: float = Vector2(spos.x, spos.z).length()
+		if r_sp > ARENA_RADIUS - 2.2:
+			var nrm := Vector3(spos.x / r_sp, 0.0, spos.z / r_sp)
+			svel = svel.bounce(nrm)
+			spos = nrm * (ARENA_RADIUS - 2.3)
+		elif r_sp < 3.8 and r_sp > 0.01:
+			var nrm2 := Vector3(spos.x / r_sp, 0.0, spos.z / r_sp)
+			svel = svel.bounce(nrm2)
+			spos = nrm2 * 3.9
+		sp["pos"] = spos
+		sp["vel"] = svel
+		(sp["node"] as Node3D).position = spos
+		(sp["spin"] as Node3D).rotation.y += delta * 18.0
+		if float(sp["hit_cd"]) <= 0.0:
+			for e in _enemies:
+				if spos.distance_to(e["pos"]) < 2.4:
+					e["hp"] = float(e["hp"]) - 28.0
+					sp["hit_cd"] = 0.25
+					break
+			for a in _allies:
+				if float(a["hp"]) > 0.0 and spos.distance_to(a["pos"]) < 2.2:
+					a["hp"] = maxf(0.0, float(a["hp"]) - 16.0)
+					var push_d: Vector3 = ((a["pos"] as Vector3) - spos)
+					push_d.y = 0.0
+					if push_d.length_squared() > 0.01:
+						a["pos"] = (a["pos"] as Vector3) + push_d.normalized() * 3.0
+					sp["hit_cd"] = 0.55
+					if bool(a["is_player"]):
+						_play_sfx("hit", 0.2)
+					break
+
+	if _no_ammo_cd > 0.0:
+		_no_ammo_cd -= delta
+	_drop_cd -= delta
+	if _drop_cd <= 0.0:
+		_drop_cd = 11.5
+		_spawn_parachute_drop()
+	var p_pos_now: Vector3 = _allies[0]["pos"]
+	for dr in _drops:
+		if not bool(dr["active"]):
+			continue
+		var dp: Vector3 = dr["pos"]
+		if bool(dr["falling"]):
+			dp.y = maxf(0.65, dp.y - 7.0 * delta)
+			dr["pos"] = dp
+			(dr["node"] as Node3D).position = dp
+			if dp.y <= 0.70:
+				dr["falling"] = false
+				if dr["chute"] != null and is_instance_valid(dr["chute"]):
+					(dr["chute"] as Node3D).visible = false
+		elif Vector2(p_pos_now.x - dp.x, p_pos_now.z - dp.z).length() < 2.6:
+			dr["active"] = false
+			(dr["node"] as Node3D).visible = false
+			var dk: String = String(dr["kind"])
+			if dk == "health":
+				for a in _allies:
+					if float(a["hp"]) > 0.0:
+						a["hp"] = minf(float(a["max_hp"]), float(a["hp"]) + 110.0)
+				_show_banner("HEALTH LOADOUT! (+110 HP SKUAD)")
+			elif dk == "plasma":
+				_ammo_slots[0] = mini(90, int(_ammo_slots[0]) + 28)
+				_active_slot = 0
+				_sync_weapon_mesh()
+				_show_banner("PLASMA RIFLE +28 PELURU!")
+			else:
+				_ammo_slots[1] = mini(24, int(_ammo_slots[1]) + 6)
+				_active_slot = 1
+				_sync_weapon_mesh()
+				_show_banner("ROCKET LAUNCHER +6 ROKET!")
+			_play_sfx("build", 0.6)
+
 	if _core_node != null:
 		_core_node.rotation.y += delta * 1.1
 	if _game_over:
@@ -509,10 +771,32 @@ func _process(delta: float) -> void:
 					if td2.length() < 24.0 and td2.length_squared() > 0.01:
 						fdir = td2.normalized()
 						a["yaw"] = atan2(fdir.x, fdir.z)
-				var dmg: float = 28.0 + float(_wave) * 3.0
-				_spawn_bullet(pos + Vector3(0, 1.1, 0) + fdir * 1.1, fdir, dmg, true)
-				a["fire_cd"] = 0.14 if float(a["rapid_t"]) > 0.0 else 0.24
-				_play_sfx("switch", -6.0)
+				if int(_ammo_slots[_active_slot]) <= 0:
+					var alt: int = 1 - _active_slot
+					if int(_ammo_slots[alt]) > 0:
+						_active_slot = alt
+						_sync_weapon_mesh()
+				if int(_ammo_slots[_active_slot]) > 0:
+					_ammo_slots[_active_slot] = int(_ammo_slots[_active_slot]) - 1
+					if _active_slot == 0:
+						var dmg: float = 28.0 + float(_wave) * 3.0
+						_spawn_bullet(pos + Vector3(0, 1.1, 0) + fdir * 1.2, fdir, dmg, true, false)
+						a["fire_cd"] = 0.13 if float(a["rapid_t"]) > 0.0 else 0.22
+						_play_sfx("switch", -6.0)
+					else:
+						var rdmg: float = 78.0 + float(_wave) * 8.0
+						_spawn_bullet(pos + Vector3(0, 1.2, 0) + fdir * 1.3, fdir, rdmg, true, true)
+						a["fire_cd"] = 0.58 if float(a["rapid_t"]) > 0.0 else 0.72
+						_play_sfx("explosion", -4.0)
+					_sync_weapon_mesh()
+				else:
+					a["fire_cd"] = 0.45
+					if not nearest_e.is_empty() and pos.distance_to(nearest_e["pos"]) < 3.4:
+						nearest_e["hp"] = float(nearest_e["hp"]) - 22.0
+						_play_sfx("hit", -2.0)
+					elif _no_ammo_cd <= 0.0:
+						_no_ammo_cd = 2.0
+						_show_banner("PELURU HABIS! KEJAR LOADOUT PARASUT!")
 		else:
 			# AI Rekan mengikuti perintah taktis: IKUTI / SERANG / FOKUS BOSS / BERTAHAN / MUNDUR
 			var tgt_e: Dictionary = nearest_e
@@ -654,6 +938,11 @@ func _process(delta: float) -> void:
 					var rad: float = 2.0 if bool(e["is_boss"]) else 1.25
 					if Vector2(bpos.x - (e["pos"] as Vector3).x, bpos.z - (e["pos"] as Vector3).z).length() < rad:
 						e["hp"] = float(e["hp"]) - float(b["dmg"])
+						if bool(b.get("is_rocket", false)):
+							for e2 in _enemies:
+								if e2 != e and bpos.distance_to(e2["pos"]) < 4.6:
+									e2["hp"] = float(e2["hp"]) - float(b["dmg"]) * 0.60
+							_play_sfx("explosion", -3.0)
 						hit = true
 						break
 		if hit or float(b["life"]) <= 0.0:
@@ -748,7 +1037,7 @@ func _update_hud() -> void:
 	_enemy_lbl.text = "MUSUH: %d" % (_enemies.size() + _pending_spawns)
 	_score_lbl.text = "SKOR: %d" % _score
 	_core_lbl.text = "CORE: %d" % int(ceilf(_core_hp))
-	_hp_lbl.text = "HP: %d" % int(ceilf(float(p["hp"])))
+	_hp_lbl.text = "HP:%d · PLS:%d | RKT:%d" % [int(ceilf(float(p["hp"]))), int(_ammo_slots[0]), int(_ammo_slots[1])] if (int(_ammo_slots[0]) + int(_ammo_slots[1])) > 0 else "HP:%d · PELURU HABIS!" % int(ceilf(float(p["hp"])))
 
 func _make_box(bg: Color, r: int, border: Color = Color(0.05, 0.08, 0.14), bw: int = 4) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -825,9 +1114,10 @@ func _build_hud() -> void:
 	_touch_pad = UnifiedTouchPad.new()
 	root.add_child(_touch_pad)
 	_touch_pad.setup_buttons([
-		{"id": "fire",  "icon": "fire",  "col": Color(0.92, 0.22, 0.20), "r": 58.0, "off": Vector2(-112.0, -118.0)},
-		{"id": "dash",  "icon": "dash",  "col": Color(0.16, 0.72, 0.96), "r": 46.0, "off": Vector2(-244.0, -104.0)},
-		{"id": "order", "icon": "order", "label": "IKUTI", "col": Color(0.16, 0.78, 0.40), "r": 42.0, "off": Vector2(-360.0, -104.0)},
+		{"id": "fire",   "icon": "fire",   "col": Color(0.92, 0.22, 0.20), "r": 58.0, "off": Vector2(-112.0, -118.0)},
+		{"id": "dash",   "icon": "dash",   "col": Color(0.16, 0.72, 0.96), "r": 46.0, "off": Vector2(-244.0, -104.0)},
+		{"id": "switch", "icon": "switch", "label": "SENJATA", "col": Color(0.96, 0.64, 0.14), "r": 44.0, "off": Vector2(-104.0, -248.0)},
+		{"id": "order",  "icon": "order",  "label": "IKUTI", "col": Color(0.16, 0.78, 0.40), "r": 42.0, "off": Vector2(-360.0, -104.0)},
 	], true)
 	_cmd_bar = QuickCommandBar.new()
 	_cmd_bar.anchor_left = 1.0
@@ -855,6 +1145,11 @@ func _build_hud() -> void:
 	_touch_pad.button_pressed.connect(func(btn_id: String):
 		if btn_id == "order":
 			_cmd_bar.cycle_next()
+		elif btn_id == "switch":
+			_active_slot = 1 - _active_slot
+			_sync_weapon_mesh()
+			_play_sfx("switch", 0.4)
+			_show_banner("SENJATA: %s (%d PELURU)" % ["PLASMA RIFLE" if _active_slot == 0 else "ROCKET LAUNCHER", int(_ammo_slots[_active_slot])])
 		elif btn_id == "dash":
 			var p: Dictionary = _allies[0]
 			if float(p["hp"]) > 0.0 and float(p["dash_cd"]) <= 0.0:
