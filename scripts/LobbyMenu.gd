@@ -251,7 +251,7 @@ func _build_home() -> Control:
 
 	_carousel_scroll = ScrollContainer.new()
 	_carousel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_carousel_scroll.custom_minimum_size = Vector2(900, CARD_H + 26.0)
+	_carousel_scroll.custom_minimum_size = Vector2(0, CARD_H + 26.0)
 	_carousel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_carousel_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_carousel_scroll.scroll_deadzone = 12

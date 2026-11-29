@@ -38,6 +38,9 @@ var _ball_pos: Vector3 = Vector3(0, BALL_RADIUS, 0)
 var _ball_vel: Vector3 = Vector3.ZERO
 var _players: Array = []     # {node, home, pos, yaw, team, role, is_player, dash_cd, kick_cd}
 
+var _crowd_mmi: MultiMeshInstance3D = null
+var _crowd_base: Array = []  # Array of {pos: Vector3, phase: float, yaw: float}
+var _crowd_t: float = 0.0
 var _score_a: int = 0
 var _score_b: int = 0
 var _time_left: float = MATCH_SECONDS
@@ -92,21 +95,44 @@ func _show_banner(txt: String) -> void:
 
 func _build_stadium() -> void:
 	var turf_col: Color = PITCH_THEMES.get(map_id, PITCH_THEMES["island"])
-	var pitch := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(HALF_X * 2.0 + 4.0, 0.5, HALF_Z * 2.0 + 4.0)
-	pitch.mesh = pm
-	pitch.position = Vector3(0, -0.25, 0)
-	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = turf_col
-	pmat.roughness = 0.85
-	pitch.material_override = pmat
-	add_child(pitch)
+	# Lantai dasar stadion luar
+	var outer := MeshInstance3D.new()
+	var om := BoxMesh.new()
+	om.size = Vector3(HALF_X * 2.0 + 54.0, 0.6, HALF_Z * 2.0 + 48.0)
+	outer.mesh = om
+	outer.position = Vector3(0, -0.45, 0)
+	var omat := StandardMaterial3D.new()
+	omat.albedo_color = Color(0.10, 0.13, 0.20)
+	omat.roughness = 0.90
+	outer.material_override = omat
+	add_child(outer)
 
-	# Garis tengah, lingkaran tengah, & kotak penalti futsal
+	# Lapangan rumput bergaris-garis (striped mowed turf ala stadion profesional)
+	var stripe_cnt: int = 12
+	var stripe_w: float = (HALF_X * 2.0 + 2.0) / float(stripe_cnt)
+	var mat_a := StandardMaterial3D.new()
+	mat_a.albedo_color = turf_col
+	mat_a.roughness = 0.84
+	var mat_b := StandardMaterial3D.new()
+	mat_b.albedo_color = turf_col.lightened(0.08)
+	mat_b.roughness = 0.84
+	for i in range(stripe_cnt):
+		var st_mi := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(stripe_w + 0.04, 0.36, HALF_Z * 2.0 + 2.0)
+		st_mi.mesh = sm
+		st_mi.position = Vector3(-(HALF_X + 1.0) + (float(i) + 0.5) * stripe_w, -0.18, 0.0)
+		st_mi.material_override = mat_a if (i % 2 == 0) else mat_b
+		add_child(st_mi)
+
+	# Garis lapangan putih (tepi, tengah, lingkaran tengah, kotak penalti)
 	var line_mat := StandardMaterial3D.new()
 	line_mat.albedo_color = Color(0.96, 0.98, 1.0)
 	_add_line_box(Vector3(0, 0.03, 0), Vector3(0.35, 0.05, HALF_Z * 2.0), line_mat)
+	_add_line_box(Vector3(0, 0.03, -HALF_Z), Vector3(HALF_X * 2.0, 0.05, 0.30), line_mat)
+	_add_line_box(Vector3(0, 0.03, HALF_Z), Vector3(HALF_X * 2.0, 0.05, 0.30), line_mat)
+	_add_line_box(Vector3(-HALF_X, 0.03, 0), Vector3(0.30, 0.05, HALF_Z * 2.0), line_mat)
+	_add_line_box(Vector3(HALF_X, 0.03, 0), Vector3(0.30, 0.05, HALF_Z * 2.0), line_mat)
 
 	var mid_c := MeshInstance3D.new()
 	var mct := TorusMesh.new()
@@ -118,30 +144,169 @@ func _build_stadium() -> void:
 	mid_c.material_override = line_mat
 	add_child(mid_c)
 
-	# Garis kotak penalti kiri & kanan
 	for sx in [-1.0, 1.0]:
 		var px: float = sx * (HALF_X - 8.5)
 		_add_line_box(Vector3(px, 0.03, 0), Vector3(0.28, 0.05, 16.0), line_mat)
 		_add_line_box(Vector3(sx * (HALF_X - 4.25), 0.03, -8.0), Vector3(8.5, 0.05, 0.28), line_mat)
 		_add_line_box(Vector3(sx * (HALF_X - 4.25), 0.03, 8.0), Vector3(8.5, 0.05, 0.28), line_mat)
 
-	# Dinding pantul lapangan futsal
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = Color(0.14, 0.20, 0.34)
-	wall_mat.roughness = 0.45
-	for sz in [-HALF_Z - 0.5, HALF_Z + 0.5]:
+	# Papan LED iklan perimeter bercahaya di pinggir lapangan
+	var led_mat := StandardMaterial3D.new()
+	led_mat.albedo_color = Color(0.08, 0.16, 0.34)
+	led_mat.emission_enabled = true
+	led_mat.emission = Color(0.14, 0.72, 1.0)
+	led_mat.emission_energy_multiplier = 0.75
+	for sz in [-HALF_Z - 1.2, HALF_Z + 1.2]:
 		var w := MeshInstance3D.new()
 		var wm := BoxMesh.new()
-		wm.size = Vector3(HALF_X * 2.0 + 1.0, 2.2, 0.9)
+		wm.size = Vector3(HALF_X * 2.0 + 2.4, 1.5, 0.7)
 		w.mesh = wm
-		w.position = Vector3(0, 1.1, sz)
-		w.material_override = wall_mat
+		w.position = Vector3(0, 0.75, sz)
+		w.material_override = led_mat
 		add_child(w)
+	var banner_txt := Label3D.new()
+	banner_txt.text = "★  THE CUP TIP  ·  FUTSAL STADIUM 5v5  ·  NUFAT.ID  ★"
+	banner_txt.position = Vector3(0, 0.95, -HALF_Z - 0.75)
+	banner_txt.font_size = 46
+	banner_txt.outline_size = 8
+	banner_txt.modulate = Color(1.0, 0.88, 0.20)
+	add_child(banner_txt)
 
+	# Gawang Kiri & Kanan lengkap dengan jaring 3D
 	var pal_a: Dictionary = TeamColors.palette(player_color_idx)
 	var pal_b: Dictionary = TeamColors.palette(enemy_color_idx)
-	_build_goal(-HALF_X, pal_a["glow"])
-	_build_goal(HALF_X, pal_b["glow"])
+	_build_goal(-HALF_X, pal_a["glow"], -1.0)
+	_build_goal(HALF_X, pal_b["glow"], 1.0)
+
+	# Tribun Penonton 4 Tingkat + 320 Penonton Bersorak + 4 Menara Lampu Sorot Stadion!
+	_build_grandstands_and_crowd(pal_a["main"], pal_b["main"])
+	_build_floodlights()
+
+func _build_grandstands_and_crowd(col_a: Color, col_b: Color) -> void:
+	var concrete := StandardMaterial3D.new()
+	concrete.albedo_color = Color(0.18, 0.22, 0.32)
+	concrete.roughness = 0.72
+	var roof_mat := StandardMaterial3D.new()
+	roof_mat.albedo_color = Color(0.12, 0.16, 0.26)
+	roof_mat.metallic = 0.35
+	roof_mat.roughness = 0.45
+
+	_crowd_base.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	var crowd_colors: Array = [
+		col_a, col_b, Color(1.0, 0.82, 0.16), Color(0.96, 0.96, 1.0),
+		Color(0.20, 0.88, 1.0), Color(0.98, 0.44, 0.16), Color(0.18, 0.86, 0.46),
+	]
+	var crowd_col_list: Array = []
+
+	# Tribun Utara (-Z, paling terlihat dari kamera!) & Tribun Selatan (+Z, lebih rendah agar tak halangi kamera)
+	for tier in range(4):
+		var y: float = 1.2 + float(tier) * 1.45
+		var z_n: float = -(HALF_Z + 3.8 + float(tier) * 2.1)
+		var stand := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(HALF_X * 2.0 + 6.0, 1.35, 2.0)
+		stand.mesh = sm
+		stand.position = Vector3(0, y, z_n)
+		stand.material_override = concrete
+		add_child(stand)
+		# Penonton duduk berjajar di tribun utara
+		var seats: int = 34
+		for s_i in range(seats):
+			if rng.randf() < 0.14:
+				continue
+			var sx: float = lerpf(-HALF_X - 1.5, HALF_X + 1.5, float(s_i) / float(seats - 1)) + rng.randf_range(-0.25, 0.25)
+			_crowd_base.append({"pos": Vector3(sx, y + 1.15, z_n), "phase": rng.randf() * TAU, "yaw": 0.0})
+			crowd_col_list.append(crowd_colors[rng.randi() % crowd_colors.size()])
+
+	# Atap kanopi modern di atas tribun utara
+	var canopy := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(HALF_X * 2.0 + 8.0, 0.45, 9.5)
+	canopy.mesh = cm
+	canopy.position = Vector3(0, 9.4, -(HALF_Z + 7.2))
+	canopy.rotation_degrees.x = 12.0
+	canopy.material_override = roof_mat
+	add_child(canopy)
+
+	# Tribun Kiri (-X) & Kanan (+X) di belakang kedua gawang
+	for side_x in [-1.0, 1.0]:
+		for tier in range(3):
+			var y: float = 1.4 + float(tier) * 1.5
+			var xx: float = side_x * (HALF_X + 5.6 + float(tier) * 2.1)
+			var st := MeshInstance3D.new()
+			var sm := BoxMesh.new()
+			sm.size = Vector3(2.0, 1.35, HALF_Z * 2.0 + 4.0)
+			st.mesh = sm
+			st.position = Vector3(xx, y, 0.0)
+			st.material_override = concrete
+			add_child(st)
+			var seats_z: int = 20
+			for sz_i in range(seats_z):
+				if rng.randf() < 0.18:
+					continue
+				var sz_p: float = lerpf(-HALF_Z, HALF_Z, float(sz_i) / float(seats_z - 1))
+				_crowd_base.append({"pos": Vector3(xx, y + 1.15, sz_p), "phase": rng.randf() * TAU, "yaw": -side_x * PI * 0.5})
+				crowd_col_list.append(col_a if side_x < 0.0 else col_b)
+
+	# Render semua penonton dalam 1 draw call (MultiMeshInstance3D = 60 FPS mulus di Android!)
+	if not _crowd_base.is_empty():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.instance_count = _crowd_base.size()
+		var cap := CapsuleMesh.new()
+		cap.radius = 0.42
+		cap.height = 1.25
+		cap.radial_segments = 8
+		cap.rings = 3
+		mm.mesh = cap
+		for i in range(_crowd_base.size()):
+			var e: Dictionary = _crowd_base[i]
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(e["yaw"])), e["pos"]))
+			mm.set_instance_color(i, crowd_col_list[i])
+		_crowd_mmi = MultiMeshInstance3D.new()
+		_crowd_mmi.multimesh = mm
+		var cmat := StandardMaterial3D.new()
+		cmat.vertex_color_use_as_albedo = true
+		cmat.vertex_color_is_srgb = true
+		cmat.roughness = 0.55
+		_crowd_mmi.material_override = cmat
+		add_child(_crowd_mmi)
+
+func _build_floodlights() -> void:
+	var pole_mat := StandardMaterial3D.new()
+	pole_mat.albedo_color = Color(0.26, 0.30, 0.38)
+	pole_mat.metallic = 0.65
+	var lamp_mat := StandardMaterial3D.new()
+	lamp_mat.albedo_color = Color(1.0, 0.98, 0.90)
+	lamp_mat.emission_enabled = true
+	lamp_mat.emission = Color(1.0, 0.96, 0.84)
+	lamp_mat.emission_energy_multiplier = 2.6
+
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var fx: float = sx * (HALF_X + 9.5)
+			var fz: float = sz * (HALF_Z + 8.5)
+			var pole := MeshInstance3D.new()
+			var pm := CylinderMesh.new()
+			pm.top_radius = 0.35
+			pm.bottom_radius = 0.55
+			pm.height = 16.0
+			pole.mesh = pm
+			pole.position = Vector3(fx, 8.0, fz)
+			pole.material_override = pole_mat
+			add_child(pole)
+
+			var head := MeshInstance3D.new()
+			var hm := BoxMesh.new()
+			hm.size = Vector3(3.6, 1.8, 0.8)
+			head.mesh = hm
+			head.position = Vector3(fx, 16.0, fz)
+			head.look_at_from_position(Vector3(fx, 16.0, fz), Vector3.ZERO, Vector3.UP)
+			head.material_override = lamp_mat
+			add_child(head)
 
 func _add_line_box(pos: Vector3, sz: Vector3, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
@@ -152,7 +317,7 @@ func _add_line_box(pos: Vector3, sz: Vector3, mat: Material) -> void:
 	mi.material_override = mat
 	add_child(mi)
 
-func _build_goal(gx: float, glow_col: Color) -> void:
+func _build_goal(gx: float, glow_col: Color, out_dir: float) -> void:
 	var gmat := StandardMaterial3D.new()
 	gmat.albedo_color = glow_col
 	gmat.emission_enabled = true
@@ -175,6 +340,18 @@ func _build_goal(gx: float, glow_col: Color) -> void:
 	bar.position = Vector3(gx, 4.5, 0)
 	bar.material_override = gmat
 	add_child(bar)
+	# Jaring gawang 3D semi-transparan
+	var net := MeshInstance3D.new()
+	var nm := BoxMesh.new()
+	nm.size = Vector3(3.2, 4.4, GOAL_HALF_Z * 2.0)
+	net.mesh = nm
+	net.position = Vector3(gx + out_dir * 1.65, 2.2, 0.0)
+	var nmat := StandardMaterial3D.new()
+	nmat.albedo_color = Color(0.95, 0.98, 1.0, 0.22)
+	nmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	nmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	net.material_override = nmat
+	add_child(net)
 
 func _build_ball() -> void:
 	_ball_node = Node3D.new()
@@ -345,6 +522,17 @@ func _find_forward_teammate(passer: Dictionary) -> Dictionary:
 	return best
 
 func _process(delta: float) -> void:
+	_crowd_t += delta
+	if _crowd_mmi != null and not _crowd_base.is_empty():
+		var cheering: bool = (_goal_pause > 0.0)
+		var spd: float = 11.0 if cheering else 3.2
+		var amp: float = 0.65 if cheering else 0.14
+		var mm: MultiMesh = _crowd_mmi.multimesh
+		for i in range(_crowd_base.size()):
+			var e: Dictionary = _crowd_base[i]
+			var bp: Vector3 = e["pos"]
+			var bounce: float = absf(sin(_crowd_t * spd + float(e["phase"]))) * amp
+			mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, float(e["yaw"])), bp + Vector3(0.0, bounce, 0.0)))
 	if _banner_t > 0.0:
 		_banner_t -= delta
 		if _banner_t <= 0.0 and _banner_lbl != null:

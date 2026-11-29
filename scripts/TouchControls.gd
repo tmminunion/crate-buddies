@@ -84,7 +84,7 @@ var _menu_btn: Button
 var _end_center: CenterContainer
 var _end_panel: PanelContainer
 var _end_title: Label
-var _setup_center: CenterContainer
+var _setup_center: Control
 var _setup_panel: PanelContainer
 var _map_btns: Dictionary = {}
 var _diff_btns: Dictionary = {}
@@ -412,27 +412,26 @@ func _build_setup_menu() -> void:
 	_setup_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_setup_dim)
 
-	_setup_center = CenterContainer.new()
+	_setup_center = MarginContainer.new()
 	_setup_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_setup_center.add_theme_constant_override("margin_left", 24)
+	_setup_center.add_theme_constant_override("margin_right", 24)
+	_setup_center.add_theme_constant_override("margin_top", 16)
+	_setup_center.add_theme_constant_override("margin_bottom", 16)
 	_setup_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_setup_center)
 
 	_setup_panel = PanelContainer.new()
-	_setup_panel.custom_minimum_size = Vector2(1120, 0)
-	var cartoon_sb := _box(Color(0.08, 0.13, 0.25, 0.96), 30, Color(0.04, 0.06, 0.12, 1.0), 5)
-	cartoon_sb.border_width_bottom = 10
-	cartoon_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
-	cartoon_sb.shadow_size = 24
-	cartoon_sb.shadow_offset = Vector2(0, 10)
-	cartoon_sb.content_margin_left = 28
-	cartoon_sb.content_margin_right = 28
-	cartoon_sb.content_margin_top = 20
-	cartoon_sb.content_margin_bottom = 24
-	_setup_panel.add_theme_stylebox_override("panel", cartoon_sb)
+	_setup_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_setup_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var full_sb := StyleBoxEmpty.new()
+	_setup_panel.add_theme_stylebox_override("panel", full_sb)
 	_setup_center.add_child(_setup_panel)
 
 	# beranda (pilih mode) + lobi (slot, warna tim, arena, level AI) ada di LobbyMenu.gd
 	_lobby_menu = LobbyScript.new()
+	_lobby_menu.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_menu.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_setup_panel.add_child(_lobby_menu)
 	_lobby_menu.colors_changed.connect(func(p: int, e: int): colors_changed.emit(p, e))
 	_lobby_menu.mode_options.connect(func(mode_id: String, opts: Dictionary): match_options_changed.emit(mode_id, opts))
