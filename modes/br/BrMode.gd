@@ -127,7 +127,8 @@ var _cmd_bar: PanelContainer
 var _squad_order: String = "follow"
 var _zone_lbl: Label
 var _alive_lbl: Label
-var _stats_lbl: Label
+var _squad_cnt_lbl: Label
+var _kill_lbl: Label
 var _banner_lbl: Label
 var _banner_t: float = 0.0
 var _danger_rect: ColorRect
@@ -143,6 +144,9 @@ class BrRadar extends Control:
 	var cur_r: float = 200.0
 	var tgt_c: Vector2 = Vector2.ZERO
 	var tgt_r: float = 140.0
+	var me_pos: Vector2 = Vector2.ZERO
+	var me_yaw: float = 0.0
+	var me_valid: bool = false
 	var dots: Array = []
 	var drop_dots: Array = []
 	var armory_dots: Array = []
@@ -155,31 +159,60 @@ class BrRadar extends Control:
 	func _draw() -> void:
 		var ctr := size * 0.5
 		var r: float = minf(size.x, size.y) * 0.48
-		draw_circle(ctr, r, Color(0.05, 0.09, 0.17, 0.86))
+		draw_circle(ctr, r, Color(0.05, 0.09, 0.17, 0.88))
 		draw_arc(ctr, r, 0.0, TAU, 56, Color(0.22, 0.88, 1.0, 0.88), 2.8, true)
-		# Garis bidik tipis agar navigasi peta luas lebih mudah
 		draw_line(Vector2(ctr.x - r + 6.0, ctr.y), Vector2(ctr.x + r - 6.0, ctr.y), Color(0.22, 0.88, 1.0, 0.12), 1.0)
 		draw_line(Vector2(ctr.x, ctr.y - r + 6.0), Vector2(ctr.x, ctr.y + r - 6.0), Color(0.22, 0.88, 1.0, 0.12), 1.0)
 		var sc: float = (r - 6.0) / maxf(half_size, 1.0)
+		# Isi lembut zona aman + cincin zona aman & badai
+		var safe_p: Vector2 = ctr + tgt_c * sc
+		var safe_r: float = minf(r - 3.0, tgt_r * sc)
+		draw_circle(safe_p, safe_r, Color(0.20, 0.92, 1.0, 0.09))
 		draw_arc(ctr + cur_c * sc, minf(r - 2.0, cur_r * sc), 0.0, TAU, 56, Color(1.0, 0.28, 0.24, 0.95), 2.5, true)
-		draw_arc(ctr + tgt_c * sc, minf(r - 2.0, tgt_r * sc), 0.0, TAU, 56, Color(0.24, 0.94, 1.0, 0.88), 1.8, true)
+		draw_arc(safe_p, safe_r, 0.0, TAU, 56, Color(0.92, 0.98, 1.0, 0.95), 2.0, true)
+		# Tanda (+) pusat zona aman
+		draw_line(safe_p + Vector2(-4.0, 0.0), safe_p + Vector2(4.0, 0.0), Color(0.24, 0.96, 1.0, 0.85), 1.5)
+		draw_line(safe_p + Vector2(0.0, -4.0), safe_p + Vector2(0.0, 4.0), Color(0.24, 0.96, 1.0, 0.85), 1.5)
 		for wd in weapon_dots:
 			var wp: Vector2 = wd * sc
 			if wp.length() <= r - 5.0:
-				draw_circle(ctr + wp, 2.0, Color(0.55, 1.0, 0.42, 0.72))
+				draw_circle(ctr + wp, 1.8, Color(0.55, 1.0, 0.42, 0.65))
 		for ad in armory_dots:
 			var ap: Vector2 = ad * sc
 			if ap.length() <= r - 5.0:
-				draw_rect(Rect2(ctr + ap - Vector2(3.8, 3.8), Vector2(7.6, 7.6)), Color(0.20, 0.96, 1.0))
+				draw_rect(Rect2(ctr + ap - Vector2(3.5, 3.5), Vector2(7.0, 7.0)), Color(0.20, 0.96, 1.0))
 		for dd in drop_dots:
 			var rp: Vector2 = dd * sc
 			if rp.length() <= r - 5.0:
-				draw_circle(ctr + rp, 4.2, Color(1.0, 0.62, 0.12))
+				draw_circle(ctr + rp, 3.8, Color(1.0, 0.62, 0.12))
 		for d in dots:
+			if bool(d["me"]):
+				continue
 			var rp: Vector2 = (d["p"] as Vector2) * sc
 			if rp.length() > r - 5.0:
 				continue
-			draw_circle(ctr + rp, 4.8 if bool(d["me"]) else 2.8, d["c"])
+			draw_circle(ctr + rp, 2.6, d["c"])
+		# Posisi diri sendiri selalu digambar PALING ATAS + garis pandu ke zona aman + panah arah
+		if me_valid:
+			var mp: Vector2 = me_pos * sc
+			if mp.length() > r - 6.0:
+				mp = mp.normalized() * (r - 6.0)
+			var me_pt: Vector2 = ctr + mp
+			# Garis pandu putih-cyan dari pemain ke pusat zona aman jika di luar zona aman
+			if me_pos.distance_to(tgt_c) > tgt_r * 0.92:
+				draw_line(me_pt, safe_p, Color(1.0, 1.0, 1.0, 0.72), 1.8, true)
+			# Halo limau menyala + segitiga panah arah hadap
+			draw_circle(me_pt, 9.0, Color(0.22, 1.0, 0.48, 0.28))
+			draw_arc(me_pt, 9.0, 0.0, TAU, 24, Color(0.32, 1.0, 0.56, 0.95), 1.6, true)
+			var fwd := Vector2(sin(me_yaw), cos(me_yaw)).normalized()
+			var side := Vector2(-fwd.y, fwd.x)
+			var tri := PackedVector2Array([
+				me_pt + fwd * 8.5,
+				me_pt - fwd * 5.0 + side * 5.2,
+				me_pt - fwd * 5.0 - side * 5.2,
+			])
+			draw_colored_polygon(tri, Color(1.0, 0.96, 0.20))
+			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color(0.05, 0.08, 0.12), 1.6, true)
 
 
 func start_mode(cfg: Dictionary) -> void:
@@ -1463,19 +1496,11 @@ func _process(delta: float) -> void:
 		else:
 			_zone_lbl.text = "ZONA %d/%d · %.0fd" % [_phase, _total_phases, ceilf(maxf(0.0, _phase_t))]
 	if _alive_lbl != null:
-		_alive_lbl.text = "HIDUP: %d  ·  SKUAD: %d/%d  ·  KILL: %d" % [alive_count, alive_sq_map.size(), total_squads, _kills]
-	if _stats_lbl != null and not _active_unit.is_empty():
-		var aw: String = String(_active_unit["weapon"])
-		var wn: String = String(WEAPON_STATS[aw]["name"]) if WEAPON_STATS.has(aw) else "TANGAN KOSONG"
-		if WEAPON_STATS.has(aw):
-			wn += "  ·  %d PELURU" % int((_active_unit["ammo"] as Array)[int(_active_unit["slot"])])
-		_stats_lbl.text = "HP: %d  ·  SHIELD: %d  ·  %s" % [int(ceilf(float(_active_unit["hp"]))), int(ceilf(float(_active_unit["shield"]))), wn]
-		var a_st: int = int(_active_unit["air"])
-		if a_st == AIR_PLANE:
-			_stats_lbl.text = "DI PESAWAT  ·  TEKAN LOMPAT!"
-		elif a_st != AIR_LAND:
-			var ap: Vector3 = _active_unit["pos"]
-			_stats_lbl.text = "TINGGI: %dm  ·  %s" % [int(maxf(0.0, ap.y - _gh(ap.x, ap.z))), "PARASUT" if a_st == AIR_CHUTE else "JATUH BEBAS"]
+		_alive_lbl.text = "PLAYER: %d" % alive_count
+	if _squad_cnt_lbl != null:
+		_squad_cnt_lbl.text = "SKUAD: %d/%d" % [alive_sq_map.size(), total_squads]
+	if _kill_lbl != null:
+		_kill_lbl.text = "KILL: %d" % _kills
 	_update_inventory_hud()
 	_update_squad_hud()
 	if _danger_rect != null:
@@ -1492,6 +1517,13 @@ func _process(delta: float) -> void:
 			if bool(lt["active"]) and not bool(lt["falling"]) and not bool(lt["is_drop"]) and WEAPON_STATS.has(String(lt["kind"])):
 				var lp: Vector3 = lt["pos"]
 				wep_dots.append(Vector2(lp.x, lp.z))
+		if not _active_unit.is_empty() and bool(_active_unit["alive"]):
+			var mp3: Vector3 = _active_unit["pos"]
+			_radar.me_pos = Vector2(mp3.x, mp3.z)
+			_radar.me_yaw = float(_active_unit["yaw"])
+			_radar.me_valid = true
+		else:
+			_radar.me_valid = false
 		_radar.dots = radar_dots
 		_radar.drop_dots = drop_dots
 		_radar.armory_dots = _armories
@@ -1889,27 +1921,33 @@ func _build_hud() -> void:
 	top.add_theme_constant_override("separation", 12)
 	root.add_child(top)
 
-	var pill_l := PanelContainer.new()
-	pill_l.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.88), 16, Color(0.22, 0.88, 1.0), 2))
-	top.add_child(pill_l)
-	_stats_lbl = _hud_lbl("HP: 1000 · SHIELD: 0 · TANGAN KOSONG", 16, Color(0.96, 0.98, 1.0))
-	_stats_lbl.custom_minimum_size = Vector2(260, 0)
-	pill_l.add_child(_stats_lbl)
-
 	var sp1 := Control.new()
 	sp1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(sp1)
 
-	var pill_c := PanelContainer.new()
-	pill_c.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.90), 18, Color(1.0, 0.34, 0.28), 3))
-	top.add_child(pill_c)
-	var ch := HBoxContainer.new()
-	ch.add_theme_constant_override("separation", 16)
-	pill_c.add_child(ch)
-	_zone_lbl = _hud_lbl("ZONA 1/4 · 18d", 16, Color(1.0, 0.84, 0.20))
-	_alive_lbl = _hud_lbl("HIDUP: 32 · SKUAD: 8/8", 16, Color(0.24, 0.94, 1.0))
-	ch.add_child(_zone_lbl)
-	ch.add_child(_alive_lbl)
+	var pill_z := PanelContainer.new()
+	pill_z.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.90), 16, Color(1.0, 0.42, 0.26), 2))
+	top.add_child(pill_z)
+	_zone_lbl = _hud_lbl("ZONA 1/4 · 45d", 15, Color(1.0, 0.84, 0.20))
+	pill_z.add_child(_zone_lbl)
+
+	var pill_p := PanelContainer.new()
+	pill_p.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.90), 16, Color(0.22, 0.88, 1.0), 2))
+	top.add_child(pill_p)
+	_alive_lbl = _hud_lbl("PLAYER: 32", 15, Color(0.24, 0.94, 1.0))
+	pill_p.add_child(_alive_lbl)
+
+	var pill_s := PanelContainer.new()
+	pill_s.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.90), 16, Color(0.20, 0.88, 0.48), 2))
+	top.add_child(pill_s)
+	_squad_cnt_lbl = _hud_lbl("SKUAD: 8/8", 15, Color(0.32, 0.96, 0.56))
+	pill_s.add_child(_squad_cnt_lbl)
+
+	var pill_k := PanelContainer.new()
+	pill_k.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.90), 16, Color(1.0, 0.78, 0.18), 2))
+	top.add_child(pill_k)
+	_kill_lbl = _hud_lbl("KILL: 0", 15, Color(1.0, 0.86, 0.28))
+	pill_k.add_child(_kill_lbl)
 
 	var sp2 := Control.new()
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2245,7 +2283,7 @@ func _build_squad_hud(root: Control) -> void:
 	_squad_panel.anchor_right = 0.0
 	_squad_panel.offset_left = 16.0
 	_squad_panel.offset_right = 232.0
-	_squad_panel.offset_top = 68.0
+	_squad_panel.offset_top = 14.0
 	var sb := _make_box(Color(0.07, 0.11, 0.22, 0.82), 14, Color(0.22, 0.88, 1.0, 0.75), 2)
 	sb.set_content_margin_all(6)
 	_squad_panel.add_theme_stylebox_override("panel", sb)
