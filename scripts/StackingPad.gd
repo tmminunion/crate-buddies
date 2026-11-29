@@ -30,7 +30,7 @@ func _build_visual() -> void:
 	mat.albedo_color = team_col * 0.45
 	mat.emission_enabled = true
 	mat.emission = team_col
-	mat.emission_energy_multiplier = 0.55
+	mat.emission_energy_multiplier = 0.28
 	pad_mesh.material_override = mat
 	add_child(pad_mesh)
 
@@ -38,7 +38,7 @@ func _build_visual() -> void:
 	tile_mat.albedo_color = team_col
 	tile_mat.emission_enabled = true
 	tile_mat.emission = team_col
-	tile_mat.emission_energy_multiplier = 0.9
+	tile_mat.emission_energy_multiplier = 0.42
 
 	for offset in SLOT_OFFSETS:
 		var tile := MeshInstance3D.new()

@@ -6,6 +6,7 @@ const StackingPadScript = preload("res://scripts/StackingPad.gd")
 const TouchControlsScript = preload("res://scripts/TouchControls.gd")
 const SfxScript = preload("res://scripts/Sfx.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
+const CinematicLensShader = preload("res://shaders/cinematic_lens.gdshader")
 
 var match_time: float = 300.0
 var match_over: bool = false
@@ -26,6 +27,8 @@ var _flag_phase: float = 0.0
 var _camera: Camera3D
 var _world_env: WorldEnvironment
 var _sun: DirectionalLight3D
+var _fill_light: DirectionalLight3D
+var _lens_mat: ShaderMaterial
 var _hud: Control
 var _sfx: Node
 var _arena_root: Node3D
@@ -51,6 +54,7 @@ func _ready() -> void:
 	add_child(_entities_root)
 
 	_setup_camera()
+	_setup_cinematic_lens()
 	_setup_hud()
 	_hud.set_team_colors(player_color_idx, enemy_color_idx)
 	_build_arena(current_map)
@@ -59,34 +63,71 @@ func _setup_environment() -> void:
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.14, 0.48, 0.94)
-	sky_mat.sky_horizon_color = Color(0.62, 0.85, 1.0)
-	sky_mat.ground_bottom_color = Color(0.12, 0.32, 0.56)
-	sky_mat.ground_horizon_color = Color(0.55, 0.78, 0.95)
+	sky_mat.sky_top_color = Color(0.18, 0.42, 0.72)
+	sky_mat.sky_horizon_color = Color(0.68, 0.80, 0.90)
+	sky_mat.ground_bottom_color = Color(0.12, 0.24, 0.38)
+	sky_mat.ground_horizon_color = Color(0.56, 0.68, 0.78)
 	sky.sky_material = sky_mat
 
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.65
-	env.ambient_light_energy = 0.85
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.58, 0.68, 0.80)
+	env.ambient_light_energy = 0.46
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.88
+	env.tonemap_white = 3.2
 	env.glow_enabled = true
-	env.glow_intensity = 0.45
-	env.glow_bloom = 0.12
-	env.glow_hdr_threshold = 1.15
+	env.glow_intensity = 0.20
+	env.glow_bloom = 0.03
+	env.glow_hdr_threshold = 1.45
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 0.96
+	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.05
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_density = 0.0075
+	env.fog_sky_affect = 0.35
+	env.fog_light_color = Color(0.72, 0.82, 0.92)
+	env.fog_light_energy = 0.80
 
 	_world_env = WorldEnvironment.new()
 	_world_env.environment = env
 	add_child(_world_env)
 
+	# Warm golden-hour key light with soft, eye-friendly shadows
 	_sun = DirectionalLight3D.new()
-	_sun.rotation_degrees = Vector3(-52, 32, 0)
-	_sun.light_energy = 1.3
-	_sun.light_color = Color(1.0, 0.97, 0.9)
+	_sun.rotation_degrees = Vector3(-42, 36, 0)
+	_sun.light_energy = 0.82
+	_sun.light_color = Color(1.0, 0.94, 0.84)
 	_sun.shadow_enabled = true
+	_sun.shadow_opacity = 0.56
+	_sun.shadow_blur = 2.2
 	_sun.shadow_bias = 0.04
 	add_child(_sun)
+
+	# Cool opposite rim/fill light for sculptural 3D depth without harsh contrast
+	_fill_light = DirectionalLight3D.new()
+	_fill_light.rotation_degrees = Vector3(-28, -142, 0)
+	_fill_light.light_energy = 0.24
+	_fill_light.light_color = Color(0.62, 0.78, 1.0)
+	_fill_light.shadow_enabled = false
+	add_child(_fill_light)
+
+func _setup_cinematic_lens() -> void:
+	var lens_layer := CanvasLayer.new()
+	lens_layer.layer = 1
+	add_child(lens_layer)
+
+	var rect := ColorRect.new()
+	rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	_lens_mat = ShaderMaterial.new()
+	_lens_mat.shader = CinematicLensShader
+	rect.material = _lens_mat
+	lens_layer.add_child(rect)
 
 func _make_checker_texture(c1: Color, c2: Color, line_col: Color, tile_px: int = 32, add_rivets: bool = false) -> ImageTexture:
 	var sz := tile_px * 2
@@ -131,59 +172,87 @@ func _build_arena(map_key: String) -> void:
 	_clear_node_children(_arena_root)
 	_flags.clear()
 
-	var sky_top := Color(0.14, 0.48, 0.94)
-	var sky_hor := Color(0.62, 0.85, 1.0)
-	var sun_col := Color(1.0, 0.97, 0.9)
-	var g1 := Color(0.20, 0.72, 0.25)
-	var g2 := Color(0.16, 0.65, 0.21)
-	var gline := Color(0.10, 0.45, 0.14)
-	var road_base := Color(0.64, 0.56, 0.46)
-	var road_edge := Color(0.48, 0.44, 0.40)
-	var road_stripe := Color(0.86, 0.80, 0.68)
-	var center_col := Color(0.92, 0.78, 0.28)
-	var wall_col := Color(0.42, 0.46, 0.52)
-	var pillar_col := Color(0.55, 0.52, 0.46)
+	var sky_top := Color(0.18, 0.42, 0.72)
+	var sky_hor := Color(0.66, 0.80, 0.90)
+	var sun_col := Color(1.0, 0.94, 0.84)
+	var sun_energy := 0.82
+	var amb_col := Color(0.56, 0.68, 0.82)
+	var amb_energy := 0.46
+	var fill_col := Color(0.62, 0.78, 1.0)
+	var fog_col := Color(0.68, 0.80, 0.90)
+	var grade_tint := Color(1.0, 0.98, 0.94)
+	var g1 := Color(0.22, 0.50, 0.25)
+	var g2 := Color(0.18, 0.44, 0.21)
+	var gline := Color(0.11, 0.30, 0.14)
+	var road_base := Color(0.45, 0.40, 0.34)
+	var road_edge := Color(0.34, 0.31, 0.28)
+	var road_stripe := Color(0.66, 0.61, 0.52)
+	var center_col := Color(0.68, 0.54, 0.22)
+	var wall_col := Color(0.36, 0.40, 0.46)
+	var pillar_col := Color(0.46, 0.44, 0.40)
 	var hazard_road := false
 	var rivets := false
 
 	if map_key == "canyon":
-		sky_top = Color(0.85, 0.42, 0.22)
-		sky_hor = Color(1.0, 0.78, 0.50)
-		sun_col = Color(1.0, 0.86, 0.68)
-		g1 = Color(0.80, 0.48, 0.26)
-		g2 = Color(0.73, 0.42, 0.22)
-		gline = Color(0.55, 0.28, 0.14)
-		road_base = Color(0.56, 0.34, 0.22)
-		road_edge = Color(0.42, 0.22, 0.14)
-		road_stripe = Color(0.88, 0.64, 0.34)
-		center_col = Color(0.94, 0.64, 0.22)
-		wall_col = Color(0.52, 0.26, 0.16)
-		pillar_col = Color(0.68, 0.36, 0.20)
+		sky_top = Color(0.56, 0.30, 0.24)
+		sky_hor = Color(0.92, 0.66, 0.44)
+		sun_col = Color(1.0, 0.82, 0.58)
+		sun_energy = 0.80
+		amb_col = Color(0.74, 0.54, 0.46)
+		amb_energy = 0.44
+		fill_col = Color(0.72, 0.62, 0.86)
+		fog_col = Color(0.86, 0.64, 0.46)
+		grade_tint = Color(1.0, 0.94, 0.86)
+		g1 = Color(0.62, 0.37, 0.22)
+		g2 = Color(0.55, 0.32, 0.19)
+		gline = Color(0.40, 0.21, 0.12)
+		road_base = Color(0.42, 0.27, 0.18)
+		road_edge = Color(0.30, 0.18, 0.12)
+		road_stripe = Color(0.68, 0.48, 0.28)
+		center_col = Color(0.70, 0.48, 0.20)
+		wall_col = Color(0.44, 0.24, 0.16)
+		pillar_col = Color(0.54, 0.31, 0.19)
 	elif map_key == "factory":
-		sky_top = Color(0.06, 0.10, 0.18)
-		sky_hor = Color(0.16, 0.24, 0.36)
-		sun_col = Color(0.86, 0.92, 1.0)
-		g1 = Color(0.25, 0.28, 0.34)
-		g2 = Color(0.21, 0.24, 0.29)
-		gline = Color(0.12, 0.14, 0.18)
-		road_base = Color(0.15, 0.17, 0.21)
-		road_edge = Color(0.12, 0.12, 0.14)
-		road_stripe = Color(0.96, 0.76, 0.12)
-		center_col = Color(0.95, 0.74, 0.12)
+		sky_top = Color(0.06, 0.10, 0.17)
+		sky_hor = Color(0.16, 0.24, 0.34)
+		sun_col = Color(0.80, 0.88, 1.0)
+		sun_energy = 0.78
+		amb_col = Color(0.36, 0.46, 0.60)
+		amb_energy = 0.50
+		fill_col = Color(0.96, 0.68, 0.36)
+		fog_col = Color(0.14, 0.20, 0.29)
+		grade_tint = Color(0.92, 0.97, 1.0)
+		g1 = Color(0.20, 0.23, 0.28)
+		g2 = Color(0.17, 0.20, 0.25)
+		gline = Color(0.10, 0.12, 0.16)
+		road_base = Color(0.14, 0.16, 0.20)
+		road_edge = Color(0.10, 0.11, 0.13)
+		road_stripe = Color(0.82, 0.64, 0.14)
+		center_col = Color(0.74, 0.56, 0.14)
 		wall_col = Color(0.16, 0.19, 0.24)
-		pillar_col = Color(0.88, 0.64, 0.12)
+		pillar_col = Color(0.72, 0.52, 0.14)
 		hazard_road = true
 		rivets = true
 
-	if _world_env != null and _world_env.environment != null and _world_env.environment.sky != null:
-		var sm := _world_env.environment.sky.sky_material as ProceduralSkyMaterial
-		if sm != null:
-			sm.sky_top_color = sky_top
-			sm.sky_horizon_color = sky_hor
-			sm.ground_horizon_color = sky_hor.darkened(0.15)
-			sm.ground_bottom_color = sky_top.darkened(0.35)
+	if _world_env != null and _world_env.environment != null:
+		var env := _world_env.environment
+		env.ambient_light_color = amb_col
+		env.ambient_light_energy = amb_energy
+		env.fog_light_color = fog_col
+		if env.sky != null:
+			var sm := env.sky.sky_material as ProceduralSkyMaterial
+			if sm != null:
+				sm.sky_top_color = sky_top
+				sm.sky_horizon_color = sky_hor
+				sm.ground_horizon_color = sky_hor.darkened(0.15)
+				sm.ground_bottom_color = sky_top.darkened(0.35)
 	if _sun != null:
 		_sun.light_color = sun_col
+		_sun.light_energy = sun_energy
+	if _fill_light != null:
+		_fill_light.light_color = fill_col
+	if _lens_mat != null:
+		_lens_mat.set_shader_parameter("grade_tint", grade_tint)
 
 	# Surrounding sea / canyon floor / industrial pit backdrop
 	var outer := MeshInstance3D.new()
@@ -267,7 +336,7 @@ func _build_arena(map_key: String) -> void:
 	crmat.albedo_color = Color(1.0, 0.9, 0.25)
 	crmat.emission_enabled = true
 	crmat.emission = Color(1.0, 0.78, 0.12)
-	crmat.emission_energy_multiplier = 1.2
+	crmat.emission_energy_multiplier = 0.45
 	center_ring.material_override = crmat
 	_arena_root.add_child(center_ring)
 
@@ -444,7 +513,7 @@ func _build_map_props(map_key: String) -> void:
 		beacon_mat.albedo_color = Color(0.0, 0.92, 1.0)
 		beacon_mat.emission_enabled = true
 		beacon_mat.emission = Color(0.0, 0.92, 1.0)
-		beacon_mat.emission_energy_multiplier = 2.0
+		beacon_mat.emission_energy_multiplier = 1.1
 		for i in range(prop_spots.size()):
 			var p: Vector3 = prop_spots[i]
 			var box := MeshInstance3D.new()
@@ -487,7 +556,7 @@ func _create_base_core(team_id: int, pos: Vector3) -> void:
 	core_mat.albedo_color = pal["glow"]
 	core_mat.emission_enabled = true
 	core_mat.emission = core_mat.albedo_color
-	core_mat.emission_energy_multiplier = 2.2
+	core_mat.emission_energy_multiplier = 0.95
 
 	# Lower fortified plinth
 	var plinth := MeshInstance3D.new()
@@ -571,13 +640,14 @@ func _create_base_core(team_id: int, pos: Vector3) -> void:
 
 func _setup_camera() -> void:
 	_camera = Camera3D.new()
-	_camera.fov = 52.0
-	_camera.position = Vector3(0, 18, 18)
+	_camera.fov = 44.0
+	_camera.position = Vector3(0, 20.5, 20.5)
 	_camera.look_at(Vector3.ZERO, Vector3.UP)
 	add_child(_camera)
 
 func _setup_hud() -> void:
 	var canvas := CanvasLayer.new()
+	canvas.layer = 10
 	add_child(canvas)
 
 	_hud = Control.new()
@@ -699,7 +769,7 @@ func _process(delta: float) -> void:
 			randf_range(-_shake_strength * 0.6, _shake_strength * 0.6),
 			randf_range(-_shake_strength, _shake_strength)
 		)
-		var target_cam := Vector3(_active_player.global_position.x, 16.5, _active_player.global_position.z + 13.5) + shake_off
+		var target_cam := Vector3(_active_player.global_position.x, 19.2, _active_player.global_position.z + 16.0) + shake_off
 		_camera.position = _camera.position.lerp(target_cam, 6.0 * delta)
 		_camera.look_at(_active_player.global_position + Vector3(0, 0.5, 0), Vector3.UP)
 

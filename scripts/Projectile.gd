@@ -128,7 +128,7 @@ func _spawn_hit_fx() -> void:
 	mat.albedo_color = Color(1.0, 0.6, 0.12, 0.9)
 	mat.emission_enabled = true
 	mat.emission = Color(1.0, 0.45, 0.05)
-	mat.emission_energy_multiplier = 2.4
+	mat.emission_energy_multiplier = 1.35
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fx.material_override = mat
 
@@ -151,7 +151,7 @@ func _spawn_hit_fx() -> void:
 		rmat.albedo_color = Color(1.0, 0.85, 0.3, 0.85)
 		rmat.emission_enabled = true
 		rmat.emission = Color(1.0, 0.65, 0.1)
-		rmat.emission_energy_multiplier = 1.8
+		rmat.emission_energy_multiplier = 1.0
 		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		ring.material_override = rmat
 		root.add_child(ring)
