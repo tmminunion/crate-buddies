@@ -24,7 +24,7 @@ const PLANE_ALT: float = 96.0
 const PHASE_COUNTS: Dictionary = {"slow": 5, "normal": 4, "fast": 3}
 # Satu fase = tunggu (lingkaran baru DITANDAI di peta) + menyempit. Normal = 45 + 15 dtk = 1 menit per fase.
 const WAIT_TIMES: Dictionary = {"slow": 65.0, "normal": 45.0, "fast": 30.0}
-const SHRINK_TIMES: Dictionary = {"slow": 25.0, "normal": 15.0, "fast": 10.0}
+const SHRINK_TIMES: Dictionary = {"slow": 35.0, "normal": 25.0, "fast": 16.0}
 # Peluru maksimum per senjata (1 peluru per tembakan; shotgun 1 per tembakan walau 4 pelet)
 const AMMO_MAX: Dictionary = {"smg": 120, "ar": 90, "lmg": 150, "shotgun": 28, "arctic": 14, "bazooka": 8, "heavy": 130}
 # Tier senjata: loot di tanah hanya menggantikan slot aktif bila tier-nya lebih tinggi
@@ -1118,7 +1118,7 @@ func _process(delta: float) -> void:
 	var do_storm_dmg: bool = (_dmg_tick <= 0.0)
 	if do_storm_dmg:
 		_dmg_tick = 0.80
-	var storm_dmg: float = 9.0 + float(mini(_phase, _total_phases)) * 4.5
+	var storm_dmg: float = 24.0 + float(mini(_phase, _total_phases)) * 14.0
 
 	# 3. Input Multi-Touch dari UnifiedTouchPad + Keyboard
 	var move_in: Vector2 = _touch_pad.joystick_vector if _touch_pad != null else Vector2.ZERO
@@ -1171,7 +1171,7 @@ func _process(delta: float) -> void:
 		var nearest_e: Dictionary = _find_nearest_enemy(u, 32.0)
 
 		if bool(u["is_player"]):
-			var v := Vector3(move_in.x, 0.0, move_in.y) * 9.8
+			var v := Vector3(move_in.x, 0.0, move_in.y) * 13.5
 			pos += v * delta
 			if v.length_squared() > 0.04:
 				u["yaw"] = atan2(v.x, v.z)
@@ -1507,7 +1507,7 @@ func _setup_flight() -> void:
 	var length: float = half * 2.5
 	_plane_start = perp * (randf_range(-0.30, 0.30) * half) - _plane_dir * (length * 0.5)
 	_plane_start.y = PLANE_ALT
-	_flight_dur = clampf(17.0 * half / 118.0, 17.0, 24.0)
+	_flight_dur = clampf(17.0 * half / 118.0, 17.0, 34.0)
 	_plane_speed = length / _flight_dur
 	_flight_t = 0.0
 	_plane_pos = _plane_start
@@ -1618,7 +1618,7 @@ func _pick_land_target(from_p: Vector3) -> Vector3:
 func _jump_unit(u: Dictionary) -> void:
 	u["air"] = AIR_FALL
 	u["pos"] = _plane_pos
-	u["drift"] = _plane_dir * _plane_speed * 0.9
+	u["drift"] = _plane_dir * minf(_plane_speed * 0.45, 16.0)
 	var nd: Node3D = u["node"]
 	nd.visible = true
 	nd.rotation.x = 1.0
@@ -1672,7 +1672,7 @@ func _update_air_unit(u: Dictionary, delta: float, move_in: Vector2, want_fire: 
 		var to_t := Vector3(tgt.x - pos.x, 0.0, tgt.z - pos.z)
 		if to_t.length() > 1.5:
 			dir = to_t.normalized() * minf(1.0, to_t.length() / 10.0)
-	var hs: float = 11.5 if st == AIR_FALL else 8.5
+	var hs: float = 16.0 if st == AIR_FALL else 11.5
 	var drift: Vector3 = u["drift"]
 	u["drift"] = drift * maxf(0.0, 1.0 - 0.55 * delta)
 	pos += (dir * hs + drift) * delta
@@ -1859,8 +1859,8 @@ func _build_hud() -> void:
 		elif btn_id == "dash":
 			if not _active_unit.is_empty() and bool(_active_unit["alive"]) and int(_active_unit["air"]) == AIR_LAND and float(_active_unit["dash_cd"]) <= 0.0:
 				var d := Vector3(sin(float(_active_unit["yaw"])), 0.0, cos(float(_active_unit["yaw"])))
-				_active_unit["pos"] = (_active_unit["pos"] as Vector3) + d * 5.8
-				_active_unit["dash_cd"] = 2.0
+				_active_unit["pos"] = (_active_unit["pos"] as Vector3) + d * 8.5
+				_active_unit["dash_cd"] = 1.8
 				_play_sfx("switch", 0.5)
 	)
 
