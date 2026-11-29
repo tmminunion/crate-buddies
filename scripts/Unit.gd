@@ -1065,6 +1065,8 @@ func action_crate() -> void:
 	for c in get_tree().get_nodes_in_group("crates"):
 		if not is_instance_valid(c) or c.is_carried:
 			continue
+		if c.is_on_pad and c.pad_owner != null and is_instance_valid(c.pad_owner) and c.pad_owner.is_building:
+			continue
 		if is_tank and not (c.has_method("is_instant_pickup") and c.is_instant_pickup()):
 			continue
 		if c.is_falling and c.global_position.y > 1.6:

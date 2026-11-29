@@ -211,16 +211,16 @@ func is_busy() -> bool:
 	return is_building or ready_item != ""
 
 func has_space() -> bool:
-	if is_building or ready_item != "":
+	if ready_item != "":
 		return false
 	_prune_invalid()
 	return crates.size() < MAX_CRATES and get_effective_power() < MAX_CRATES
 
 func add_crate(crate: Node3D) -> bool:
-	if is_building or ready_item != "":
+	if ready_item != "":
 		return false
 	_prune_invalid()
-	if crates.size() >= MAX_CRATES:
+	if crates.size() >= MAX_CRATES or get_effective_power() >= MAX_CRATES:
 		return false
 	var idx := crates.size()
 	crates.append(crate)
@@ -232,7 +232,28 @@ func add_crate(crate: Node3D) -> bool:
 	crate.pad_owner = self
 	crate.rotation.y = 0.0
 	crate.global_position = global_position + SLOT_OFFSETS[idx]
-	_update_label()
+	if is_building:
+		var new_power: int = get_effective_power()
+		if new_power > build_power:
+			var old_total: float = build_total
+			var rec: Dictionary = RECIPES[clampi(new_power, 1, 4)]
+			var new_total: float = float(rec["time"])
+			var extra_time: float = maxf(0.0, new_total - old_total)
+			build_power = new_power
+			build_total = new_total
+			build_left += extra_time
+			var rc: Color = rec["col"]
+			if _prog_fill_mat != null:
+				_prog_fill_mat.albedo_color = rc
+				_prog_fill_mat.emission = rc
+			var main_node := get_tree().current_scene
+			if main_node != null:
+				if main_node.has_method("play_sfx"):
+					main_node.play_sfx("switch")
+				if team == 0 and main_node.has_method("show_banner"):
+					main_node.show_banner("UPGRADE RAKITAN → %s (+%ds)!" % [String(rec["name"]), int(roundf(extra_time))])
+	else:
+		_update_label()
 	return true
 
 func remove_crate(crate: Node3D) -> void:
