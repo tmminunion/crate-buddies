@@ -84,3 +84,11 @@
 - [x] **Supply Drop (peti senjata dari langit)**: tiap 32–42 dtk (pertama ~12 dtk setelah mulai) 4 peti senjata turun dengan parasut + sinar oranye ke langit, satu per kuadran di antara dua markas, isi sama untuk semua tim (drop pertama Bazooka; lalu Pistol 30%, Bazooka 50%, Heavy Cannon 20%). Ikon radar oranye berdenyut, AI yang tanpa senjata memprioritaskannya. Senjata diganti bila lebih baik/peluru habis, kalau tidak +8 amunisi (`Crate.gd`, `Unit.gd`, `Main.gd`, `TouchControls.gd`)
 - [x] **Balancing Tank**: armor 30% (damage diterima x0,7) dan peluru 12 -> 20 (sebelumnya ~8,6 dtk tembak lalu kembali jadi prajurit)
 - [ ] Uji rasa main Supply Drop (interval, isi peti, posisi jatuh) dan armor tank di HP
+
+## Phase 8: Survival Wave Lebih Hidup (Kode selesai, BELUM diuji di Godot/HP)
+- [x] `modes/survival/ArenaEvents.gd`: lingkaran arena dinamis (luas / menyempit / inti / berdenyut per wave)
+- [x] Lingkaran bahaya (meledak, bisa dipakai menjebak musuh), lingkaran heal, lingkaran rapid-fire
+- [x] Portal musuh berputar & berkilat, inti piala berdenyut + cincin orbit + lampu, partikel cahaya
+- [x] Efek ledakan/serpihan/bekas hangus, angka damage melayang, camera shake, combo kill
+- [x] Modifikator wave: Geruduk Stalker / Brute Berlapis Baja / Pasukan Phantom; musuh tidak bertumpuk
+- [ ] Uji di Godot/HP: performa partikel & efek, keseimbangan damage lingkaran
