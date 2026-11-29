@@ -863,9 +863,9 @@ func _run_ai(delta: float) -> Vector3:
 			to_enemy.y = 0.0
 			var dist := to_enemy.length()
 			var attack_range := 11.5 if is_tank else (9.5 if weapon != "none" else 2.2)
-			var has_los := true
+			var has_los: bool = true
 			if weapon != "none" and main_node != null and main_node.has_method("has_line_of_sight"):
-				has_los = main_node.has_line_of_sight(global_position + Vector3(0, 1.15, 0), target_pos + Vector3(0, 1.15, 0))
+				has_los = bool(main_node.has_line_of_sight(global_position + Vector3(0, 1.15, 0), target_pos + Vector3(0, 1.15, 0)))
 			if dist <= attack_range and has_los:
 				if dist > 0.05:
 					_facing = to_enemy.normalized()
@@ -966,8 +966,8 @@ func _auto_aim_for_player() -> void:
 			continue
 		var d := global_position.distance_to(u.global_position)
 		if d < max_range:
-			var blocked := (main_node != null and main_node.has_method("has_line_of_sight") and not main_node.has_line_of_sight(eye, u.global_position + Vector3(0, 1.1, 0)))
-			var sc := d + (12.0 if blocked else 0.0)
+			var blocked: bool = (main_node != null and main_node.has_method("has_line_of_sight") and not bool(main_node.has_line_of_sight(eye, u.global_position + Vector3(0, 1.1, 0))))
+			var sc: float = d + (12.0 if blocked else 0.0)
 			if sc < best_score:
 				best_score = sc
 				best_pos = u.global_position
