@@ -5,6 +5,7 @@ const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
 const BazookaModel: PackedScene = preload("res://assets/models/bazooka.glb")
 const MiniTankModel: PackedScene = preload("res://assets/models/mini_tank.glb")
 const TeamColors = preload("res://scripts/TeamColors.gd")
+const StackingPadScript = preload("res://scripts/StackingPad.gd")
 
 var team: int = 0 # 0 = tim pemain, 1 = tim lawan (warna ditentukan Main.get_team_palette)
 var _glow_color: Color = Color(0.25, 0.95, 1.0)
@@ -48,8 +49,9 @@ var _body_root: Node3D
 var _soldier_group: Node3D
 var _tank_group: Node3D
 var _weapon_holder: Node3D
-var _pistol_mesh: MeshInstance3D
+var _pistol_node: Node3D
 var _bazooka_node: Node3D
+var _heavy_node: Node3D
 var _select_ring: MeshInstance3D
 var _hp_bar_fill: MeshInstance3D
 var _shield_bar_fill: MeshInstance3D
@@ -133,45 +135,32 @@ func _build_visual() -> void:
 		_arm_r = buddy_inst.find_child("ArmR", true, false) as Node3D
 		_head_node = buddy_inst.find_child("Head", true, false) as Node3D
 
-	# Weapon holder on right shoulder/hand
+	# Weapon holder on right side (oversized stylized 3D so clearly visible from top-down camera)
 	_weapon_holder = Node3D.new()
-	_weapon_holder.position = Vector3(0.78, 1.08, -0.22)
+	_weapon_holder.position = Vector3(0.86, 1.18, -0.42)
 	_soldier_group.add_child(_weapon_holder)
 
+	# 1-Crate: Bright Sci-Fi Pistol Blaster
+	_pistol_node = StackingPadScript._make_pistol_showcase(_glow_color)
+	_pistol_node.position = Vector3(0.0, -0.06, -0.18)
+	_pistol_node.scale = Vector3(1.18, 1.18, 1.18)
+	_pistol_node.visible = false
+	_weapon_holder.add_child(_pistol_node)
+
+	# 2-Crate: Shoulder-mounted Bazooka (GLB scaled up for high visibility)
 	if BazookaModel != null:
 		_bazooka_node = BazookaModel.instantiate()
-		_bazooka_node.scale = Vector3(0.88, 0.88, 0.88)
+		_bazooka_node.position = Vector3(-0.06, 0.32, 0.14)
+		_bazooka_node.scale = Vector3(1.32, 1.32, 1.32)
 		_bazooka_node.visible = false
 		_weapon_holder.add_child(_bazooka_node)
 
-	# Stylized sci-fi pistol mesh for 1-crate weapon
-	_pistol_mesh = MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.18, 0.20, 0.62)
-	_pistol_mesh.mesh = pm
-	_pistol_mesh.position = Vector3(0.0, -0.12, -0.25)
-	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = Color(0.22, 0.26, 0.34)
-	pmat.metallic = 0.65
-	pmat.roughness = 0.3
-	_pistol_mesh.material_override = pmat
-	var muzzle_tip := MeshInstance3D.new()
-	var mtm := CylinderMesh.new()
-	mtm.top_radius = 0.08
-	mtm.bottom_radius = 0.08
-	mtm.height = 0.16
-	muzzle_tip.mesh = mtm
-	muzzle_tip.rotation.x = PI * 0.5
-	muzzle_tip.position = Vector3(0, 0.02, -0.34)
-	var tip_mat := StandardMaterial3D.new()
-	tip_mat.albedo_color = _glow_color
-	tip_mat.emission_enabled = true
-	tip_mat.emission = tip_mat.albedo_color
-	tip_mat.emission_energy_multiplier = 1.4
-	muzzle_tip.material_override = tip_mat
-	_pistol_mesh.add_child(muzzle_tip)
-	_pistol_mesh.visible = false
-	_weapon_holder.add_child(_pistol_mesh)
+	# 3-Crate: Twin-Barrel Heavy Plasma Cannon
+	_heavy_node = StackingPadScript._make_heavy_showcase(_glow_color)
+	_heavy_node.position = Vector3(0.06, -0.02, -0.16)
+	_heavy_node.scale = Vector3(1.08, 1.08, 1.08)
+	_heavy_node.visible = false
+	_weapon_holder.add_child(_heavy_node)
 
 	# 2. Mini Tank 3D Model (Blender GLB)
 	_tank_group = Node3D.new()
@@ -392,14 +381,12 @@ func _update_visual_state() -> void:
 		_soldier_group.scale = Vector3(0.62, 0.62, 0.62) if is_tank else Vector3.ONE
 
 	var show_weapon := (not is_tank and weapon != "none" and carried_crate == null)
-	if _pistol_mesh != null:
-		_pistol_mesh.visible = show_weapon and weapon == "pistol"
+	if _pistol_node != null:
+		_pistol_node.visible = show_weapon and weapon == "pistol"
 	if _bazooka_node != null:
-		_bazooka_node.visible = show_weapon and (weapon == "bazooka" or weapon == "heavy")
-		if weapon == "heavy":
-			_bazooka_node.scale = Vector3(1.08, 1.08, 1.08)
-		else:
-			_bazooka_node.scale = Vector3(0.88, 0.88, 0.88)
+		_bazooka_node.visible = show_weapon and weapon == "bazooka"
+	if _heavy_node != null:
+		_heavy_node.visible = show_weapon and weapon == "heavy"
 
 	if _hp_bar_fill != null:
 		var ratio := clampf(hp / max_hp, 0.01, 1.0)
@@ -454,7 +441,7 @@ func _animate_limbs(moving: bool, delta: float) -> void:
 			var idle_swing := -sin(_bob_phase) * 0.35 if moving else 0.0
 			_arm_l.rotation.x = lerpf(_arm_l.rotation.x, idle_swing, 10.0 * delta)
 		if _weapon_holder != null:
-			_weapon_holder.position.z = lerpf(_weapon_holder.position.z, -0.04 if _recoil_timer > 0.0 else -0.18, 16.0 * delta)
+			_weapon_holder.position.z = lerpf(_weapon_holder.position.z, -0.20 if _recoil_timer > 0.0 else -0.42, 16.0 * delta)
 	else:
 		var arm_swing := sin(_bob_phase) * 0.55 if moving else 0.0
 		if _arm_l != null:
@@ -667,8 +654,14 @@ func _run_ai(delta: float) -> Vector3:
 			return Vector3.ZERO
 		return _nav_dir(pad.global_position)
 
-	# 2. If pad has crates ready and unit is unarmed -> trigger build
-	if pad != null and weapon == "none" and pad.get_effective_power() >= 2:
+	# 2a. If pad already finished crafting a weapon/tank -> go claim it!
+	if pad != null and not is_tank and carried_crate == null and pad.has_method("has_ready_item") and pad.has_ready_item():
+		var wants_item: bool = (weapon == "none") or (pad.ready_item == "tank") or (pad.ready_item == "heavy" and weapon == "pistol")
+		if wants_item:
+			return _nav_dir(pad.global_position)
+
+	# 2b. If pad has crates ready and is not busy -> trigger timed build
+	if pad != null and not pad.is_busy() and weapon == "none" and pad.get_effective_power() >= 1:
 		var to_pad2 := pad.global_position - global_position
 		to_pad2.y = 0.0
 		if to_pad2.length() < 2.5:

@@ -25,7 +25,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 | `Terrain.gd` | Medan berkontur per peta: heightmap (bukit, danau, tepi gunung), mesh low-poly warna vertex, jalan berliku, kueri tinggi/air/lereng, jalur A* AI, sebar prop. Semua ukuran & posisi (arena, markas, air, radius datar) dibaca dari definisi peta, bukan konstanta. |
 | `MapLoader.gd` | Memuat `res://maps/<id>.json`: daftar peta otomatis (`list_ids()`), nilai default, validasi, fallback ke `island`, util konversi warna/vektor. |
 | `Crate.gd` | Fisika jatuh/lempar peti, pemuatan `crate.glb` & `crate_gold.glb`, efek rotasi + aura Golden Crate (`2× power` di pad + heal `+30 HP`). |
-| `StackingPad.gd` | Pad 2×2 di tiap markas untuk menumpuk peti dan merakit: `1 = Pistol`, `2 = Buddy/Bazooka`, `3 = Heavy + Buddy`, `4 = Mini Tank`. |
+| `StackingPad.gd` | Pad 2×2 di tiap markas dengan sistem rakit berwaktu (*countdown* + 3D progress bar + hologram) & spawn objek 3D nyata di Pad: `1 = Pistol (5s)`, `2 = Bazooka (10s)`, `3 = Heavy Cannon + Buddy (15s)`, `4 = Mini Tank (20s)`. |
 | `Projectile.gd` | Proyektil pistol, roket bazooka, dan peluru tank dengan *splash damage*, *shockwave ring*, serpihan *low-poly*, dan *camera shake*. |
 | `TeamColors.gd` | Sumber tunggal palet 4 warna tim: **Biru Dongker** (`0`), Merah (`1`), Kuning (`2`), Hijau (`3`). Tiap palet punya `main`, `plate`, dan `glow`. |
 | `Sfx.gd` | Generator audio prosedural WAV 16-bit tanpa file eksternal (seluruh SFX aksi + BGM retro loop + toggle mute terpisah). |
