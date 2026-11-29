@@ -28,15 +28,15 @@ OUT_GLB = os.path.normpath(os.path.join(HERE, "..", "assets", "models", "buddy.g
 
 # nama: (rgb sRGB, roughness, metallic)
 MATS = {
-    "TeamColor": ((0.15, 0.55, 1.00), 0.45, 0.00),
+    "TeamColor": ((0.09, 0.20, 0.50), 0.42, 0.00),
     "Copper": ((0.80, 0.42, 0.18), 0.34, 0.55),
     "CopperDark": ((0.46, 0.21, 0.08), 0.50, 0.45),
     "Dark": ((0.13, 0.15, 0.19), 0.70, 0.00),
     "White": ((0.96, 0.96, 0.98), 0.30, 0.00),
     "Red": ((0.88, 0.20, 0.16), 0.50, 0.00),
     "Metal": ((0.42, 0.45, 0.50), 0.45, 0.50),
-    "Plate": ((0.08, 0.30, 0.64), 0.50, 0.00),    # varian gelap warna tim (tali, saku apron)
-    "Glow": ((0.25, 0.95, 1.00), 0.40, 0.00),     # emisif; warna ditimpa per tim di Unit.gd
+    "Plate": ((0.04, 0.10, 0.28), 0.50, 0.00),    # varian gelap warna tim (sabuk, saku)
+    "Glow": ((0.24, 0.65, 1.00), 0.38, 0.00),     # emisif; warna ditimpa per tim di Unit.gd
 }
 EMISSIVE = ("Glow",)
 
@@ -263,14 +263,15 @@ def build_model():
     # ---------------- badan: satu cup tip tembaga utuh
     add("CupTip", "Copper", cup_tip())
     add("Seam", "Dark", band(1.13, 1.17, 0.02))              # garis sambungan ala cup tip / Android
-    # apron warna tim: rok + bib melengkung mengikuti badan, tali pinggang, saku, lis bawah
-    add("ApronSkirt", "TeamColor", arc_panel(26, 154, 0.38, 0.78, 0.615, 0.655))
-    add("ApronBib", "TeamColor", arc_panel(50, 130, 0.78, 1.08, 0.615, 0.650))
-    add("ApronHem", "Dark", arc_panel(26, 154, 0.38, 0.41, 0.615, 0.662))
-    add("ApronTie", "Plate", band(0.74, 0.80, 0.045))
-    add("Pocket", "Plate", box(0.30, 0.035, 0.16), (0, 0.672, 0.55))
-    add("PocketGlow", "Glow", box(0.20, 0.03, 0.025), (0, 0.692, 0.625))
-    add("BibPlate", "White", box(0.26, 0.03, 0.12), (0, 0.660, 0.93))
+    # cincin/sabuk warna tim FULL 360° melingkari seluruh badan agar kawan & lawan sangat jelas dari segala arah
+    add("BodyRingMain", "TeamColor", band(0.40, 1.06, 0.038))
+    add("BodyRingBotTrim", "Dark", band(0.38, 0.425, 0.046))
+    add("BodyRingTopTrim", "Dark", band(1.035, 1.08, 0.046))
+    add("WaistBelt", "Plate", band(0.70, 0.81, 0.054))
+    add("WaistGlowRing", "Glow", band(0.738, 0.772, 0.062))
+    add("Pocket", "Plate", box(0.30, 0.035, 0.16), (0, 0.672, 0.54))
+    add("PocketGlow", "Glow", box(0.20, 0.03, 0.025), (0, 0.692, 0.615))
+    add("BibPlate", "White", box(0.26, 0.03, 0.12), (0, 0.665, 0.93))
 
     # ---------------- kepala-bagian-atas: ikat kepala, headphone, wajah (grup Head)
     add("Headband", "TeamColor", band(1.88, 2.06, 0.035), group="Head")

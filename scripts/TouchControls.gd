@@ -279,7 +279,16 @@ func _build_setup_menu() -> void:
 
 	_setup_panel = PanelContainer.new()
 	_setup_panel.custom_minimum_size = Vector2(1120, 0)
-	_setup_panel.add_theme_stylebox_override("panel", _glass_style(COL_CYAN))
+	var cartoon_sb := _box(Color(0.08, 0.13, 0.25, 0.96), 30, Color(0.04, 0.06, 0.12, 1.0), 5)
+	cartoon_sb.border_width_bottom = 10
+	cartoon_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	cartoon_sb.shadow_size = 24
+	cartoon_sb.shadow_offset = Vector2(0, 10)
+	cartoon_sb.content_margin_left = 28
+	cartoon_sb.content_margin_right = 28
+	cartoon_sb.content_margin_top = 20
+	cartoon_sb.content_margin_bottom = 24
+	_setup_panel.add_theme_stylebox_override("panel", cartoon_sb)
 	_setup_center.add_child(_setup_panel)
 
 	# beranda (pilih mode) + lobi (slot, warna tim, arena, level AI) ada di LobbyMenu.gd
@@ -390,8 +399,8 @@ func set_team_colors(player_idx: int, enemy_idx: int) -> void:
 	var pp: Dictionary = TeamColors.palette(player_idx)
 	var ep: Dictionary = TeamColors.palette(enemy_idx)
 	_team_cols = [pp["main"], ep["main"]]
-	_player_name = TeamColors.color_name(player_idx).to_upper()
-	_enemy_name = TeamColors.color_name(enemy_idx).to_upper()
+	_player_name = TeamColors.short_name(player_idx).to_upper()
+	_enemy_name = TeamColors.short_name(enemy_idx).to_upper()
 	_restyle_pill(_blue_hp_label, pp["main"])
 	_restyle_pill(_red_hp_label, ep["main"])
 	queue_redraw()
