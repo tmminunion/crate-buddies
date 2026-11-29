@@ -165,11 +165,15 @@ static func colors(v: Array) -> Array:
 	return out
 
 # peta untuk Battle Royale: pulau 1.35x lebih luas, dengan bukit tambahan agar tidak datar
+# setengah sisi pulau Battle Royale (unit); 140 = pulau 280 x 280
+const BR_HALF: float = 140.0
+
 static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 	# Pulau BR lebih luas: semua elemen medan ikut diperbesar (jangan buang parameter ke-5 dst.
 	# seperti kedalaman danau), lalu ditambah bukit/punggungan agar tidak datar.
 	var d: Dictionary = raw_def.duplicate(true)
-	var sc: float = 2.15
+	var base_half: float = float(d["arena"]["half_x"]) if d.has("arena") else 55.0
+	var sc: float = BR_HALF / maxf(base_half, 1.0)   # pulau BR selalu +-BR_HALF, tidak ikut mengecil bila peta TDM diubah
 	if d.has("arena"):
 		d["arena"]["half_x"] = float(d["arena"]["half_x"]) * sc
 		d["arena"]["half_z"] = float(d["arena"]["half_z"]) * sc
@@ -201,7 +205,7 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 	rng.seed = 7741 + int(d["terrain"]["seed"])
 	var placed: int = 0
 	var tries: int = 0
-	while placed < 36 and tries < 600:
+	while placed < int(roundf(36.0 * (half / 118.0) * (half / 118.0))) and tries < 900:
 		tries += 1
 		var hx: float = rng.randf_range(-0.88, 0.88) * half
 		var hz: float = rng.randf_range(-0.88, 0.88) * half

@@ -228,7 +228,7 @@ func _build_ui() -> void:
 	grow.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rv.add_child(grow)
 
-	var note := UiTheme.label("Zona badai acak menyempit tiap fase · Loot senjata, kejar Supply Drop berparasut, dan jadilah Skuad Terakhir!", 12, UiTheme.COL_MUTED)
+	var note := UiTheme.label("Tiap ±1 menit muncul lingkaran zona baru di dalam lingkaran lama, lalu badai menyempit mengikutinya · Simpan 2 senjata, peluru bisa habis · Jadilah Skuad Terakhir!", 12, UiTheme.COL_MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rv.add_child(note)
 
@@ -300,5 +300,5 @@ func sync_state(state: Dictionary) -> void:
 	_br_preview.setup(def, phases)
 	var ar: Dictionary = def["arena"]
 	_br_preview_note.text = "%s · arena luas %d×%d · %d fase zona (%s) · 2 pulau tambahan" % [
-		String(def["menu"]["name"]), int(float(ar["half_x"]) * 2.7), int(float(ar["half_z"]) * 2.7),
+		String(def["menu"]["name"]), int(MapLoader.BR_HALF * 2.0), int(MapLoader.BR_HALF * 2.0),
 		phases, String(ZONE_NAMES[_br_opts["zone"]])]

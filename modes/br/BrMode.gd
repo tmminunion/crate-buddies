@@ -22,8 +22,13 @@ const AIR_CHUTE: int = 2   # parasut terbuka
 const AIR_LAND: int = 3    # sudah mendarat
 const PLANE_ALT: float = 96.0
 const PHASE_COUNTS: Dictionary = {"slow": 5, "normal": 4, "fast": 3}
-const WAIT_TIMES: Dictionary = {"slow": 36.0, "normal": 26.0, "fast": 18.0}
-const SHRINK_TIMES: Dictionary = {"slow": 24.0, "normal": 18.0, "fast": 12.0}
+# Satu fase = tunggu (lingkaran baru DITANDAI di peta) + menyempit. Normal = 45 + 15 dtk = 1 menit per fase.
+const WAIT_TIMES: Dictionary = {"slow": 65.0, "normal": 45.0, "fast": 30.0}
+const SHRINK_TIMES: Dictionary = {"slow": 25.0, "normal": 15.0, "fast": 10.0}
+# Peluru maksimum per senjata (1 peluru per tembakan; shotgun 1 per tembakan walau 4 pelet)
+const AMMO_MAX: Dictionary = {"smg": 120, "ar": 90, "lmg": 150, "shotgun": 28, "arctic": 14, "bazooka": 8, "heavy": 130}
+# Tier senjata: loot di tanah hanya menggantikan slot aktif bila tier-nya lebih tinggi
+const WEAPON_TIER: Dictionary = {"smg": 1, "shotgun": 2, "ar": 2, "lmg": 3, "arctic": 3, "bazooka": 3, "heavy": 4}
 
 const SQUAD_COLORS: Array = [
 	Color(0.09, 0.24, 0.62),  # 0 Biru Dongker
@@ -87,6 +92,16 @@ var _no_gun_warn_cd: float = 0.0
 var _wall_mesh: MeshInstance3D
 var _ring_mesh: MeshInstance3D
 var _safe_ring_mesh: MeshInstance3D
+var _zone_plan: Array = []        # per fase: {"c": Vector2, "r": float}; tiap lingkaran baru ada DI DALAM yang lama
+var _slot_cards: Array = []       # HUD 2 slot senjata
+var _squad_rows: Array = []       # HUD HP skuad (kanan)
+var _squad_panel: PanelContainer = null
+var _squad_title: Label = null
+var _sb_slot_on: StyleBoxFlat = null
+var _sb_slot_off: StyleBoxFlat = null
+var _sb_row_me: StyleBoxFlat = null
+var _sb_row: StyleBoxFlat = null
+var _sb_hp: Array = []
 
 var _kills: int = 0
 var _match_over: bool = false
@@ -392,17 +407,15 @@ func _hits_obstacle(p: Vector2, pad: float) -> bool:
 func _init_random_zone() -> void:
 	_init_r = maxf(_arena_half.x, _arena_half.y) * 1.10
 	_final_r = minf(_arena_half.x, _arena_half.y) * 0.14
-	var ang: float = randf() * TAU
-	var rad: float = randf_range(22.0, minf(_arena_half.x, _arena_half.y) * 0.48)
-	_final_c = Vector2(cos(ang) * rad, sin(ang) * rad)
+	_plan_zones()
 	_cur_c = Vector2.ZERO
 	_start_c = Vector2.ZERO
 	_cur_r = _init_r
 	_start_r = _init_r
 	_phase = 1
 	_shrinking = false
-	_tgt_r = lerpf(_init_r, _final_r, 1.0 / float(_total_phases))
-	_tgt_c = Vector2.ZERO.lerp(_final_c, 1.0 / float(_total_phases))
+	_tgt_r = float(_zone_plan[0]["r"])
+	_tgt_c = _zone_plan[0]["c"]
 	_phase_t = _wait_dur
 
 	_wall_mesh = MeshInstance3D.new()
@@ -443,15 +456,15 @@ func _init_random_zone() -> void:
 
 	_safe_ring_mesh = MeshInstance3D.new()
 	var stor := TorusMesh.new()
-	stor.inner_radius = 0.992
-	stor.outer_radius = 1.008
+	stor.inner_radius = 0.988
+	stor.outer_radius = 1.012
 	stor.rings = 64
 	_safe_ring_mesh.mesh = stor
 	_safe_ring_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.24, 0.94, 1.0, 0.72)
+	smat.albedo_color = Color(1.0, 1.0, 1.0, 0.9)
 	smat.emission_enabled = true
-	smat.emission = Color(0.24, 0.94, 1.0)
+	smat.emission = Color(1.0, 1.0, 1.0)
 	smat.emission_energy_multiplier = 1.15
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_safe_ring_mesh.material_override = smat
@@ -472,7 +485,7 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 	var start_y: float = gy + sky_h if from_sky else gy
 	var node := Node3D.new()
 	node.position = Vector3(p.x, start_y, p.y)
-	var col: Color = Color(0.16, 0.94, 0.44) if kind == "medkit" else (Color(0.20, 0.86, 1.0) if kind == "shield" else WEAPON_STATS[kind]["col"])
+	var col: Color = Color(0.16, 0.94, 0.44) if kind == "medkit" else (Color(0.20, 0.86, 1.0) if kind == "shield" else (Color(1.0, 0.86, 0.22) if kind == "ammo" else WEAPON_STATS[kind]["col"]))
 
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -593,7 +606,7 @@ func _build_weapon_center(center_p: Vector2, label_txt: String) -> void:
 	var rack_weps: Array = ["smg", "ar", "lmg", "shotgun", "arctic"]
 	var offsets: Array = [Vector2(-3.0, -2.5), Vector2(3.0, -2.5), Vector2(-3.0, 2.5), Vector2(3.0, 2.5)]
 	for i in range(offsets.size()):
-		var kind: String = String(rack_weps[randi() % rack_weps.size()]) if i < 3 else ("shield" if randf() < 0.5 else "medkit")
+		var kind: String = String(rack_weps[randi() % rack_weps.size()]) if i < 3 else String(["shield", "medkit", "ammo"][randi() % 3])
 		_spawn_loot_item(center_p + (offsets[i] as Vector2), kind, false)
 	_armories.append(center_p)
 
@@ -611,7 +624,8 @@ func _spawn_loot_field() -> void:
 
 	# 2. Loot medkit, shield & senjata dasar tersebar di seluruh pulau luas
 	var cnt: int = 24 if loot_level == "low" else (46 if loot_level == "high" else 34)
-	var kinds: Array = ["smg", "ar", "shotgun", "medkit", "shield", "medkit"]
+	cnt = int(roundf(float(cnt) * _size_k() * _size_k()))
+	var kinds: Array = ["smg", "ar", "shotgun", "medkit", "shield", "ammo", "ammo", "medkit"]
 	for _i in range(cnt):
 		var p := Vector2(randf_range(-_arena_half.x + 12.0, _arena_half.x - 12.0), randf_range(-_arena_half.y + 12.0, _arena_half.y - 12.0))
 		if _hits_obstacle(p, 1.6) or _terrain.is_water(p.x, p.y):
@@ -620,6 +634,8 @@ func _spawn_loot_field() -> void:
 
 func _spawn_sky_supply_drops(is_opening: bool = false) -> void:
 	var drop_cnt: int = (12 if loot_level == "low" else (20 if loot_level == "high" else 16)) if is_opening else 4
+	if is_opening:
+		drop_cnt = int(roundf(float(drop_cnt) * _size_k()))
 	var kinds: Array = ["smg", "ar", "lmg", "shotgun", "arctic", "bazooka", "heavy"] if is_opening else ["arctic", "lmg", "bazooka", "heavy"]
 	for i in range(drop_cnt):
 		var ang: float = (float(i) / float(drop_cnt)) * TAU + randf_range(-0.22, 0.22)
@@ -643,7 +659,7 @@ func _spawn_neutral_npcs() -> void:
 		{"kind": "raider", "pos": Vector2(32.0, 22.0),  "hp": 130.0, "spd": 7.6, "dmg": 14.0, "sc": 1.0, "col": Color(0.68, 0.22, 0.96)},
 	]
 	for sp in specs:
-		var p2: Vector2 = sp["pos"]
+		var p2: Vector2 = (sp["pos"] as Vector2) * _size_k()
 		var gy: float = _gh(p2.x, p2.y)
 		var root := Node3D.new()
 		root.position = Vector3(p2.x, gy, p2.y)
@@ -754,6 +770,10 @@ func _spawn_squads() -> void:
 				"max_hp": 220.0,
 				"shield": 0.0,
 				"weapon": "none",
+				"slots": ["none", "none"],   # 2 slot senjata
+				"ammo": [0, 0],
+				"slot": 0,
+				"pick_slot": 0,
 				"guns": gun_nodes,
 				"fire_cd": 0.0,
 				"dash_cd": 0.0,
@@ -927,14 +947,22 @@ func _damage_unit(u: Dictionary, amount: float, attacker_from_player: bool = fal
 		_check_br_winner()
 
 func _switch_to_living_teammate() -> void:
-	if not _active_unit.is_empty():
-		_active_unit["is_player"] = false
+	var mates: Array = []
 	for u in _units:
 		if bool(u["alive"]) and int(u["squad"]) == 0:
-			u["is_player"] = true
-			_active_unit = u
-			_show_banner("GANTI KE REKAN SKUAD!")
-			return
+			mates.append(u)
+	if mates.is_empty():
+		return
+	var cur_i: int = -1
+	for i in range(mates.size()):
+		if bool((mates[i] as Dictionary)["is_player"]):
+			cur_i = i
+	var nxt: Dictionary = mates[(cur_i + 1) % mates.size()]
+	if not _active_unit.is_empty():
+		_active_unit["is_player"] = false
+	nxt["is_player"] = true
+	_active_unit = nxt
+	_show_banner("GANTI KE REKAN SKUAD!" if mates.size() > 1 else "TIDAK ADA REKAN LAIN YANG HIDUP!")
 
 func _check_br_winner() -> void:
 	if _match_over:
@@ -1025,10 +1053,11 @@ func _process(delta: float) -> void:
 				_shrinking = false
 				_phase += 1
 				if _phase <= _total_phases:
-					var f: float = float(_phase) / float(_total_phases)
-					_tgt_r = lerpf(_init_r, _final_r, f)
-					_tgt_c = Vector2.ZERO.lerp(_final_c, f)
+					var zp: Dictionary = _zone_plan[_phase - 1]
+					_tgt_r = float(zp["r"])
+					_tgt_c = zp["c"]
 					_phase_t = _wait_dur
+					_show_banner("LINGKARAN ZONA #%d DITANDAI! MENYEMPIT %d DETIK LAGI" % [_phase, int(_wait_dur)])
 				else:
 					_tgt_r = _final_r
 					_tgt_c = _final_c
@@ -1114,6 +1143,7 @@ func _process(delta: float) -> void:
 					_spawn_bullet(pos + Vector3(0, 1.15, 0) + fdir * 1.1, fdir, w_key, sq, true)
 					u["fire_cd"] = float(ws["cd"])
 					_play_sfx("switch", -6.0)
+					_use_ammo(u)
 		else:
 			u["strafe_t"] = float(u["strafe_t"]) - delta
 			if float(u["strafe_t"]) <= 0.0:
@@ -1134,9 +1164,9 @@ func _process(delta: float) -> void:
 				if Vector2(pos.x - zp.x, pos.z - zp.z).length() > 3.0:
 					move_dir = _flat_dir(pos, zp)
 			elif is_ally and _squad_order == "drop":
-				var dp: Vector3 = _find_nearest_loot(pos, 120.0, true)
+				var dp: Vector3 = _find_nearest_loot(pos, 120.0, true, false, u)
 				if dp == Vector3.ZERO:
-					dp = _find_nearest_loot(pos, 60.0, false)
+					dp = _find_nearest_loot(pos, 60.0, false, false, u)
 				if dp != Vector3.ZERO and Vector2(pos.x - dp.x, pos.z - dp.z).length() > 1.8:
 					move_dir = _flat_dir(pos, dp)
 			elif is_ally and _squad_order == "hide":
@@ -1158,7 +1188,7 @@ func _process(delta: float) -> void:
 				move_dir = _flat_dir(pos, aim_p)
 			# Prioritas 3: Jika BELUM punya senjata -> WAJIB lari cari peti senjata yang turun (termasuk yg sedang turun!)
 			if move_dir == Vector3.ZERO and not has_gun:
-				var loot_p: Vector3 = _find_nearest_loot(pos, 160.0, false, true)
+				var loot_p: Vector3 = _find_nearest_loot(pos, 160.0, false, true, u)
 				if loot_p != Vector3.ZERO:
 					if Vector2(pos.x - loot_p.x, pos.z - loot_p.z).length() > 1.8:
 						move_dir = _flat_dir(pos, loot_p)
@@ -1167,7 +1197,7 @@ func _process(delta: float) -> void:
 					var away_e: Vector3 = _flat_dir(nearest_e["pos"], pos)
 					move_dir = away_e
 			elif move_dir == Vector3.ZERO and w_key == "smg" and (not is_ally or _squad_order == "attack"):
-				var loot_p2: Vector3 = _find_nearest_loot(pos, 28.0, false, false)
+				var loot_p2: Vector3 = _find_nearest_loot(pos, 28.0, false, false, u)
 				if loot_p2 != Vector3.ZERO:
 					move_dir = _flat_dir(pos, loot_p2)
 
@@ -1230,6 +1260,7 @@ func _process(delta: float) -> void:
 				if not hold_fire and d3 < float(ws["range"]) and float(u["fire_cd"]) <= 0.0:
 					_spawn_bullet(pos + Vector3(0, 1.15, 0) + td3 * 1.1, td3, w_key, sq, false)
 					u["fire_cd"] = float(ws["cd"]) * (1.6 if difficulty == "easy" else (1.05 if difficulty == "hard" else 1.3))
+					_use_ammo(u)
 			elif move_dir.length_squared() > 0.04:
 				u["yaw"] = atan2(move_dir.x, move_dir.z)
 
@@ -1260,16 +1291,20 @@ func _process(delta: float) -> void:
 				elif k == "shield" and float(u["shield"]) < 90.0:
 					u["shield"] = 100.0
 					taken = true
-				elif WEAPON_STATS.has(k) and (bool(u["is_player"]) or String(u["weapon"]) == "none" or String(u["weapon"]) == "smg" or bool(lt["is_drop"])):
-					u["weapon"] = k
-					_sync_unit_gun(u)
+				elif k == "ammo" and _refill_ammo(u):
 					taken = true
+				elif WEAPON_STATS.has(k) and _can_take_weapon(u, k, bool(lt["is_drop"])):
+					_give_weapon(u, k)
+					taken = true
+				elif WEAPON_STATS.has(k) and bool(u["is_player"]) and _no_gun_warn_cd <= 0.0:
+					_no_gun_warn_cd = 2.0
+					_show_banner("SLOT PENUH! HABISKAN PELURU ATAU AMBIL SENJATA TIER LEBIH TINGGI")
 				if taken:
 					lt["active"] = false
 					(lt["node"] as Node3D).visible = false
 					if bool(u["is_player"]):
 						_play_sfx("build", 0.3)
-						_show_banner("LOADOUT: %s AKTIF!" % k.to_upper())
+						_show_banner(_pickup_msg(k, u))
 					break
 
 		u["pos"] = pos
@@ -1381,6 +1416,8 @@ func _process(delta: float) -> void:
 	if _stats_lbl != null and not _active_unit.is_empty():
 		var aw: String = String(_active_unit["weapon"])
 		var wn: String = String(WEAPON_STATS[aw]["name"]) if WEAPON_STATS.has(aw) else "TANGAN KOSONG"
+		if WEAPON_STATS.has(aw):
+			wn += "  ·  %d PELURU" % int((_active_unit["ammo"] as Array)[int(_active_unit["slot"])])
 		_stats_lbl.text = "HP: %d  ·  SHIELD: %d  ·  %s" % [int(ceilf(float(_active_unit["hp"]))), int(ceilf(float(_active_unit["shield"]))), wn]
 		var a_st: int = int(_active_unit["air"])
 		if a_st == AIR_PLANE:
@@ -1388,6 +1425,8 @@ func _process(delta: float) -> void:
 		elif a_st != AIR_LAND:
 			var ap: Vector3 = _active_unit["pos"]
 			_stats_lbl.text = "TINGGI: %dm  ·  %s" % [int(maxf(0.0, ap.y - _gh(ap.x, ap.z))), "PARASUT" if a_st == AIR_CHUTE else "JATUH BEBAS"]
+	_update_inventory_hud()
+	_update_squad_hud()
 	if _danger_rect != null:
 		var ta: float = (0.14 + 0.06 * sin(_anim_t * 6.0)) if player_in_storm else 0.0
 		_danger_rect.color.a = lerpf(_danger_rect.color.a, ta, 8.0 * delta)
@@ -1411,7 +1450,7 @@ func _setup_flight() -> void:
 	var length: float = half * 2.5
 	_plane_start = perp * (randf_range(-0.30, 0.30) * half) - _plane_dir * (length * 0.5)
 	_plane_start.y = PLANE_ALT
-	_flight_dur = 17.0
+	_flight_dur = clampf(17.0 * half / 118.0, 17.0, 24.0)
 	_plane_speed = length / _flight_dur
 	_flight_t = 0.0
 	_plane_pos = _plane_start
@@ -1496,6 +1535,7 @@ func _end_flight() -> void:
 	if _jump_btn != null:
 		_jump_btn.visible = false
 	_phase_t = _wait_dur + 6.0   # badai baru mulai hitung setelah semua turun
+	_show_banner("LINGKARAN ZONA #1 DITANDAI! MASUK SEBELUM BADAI MENYEMPIT")
 
 func _pick_land_target(from_p: Vector3) -> Vector3:
 	var cands: Array = []
@@ -1670,7 +1710,7 @@ func _find_nearest_cover(pos: Vector3, enemy: Dictionary) -> Vector3:
 			best = Vector3(cp2.x, pos.y, cp2.y)
 	return best
 
-func _find_nearest_loot(pos: Vector3, max_r: float, drops_only: bool = false, include_falling: bool = false) -> Vector3:
+func _find_nearest_loot(pos: Vector3, max_r: float, drops_only: bool = false, include_falling: bool = false, who: Dictionary = {}) -> Vector3:
 	var best := Vector3.ZERO
 	var best_d2: float = max_r * max_r
 	for lt in _loots:
@@ -1679,6 +1719,8 @@ func _find_nearest_loot(pos: Vector3, max_r: float, drops_only: bool = false, in
 		if drops_only and not bool(lt["is_drop"]):
 			continue
 		if not WEAPON_STATS.has(String(lt["kind"])):
+			continue
+		if not who.is_empty() and not _can_take_weapon(who, String(lt["kind"]), bool(lt["is_drop"])):
 			continue
 		var d2: float = pos.distance_squared_to(lt["pos"])
 		if d2 < best_d2:
@@ -1832,6 +1874,9 @@ func _build_hud() -> void:
 	_radar.offset_bottom = 218
 	root.add_child(_radar)
 
+	_build_inventory_hud(root)
+	_build_squad_hud(root)
+	
 	_banner_lbl = _hud_lbl("", 22, Color(1.0, 0.86, 0.18))
 	_banner_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_banner_lbl.offset_left = -320
@@ -1881,3 +1926,350 @@ func _build_hud() -> void:
 	lob.add_theme_stylebox_override("normal", _make_box(Color(0.26, 0.34, 0.48), 20))
 	lob.pressed.connect(func(): exit_requested.emit())
 	ebtns.add_child(lob)
+
+
+# ------------------------------------------------------------------ ukuran pulau
+func _size_k() -> float:
+	return maxf(1.0, minf(_arena_half.x, _arena_half.y) / 118.0)
+
+# ------------------------------------------------------------------ zona bersarang ala CODM
+# Tiap fase ada lingkaran BARU yang seluruhnya berada di dalam lingkaran sebelumnya (pusat bergeser acak).
+# Lingkaran berikutnya ditandai cincin putih selama fase tunggu, lalu badai menyempit mengikutinya.
+func _zone_ok(c: Vector2, r: float) -> bool:
+	var lim: float = minf(_arena_half.x, _arena_half.y) - 10.0
+	if absf(c.x) > lim or absf(c.y) > lim:
+		return false
+	if _terrain.is_water(c.x, c.y) or _hits_obstacle(c, 3.0):
+		return false
+	var land: int = 0
+	for i in range(6):
+		var a: float = float(i) * TAU / 6.0
+		var q: Vector2 = c + Vector2(cos(a), sin(a)) * (r * 0.5)
+		if not _terrain.is_water(q.x, q.y):
+			land += 1
+	return land >= 3
+
+func _plan_zones() -> void:
+	_zone_plan.clear()
+	var prev_c := Vector2.ZERO
+	var prev_r: float = _init_r
+	for k in range(1, _total_phases + 1):
+		var f: float = float(k) / float(_total_phases)
+		var r: float = lerpf(_init_r, _final_r, f)
+		var room: float = maxf(0.0, prev_r - r - 2.0)   # pusat boleh bergeser sejauh ini dan tetap di dalam lingkaran lama
+		var c: Vector2 = prev_c
+		for _attempt in range(40):
+			var ang: float = randf() * TAU
+			var cand: Vector2 = prev_c + Vector2(cos(ang), sin(ang)) * (room * randf_range(0.5, 1.0))
+			if _zone_ok(cand, r):
+				c = cand
+				break
+		_zone_plan.append({"c": c, "r": r})
+		prev_c = c
+		prev_r = r
+	_final_c = prev_c
+
+# ------------------------------------------------------------------ 2 slot senjata + peluru
+func _can_take_weapon(u: Dictionary, k: String, is_drop: bool) -> bool:
+	var slots: Array = u["slots"]
+	var ammo: Array = u["ammo"]
+	for i in range(2):
+		if String(slots[i]) == k:
+			return int(ammo[i]) < int(AMMO_MAX.get(k, 60))   # senjata sama: hanya isi ulang bila belum penuh
+	if slots.has("none") or is_drop:
+		return true
+	var cur: String = String(slots[int(u["slot"])])
+	return int(WEAPON_TIER.get(k, 1)) > int(WEAPON_TIER.get(cur, 0))
+
+func _give_weapon(u: Dictionary, k: String) -> void:
+	var slots: Array = u["slots"]
+	var ammo: Array = u["ammo"]
+	var cap: int = int(AMMO_MAX.get(k, 60))
+	for i in range(2):
+		if String(slots[i]) == k:
+			ammo[i] = cap
+			u["pick_slot"] = i
+			return
+	var idx: int = int(u["slot"])
+	for i in range(2):
+		if String(slots[i]) == "none":
+			idx = i
+			break
+	slots[idx] = k
+	ammo[idx] = cap
+	u["slot"] = idx
+	u["pick_slot"] = idx
+	_apply_slot(u)
+
+func _apply_slot(u: Dictionary) -> void:
+	var slots: Array = u["slots"]
+	u["weapon"] = String(slots[int(u["slot"])])
+	_sync_unit_gun(u)
+
+func _use_ammo(u: Dictionary) -> void:
+	var slots: Array = u["slots"]
+	var ammo: Array = u["ammo"]
+	var s: int = int(u["slot"])
+	ammo[s] = int(ammo[s]) - 1
+	if int(ammo[s]) > 0:
+		return
+	var gone: String = String(slots[s])
+	slots[s] = "none"
+	ammo[s] = 0
+	var other: int = 1 - s
+	if String(slots[other]) != "none":
+		u["slot"] = other
+	_apply_slot(u)
+	if bool(u["is_player"]):
+		var nm: String = String(WEAPON_STATS[gone]["name"]) if WEAPON_STATS.has(gone) else gone.to_upper()
+		if String(u["weapon"]) != "none":
+			_show_banner("PELURU %s HABIS! PINDAH KE %s" % [nm, String(WEAPON_STATS[String(u["weapon"])]["name"])])
+		else:
+			_show_banner("PELURU %s HABIS! CARI SENJATA / AMUNISI" % nm)
+		_play_sfx("switch", 0.2)
+
+func _refill_ammo(u: Dictionary) -> bool:
+	var slots: Array = u["slots"]
+	var ammo: Array = u["ammo"]
+	var did: bool = false
+	for i in range(2):
+		var k: String = String(slots[i])
+		if k == "none":
+			continue
+		var cap: int = int(AMMO_MAX.get(k, 60))
+		if int(ammo[i]) < cap:
+			ammo[i] = mini(cap, int(ammo[i]) + int(ceilf(float(cap) * 0.6)))
+			did = true
+	return did
+
+func _select_slot(i: int) -> void:
+	if _active_unit.is_empty() or not bool(_active_unit["alive"]):
+		return
+	var slots: Array = _active_unit["slots"]
+	if i < 0 or i > 1 or String(slots[i]) == "none" or int(_active_unit["slot"]) == i:
+		return
+	_active_unit["slot"] = i
+	_apply_slot(_active_unit)
+	_play_sfx("switch", 0.4)
+
+func _pickup_msg(k: String, u: Dictionary) -> String:
+	if k == "ammo":
+		return "AMUNISI DIISI ULANG!"
+	if WEAPON_STATS.has(k):
+		return "%s  ·  SLOT %d" % [String(WEAPON_STATS[k]["name"]), int(u["pick_slot"]) + 1]
+	return "LOADOUT: %s AKTIF!" % k.to_upper()
+
+# ------------------------------------------------------------------ HUD: 2 slot senjata (kanan bawah) + HP skuad (kanan)
+func _bar_style(col: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(4)
+	return sb
+
+func _build_inventory_hud(root: Control) -> void:
+	_sb_slot_on = _make_box(Color(0.10, 0.18, 0.34, 0.94), 14, Color(1.0, 0.84, 0.20), 3)
+	_sb_slot_off = _make_box(Color(0.06, 0.09, 0.18, 0.80), 14, Color(0.30, 0.38, 0.52), 2)
+	_sb_slot_on.set_content_margin_all(6)
+	_sb_slot_off.set_content_margin_all(6)
+	var row := HBoxContainer.new()
+	row.anchor_left = 1.0
+	row.anchor_right = 1.0
+	row.anchor_top = 1.0
+	row.anchor_bottom = 1.0
+	row.offset_left = -716.0
+	row.offset_right = -420.0
+	row.offset_top = -100.0
+	row.offset_bottom = -24.0
+	row.add_theme_constant_override("separation", 8)
+	root.add_child(row)
+	_slot_cards.clear()
+	for i in range(2):
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(144, 76)
+		card.mouse_filter = Control.MOUSE_FILTER_STOP
+		card.add_theme_stylebox_override("panel", _sb_slot_off)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 1)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		card.add_child(v)
+		var tag: Label = _hud_lbl("SLOT %d" % (i + 1), 11, Color(0.62, 0.72, 0.86))
+		var nm: Label = _hud_lbl("KOSONG", 15, Color(0.96, 0.98, 1.0))
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 9)
+		bar.min_value = 0.0
+		bar.max_value = 100.0
+		bar.value = 0.0
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_theme_stylebox_override("background", _bar_style(Color(0.03, 0.05, 0.10, 0.9)))
+		bar.add_theme_stylebox_override("fill", _bar_style(Color(0.4, 0.5, 0.6)))
+		var am: Label = _hud_lbl("-", 12, Color(0.96, 0.98, 1.0))
+		v.add_child(tag)
+		v.add_child(nm)
+		v.add_child(bar)
+		v.add_child(am)
+		var idx: int = i
+		card.gui_input.connect(func(ev: InputEvent):
+			var mb := ev as InputEventMouseButton
+			if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_select_slot(idx)
+		)
+		row.add_child(card)
+		_slot_cards.append({"panel": card, "name": nm, "ammo": am, "bar": bar, "on": false, "fill_key": ""})
+
+func _update_inventory_hud() -> void:
+	if _slot_cards.is_empty() or _active_unit.is_empty():
+		return
+	var slots: Array = _active_unit["slots"]
+	var ammo: Array = _active_unit["ammo"]
+	var act: int = int(_active_unit["slot"])
+	for i in range(2):
+		var c: Dictionary = _slot_cards[i]
+		var k: String = String(slots[i])
+		var has: bool = WEAPON_STATS.has(k)
+		var cap: float = float(AMMO_MAX.get(k, 1)) if has else 1.0
+		var am: float = float(ammo[i]) if has else 0.0
+		(c["name"] as Label).text = String(WEAPON_STATS[k]["name"]) if has else "KOSONG"
+		(c["ammo"] as Label).text = ("%d / %d" % [int(am), int(cap)]) if has else "-"
+		var bar: ProgressBar = c["bar"]
+		bar.max_value = cap
+		bar.value = am
+		var low: bool = has and am <= cap * 0.2
+		var fk: String = k + ("!" if low else "")
+		if String(c["fill_key"]) != fk:
+			c["fill_key"] = fk
+			var col: Color = Color(0.95, 0.24, 0.24) if low else (WEAPON_STATS[k]["col"] if has else Color(0.4, 0.5, 0.6))
+			bar.add_theme_stylebox_override("fill", _bar_style(col))
+		var is_on: bool = (i == act)
+		if bool(c["on"]) != is_on:
+			c["on"] = is_on
+			(c["panel"] as PanelContainer).add_theme_stylebox_override("panel", _sb_slot_on if is_on else _sb_slot_off)
+
+func _squad_members() -> Array:
+	var members: Array = []
+	for u in _units:
+		if int(u["squad"]) == 0:
+			members.append(u)
+	return members
+
+func _select_teammate(idx: int) -> void:
+	var members: Array = _squad_members()
+	if idx < 0 or idx >= members.size():
+		return
+	var t: Dictionary = members[idx]
+	if not bool(t["alive"]) or bool(t["is_player"]):
+		return
+	if not _active_unit.is_empty():
+		_active_unit["is_player"] = false
+	t["is_player"] = true
+	_active_unit = t
+	_show_banner("KENDALI REKAN #%d" % (idx + 1))
+	_play_sfx("switch", 0.4)
+
+func _build_squad_hud(root: Control) -> void:
+	_sb_hp = [
+		_bar_style(Color(0.30, 0.32, 0.38)),   # tumbang
+		_bar_style(Color(0.95, 0.26, 0.26)),   # rendah
+		_bar_style(Color(0.98, 0.78, 0.18)),   # sedang
+		_bar_style(Color(0.20, 0.86, 0.44)),   # penuh
+	]
+	_sb_row_me = StyleBoxFlat.new()
+	_sb_row_me.bg_color = Color(1.0, 0.84, 0.20, 0.20)
+	_sb_row_me.set_corner_radius_all(8)
+	_sb_row_me.set_content_margin_all(3)
+	_sb_row = StyleBoxFlat.new()
+	_sb_row.bg_color = Color(1, 1, 1, 0.0)
+	_sb_row.set_corner_radius_all(8)
+	_sb_row.set_content_margin_all(3)
+
+	_squad_panel = PanelContainer.new()
+	_squad_panel.anchor_left = 1.0
+	_squad_panel.anchor_right = 1.0
+	_squad_panel.offset_left = -198.0
+	_squad_panel.offset_right = -18.0
+	_squad_panel.offset_top = 226.0
+	var sb := _make_box(Color(0.07, 0.11, 0.22, 0.82), 14, Color(0.22, 0.88, 1.0, 0.75), 2)
+	sb.set_content_margin_all(6)
+	_squad_panel.add_theme_stylebox_override("panel", sb)
+	root.add_child(_squad_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	_squad_panel.add_child(v)
+	_squad_title = _hud_lbl("SKUAD KAMU", 12, Color(0.24, 0.94, 1.0))
+	v.add_child(_squad_title)
+	_squad_rows.clear()
+	for i in range(SQUAD_SIZE):
+		var row := PanelContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_STOP
+		row.add_theme_stylebox_override("panel", _sb_row)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 5)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(h)
+		var nm: Label = _hud_lbl("#%d" % (i + 1), 12, Color(0.96, 0.98, 1.0))
+		nm.custom_minimum_size = Vector2(30, 0)
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.min_value = 0.0
+		bar.max_value = 220.0
+		bar.value = 220.0
+		bar.custom_minimum_size = Vector2(64, 12)
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_theme_stylebox_override("background", _bar_style(Color(0.03, 0.05, 0.10, 0.9)))
+		bar.add_theme_stylebox_override("fill", _sb_hp[3])
+		var hp: Label = _hud_lbl("220", 12, Color(0.96, 0.98, 1.0))
+		hp.custom_minimum_size = Vector2(34, 0)
+		h.add_child(nm)
+		h.add_child(bar)
+		h.add_child(hp)
+		var idx: int = i
+		row.gui_input.connect(func(ev: InputEvent):
+			var mb := ev as InputEventMouseButton
+			if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+				_select_teammate(idx)
+		)
+		v.add_child(row)
+		_squad_rows.append({"panel": row, "name": nm, "bar": bar, "hp": hp, "me": false, "bucket": 3})
+
+func _update_squad_hud() -> void:
+	if _squad_rows.is_empty():
+		return
+	var members: Array = _squad_members()
+	var alive_n: int = 0
+	for i in range(_squad_rows.size()):
+		var r: Dictionary = _squad_rows[i]
+		var panel: Control = r["panel"]
+		if i >= members.size():
+			panel.visible = false
+			continue
+		panel.visible = true
+		var u: Dictionary = members[i]
+		var alive: bool = bool(u["alive"])
+		var is_me: bool = bool(u["is_player"])
+		var hp: float = float(u["hp"])
+		var mx: float = maxf(1.0, float(u["max_hp"]))
+		if alive:
+			alive_n += 1
+		var bucket: int = 0
+		if alive:
+			var ratio: float = hp / mx
+			bucket = 1 if ratio < 0.3 else (2 if ratio < 0.6 else 3)
+		var bar: ProgressBar = r["bar"]
+		bar.max_value = mx
+		bar.value = hp if alive else 0.0
+		if int(r["bucket"]) != bucket:
+			r["bucket"] = bucket
+			bar.add_theme_stylebox_override("fill", _sb_hp[bucket])
+		var sh: int = int(ceilf(float(u["shield"])))
+		(r["hp"] as Label).text = ("%d" % int(ceilf(hp))) if alive else "X"
+		if alive and sh > 0:
+			(r["hp"] as Label).text = "%d+%d" % [int(ceilf(hp)), sh]
+		(r["name"] as Label).text = ("\u25b6%d" % (i + 1)) if is_me else ("#%d" % (i + 1))
+		(r["name"] as Label).add_theme_color_override("font_color", Color(1.0, 0.84, 0.20) if is_me else (Color(0.96, 0.98, 1.0) if alive else Color(0.55, 0.58, 0.66)))
+		if bool(r["me"]) != is_me:
+			r["me"] = is_me
+			(panel as PanelContainer).add_theme_stylebox_override("panel", _sb_row_me if is_me else _sb_row)
+	if _squad_title != null:
+		_squad_title.text = "SKUAD KAMU  %d/%d" % [alive_n, members.size()]
