@@ -12,18 +12,18 @@ signal start_mode_requested(mode_id: String, options: Dictionary)
 const BR_RULES: Array = [
 	{"id": "zone", "label": "Zona menyempit", "opts": [["slow", "Lambat"], ["normal", "Normal"], ["fast", "Cepat"]]},
 	{"id": "loot", "label": "Jumlah peti", "opts": [["low", "Sedikit"], ["normal", "Normal"], ["high", "Banyak"]]},
-	{"id": "respawn", "label": "Setelah kalah", "opts": [["off", "Eliminasi"], ["on", "Respawn 10 dtk"]]},
+	{"id": "players", "label": "Jumlah pemain", "opts": [["16", "16 (4 Skuad)"], ["32", "32 (8 Skuad)"]]},
 ]
 const BR_COLORS: Dictionary = {
 	"zone": Color(0.92, 0.28, 0.28),
 	"loot": Color(0.98, 0.62, 0.12),
-	"respawn": Color(0.40, 0.42, 0.96),
+	"players": Color(0.18, 0.78, 0.96),
 }
 const ZONE_PHASES: Dictionary = {"slow": 5, "normal": 4, "fast": 3}
 const ZONE_NAMES: Dictionary = {"slow": "lambat", "normal": "normal", "fast": "cepat"}
 
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
-var _br_opts: Dictionary = {"zone": "normal", "loot": "normal", "respawn": "off"}
+var _br_opts: Dictionary = {"zone": "normal", "loot": "normal", "players": "32"}
 var _br_preview: ZonePreview
 var _br_preview_note: Label
 var _br_team_pill: Label
@@ -130,7 +130,7 @@ func _build_ui() -> void:
 	var back := UiTheme.btn("◀ Kembali", Color(0.28, 0.34, 0.48), 17, Vector2(138, 48))
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
-	var title := UiTheme.label("BATTLE ROYALE · 16 PEMAIN", 30, UiTheme.COL_GOLD, 9)
+	var title := UiTheme.label("BATTLE ROYALE · 32 PEMAIN", 30, UiTheme.COL_GOLD, 9)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	head.add_child(UiTheme.pill("OFFLINE · AI", UiTheme.COL_GREEN, Color(1, 1, 1)))
@@ -186,7 +186,7 @@ func _build_ui() -> void:
 	sum.alignment = BoxContainer.ALIGNMENT_CENTER
 	sum.add_theme_constant_override("separation", 8)
 	right.add_child(sum)
-	sum.add_child(UiTheme.pill("16 PEMAIN · 4 SKUAD", UiTheme.COL_ORANGE, Color(1, 1, 1)))
+	sum.add_child(UiTheme.pill("TANPA MARKAS · LOOT LANGSUNG", UiTheme.COL_ORANGE, Color(1, 1, 1)))
 	_br_team_pill = UiTheme.pill("SKUAD: BIRU DONGKER", Color(0.09, 0.20, 0.50), Color(1, 1, 1))
 	sum.add_child(_br_team_pill)
 
@@ -199,7 +199,7 @@ func _build_ui() -> void:
 	grow.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(grow)
 
-	var start := UiTheme.btn("MULAI UJI COBA ▶", UiTheme.COL_GREEN, 23, Vector2(0, 68))
+	var start := UiTheme.btn("MULAI BATTLE ROYALE ▶", UiTheme.COL_GREEN, 23, Vector2(0, 68))
 	start.pressed.connect(func(): start_mode_requested.emit("br", _br_opts.duplicate()))
 	right.add_child(start)
 

@@ -26,8 +26,8 @@ const MODES: Array = [
 	{
 		"id": "br",
 		"name": "BATTLE\nROYALE",
-		"badge": "16 PEMAIN · ZONA",
-		"sub": "Zona menyempit · tim terakhir menang",
+		"badge": "32 PEMAIN · TANPA MARKAS",
+		"sub": "8 skuad · zona acak · loot langsung",
 		"open": true,
 		"top_col": Color(0.32, 0.10, 0.54),
 		"bot_col": Color(0.14, 0.06, 0.24),
@@ -36,7 +36,7 @@ const MODES: Array = [
 		"rival_portrait": -1,
 		"theme": "br",
 		"lobby_script": "res://modes/br/BrLobby.gd",
-		"game_script": "",
+		"game_script": "res://modes/br/BrMode.gd",
 	},
 	{
 		"id": "racing",
