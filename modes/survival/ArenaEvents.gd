@@ -1,4 +1,6 @@
 extends Node3D
+
+const FLOOR_TEX: Texture2D = preload("res://assets/arenas/survival_floor.png")
 # ArenaEvents.gd — bikin arena Survival Wave terasa hidup:
 #  * lingkaran arena dinamis (radius berubah per wave: luas / menyempit / inti / berdenyut)
 #  * lingkaran bahaya (meledak), lingkaran heal, lingkaran rapid-fire
@@ -72,8 +74,13 @@ func setup(h: Node3D, max_r: float, rim: MeshInstance3D, floor_col: Color, core_
 	_safe_disc.mesh = sm
 	_safe_disc.position = Vector3(0, 0.05, 0)
 	var smat := StandardMaterial3D.new()
-	smat.albedo_color = floor_col
-	smat.roughness = 0.85
+	smat.albedo_texture = FLOOR_TEX
+	smat.albedo_color = Color(0.95, 0.98, 1.0)
+	smat.roughness = 0.48
+	smat.metallic = 0.28
+	smat.uv1_triplanar = true
+	smat.uv1_world_triplanar = true
+	smat.uv1_scale = Vector3(1.0 / 22.0, 1.0 / 22.0, 1.0 / 22.0)
 	_safe_disc.material_override = smat
 	_safe_disc.visible = false
 	add_child(_safe_disc)

@@ -696,13 +696,18 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 	var new_proj: Dictionary = track.project_position(global_position, cur_seg)
 	var new_lat: float = float(new_proj["lateral"])
 	if absf(new_lat) > track.OFFROAD_LIMIT:
-		var clamped_lat: float = signf(new_lat) * track.OFFROAD_LIMIT
+		var side_s: float = signf(new_lat)
+		var clamped_lat: float = side_s * (track.OFFROAD_LIMIT - 0.15)
 		var rgt: Vector3 = new_proj["right"]
 		var ctr: Vector3 = new_proj["center"]
+		var tan_d: Vector3 = new_proj["tangent"]
 		global_position.x = ctr.x + rgt.x * clamped_lat
 		global_position.z = ctr.z + rgt.z * clamped_lat
-		speed *= 0.88
-		_susp_vy -= 1.8
+		# Arahkan kembali sejajar lintasan agar tidak menembus pembatas jalan
+		var track_yaw: float = atan2(tan_d.x, tan_d.z)
+		yaw = lerp_angle(yaw, track_yaw, 0.35)
+		speed *= 0.84
+		_susp_vy -= 2.2
 
 	if _pad_cd <= 0.0:
 		for bp in track.boost_pads:

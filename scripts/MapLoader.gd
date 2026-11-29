@@ -177,7 +177,7 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 	if d.has("arena"):
 		d["arena"]["half_x"] = float(d["arena"]["half_x"]) * sc
 		d["arena"]["half_z"] = float(d["arena"]["half_z"]) * sc
-		d["arena"]["cell"] = 8.0
+		d["arena"]["cell"] = 6.5
 	if d.has("bases"):
 		var nb: Array = []
 		for b in d["bases"]:
@@ -197,7 +197,7 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 			var h2: Array = (h as Array).duplicate()
 			for k in range(mini(4, h2.size())):
 				h2[k] = float(h2[k]) * sc
-			h2[4] = float(h2[4]) * 1.25
+			h2[4] = float(h2[4]) * 3.0
 			hills.append(h2)
 	# bukit tambahan: tersebar deterministik, menghindari markas, danau, dan plato tengah
 	var half: float = float(d["arena"]["half_x"])
@@ -209,7 +209,7 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 		tries += 1
 		var hx: float = rng.randf_range(-0.88, 0.88) * half
 		var hz: float = rng.randf_range(-0.88, 0.88) * half
-		var rx: float = rng.randf_range(12.0, 28.0)
+		var rx: float = rng.randf_range(26.0, 68.0)
 		var rz: float = rx * rng.randf_range(0.55, 1.0)
 		if Vector2(hx, hz).length() < 30.0:
 			continue
@@ -222,11 +222,12 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 				ok = false
 		if not ok:
 			continue
-		hills.append([hx, hz, rx, rz, rng.randf_range(1.5, 3.4), rng.randf_range(0.15, 0.5), rng.randf_range(0.0, 3.14)])
+		hills.append([hx, hz, rx, rz, rng.randf_range(5.5, 16.5), rng.randf_range(0.08, 0.40), rng.randf_range(0.0, 3.14)])
 		placed += 1
 	d["hills"] = hills
 	if d.has("terrain"):
-		d["terrain"]["amp"] = float(d["terrain"]["amp"]) * 1.35
+		d["terrain"]["amp"] = float(d["terrain"]["amp"]) * 3.4
+		d["terrain"]["freq"] = float(d["terrain"]["freq"]) * 0.38
 	if d.has("props"):
 		for pr in d["props"]:
 			pr["count"] = int(round(float(pr["count"]) * 2.8))

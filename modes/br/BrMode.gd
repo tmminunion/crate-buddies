@@ -463,17 +463,17 @@ func _init_random_zone() -> void:
 	var cyl := CylinderMesh.new()
 	cyl.top_radius = 1.0
 	cyl.bottom_radius = 1.0
-	cyl.height = 2.4
-	cyl.radial_segments = 64
+	cyl.height = 110.0
+	cyl.radial_segments = 72
 	cyl.cap_top = false
 	cyl.cap_bottom = false
 	_wall_mesh.mesh = cyl
 	_wall_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var wmat := StandardMaterial3D.new()
-	wmat.albedo_color = Color(1.0, 0.22, 0.32, 0.14)
+	wmat.albedo_color = Color(0.14, 0.02, 0.12, 0.42)
 	wmat.emission_enabled = true
-	wmat.emission = Color(1.0, 0.24, 0.34)
-	wmat.emission_energy_multiplier = 0.85
+	wmat.emission = Color(0.95, 0.14, 0.26)
+	wmat.emission_energy_multiplier = 1.05
 	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	wmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_wall_mesh.material_override = wmat
@@ -496,28 +496,32 @@ func _init_random_zone() -> void:
 	add_child(_ring_mesh)
 
 	_safe_ring_mesh = MeshInstance3D.new()
-	var stor := TorusMesh.new()
-	stor.inner_radius = 0.988
-	stor.outer_radius = 1.012
-	stor.rings = 64
-	_safe_ring_mesh.mesh = stor
+	var scyl := CylinderMesh.new()
+	scyl.top_radius = 1.0
+	scyl.bottom_radius = 1.0
+	scyl.height = 28.0
+	scyl.radial_segments = 72
+	scyl.cap_top = false
+	scyl.cap_bottom = false
+	_safe_ring_mesh.mesh = scyl
 	_safe_ring_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(1.0, 1.0, 1.0, 0.9)
+	smat.albedo_color = Color(0.75, 0.96, 1.0, 0.20)
 	smat.emission_enabled = true
-	smat.emission = Color(1.0, 1.0, 1.0)
-	smat.emission_energy_multiplier = 1.15
+	smat.emission = Color(0.85, 0.98, 1.0)
+	smat.emission_energy_multiplier = 1.35
 	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_safe_ring_mesh.material_override = smat
 	add_child(_safe_ring_mesh)
 	_sync_zone_visuals()
 
 func _sync_zone_visuals() -> void:
-	_wall_mesh.position = Vector3(_cur_c.x, 1.6, _cur_c.y)
+	_wall_mesh.position = Vector3(_cur_c.x, 52.0, _cur_c.y)
 	_wall_mesh.scale = Vector3(_cur_r, 1.0, _cur_r)
-	_ring_mesh.position = Vector3(_cur_c.x, 0.8, _cur_c.y)
+	_ring_mesh.position = Vector3(_cur_c.x, 1.4, _cur_c.y)
 	_ring_mesh.scale = Vector3(_cur_r, 1.0, _cur_r)
-	_safe_ring_mesh.position = Vector3(_tgt_c.x, 0.7, _tgt_c.y)
+	_safe_ring_mesh.position = Vector3(_tgt_c.x, 14.0, _tgt_c.y)
 	_safe_ring_mesh.scale = Vector3(_tgt_r, 1.0, _tgt_r)
 	_safe_ring_mesh.visible = (_phase <= _total_phases and _cur_r > _tgt_r + 0.5)
 
@@ -1504,7 +1508,7 @@ func _process(delta: float) -> void:
 	_update_inventory_hud()
 	_update_squad_hud()
 	if _danger_rect != null:
-		var ta: float = (0.14 + 0.06 * sin(_anim_t * 6.0)) if player_in_storm else 0.0
+		var ta: float = (0.44 + 0.07 * sin(_anim_t * 4.5)) if player_in_storm else 0.0
 		_danger_rect.color.a = lerpf(_danger_rect.color.a, ta, 8.0 * delta)
 	if _radar != null:
 		_radar.half_size = maxf(_arena_half.x, _arena_half.y)
@@ -1848,7 +1852,7 @@ func _build_hud() -> void:
 	_danger_rect = ColorRect.new()
 	_danger_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_danger_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_danger_rect.color = Color(0.95, 0.10, 0.16, 0.0)
+	_danger_rect.color = Color(0.06, 0.02, 0.12, 0.0)
 	root.add_child(_danger_rect)
 
 	# Kontrol Sentuh Multi-Touch seragam gaya Deathmatch!

@@ -143,13 +143,13 @@ func _build_arena() -> void:
 	disc.position = Vector3(0, 0.01, 0)
 	var dmat := StandardMaterial3D.new()
 	dmat.albedo_texture = FLOOR_TEX
-	dmat.albedo_color = Color(0.88, 0.92, 0.98).lerp(th["floor"], 0.14)
-	dmat.roughness = 0.62
-	dmat.metallic = 0.22
+	dmat.albedo_color = Color(0.95, 0.98, 1.0)
+	dmat.roughness = 0.48
+	dmat.metallic = 0.28
 	dmat.uv1_triplanar = true
-	var uv_s: float = 1.0 / ((ARENA_RADIUS + 1.6) * 2.0)
+	dmat.uv1_world_triplanar = true
+	var uv_s: float = 1.0 / 22.0
 	dmat.uv1_scale = Vector3(uv_s, uv_s, uv_s)
-	dmat.uv1_offset = Vector3(0.5, 0.5, 0.5)
 	disc.material_override = dmat
 	add_child(disc)
 

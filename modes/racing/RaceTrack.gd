@@ -12,7 +12,7 @@ const TrackScenery = preload("res://modes/racing/TrackScenery.gd")
 const TRACK_DIR: String = "res://modes/racing/tracks"
 
 const ROAD_HALF_WIDTH: float = 8.4
-const OFFROAD_LIMIT: float = 12.2
+const OFFROAD_LIMIT: float = 10.1
 const SAMPLES: int = 220
 
 const TRACK_THEMES: Dictionary = {
