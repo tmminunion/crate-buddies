@@ -4,12 +4,14 @@ const LauncherScript = preload("res://scripts/LauncherScreen.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const LobbyScript = preload("res://scripts/LobbyMenu.gd")
 const MenuBackdropScript = preload("res://scripts/MenuBackdrop.gd")
+const QuickCommandBarScript = preload("res://scripts/QuickCommandBar.gd")
 
 signal fire_pressed
 signal crate_pressed
 signal build_pressed
 signal switch_pressed
 signal order_toggled
+signal order_changed(order_id: String)
 signal mute_toggled
 signal bgm_toggled
 signal menu_requested
@@ -44,6 +46,9 @@ var _round_btns: Array = [
 	{"id": "order", "pos": Vector2(918, 598), "radius": 44.0, "color": Color(0.10, 0.68, 0.56), "touch_id": -1, "pressed": false},
 ]
 var _ai_order_attack: bool = false
+var _ai_order_id: String = "crate"
+var _ai_order_label: String = "AI: PETI"
+var _cmd_bar: PanelContainer = null
 
 var _radar_center: Vector2 = Vector2(1174, 214)
 var _radar_radius: float = 76.0
@@ -239,6 +244,32 @@ func _build_hud() -> void:
 	_settings_panel.add_theme_stylebox_override("panel", sp_sb)
 	_settings_panel.visible = false
 	add_child(_settings_panel)
+	_cmd_bar = QuickCommandBarScript.new()
+	_cmd_bar.anchor_left = 1.0
+	_cmd_bar.anchor_right = 1.0
+	_cmd_bar.anchor_top = 1.0
+	_cmd_bar.anchor_bottom = 1.0
+	_cmd_bar.offset_left = -640
+	_cmd_bar.offset_right = -24
+	_cmd_bar.offset_top = -318
+	_cmd_bar.offset_bottom = -254
+	add_child(_cmd_bar)
+	_cmd_bar.setup([
+		{"id": "crate",  "label": "PETI",     "col": Color(0.10, 0.68, 0.56)},
+		{"id": "follow", "label": "IKUTI",    "col": Color(0.16, 0.78, 0.40)},
+		{"id": "attack", "label": "SERANG",   "col": Color(0.96, 0.44, 0.14)},
+		{"id": "raid",   "label": "MARKAS",   "col": Color(0.90, 0.18, 0.24)},
+		{"id": "defend", "label": "BERTAHAN", "col": Color(0.20, 0.50, 0.94)},
+		{"id": "hide",   "label": "SEMBUNYI", "col": Color(0.58, 0.26, 0.88)},
+	], "crate")
+	_cmd_bar.command_selected.connect(func(cid: String, lbl: String, col: Color):
+		_ai_order_id = cid
+		_ai_order_label = lbl
+		_ai_order_attack = (cid == "attack" or cid == "raid")
+		_round_btns[4]["color"] = col
+		order_changed.emit(cid)
+		queue_redraw()
+	)
 
 	var sp_vbox := VBoxContainer.new()
 	sp_vbox.add_theme_constant_override("separation", 10)
@@ -810,7 +841,10 @@ func _emit_round_btn(btn_id: String) -> void:
 		"switch":
 			switch_pressed.emit()
 		"order":
-			order_toggled.emit()
+			if _cmd_bar != null:
+				_cmd_bar.toggle_open()
+			else:
+				order_toggled.emit()
 
 func _input(event: InputEvent) -> void:
 	if _menu_open or (_end_center != null and _end_center.visible):
@@ -1127,7 +1161,7 @@ func _draw_round_action_buttons() -> void:
 					var pulse_r := dr + 5.0 + sin(_radar_pulse) * 2.5
 					draw_arc(c, pulse_r, 0.0, TAU, 32, Color(1.0, 0.55, 0.20, 0.55), 2.2)
 				_draw_icon_ai_order(c + Vector2(0, -3.0), dr * 0.44, ic, _ai_order_attack)
-				_draw_order_badge(c + Vector2(0, dr - 2.0), "SERANG" if _ai_order_attack else "AI: PETI", col)
+				_draw_order_badge(c + Vector2(0, dr - 2.0), _ai_order_label, col)
 
 func _draw_icon_crosshair(c: Vector2, s: float, col: Color) -> void:
 	draw_arc(c, s * 0.72, 0.0, TAU, 32, col, 3.6)
@@ -1251,7 +1285,17 @@ func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: i
 		_weapon_label.text = "%s (%d)  ·  XP %d" % [weapon_name.to_upper(), ammo, xp]
 		_weapon_label.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	_ai_order_attack = order_attack
-	_round_btns[4]["color"] = Color(0.96, 0.36, 0.12) if order_attack else Color(0.10, 0.68, 0.56)
+
+func set_ai_order(cid: String) -> void:
+	_ai_order_id = cid
+	if _cmd_bar != null:
+		_cmd_bar.set_active(cid)
+		_cmd_bar.close()
+		var info: Dictionary = _cmd_bar.get_active_info()
+		_ai_order_label = String(info.get("label", "PETI"))
+		_round_btns[4]["color"] = info.get("col", Color(0.10, 0.68, 0.56))
+		_ai_order_attack = (cid == "attack" or cid == "raid")
+		queue_redraw()
 
 func show_banner(msg: String) -> void:
 	_banner_label.text = msg

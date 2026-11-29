@@ -157,7 +157,12 @@ func _draw() -> void:
 		_draw_icon(String(b["icon"]), c, draw_r * 0.44)
 		var lbl: String = String(b["label"])
 		if lbl != "":
-			draw_string(font, c + Vector2(-draw_r * 0.85, draw_r * 0.68), lbl, HORIZONTAL_ALIGNMENT_CENTER, draw_r * 1.7, 13, Color(1, 1, 1))
+			var bw: float = maxf(draw_r * 1.65, float(lbl.length()) * 7.8 + 14.0)
+			var bh: float = 20.0
+			var br := Rect2(c.x - bw * 0.5, c.y + draw_r - 9.0, bw, bh)
+			draw_rect(br, Color(0.04, 0.07, 0.14, 0.90), true)
+			draw_rect(br, col.lightened(0.25), false, 1.8)
+			draw_string(font, Vector2(br.position.x, br.position.y + 15.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, bw, 12, Color(1, 1, 1))
 
 func _draw_icon(kind: String, c: Vector2, s: float) -> void:
 	var w := Color(1, 1, 1, 0.96)
@@ -201,3 +206,12 @@ func _draw_icon(kind: String, c: Vector2, s: float) -> void:
 		# Bola tendang
 		draw_arc(c, s * 0.72, 0.0, TAU, 24, w, 3.4, true)
 		draw_circle(c, s * 0.28, w)
+	elif kind == "order":
+		# Bendera komando taktis AI
+		draw_line(c + Vector2(-s * 0.48, s * 0.78), c + Vector2(-s * 0.48, -s * 0.78), w, 3.4)
+		var fpts := PackedVector2Array([
+			c + Vector2(-s * 0.48, -s * 0.75),
+			c + Vector2(s * 0.68, -s * 0.36),
+			c + Vector2(-s * 0.48, 0.08),
+		])
+		draw_colored_polygon(fpts, w)

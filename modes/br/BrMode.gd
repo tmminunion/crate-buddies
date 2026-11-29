@@ -10,6 +10,7 @@ const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
 const TerrainScript = preload("res://scripts/Terrain.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
+const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
 
 signal exit_requested
 signal restart_requested
@@ -83,6 +84,8 @@ var _anim_t: float = 0.0
 # HUD & Unified Multi-Touch Pad
 var _canvas: CanvasLayer
 var _touch_pad: Control
+var _cmd_bar: PanelContainer
+var _squad_order: String = "follow"
 var _zone_lbl: Label
 var _alive_lbl: Label
 var _stats_lbl: Label
@@ -554,7 +557,14 @@ func _spawn_squads() -> void:
 
 		for m in range(SQUAD_SIZE):
 			var sp_ang: float = float(m) * (PI * 0.5)
-			var up := drop_c + Vector2(cos(sp_ang) * 4.5, sin(sp_ang) * 4.5)
+			var up := drop_c + Vector2(cos(sp_ang) * 4.8, sin(sp_ang) * 4.8)
+			for _try in range(12):
+				if not _hits_obstacle(up, 1.4) and not _terrain.is_water(up.x, up.y):
+					break
+				sp_ang += 0.55
+				up = drop_c + Vector2(cos(sp_ang) * (5.2 + float(_try) * 1.4), sin(sp_ang) * (5.2 + float(_try) * 1.4))
+			up.x = clampf(up.x, -_arena_half.x + 6.0, _arena_half.x - 6.0)
+			up.y = clampf(up.y, -_arena_half.y + 6.0, _arena_half.y - 6.0)
 			var gy: float = _gh(up.x, up.y)
 			var root := Node3D.new()
 			root.position = Vector3(up.x, gy, up.y)
@@ -593,6 +603,12 @@ func _spawn_squads() -> void:
 				"fire_cd": 0.0,
 				"dash_cd": 0.0,
 				"flank_ang": float(m) * 1.57 + randf_range(-0.4, 0.4),
+				"steer_sign": 1.0 if (m % 2 == 0) else -1.0,
+				"strafe_sign": 1.0 if ((sq + m) % 2 == 0) else -1.0,
+				"strafe_t": randf_range(2.0, 4.0),
+				"stuck_t": 0.0,
+				"sidestep_t": 0.0,
+				"last_pos": Vector3(up.x, gy, up.y),
 				"alive": true,
 			}
 			_units.append(u)
@@ -837,40 +853,111 @@ func _process(delta: float) -> void:
 				u["fire_cd"] = float(ws["cd"])
 				_play_sfx("switch", -6.0)
 		else:
+			u["strafe_t"] = float(u["strafe_t"]) - delta
+			if float(u["strafe_t"]) <= 0.0:
+				u["strafe_t"] = randf_range(2.4, 4.2)
+				u["strafe_sign"] = -float(u["strafe_sign"])
+			if float(u["sidestep_t"]) > 0.0:
+				u["sidestep_t"] = maxf(0.0, float(u["sidestep_t"]) - delta)
+
 			var dist_safe: float = Vector2(pos.x - _tgt_c.x, pos.z - _tgt_c.y).length()
 			var move_dir := Vector3.ZERO
-			if dist_safe > maxf(4.0, _tgt_r - 2.0):
+			var hold_fire: bool = false
+			var is_ally: bool = (sq == 0)
+
+			# Prioritas 1: Perintah taktis skuad pemain (IKUTI / SERANG / SEMBUNYI / AIRDROP / ZONA AMAN)
+			if is_ally and _squad_order == "zone":
+				var fa_z: float = float(u["flank_ang"])
+				var zp := Vector3(_tgt_c.x + cos(fa_z) * minf(10.0, _tgt_r * 0.35), 0.0, _tgt_c.y + sin(fa_z) * minf(10.0, _tgt_r * 0.35))
+				if Vector2(pos.x - zp.x, pos.z - zp.z).length() > 3.0:
+					move_dir = _flat_dir(pos, zp)
+			elif is_ally and _squad_order == "drop":
+				var dp: Vector3 = _find_nearest_loot(pos, 120.0, true)
+				if dp == Vector3.ZERO:
+					dp = _find_nearest_loot(pos, 60.0, false)
+				if dp != Vector3.ZERO and Vector2(pos.x - dp.x, pos.z - dp.z).length() > 1.8:
+					move_dir = _flat_dir(pos, dp)
+			elif is_ally and _squad_order == "hide":
+				var cp: Vector3 = _find_nearest_cover(pos, nearest_e)
+				if Vector2(pos.x - cp.x, pos.z - cp.z).length() > 2.2:
+					move_dir = _flat_dir(pos, cp)
+				hold_fire = (nearest_e.is_empty() or Vector2(pos.x - (nearest_e["pos"] as Vector3).x, pos.z - (nearest_e["pos"] as Vector3).z).length() > 12.0)
+			elif is_ally and _squad_order == "follow" and not _active_unit.is_empty() and bool(_active_unit["alive"]):
+				var lp: Vector3 = _active_unit["pos"]
+				var fa_f: float = float(u["flank_ang"])
+				var form_p := Vector3(lp.x + cos(fa_f) * 5.2, 0.0, lp.z + sin(fa_f) * 5.2)
+				if Vector2(pos.x - form_p.x, pos.z - form_p.z).length() > 2.6:
+					move_dir = _flat_dir(pos, form_p)
+
+			# Prioritas 2: Masuk zona aman jika di luar/dekat tepi badai
+			if move_dir == Vector3.ZERO and dist_safe > maxf(4.0, _tgt_r - 2.5):
 				var fa: float = float(u["flank_ang"])
 				var aim_p := Vector3(_tgt_c.x + cos(fa) * (_tgt_r * 0.45), 0.0, _tgt_c.y + sin(fa) * (_tgt_r * 0.45))
-				move_dir = (aim_p - pos).normalized()
-			elif String(u["weapon"]) == "pistol":
-				var loot_p: Vector3 = _find_nearest_loot(pos, 28.0)
+				move_dir = _flat_dir(pos, aim_p)
+			# Prioritas 3: Cari senjata lebih bagus jika masih pistol (kecuali mode SEMBUNYI / IKUTI)
+			elif move_dir == Vector3.ZERO and String(u["weapon"]) == "pistol" and (not is_ally or _squad_order == "attack"):
+				var loot_p: Vector3 = _find_nearest_loot(pos, 28.0, false)
 				if loot_p != Vector3.ZERO:
-					move_dir = (loot_p - pos).normalized()
-			if move_dir == Vector3.ZERO and not nearest_e.is_empty():
-				var ep: Vector3 = nearest_e["pos"]
-				var to_e: Vector3 = ep - pos
-				var d_e: float = to_e.length()
-				var dir_e: Vector3 = to_e.normalized()
-				var strafe := Vector3(-dir_e.z, 0.0, dir_e.x) * sin(_anim_t * 1.4 + float(u["flank_ang"]))
-				if d_e > 16.0:
-					move_dir = (dir_e + strafe * 0.45).normalized()
-				elif d_e < 8.5:
-					move_dir = (-dir_e + strafe * 0.65).normalized()
-				else:
-					move_dir = strafe.normalized()
-			elif move_dir == Vector3.ZERO:
-				var fa2: float = float(u["flank_ang"]) + _anim_t * 0.12
-				var pat := Vector3(_tgt_c.x + cos(fa2) * (_tgt_r * 0.60), 0.0, _tgt_c.y + sin(fa2) * (_tgt_r * 0.60))
-				if pos.distance_to(pat) > 3.5:
-					move_dir = (pat - pos).normalized()
+					move_dir = _flat_dir(pos, loot_p)
 
-			pos += move_dir * ai_spd * delta
+			# Prioritas 4: Pertempuran dengan hysteresis jarak + strafe stabil (ANTI maju-mundur!)
+			if move_dir == Vector3.ZERO and not nearest_e.is_empty() and not (is_ally and _squad_order == "hide"):
+				var ep: Vector3 = nearest_e["pos"]
+				var dir_e: Vector3 = _flat_dir(pos, ep)
+				var d_e: float = Vector2(ep.x - pos.x, ep.z - pos.z).length()
+				var strafe := Vector3(-dir_e.z, 0.0, dir_e.x) * float(u["strafe_sign"])
+				if d_e > 19.0:
+					move_dir = (dir_e + strafe * 0.35).normalized()
+				elif d_e < 7.2:
+					move_dir = (-dir_e + strafe * 0.70).normalized()
+				else:
+					move_dir = strafe
+			elif move_dir == Vector3.ZERO and not (is_ally and (_squad_order == "hide" or _squad_order == "follow" or _squad_order == "zone")):
+				var fa2: float = float(u["flank_ang"]) + _anim_t * 0.08
+				var pat := Vector3(_tgt_c.x + cos(fa2) * (_tgt_r * 0.55), 0.0, _tgt_c.y + sin(fa2) * (_tgt_r * 0.55))
+				if Vector2(pos.x - pat.x, pos.z - pat.z).length() > 4.0:
+					move_dir = _flat_dir(pos, pat)
+
+			# Anti-Stuck & Hindari Obstacle secara tangensial (mengitari gedung/pohon dengan mulus)
+			if move_dir.length_squared() > 0.01:
+				move_dir = _steer_around_obstacles(pos, move_dir, u)
+				if float(u["sidestep_t"]) > 0.0:
+					var lat := Vector3(-move_dir.z, 0.0, move_dir.x) * float(u["steer_sign"])
+					move_dir = (move_dir * 0.25 + lat * 0.95).normalized()
+				pos += move_dir * ai_spd * delta
+
+				# Deteksi jika tertahan > 0.65 dtk -> balik arah hindar & sidestep!
+				u["stuck_t"] = float(u["stuck_t"]) + delta
+				if float(u["stuck_t"]) >= 0.65:
+					var lp2: Vector3 = u["last_pos"]
+					if Vector2(pos.x - lp2.x, pos.z - lp2.z).length() < 0.45:
+						u["steer_sign"] = -float(u["steer_sign"])
+						u["sidestep_t"] = 0.60
+					u["last_pos"] = pos
+					u["stuck_t"] = 0.0
+			else:
+				u["stuck_t"] = 0.0
+				u["last_pos"] = pos
+
+			# Soft separation agar antar unit tidak bertumpuk di titik sama
+			for other in _units:
+				if other == u or not bool(other["alive"]):
+					continue
+				var op3: Vector3 = other["pos"]
+				var sep := Vector2(pos.x - op3.x, pos.z - op3.z)
+				var sd: float = sep.length()
+				if sd > 0.001 and sd < 1.85:
+					var push_v: Vector2 = sep.normalized() * (1.85 - sd) * 0.45
+					pos.x += push_v.x
+					pos.z += push_v.y
+
 			if not nearest_e.is_empty():
-				var td3: Vector3 = (nearest_e["pos"] as Vector3) - pos
-				u["yaw"] = atan2(td3.x, td3.z)
-				if td3.length() < float(ws["range"]) and float(u["fire_cd"]) <= 0.0:
-					_spawn_bullet(pos + Vector3(0, 1.15, 0) + td3.normalized() * 1.1, td3.normalized(), String(u["weapon"]), sq, false)
+				var td3: Vector3 = _flat_dir(pos, nearest_e["pos"])
+				var d3: float = Vector2((nearest_e["pos"] as Vector3).x - pos.x, (nearest_e["pos"] as Vector3).z - pos.z).length()
+				if td3.length_squared() > 0.01:
+					u["yaw"] = atan2(td3.x, td3.z)
+				if not hold_fire and d3 < float(ws["range"]) and float(u["fire_cd"]) <= 0.0:
+					_spawn_bullet(pos + Vector3(0, 1.15, 0) + td3 * 1.1, td3, String(u["weapon"]), sq, false)
 					u["fire_cd"] = float(ws["cd"]) * (1.6 if difficulty == "easy" else (1.05 if difficulty == "hard" else 1.3))
 			elif move_dir.length_squared() > 0.04:
 				u["yaw"] = atan2(move_dir.x, move_dir.z)
@@ -1054,11 +1141,51 @@ func _find_nearest_any_unit(pos: Vector3, max_r: float) -> Dictionary:
 			best = u
 	return best
 
-func _find_nearest_loot(pos: Vector3, max_r: float) -> Vector3:
+func _flat_dir(from_p: Vector3, to_p: Vector3) -> Vector3:
+	var d := Vector3(to_p.x - from_p.x, 0.0, to_p.z - from_p.z)
+	return d.normalized() if d.length_squared() > 0.0004 else Vector3.ZERO
+
+func _steer_around_obstacles(pos: Vector3, dir: Vector3, u: Dictionary) -> Vector3:
+	var p2 := Vector2(pos.x, pos.z)
+	var d2 := Vector2(dir.x, dir.z).normalized()
+	var steer := d2
+	var sgn: float = float(u["steer_sign"])
+	for o in _obstacles:
+		var op: Vector2 = o["pos"]
+		var to_o: Vector2 = op - p2
+		var dist: float = to_o.length()
+		var avoid_r: float = float(o["r"]) + 3.0
+		if dist < avoid_r and dist > 0.01:
+			var fwd: float = to_o.dot(d2)
+			if fwd > -0.4:
+				var away: Vector2 = (-to_o / dist)
+				var tang := Vector2(-away.y, away.x) * sgn
+				var w: float = clampf((avoid_r - dist) / avoid_r, 0.15, 1.0)
+				steer += (tang * 1.45 + away * 0.75) * w
+	return Vector3(steer.x, 0.0, steer.y).normalized() if steer.length_squared() > 0.001 else dir
+
+func _find_nearest_cover(pos: Vector3, enemy: Dictionary) -> Vector3:
+	var p2 := Vector2(pos.x, pos.z)
+	var e2 := Vector2((enemy["pos"] as Vector3).x, (enemy["pos"] as Vector3).z) if not enemy.is_empty() else _cur_c
+	var best := pos
+	var best_d2: float = 34.0 * 34.0
+	for o in _obstacles:
+		var op: Vector2 = o["pos"]
+		var d2: float = p2.distance_squared_to(op)
+		if d2 < best_d2:
+			best_d2 = d2
+			var away: Vector2 = (op - e2).normalized() if op.distance_squared_to(e2) > 0.1 else Vector2(1, 0)
+			var cp2: Vector2 = op + away * (float(o["r"]) + 1.8)
+			best = Vector3(cp2.x, pos.y, cp2.y)
+	return best
+
+func _find_nearest_loot(pos: Vector3, max_r: float, drops_only: bool = false) -> Vector3:
 	var best := Vector3.ZERO
 	var best_d2: float = max_r * max_r
 	for lt in _loots:
 		if not bool(lt["active"]) or bool(lt["falling"]):
+			continue
+		if drops_only and not bool(lt["is_drop"]):
 			continue
 		if not WEAPON_STATS.has(String(lt["kind"])):
 			continue
@@ -1108,9 +1235,35 @@ func _build_hud() -> void:
 		{"id": "fire",   "icon": "fire",   "col": Color(0.92, 0.22, 0.20), "r": 58.0, "off": Vector2(-112.0, -118.0)},
 		{"id": "dash",   "icon": "dash",   "col": Color(0.16, 0.72, 0.96), "r": 46.0, "off": Vector2(-244.0, -104.0)},
 		{"id": "switch", "icon": "switch", "col": Color(0.24, 0.44, 0.92), "r": 44.0, "off": Vector2(-104.0, -248.0)},
+		{"id": "order",  "icon": "order",  "label": "IKUTI", "col": Color(0.16, 0.78, 0.40), "r": 42.0, "off": Vector2(-360.0, -104.0)},
 	], true)
+	_cmd_bar = QuickCommandBar.new()
+	_cmd_bar.anchor_left = 1.0
+	_cmd_bar.anchor_right = 1.0
+	_cmd_bar.anchor_top = 1.0
+	_cmd_bar.anchor_bottom = 1.0
+	_cmd_bar.offset_left = -560
+	_cmd_bar.offset_right = -24
+	_cmd_bar.offset_top = -324
+	_cmd_bar.offset_bottom = -260
+	root.add_child(_cmd_bar)
+	_cmd_bar.setup([
+		{"id": "follow", "label": "IKUTI",     "col": Color(0.16, 0.78, 0.40)},
+		{"id": "attack", "label": "SERANG",    "col": Color(0.96, 0.40, 0.14)},
+		{"id": "hide",   "label": "SEMBUNYI",  "col": Color(0.58, 0.26, 0.88)},
+		{"id": "drop",   "label": "AIRDROP",   "col": Color(0.96, 0.68, 0.12)},
+		{"id": "zone",   "label": "ZONA AMAN", "col": Color(0.18, 0.62, 0.96)},
+	], "follow")
+	_cmd_bar.command_selected.connect(func(cid: String, lbl: String, col: Color):
+		_squad_order = cid
+		_touch_pad.update_button("order", lbl, col)
+		_play_sfx("switch", 0.5)
+		_show_banner("PERINTAH SKUAD BR: " + lbl + "!")
+	)
 	_touch_pad.button_pressed.connect(func(btn_id: String):
-		if btn_id == "switch":
+		if btn_id == "order":
+			_cmd_bar.toggle_open()
+		elif btn_id == "switch":
 			_switch_to_living_teammate()
 		elif btn_id == "dash":
 			if not _active_unit.is_empty() and bool(_active_unit["alive"]) and float(_active_unit["dash_cd"]) <= 0.0:

@@ -5,6 +5,7 @@ const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
+const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
 
 signal exit_requested
 signal restart_requested
@@ -56,6 +57,8 @@ var _hp_lbl: Label
 var _banner_lbl: Label
 var _banner_t: float = 0.0
 var _touch_pad: Control
+var _cmd_bar: PanelContainer
+var _squad_order: String = "follow"
 var _end_overlay: Control
 var _end_title: Label
 var _end_stats: Label
@@ -388,21 +391,59 @@ func _process(delta: float) -> void:
 				a["fire_cd"] = 0.14 if float(a["rapid_t"]) > 0.0 else 0.24
 				_play_sfx("switch", -6.0)
 		else:
-			# AI Rekan menjaga sekitar Inti & menembak musuh terdekat
-			if not nearest_e.is_empty():
-				var ep: Vector3 = nearest_e["pos"]
+			# AI Rekan mengikuti perintah taktis: IKUTI / SERANG / FOKUS BOSS / BERTAHAN / MUNDUR
+			var tgt_e: Dictionary = nearest_e
+			if _squad_order == "boss":
+				for en in _enemies:
+					if bool(en["is_boss"]):
+						tgt_e = en
+						break
+			var ally_idx: int = _allies.find(a)
+			var form_ang: float = float(ally_idx) * 2.094
+			if _squad_order == "follow" and float(player_entry["hp"]) > 0.0:
+				var fp: Vector3 = (player_entry["pos"] as Vector3) + Vector3(cos(form_ang) * 4.5, 0.0, sin(form_ang) * 4.5)
+				var to_f: Vector3 = fp - pos
+				to_f.y = 0.0
+				if to_f.length() > 2.0:
+					pos += to_f.normalized() * 7.2 * delta
+			elif _squad_order == "defend":
+				var gp := Vector3(cos(form_ang) * 6.0, 0.0, sin(form_ang) * 6.0)
+				var to_g: Vector3 = gp - pos
+				to_g.y = 0.0
+				if to_g.length() > 2.2:
+					pos += to_g.normalized() * 6.8 * delta
+			elif _squad_order == "hide":
+				if not tgt_e.is_empty():
+					var away: Vector3 = pos - (tgt_e["pos"] as Vector3)
+					away.y = 0.0
+					if away.length() < 15.0 and away.length_squared() > 0.01:
+						pos += away.normalized() * 7.0 * delta
+			elif not tgt_e.is_empty():
+				var ep2: Vector3 = tgt_e["pos"]
+				var d2: float = pos.distance_to(ep2)
+				var dir2: Vector3 = (ep2 - pos)
+				dir2.y = 0.0
+				if dir2.length_squared() > 0.01:
+					dir2 = dir2.normalized()
+					if d2 > 13.0:
+						pos += dir2 * 7.0 * delta
+					elif d2 < 6.5:
+						pos -= dir2 * 5.0 * delta
+
+			if not tgt_e.is_empty():
+				var ep: Vector3 = tgt_e["pos"]
 				var d_e: float = pos.distance_to(ep)
-				var dir_e: Vector3 = (ep - pos).normalized()
-				a["yaw"] = atan2(dir_e.x, dir_e.z)
-				if d_e > 12.0:
-					pos += dir_e * 6.5 * delta
-				elif d_e < 6.0:
-					pos -= dir_e * 5.0 * delta
-				if float(a["fire_cd"]) <= 0.0 and d_e < 20.0:
-					_spawn_bullet(pos + Vector3(0, 1.1, 0) + dir_e * 1.1, dir_e, 18.0 + float(_wave) * 2.0, true)
-					a["fire_cd"] = 0.42
-			else:
+				var dir_e: Vector3 = ep - pos
+				dir_e.y = 0.0
+				if dir_e.length_squared() > 0.01:
+					dir_e = dir_e.normalized()
+					a["yaw"] = atan2(dir_e.x, dir_e.z)
+					if float(a["fire_cd"]) <= 0.0 and d_e < 22.0:
+						_spawn_bullet(pos + Vector3(0, 1.1, 0) + dir_e * 1.1, dir_e, 18.0 + float(_wave) * 2.0, true)
+						a["fire_cd"] = 0.36 if _squad_order == "boss" else 0.42
+			elif _squad_order != "follow":
 				var to_c: Vector3 = Vector3(0, 0, 0) - pos
+				to_c.y = 0.0
 				if to_c.length() > 8.0:
 					pos += to_c.normalized() * 5.5 * delta
 
@@ -637,11 +678,37 @@ func _build_hud() -> void:
 	_touch_pad = UnifiedTouchPad.new()
 	root.add_child(_touch_pad)
 	_touch_pad.setup_buttons([
-		{"id": "fire", "icon": "fire", "col": Color(0.92, 0.22, 0.20), "r": 58.0, "off": Vector2(-112.0, -118.0)},
-		{"id": "dash", "icon": "dash", "col": Color(0.16, 0.72, 0.96), "r": 46.0, "off": Vector2(-244.0, -104.0)},
+		{"id": "fire",  "icon": "fire",  "col": Color(0.92, 0.22, 0.20), "r": 58.0, "off": Vector2(-112.0, -118.0)},
+		{"id": "dash",  "icon": "dash",  "col": Color(0.16, 0.72, 0.96), "r": 46.0, "off": Vector2(-244.0, -104.0)},
+		{"id": "order", "icon": "order", "label": "IKUTI", "col": Color(0.16, 0.78, 0.40), "r": 42.0, "off": Vector2(-360.0, -104.0)},
 	], true)
+	_cmd_bar = QuickCommandBar.new()
+	_cmd_bar.anchor_left = 1.0
+	_cmd_bar.anchor_right = 1.0
+	_cmd_bar.anchor_top = 1.0
+	_cmd_bar.anchor_bottom = 1.0
+	_cmd_bar.offset_left = -560
+	_cmd_bar.offset_right = -24
+	_cmd_bar.offset_top = -318
+	_cmd_bar.offset_bottom = -254
+	root.add_child(_cmd_bar)
+	_cmd_bar.setup([
+		{"id": "follow", "label": "IKUTI",      "col": Color(0.16, 0.78, 0.40)},
+		{"id": "attack", "label": "SERANG",     "col": Color(0.96, 0.44, 0.14)},
+		{"id": "boss",   "label": "FOKUS BOSS", "col": Color(0.92, 0.18, 0.24)},
+		{"id": "defend", "label": "JAGA INTI",  "col": Color(0.20, 0.50, 0.94)},
+		{"id": "hide",   "label": "MUNDUR",     "col": Color(0.58, 0.26, 0.88)},
+	], "follow")
+	_cmd_bar.command_selected.connect(func(cid: String, lbl: String, col: Color):
+		_squad_order = cid
+		_touch_pad.update_button("order", lbl, col)
+		_play_sfx("switch", 0.5)
+		_show_banner("PERINTAH SKUAD: " + lbl + "!")
+	)
 	_touch_pad.button_pressed.connect(func(btn_id: String):
-		if btn_id == "dash":
+		if btn_id == "order":
+			_cmd_bar.toggle_open()
+		elif btn_id == "dash":
 			var p: Dictionary = _allies[0]
 			if float(p["hp"]) > 0.0 and float(p["dash_cd"]) <= 0.0:
 				var d := Vector3(sin(float(p["yaw"])), 0.0, cos(float(p["yaw"])))

@@ -6,6 +6,7 @@ const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
+const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
 
 signal exit_requested
 signal restart_requested
@@ -60,6 +61,8 @@ var _round_lbl: Label
 var _banner_lbl: Label
 var _banner_t: float = 0.0
 var _touch_pad: Control
+var _cmd_bar: PanelContainer
+var _squad_order: String = "auto"
 var _end_overlay: Control
 var _end_title: Label
 var _end_sub: Label
@@ -613,7 +616,11 @@ func _process(delta: float) -> void:
 				if pos.distance_to(b_xz) < 2.55 and float(p["kick_cd"]) <= 0.0 and behind_ok:
 					p["kick_cd"] = 0.75
 					var dist_to_goal: float = absf(enemy_goal_x - b_xz.x)
-					if dist_to_goal < 24.0:
+					if team == 0 and _squad_order == "pass":
+						var up_pos: Vector3 = _players[0]["pos"]
+						_ball_vel = (up_pos - b_xz).normalized() * 24.0
+						_play_sfx("switch", -2.0)
+					elif dist_to_goal < 24.0:
 						# Tembakan keras ke sudut gawang lawan!
 						var aim_z: float = -3.4 if _ball_pos.z > 0.0 else 3.4
 						var shot_dir: Vector3 = (Vector3(enemy_goal_x, 0.0, aim_z) - b_xz).normalized()
@@ -630,15 +637,21 @@ func _process(delta: float) -> void:
 							_ball_vel = dir_g * 24.0
 							_play_sfx("switch", -4.0)
 			else:
-				# Formasi taktis futsal dinamis mengikuti posisi bola (buka ruang & jaga pertahanan)
+				# Formasi taktis futsal dinamis + perintah taktis Tim Kamu (SEIMBANG / SERANG / BERTAHAN)
+				var tac_bias: float = 0.0
+				if team == 0:
+					if _squad_order == "attack":
+						tac_bias = 10.0
+					elif _squad_order == "defend":
+						tac_bias = -12.0
 				if role == "flank_l":
-					target = Vector3(clampf(_ball_pos.x + atk_dir * 7.5, -HALF_X + 6.0, HALF_X - 5.0), 0.0, -11.5)
+					target = Vector3(clampf(_ball_pos.x + atk_dir * (7.5 + tac_bias), -HALF_X + 6.0, HALF_X - 4.0), 0.0, -11.5)
 				elif role == "flank_r":
-					target = Vector3(clampf(_ball_pos.x + atk_dir * 7.5, -HALF_X + 6.0, HALF_X - 5.0), 0.0, 11.5)
+					target = Vector3(clampf(_ball_pos.x + atk_dir * (7.5 + tac_bias), -HALF_X + 6.0, HALF_X - 4.0), 0.0, 11.5)
 				elif role == "anchor":
-					target = Vector3(clampf(_ball_pos.x - atk_dir * 10.5, -HALF_X + 7.5, HALF_X - 7.5), 0.0, clampf(_ball_pos.z * 0.55, -7.5, 7.5))
+					target = Vector3(clampf(_ball_pos.x - atk_dir * (10.5 - tac_bias * 0.6), -HALF_X + 6.0, HALF_X - 7.5), 0.0, clampf(_ball_pos.z * 0.55, -7.5, 7.5))
 				else:
-					target = Vector3(clampf(_ball_pos.x + atk_dir * 9.0, -HALF_X + 6.0, HALF_X - 5.0), 0.0, clampf(-_ball_pos.z * 0.4, -7.0, 7.0))
+					target = Vector3(clampf(_ball_pos.x + atk_dir * (9.0 + tac_bias), -HALF_X + 6.0, HALF_X - 4.0), 0.0, clampf(-_ball_pos.z * 0.4, -7.0, 7.0))
 
 			var to_t: Vector3 = target - pos
 			to_t.y = 0.0
@@ -822,10 +835,36 @@ func _build_hud() -> void:
 	_touch_pad = UnifiedTouchPad.new()
 	root.add_child(_touch_pad)
 	_touch_pad.setup_buttons([
-		{"id": "kick", "icon": "kick", "col": Color(0.14, 0.82, 0.44), "r": 58.0, "off": Vector2(-112.0, -118.0)},
-		{"id": "dash", "icon": "dash", "col": Color(0.16, 0.72, 0.96), "r": 46.0, "off": Vector2(-244.0, -104.0)},
+		{"id": "kick",  "icon": "kick",  "col": Color(0.14, 0.82, 0.44), "r": 58.0, "off": Vector2(-112.0, -118.0)},
+		{"id": "dash",  "icon": "dash",  "col": Color(0.16, 0.72, 0.96), "r": 46.0, "off": Vector2(-244.0, -104.0)},
+		{"id": "order", "icon": "order", "label": "AUTO", "col": Color(0.10, 0.68, 0.56), "r": 42.0, "off": Vector2(-360.0, -104.0)},
 	], true)
+	_cmd_bar = QuickCommandBar.new()
+	_cmd_bar.anchor_left = 1.0
+	_cmd_bar.anchor_right = 1.0
+	_cmd_bar.anchor_top = 1.0
+	_cmd_bar.anchor_bottom = 1.0
+	_cmd_bar.offset_left = -460
+	_cmd_bar.offset_right = -24
+	_cmd_bar.offset_top = -318
+	_cmd_bar.offset_bottom = -254
+	root.add_child(_cmd_bar)
+	_cmd_bar.setup([
+		{"id": "auto",   "label": "AUTO",     "col": Color(0.10, 0.68, 0.56)},
+		{"id": "attack", "label": "SERANG",   "col": Color(0.96, 0.40, 0.14)},
+		{"id": "defend", "label": "BERTAHAN", "col": Color(0.20, 0.50, 0.94)},
+		{"id": "pass",   "label": "OPER!",    "col": Color(0.96, 0.74, 0.14)},
+	], "auto")
+	_cmd_bar.command_selected.connect(func(cid: String, lbl: String, col: Color):
+		_squad_order = cid
+		_touch_pad.update_button("order", lbl, col)
+		_play_sfx("switch", 0.5)
+		_show_banner("TAKTIK TIM: " + lbl + "!")
+	)
 	_touch_pad.button_pressed.connect(func(btn_id: String):
+		if btn_id == "order":
+			_cmd_bar.toggle_open()
+			return
 		var p: Dictionary = _players[0]
 		if btn_id == "kick" and float(p["kick_cd"]) <= 0.0:
 			p["kick_cd"] = 0.38

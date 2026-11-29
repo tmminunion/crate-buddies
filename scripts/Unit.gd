@@ -776,8 +776,91 @@ func _run_ai(delta: float) -> Vector3:
 		pad = main_node.get_team_pad(team)
 
 	var order_attack := false
-	if team == 0 and main_node != null and main_node.has_method("is_blue_order_attack"):
-		order_attack = main_node.is_blue_order_attack()
+	var blue_order := "crate"
+	if team == 0 and main_node != null:
+		if main_node.has_method("get_blue_order"):
+			blue_order = String(main_node.get_blue_order())
+		if main_node.has_method("is_blue_order_attack"):
+			order_attack = main_node.is_blue_order_attack()
+
+	# Perintah taktis skuad khusus tim pemain (team == 0): FOLLOW / RAID / DEFEND / HIDE
+	if team == 0 and carried_crate == null:
+		if blue_order == "follow":
+			var leader: Node3D = main_node.get_active_player() if (main_node != null and main_node.has_method("get_active_player")) else null
+			var near_en := _find_nearest_enemy_unit(-1)
+			if near_en != null and global_position.distance_to(near_en.global_position) < 16.0:
+				var aim_d := near_en.global_position - global_position
+				aim_d.y = 0.0
+				if aim_d.length_squared() > 0.01:
+					_facing = aim_d.normalized()
+					if weapon != "none" and ammo > 0 and _ai_timer <= 0.0:
+						action_fire()
+						_ai_timer = 0.35
+			if leader != null and is_instance_valid(leader) and leader != self:
+				var slot_ang: float = float(get_instance_id() % 6) * 1.05
+				var form_p := leader.global_position + Vector3(cos(slot_ang) * 4.2, 0.0, sin(slot_ang) * 4.2)
+				if global_position.distance_to(form_p) > 2.2:
+					return _nav_dir(form_p)
+				return Vector3.ZERO
+		elif blue_order == "raid":
+			var ebase := _find_enemy_base(-1)
+			var near_en2 := _find_nearest_enemy_unit(-1)
+			if near_en2 != null and global_position.distance_to(near_en2.global_position) < 12.0:
+				var ad2 := near_en2.global_position - global_position
+				ad2.y = 0.0
+				if ad2.length_squared() > 0.01:
+					_facing = ad2.normalized()
+					if _ai_timer <= 0.0:
+						action_fire()
+						_ai_timer = 0.35
+			if ebase != null:
+				var to_b := ebase.global_position - global_position
+				to_b.y = 0.0
+				if to_b.length() > (12.0 if weapon != "none" else 3.2):
+					return _nav_dir(ebase.global_position)
+				_facing = to_b.normalized()
+				if _ai_timer <= 0.0:
+					action_fire()
+					_ai_timer = 0.35
+				return Vector3.ZERO
+		elif blue_order == "defend":
+			if pad != null:
+				var near_en3 := _find_nearest_enemy_unit(-1)
+				if near_en3 != null and near_en3.global_position.distance_to(pad.global_position) < 20.0:
+					var to_e3 := near_en3.global_position - global_position
+					to_e3.y = 0.0
+					if to_e3.length_squared() > 0.01:
+						_facing = to_e3.normalized()
+						if to_e3.length() < (15.0 if weapon != "none" else 3.0) and _ai_timer <= 0.0:
+							action_fire()
+							_ai_timer = 0.35
+						if to_e3.length() > (11.0 if weapon != "none" else 2.2):
+							return _nav_dir(near_en3.global_position)
+					return Vector3.ZERO
+				var guard_ang: float = float(get_instance_id() % 6) * 1.05
+				var guard_p := pad.global_position + Vector3(cos(guard_ang) * 6.0, 0.0, sin(guard_ang) * 6.0)
+				if global_position.distance_to(guard_p) > 2.4:
+					return _nav_dir(guard_p)
+				return Vector3.ZERO
+		elif blue_order == "hide":
+			var near_en4 := _find_nearest_enemy_unit(-1)
+			var cover_p := pad.global_position if pad != null else Vector3.ZERO
+			if near_en4 != null:
+				var away := global_position - near_en4.global_position
+				away.y = 0.0
+				if away.length_squared() > 0.01:
+					cover_p = (pad.global_position if pad != null else global_position) + away.normalized() * 8.5
+				# Ambush hanya jika musuh sangat dekat (< 11m)
+				if global_position.distance_to(near_en4.global_position) < 11.0:
+					var ad4 := near_en4.global_position - global_position
+					ad4.y = 0.0
+					_facing = ad4.normalized()
+					if _ai_timer <= 0.0:
+						action_fire()
+						_ai_timer = 0.35
+			if global_position.distance_to(cover_p) > 3.0:
+				return _nav_dir(cover_p)
+			return Vector3.ZERO
 
 	# Battle Royale: dekat/di luar badai -> lari ke zona aman dulu
 	if main_node != null and main_node.has_method("storm_is_outside"):

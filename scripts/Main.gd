@@ -48,6 +48,7 @@ var team_alive: Array = [true, true, true, true]
 var _respawn_queues: Array = [[], [], [], []]
 var _respawn_timers: Array = [0.0, 0.0, 0.0, 0.0]
 var blue_order_attack: bool = false
+var blue_order: String = "crate"
 
 var _crate_timer: float = 2.0
 var _crate_spawn_count: int = 0
@@ -742,6 +743,7 @@ func _setup_hud() -> void:
 	_hud.build_pressed.connect(_on_build_pressed)
 	_hud.switch_pressed.connect(_on_switch_pressed)
 	_hud.order_toggled.connect(_on_order_toggled)
+	_hud.order_changed.connect(_on_order_changed)
 	_hud.mute_toggled.connect(_on_mute_toggled)
 	_hud.bgm_toggled.connect(_on_bgm_toggled)
 	_hud.menu_requested.connect(_on_menu_requested)
@@ -820,6 +822,9 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	_npc_spawn_timer = 12.0
 	_boss_spawn_timer = 22.0
 	blue_order_attack = false
+	blue_order = "crate"
+	if _hud != null and _hud.has_method("set_ai_order"):
+		_hud.set_ai_order("crate")
 	_crate_timer = 2.5
 	_crate_spawn_count = 0
 	_br_no_respawn = false
@@ -1363,7 +1368,13 @@ func get_team_pad(team_id: int) -> Node3D:
 	return null
 
 func is_blue_order_attack() -> bool:
-	return blue_order_attack
+	return blue_order_attack or blue_order == "attack" or blue_order == "raid"
+
+func get_blue_order() -> String:
+	return blue_order
+
+func get_active_player() -> Node3D:
+	return _active_player
 
 func get_team_unit_count(team_id: int) -> int:
 	var count := 0
@@ -1915,9 +1926,21 @@ func _on_switch_pressed() -> void:
 	show_banner("GANTI KARAKTER")
 
 func _on_order_toggled() -> void:
-	blue_order_attack = not blue_order_attack
+	_on_order_changed("attack" if blue_order != "attack" else "crate")
+
+func _on_order_changed(order_id: String) -> void:
+	blue_order = order_id
+	blue_order_attack = (order_id == "attack" or order_id == "raid")
 	play_sfx("switch")
-	show_banner("AI REKAN: SERANG!" if blue_order_attack else "AI REKAN: KUMPUL PETI!")
+	var names: Dictionary = {
+		"crate": "KUMPUL PETI!",
+		"follow": "IKUTI SAYA (FOLLOW ME)!",
+		"attack": "SERANG BEBAS!",
+		"raid": "SERANG MARKAS MUSUH!",
+		"defend": "KEMBALI & JAGA MARKAS!",
+		"hide": "BERSEMBUNYI & AMBUSH!",
+	}
+	show_banner("SKUAD AI: " + String(names.get(order_id, order_id.to_upper())))
 
 func _on_mute_toggled() -> void:
 	if _sfx != null:
