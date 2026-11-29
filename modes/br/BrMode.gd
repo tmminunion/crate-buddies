@@ -138,7 +138,7 @@ var _end_sub: Label
 
 
 class BrRadar extends Control:
-	var half_size: float = 195.0
+	var half_size: float = 390.0
 	var cur_c: Vector2 = Vector2.ZERO
 	var cur_r: float = 200.0
 	var tgt_c: Vector2 = Vector2.ZERO
@@ -653,7 +653,7 @@ func _spawn_loot_field() -> void:
 
 	# 2. Senjata lantai melimpah tersebar di seluruh pulau agar pas turun langsung bisa ambil senjata
 	var cnt: int = 44 if loot_level == "low" else (78 if loot_level == "high" else 60)
-	cnt = int(roundf(float(cnt) * _size_k() * _size_k()))
+	cnt = mini(180, int(roundf(float(cnt) * _size_k())))
 	var kinds: Array = ["smg", "ar", "shotgun", "smg", "ar", "shotgun", "lmg", "arctic", "ammo", "medkit", "shield"]
 	for _i in range(cnt):
 		var p := Vector2(randf_range(-_arena_half.x + 12.0, _arena_half.x - 12.0), randf_range(-_arena_half.y + 12.0, _arena_half.y - 12.0))
@@ -686,7 +686,7 @@ func _ensure_landing_loot(land_p: Vector2) -> void:
 func _spawn_sky_supply_drops(is_opening: bool = false) -> void:
 	var drop_cnt: int = (12 if loot_level == "low" else (20 if loot_level == "high" else 16)) if is_opening else 4
 	if is_opening:
-		drop_cnt = int(roundf(float(drop_cnt) * _size_k()))
+		drop_cnt = mini(28, int(roundf(float(drop_cnt) * _size_k())))
 	var kinds: Array = ["smg", "ar", "lmg", "shotgun", "arctic", "bazooka", "heavy"] if is_opening else ["arctic", "lmg", "bazooka", "heavy"]
 	for i in range(drop_cnt):
 		var ang: float = (float(i) / float(drop_cnt)) * TAU + randf_range(-0.22, 0.22)
@@ -941,7 +941,7 @@ func _sync_unit_gun(u: Dictionary) -> void:
 func _setup_camera() -> void:
 	_cam = Camera3D.new()
 	_cam.fov = 46.0
-	_cam.far = 680.0
+	_cam.far = 1200.0
 	add_child(_cam)
 	_cam.current = true
 
