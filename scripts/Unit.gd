@@ -669,22 +669,40 @@ func _run_ai(delta: float) -> Vector3:
 			return Vector3.ZERO
 		return _nav_dir(pad.global_position)
 
-	# 3. Decide between ATTACK vs COLLECT_CRATE
-	var enemy_unit := _find_nearest_enemy_unit()
+	# 3. Decide between ATTACK vs COLLECT_CRATE (pakai target diplomasi/dendam agar AI saling serang adil)
+	var pref_team: int = -1
+	if team != 0 and main_node != null and main_node.has_method("get_ai_target_team"):
+		pref_team = main_node.get_ai_target_team(team)
+
+	var any_enemy := _find_nearest_enemy_unit(-1)
+	var pref_enemy := _find_nearest_enemy_unit(pref_team) if pref_team >= 0 else any_enemy
 	var should_fight := (weapon != "none" and ammo > 0) or order_attack
-	if team != 0 and weapon == "none" and enemy_unit != null and global_position.distance_to(enemy_unit.global_position) < 6.5:
+	if team != 0 and weapon == "none" and any_enemy != null and global_position.distance_to(any_enemy.global_position) < 6.5:
 		should_fight = true
 
 	if should_fight:
 		var target_pos := Vector3.ZERO
 		var has_target := false
-		var enemy_base := _find_enemy_base()
-		# musuh dekat -> kejar unit; kalau jauh -> serbu markas terdekat
-		if enemy_unit != null and (enemy_base == null or global_position.distance_to(enemy_unit.global_position) < 38.0):
-			target_pos = enemy_unit.global_position
+		var pref_base := _find_enemy_base(pref_team)
+		# Cek ancaman jarak dekat / musuh menyerang markas sendiri -> bela diri dulu
+		var threat_close := false
+		if any_enemy != null:
+			var d_any: float = global_position.distance_to(any_enemy.global_position)
+			var near_own_base := (pad != null and any_enemy.global_position.distance_to(pad.global_position) < 16.0)
+			if d_any < 11.5 or near_own_base:
+				threat_close = true
+
+		if threat_close and any_enemy != null:
+			target_pos = any_enemy.global_position
 			has_target = true
-		elif enemy_base != null:
-			target_pos = enemy_base.global_position
+		elif pref_enemy != null and (pref_base == null or global_position.distance_to(pref_enemy.global_position) < 32.0):
+			target_pos = pref_enemy.global_position
+			has_target = true
+		elif pref_base != null:
+			target_pos = pref_base.global_position
+			has_target = true
+		elif any_enemy != null:
+			target_pos = any_enemy.global_position
 			has_target = true
 
 		if has_target:
@@ -748,11 +766,13 @@ func _find_nearest_free_crate() -> Node3D:
 			best = c
 	return best
 
-func _find_nearest_enemy_unit() -> Node3D:
+func _find_nearest_enemy_unit(filter_team: int = -1) -> Node3D:
 	var best: Node3D = null
 	var best_d := 999.0
 	for u in get_tree().get_nodes_in_group("units"):
 		if not is_instance_valid(u) or u.is_dead or u.team == team:
+			continue
+		if filter_team >= 0 and u.team != filter_team:
 			continue
 		var d := global_position.distance_to(u.global_position)
 		if d < best_d:
@@ -760,12 +780,17 @@ func _find_nearest_enemy_unit() -> Node3D:
 			best = u
 	return best
 
-func _find_enemy_base() -> Node3D:
+func _find_enemy_base(filter_team: int = -1) -> Node3D:
 	var best: Node3D = null
 	var best_d := 99999.0
 	for b in get_tree().get_nodes_in_group("bases"):
-		if not is_instance_valid(b) or int(b.get_meta("team", -1)) == team:
+		if not is_instance_valid(b):
 			continue
+		var bt: int = int(b.get_meta("team", -1))
+		if bt == team:
+			continue
+		if filter_team >= 0 and bt == filter_team:
+			return b
 		var d := global_position.distance_to(b.global_position)
 		if d < best_d:
 			best_d = d
@@ -948,14 +973,14 @@ func action_fire() -> void:
 		_spawn_muzzle_flash(punch_pos, Color(0.75, 0.95, 1.0, 0.85), 0.34)
 		var enemy := _find_nearest_enemy_unit()
 		if enemy != null and global_position.distance_to(enemy.global_position) < 3.2:
-			enemy.take_damage(18.0, _facing * 5.5)
+			enemy.take_damage(18.0, _facing * 5.5, team)
 			if main_node != null and main_node.has_method("play_sfx"):
 				main_node.play_sfx("hit")
 			return
 		var ebase := _find_enemy_base()
 		if ebase != null and global_position.distance_to(ebase.global_position) < 3.8:
 			if main_node != null and main_node.has_method("damage_base"):
-				main_node.damage_base(ebase.get_meta("team", 1), 16.0)
+				main_node.damage_base(ebase.get_meta("team", 1), 16.0, team)
 			if main_node != null and main_node.has_method("play_sfx"):
 				main_node.play_sfx("hit")
 			return
@@ -1042,10 +1067,12 @@ func eliminate() -> void:
 		carried_crate = null
 	queue_free()
 
-func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO) -> void:
+func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: int = -1) -> void:
 	if is_dead:
 		return
 	var main_node := get_tree().current_scene
+	if attacker_team >= 0 and attacker_team != team and main_node != null and main_node.has_method("record_aggro"):
+		main_node.record_aggro(team, attacker_team, amount * 0.45)
 	var remaining := amount
 
 	# Shield absorbs damage first!

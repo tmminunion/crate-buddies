@@ -77,7 +77,7 @@ func _physics_process(delta: float) -> void:
 		if bdist < 2.3:
 			var main_node := get_tree().current_scene
 			if main_node != null and main_node.has_method("damage_base"):
-				main_node.damage_base(base_node.get_meta("team", 1), damage)
+				main_node.damage_base(base_node.get_meta("team", 1), damage, team)
 			_spawn_hit_fx()
 			queue_free()
 			return
@@ -107,13 +107,13 @@ func _explode_and_damage(direct_target: Node3D = null) -> void:
 			if d <= splash_radius:
 				var falloff := 1.0 - clampf(d / (splash_radius + 0.5), 0.0, 0.55)
 				var kb := 11.0 if is_tank_shell else 8.0
-				unit.take_damage(damage * falloff, direction * kb)
+				unit.take_damage(damage * falloff, direction * kb, team)
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("explosion", 1.5 if is_tank_shell else 0.0)
 		if main_node != null and main_node.has_method("add_camera_shake"):
 			main_node.add_camera_shake(0.65 if is_tank_shell else 0.38)
 	elif direct_target != null:
-		direct_target.take_damage(damage, direction * 3.5)
+		direct_target.take_damage(damage, direction * 3.5, team)
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("hit", -2.0)
 

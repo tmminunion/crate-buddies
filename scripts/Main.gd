@@ -21,6 +21,10 @@ var match_started: bool = false
 var is_spectating: bool = false
 var _player_eliminated_prompt: bool = false
 var _spectate_target: Node3D = null
+# Diplomasi AI: matriks dendam 4x4, target utama tiap tim AI, dan timer rotasi target
+var _team_grudge: Array = []
+var _ai_target_team: Array = [-1, -1, -1, -1]
+var _ai_target_timer: Array = [0.0, 0.0, 0.0, 0.0]
 var current_map: String = "island"
 var current_difficulty: String = "normal"
 var player_color_idx: int = 0   # indeks warna tim pemain (lihat TeamColors.gd)
@@ -694,6 +698,7 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	_spectate_target = null
 	base_hp = [500.0, 500.0, 500.0, 500.0]
 	team_alive = [true, true, true, true]
+	_init_ai_diplomacy()
 	blue_order_attack = false
 	_crate_timer = 2.5
 	_crate_spawn_count = 0
@@ -916,6 +921,8 @@ func _process(delta: float) -> void:
 	if match_over:
 		return
 
+	_update_ai_diplomacy(delta)
+
 	_crate_timer -= delta
 	if _crate_timer <= 0.0:
 		_crate_timer = 1.7
@@ -1094,12 +1101,133 @@ func get_team_unit_count(team_id: int) -> int:
 			count += 1
 	return count
 
+# ------------------------------------------------------------------ diplomasi AI (dendam, random rival & anti-keroyokan)
+func _init_ai_diplomacy() -> void:
+	_team_grudge.clear()
+	for i in range(NUM_TEAMS):
+		_team_grudge.append([0.0, 0.0, 0.0, 0.0])
+	_ai_target_team = [-1, -1, -1, -1]
+	_ai_target_timer = [0.0, 0.0, 0.0, 0.0]
+	# Pilih target awal secara acak untuk bot 1, 2, 3 agar langsung saling serang & tidak 1v3 ke player
+	var order: Array = [1, 2, 3]
+	order.shuffle()
+	for t_val in order:
+		var ti: int = int(t_val)
+		_ai_target_team[ti] = _choose_ai_target(ti)
+		_ai_target_timer[ti] = randf_range(16.0, 26.0)
+
+func record_aggro(victim_team: int, attacker_team: int, amount: float) -> void:
+	if match_over or not match_started:
+		return
+	if victim_team < 0 or victim_team >= NUM_TEAMS or attacker_team < 0 or attacker_team >= NUM_TEAMS:
+		return
+	if victim_team == attacker_team or not bool(team_alive[victim_team]) or not bool(team_alive[attacker_team]):
+		return
+	if _team_grudge.size() < NUM_TEAMS:
+		return
+	var row: Array = _team_grudge[victim_team]
+	var next_val: float = minf(260.0, float(row[attacker_team]) + amount)
+	row[attacker_team] = next_val
+	# Jika dendam ke penyerang ini tinggi dan melebihi dendam target lama -> langsung balas dendam!
+	if victim_team != 0:
+		var cur_t: int = int(_ai_target_team[victim_team])
+		var cur_g: float = float(row[cur_t]) if (cur_t >= 0 and cur_t < NUM_TEAMS) else 0.0
+		if cur_t < 0 or not bool(team_alive[cur_t]) or (next_val >= 42.0 and next_val > cur_g + 16.0):
+			_ai_target_team[victim_team] = attacker_team
+			_ai_target_timer[victim_team] = randf_range(18.0, 28.0)
+
+func _count_ai_targeting(target_team: int, exclude_team: int = -1) -> int:
+	var cnt: int = 0
+	for t in range(1, NUM_TEAMS):
+		if t == exclude_team or not bool(team_alive[t]):
+			continue
+		if int(_ai_target_team[t]) == target_team:
+			cnt += 1
+	return cnt
+
+func _choose_ai_target(team_id: int) -> int:
+	var candidates: Array = []
+	for t in range(NUM_TEAMS):
+		if t != team_id and bool(team_alive[t]):
+			candidates.append(t)
+	if candidates.is_empty():
+		return -1
+	if candidates.size() == 1:
+		return int(candidates[0])
+
+	var row: Array = _team_grudge[team_id] if team_id < _team_grudge.size() else [0.0, 0.0, 0.0, 0.0]
+	var weights: Array = []
+	var total_w: float = 0.0
+	for c_val in candidates:
+		var ct: int = int(c_val)
+		var grudge: float = float(row[ct])
+		# Bobot dasar acak + faktor dendam
+		var w: float = 1.0 + (grudge / 30.0)
+		# Anti-keroyokan (anti-dogpile): jika tim ct sudah ditarget AI lain, kurangi bobotnya drastis
+		var already_targeted: int = _count_ai_targeting(ct, team_id)
+		if already_targeted > 0:
+			if ct == 0 and grudge < 55.0:
+				# Jangan keroyok player (tim 0) kecuali player sendiri yang memancing dendam berat!
+				w *= 0.10
+			else:
+				w *= pow(0.32, float(already_targeted))
+		# Sedikit dorongan agar sesama AI aktif saling serang markas
+		if ct != 0 and grudge < 15.0:
+			w *= 1.25
+		# Bonus kecil untuk markas yang sudah sekarat agar pertarungan antar-AI cepat tuntas
+		if float(base_hp[ct]) < BASE_MAX_HP * 0.45:
+			w *= 1.35
+		w = maxf(w, 0.05)
+		weights.append(w)
+		total_w += w
+
+	var roll: float = randf() * total_w
+	var acc: float = 0.0
+	for i in range(candidates.size()):
+		acc += float(weights[i])
+		if roll <= acc:
+			return int(candidates[i])
+	return int(candidates[candidates.size() - 1])
+
+func _update_ai_diplomacy(delta: float) -> void:
+	if _team_grudge.size() < NUM_TEAMS:
+		return
+	# Peluruhan dendam perlahan tiap detik agar target tetap dinamis
+	for i in range(NUM_TEAMS):
+		var row: Array = _team_grudge[i]
+		for j in range(NUM_TEAMS):
+			var g: float = float(row[j])
+			if g > 0.0:
+				row[j] = maxf(0.0, g - 3.5 * delta)
+	# Rotasi target berkala atau ganti instan jika target sudah hancur
+	for t in range(1, NUM_TEAMS):
+		if not bool(team_alive[t]):
+			_ai_target_team[t] = -1
+			continue
+		var cur: int = int(_ai_target_team[t])
+		_ai_target_timer[t] = float(_ai_target_timer[t]) - delta
+		if cur < 0 or not bool(team_alive[cur]) or float(_ai_target_timer[t]) <= 0.0:
+			_ai_target_team[t] = _choose_ai_target(t)
+			_ai_target_timer[t] = randf_range(18.0, 30.0)
+
+func get_ai_target_team(team_id: int) -> int:
+	if team_id <= 0 or team_id >= NUM_TEAMS:
+		return -1
+	var cur: int = int(_ai_target_team[team_id])
+	if cur >= 0 and cur < NUM_TEAMS and bool(team_alive[cur]):
+		return cur
+	var picked: int = _choose_ai_target(team_id)
+	_ai_target_team[team_id] = picked
+	return picked
+
 # ------------------------------------------------------------------ markas hancur / kondisi menang
-func damage_base(team_id: int, amount: float) -> void:
+func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 	if match_over or not match_started:
 		return
 	if team_id < 0 or team_id >= NUM_TEAMS or not bool(team_alive[team_id]):
 		return
+	if attacker_team >= 0 and attacker_team != team_id:
+		record_aggro(team_id, attacker_team, amount * 1.6)
 
 	var bxz: Vector2 = base_xz(team_id)
 	var base_pos := Vector3(bxz.x, get_ground_height(bxz.x, bxz.y) + 5.2, bxz.y)
