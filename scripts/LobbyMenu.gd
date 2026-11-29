@@ -1,8 +1,10 @@
 extends VBoxContainer
-# Menu utama & lobi bergaya Vector Cartoon Game:
-#   - Beranda: profil + pratinjau KARAKTER 3D ASLI (buddy.glb) + kartu mode kartun
+# Menu utama & lobi bergaya Hero Poster Carousel + Vector Cartoon Game:
+#   - Beranda: header profil ringkas + 4 kartu poster mode vertikal yang bisa digeser (swipe/panah)
+#              bergaya hero poster (Team Deathmatch, Battle Royale, Ranked, Turnamen).
 #   - Lobi   : 4 slot skuad pemain (4v4v4v4, 4 markas) dengan warna pilihan user,
 #              pilih arena, level AI, dan tombol mulai chunky bergaris tepi tebal.
+#   - BR     : pratinjau peta & zona menyempit + aturan main Battle Royale.
 
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const PORTRAITS: Array = [
@@ -30,11 +32,60 @@ const COL_CYAN := Color(0.20, 0.86, 1.0)
 const COL_GREEN := Color(0.14, 0.82, 0.44)
 
 const MODES: Array = [
-	{"id": "tdm", "name": "TEAM DEATHMATCH", "sub": "4v4v4v4  ·  4 Markas Offline AI", "open": true},
-	{"id": "br", "name": "BATTLE ROYALE", "sub": "16 pemain  ·  zona menyempit  ·  tim terakhir menang", "open": true},
-	{"id": "ranked", "name": "RANKED", "sub": "Terkunci  ·  segera hadir", "open": false},
-	{"id": "tournament", "name": "TURNAMEN", "sub": "Terkunci  ·  segera hadir", "open": false},
+	{
+		"id": "tdm",
+		"name": "TEAM\nDEATHMATCH",
+		"badge": "4v4v4v4 · 4 MARKAS",
+		"sub": "Skuad 4 pemain · Offline lawan AI",
+		"open": true,
+		"top_col": Color(0.06, 0.22, 0.58),
+		"bot_col": Color(0.05, 0.10, 0.28),
+		"accent": Color(0.18, 0.86, 1.0),
+		"portrait": 0,
+		"rival_portrait": 1,
+		"theme": "tdm",
+	},
+	{
+		"id": "br",
+		"name": "BATTLE\nROYALE",
+		"badge": "16 PEMAIN · ZONA",
+		"sub": "Zona menyempit · tim terakhir menang",
+		"open": true,
+		"top_col": Color(0.32, 0.10, 0.54),
+		"bot_col": Color(0.14, 0.06, 0.24),
+		"accent": Color(1.0, 0.46, 0.18),
+		"portrait": 2,
+		"rival_portrait": -1,
+		"theme": "br",
+	},
+	{
+		"id": "ranked",
+		"name": "RANKED\nARENA",
+		"badge": "KOMPETITIF",
+		"sub": "Peringkat musim · segera hadir",
+		"open": false,
+		"top_col": Color(0.42, 0.10, 0.18),
+		"bot_col": Color(0.14, 0.05, 0.10),
+		"accent": Color(1.0, 0.78, 0.18),
+		"portrait": 1,
+		"rival_portrait": -1,
+		"theme": "ranked",
+	},
+	{
+		"id": "tournament",
+		"name": "TURNAMEN\nCUP",
+		"badge": "PIALA SKUAD",
+		"sub": "Kejuaraan 4 markas · segera hadir",
+		"open": false,
+		"top_col": Color(0.05, 0.34, 0.38),
+		"bot_col": Color(0.04, 0.14, 0.18),
+		"accent": Color(0.16, 0.92, 0.62),
+		"portrait": 3,
+		"rival_portrait": -1,
+		"theme": "tournament",
+	},
 ]
+
 # daftar arena dibaca otomatis dari res://maps/*.json (lihat MapLoader.gd)
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const DIFF_KEYS: Array = ["easy", "normal", "hard"]
@@ -59,8 +110,12 @@ var _ec: int = 1   # Warna tim lawan pertama (otomatis berbeda dari user)
 var _home: Control
 var _lobby: Control
 var _hint: Label
-var _home_avatar: BuddyPortrait
 var _home_color_label: Label
+var _carousel_scroll: ScrollContainer
+var _mode_cards: Array = []       # Array of Dictionary {card, mode, hero_tex, rival_tex, cta_btn}
+var _mode_dots: Array = []        # Array of Button
+var _selected_mode_idx: int = 0
+var _scroll_tween: Tween = null
 var _slot_avatars: Array = []     # Array of BuddyPortrait (semua warna tim user)
 var _team_title: Label = null
 var _swatches: Dictionary = {}    # idx -> Button (pemilih warna tim user)
@@ -106,6 +161,93 @@ class BuddyPortrait extends Control:
 			return
 		_t += delta
 		_tex.position.y = sin(_t * 2.5) * 4.0
+
+
+# ---------------------------------------------------------------- Latar Poster Mode (Gradient + Efek Dinamis)
+class ModePosterArt extends Control:
+	var top_col: Color = Color(0.1, 0.2, 0.5)
+	var bot_col: Color = Color(0.05, 0.1, 0.25)
+	var accent: Color = Color(0.2, 0.85, 1.0)
+	var theme_id: String = "tdm"
+	var is_open: bool = true
+	var _t: float = 0.0
+
+	func _init(tc: Color, bc: Color, ac: Color, tid: String, open_flag: bool) -> void:
+		top_col = tc
+		bot_col = bc
+		accent = ac
+		theme_id = tid
+		is_open = open_flag
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		set_process(true)
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
+		_t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var sz := size
+		if sz.x < 10.0 or sz.y < 10.0:
+			return
+		# Vertical gradient bands
+		var steps := 14
+		for i in range(steps):
+			var f0: float = float(i) / float(steps)
+			var f1: float = float(i + 1) / float(steps)
+			var c: Color = top_col.lerp(bot_col, f0)
+			if not is_open:
+				c = c.lerp(Color(0.08, 0.10, 0.15), 0.35)
+			draw_rect(Rect2(0.0, sz.y * f0, sz.x, sz.y * (f1 - f0) + 1.0), c)
+
+		var ctr := Vector2(sz.x * 0.5, sz.y * 0.42)
+		var pulse: float = 0.85 + 0.15 * sin(_t * 2.4)
+
+		# Radial spotlight glow behind character
+		draw_circle(ctr, sz.x * 0.44 * pulse, Color(accent.r, accent.g, accent.b, 0.11 if is_open else 0.06))
+		draw_circle(ctr, sz.x * 0.28, Color(accent.r, accent.g, accent.b, 0.18 if is_open else 0.09))
+
+		# Mode-specific geometric art accents
+		if theme_id == "tdm":
+			# Dynamic diagonal action rays
+			for r in range(6):
+				var ang: float = -0.7 + float(r) * 0.28 + sin(_t * 0.8) * 0.04
+				var p1 := ctr + Vector2(cos(ang), sin(ang)) * 18.0
+				var p2 := ctr + Vector2(cos(ang), sin(ang)) * (sz.x * 0.72)
+				draw_line(p1, p2, Color(accent.r, accent.g, accent.b, 0.16), 3.0, true)
+			draw_arc(ctr + Vector2(0, 62), sz.x * 0.36, 0.0, TAU, 48, Color(accent.r, accent.g, accent.b, 0.32), 2.5, true)
+		elif theme_id == "br":
+			# Shrinking storm rings
+			for k in range(3):
+				var phase: float = fmod(_t * 0.22 + float(k) * 0.33, 1.0)
+				var rad: float = lerpf(sz.x * 0.54, sz.x * 0.14, phase)
+				var alpha: float = (1.0 - phase) * 0.45
+				draw_arc(ctr, rad, 0.0, TAU, 56, Color(accent.r, accent.g, accent.b, alpha), 3.0, true)
+			draw_arc(ctr, sz.x * 0.22, 0.0, TAU, 48, Color(0.25, 0.92, 1.0, 0.45), 2.0, true)
+		elif theme_id == "ranked":
+			# Prestige rank chevrons
+			for c_idx in range(3):
+				var cy: float = sz.y * 0.20 + float(c_idx) * 26.0
+				var pts := PackedVector2Array([
+					Vector2(sz.x * 0.24, cy),
+					Vector2(sz.x * 0.50, cy + 16.0),
+					Vector2(sz.x * 0.76, cy),
+				])
+				draw_polyline(pts, Color(accent.r, accent.g, accent.b, 0.24), 4.0, true)
+		elif theme_id == "tournament":
+			# Stadium light beams
+			var top_l := Vector2(sz.x * 0.12, 0.0)
+			var top_r := Vector2(sz.x * 0.88, 0.0)
+			draw_colored_polygon(PackedVector2Array([top_l, Vector2(sz.x * 0.42, sz.y * 0.72), Vector2(sz.x * 0.62, sz.y * 0.72)]), Color(accent.r, accent.g, accent.b, 0.09))
+			draw_colored_polygon(PackedVector2Array([top_r, Vector2(sz.x * 0.38, sz.y * 0.72), Vector2(sz.x * 0.58, sz.y * 0.72)]), Color(accent.r, accent.g, accent.b, 0.09))
+
+		# Dark cinematic bottom vignette for crisp title readability
+		for i in range(6):
+			var yf: float = 0.54 + float(i) * 0.078
+			var a: float = float(i + 1) * 0.135
+			draw_rect(Rect2(0.0, sz.y * yf, sz.x, sz.y * 0.09), Color(0.03, 0.05, 0.11, a))
 
 
 # ---------------------------------------------------------------- Pratinjau Peta & Zona (digambar dari JSON peta)
@@ -200,6 +342,7 @@ class ZonePreview extends Control:
 			draw_circle(p, 9.5, _TeamColors.palette(i)["main"])
 			draw_string(font, p + Vector2(-4.0, 5.0), String(COMPASS[i]), HORIZONTAL_ALIGNMENT_LEFT, -1.0, 13, Color(1, 1, 1))
 
+
 # ---------------------------------------------------------------- setup
 func _ready() -> void:
 	_home = _build_home()
@@ -214,7 +357,7 @@ func show_home() -> void:
 	_home.visible = true
 	_lobby.visible = false
 	_br.visible = false
-	_hint.text = "Pilih mode: Team Deathmatch 4v4v4v4 atau Battle Royale 16 pemain!"
+	_hint.text = "Geser kartu atau ketuk mode untuk mulai bertempur!"
 	_hint.add_theme_color_override("font_color", COL_MUTED)
 	_refresh()
 
@@ -329,96 +472,293 @@ func _style_swatch(btn: Button, col: Color, selected: bool) -> void:
 	btn.add_theme_constant_override("outline_size", 5)
 
 
-# ---------------------------------------------------------------- BERANDA (HOME)
+# ---------------------------------------------------------------- BERANDA (HERO POSTER CAROUSEL)
 func _build_home() -> Control:
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 12)
+	root.add_theme_constant_override("separation", 10)
 
-	var title := _label("THE CUP TIP", 50, COL_GOLD, 12)
-	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
-	title.add_theme_constant_override("shadow_offset_y", 5)
-	root.add_child(title)
+	# Header bar elegan: Profil kiri · Judul tengah · Status kanan
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 12)
+	root.add_child(header)
 
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 22)
-	root.add_child(row)
-
-	# Kiri: Kartu Profil Kartun
-	var prof := PanelContainer.new()
-	prof.custom_minimum_size = Vector2(246, 0)
-	prof.add_theme_stylebox_override("panel", _comic_box(COL_CARD, 22, COL_OUTLINE, 4, 8, 16))
-	row.add_child(prof)
+	var prof_chip := PanelContainer.new()
+	prof_chip.add_theme_stylebox_override("panel", _comic_box(COL_CARD, 18, COL_OUTLINE, 3, 5, 8))
+	header.add_child(prof_chip)
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 8)
+	prof_chip.add_child(ph)
 	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 8)
-	prof.add_child(pv)
-	pv.add_child(_pill("PEMAIN AKTIF", COL_CYAN, COL_OUTLINE))
-	pv.add_child(_label("Cup Buddy", 26, COL_GOLD, 6))
-	pv.add_child(_label("LV. 1 · SQUAD LEADER", 14, COL_TEXT, 4))
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 12)
-	pv.add_child(sp)
-	pv.add_child(_pill("OFFLINE · 4v4v4v4", COL_GREEN, COL_OUTLINE))
-	pv.add_child(_label("Mode online & mabar:\nsegera hadir!", 13, COL_MUTED))
+	pv.add_theme_constant_override("separation", 0)
+	ph.add_child(pv)
+	var pn := _label("Cup Buddy", 17, COL_GOLD, 5)
+	pn.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	pv.add_child(pn)
+	var pl := _label("LV. 1 · SQUAD LEADER", 11, COL_MUTED)
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	pv.add_child(pl)
+	_home_color_label = _pill("BIRU DONGKER", Color(0.09, 0.20, 0.50), Color(1, 1, 1))
+	ph.add_child(_home_color_label)
 
-	# Tengah: Karakter 3D Asli (buddy.glb) di atas podium kartun
-	var mid := VBoxContainer.new()
-	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mid.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid.add_theme_constant_override("separation", 6)
-	row.add_child(mid)
-	_home_avatar = BuddyPortrait.new(250, 300, true, false)
-	_home_avatar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	mid.add_child(_home_avatar)
-	_home_color_label = _pill("TIM: BIRU DONGKER", Color(0.09, 0.20, 0.50), Color(1, 1, 1))
-	_home_color_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	mid.add_child(_home_color_label)
+	var title := _label("THE CUP TIP", 40, COL_GOLD, 10)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
+	title.add_theme_constant_override("shadow_offset_y", 4)
+	header.add_child(title)
 
-	# Kanan: Daftar Mode Kartun
-	var modes := VBoxContainer.new()
-	modes.custom_minimum_size = Vector2(346, 0)
-	modes.add_theme_constant_override("separation", 10)
-	row.add_child(modes)
-	for m in MODES:
-		modes.add_child(_make_mode_card(m))
+	var right_pills := HBoxContainer.new()
+	right_pills.add_theme_constant_override("separation", 8)
+	header.add_child(right_pills)
+	right_pills.add_child(_pill("OFFLINE · AI", COL_GREEN, Color(1, 1, 1)))
+	right_pills.add_child(_pill("4 MODE", Color(0.22, 0.30, 0.48), COL_GOLD))
 
-	_hint = _label("", 15, COL_MUTED, 4)
-	root.add_child(_hint)
+	# Baris Carousel: Tombol Kiri + ScrollContainer Geser + Tombol Kanan
+	var car_row := HBoxContainer.new()
+	car_row.add_theme_constant_override("separation", 8)
+	root.add_child(car_row)
+
+	var prev_btn := _btn("◀", Color(0.18, 0.26, 0.44), 22, Vector2(44, 88))
+	prev_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	prev_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx - 1))
+	car_row.add_child(prev_btn)
+
+	_carousel_scroll = ScrollContainer.new()
+	_carousel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_carousel_scroll.custom_minimum_size = Vector2(948, 368)
+	_carousel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_carousel_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_carousel_scroll.scroll_deadzone = 12
+	car_row.add_child(_carousel_scroll)
+
+	var track := HBoxContainer.new()
+	track.add_theme_constant_override("separation", 16)
+	track.alignment = BoxContainer.ALIGNMENT_CENTER
+	_carousel_scroll.add_child(track)
+
+	# Padding kiri-kanan agar kartu ujung tetap lega saat digeser
+	var pad_l := Control.new()
+	pad_l.custom_minimum_size = Vector2(6, 0)
+	track.add_child(pad_l)
+
+	_mode_cards.clear()
+	for i in range(MODES.size()):
+		var entry: Dictionary = _make_poster_card(MODES[i], i)
+		track.add_child(entry["card"])
+		_mode_cards.append(entry)
+
+	var pad_r := Control.new()
+	pad_r.custom_minimum_size = Vector2(6, 0)
+	track.add_child(pad_r)
+
+	var next_btn := _btn("▶", Color(0.18, 0.26, 0.44), 22, Vector2(44, 88))
+	next_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	next_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx + 1))
+	car_row.add_child(next_btn)
+
+	# Baris indikator halaman (dots) + hint
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 16)
+	root.add_child(foot)
+
+	var dots_row := HBoxContainer.new()
+	dots_row.add_theme_constant_override("separation", 8)
+	foot.add_child(dots_row)
+	_mode_dots.clear()
+	for i in range(MODES.size()):
+		var dot := Button.new()
+		dot.focus_mode = Control.FOCUS_NONE
+		dot.custom_minimum_size = Vector2(28, 10)
+		var idx_capture: int = i
+		dot.pressed.connect(func(): _select_mode_card(idx_capture))
+		dots_row.add_child(dot)
+		_mode_dots.append(dot)
+
+	_hint = _label("", 14, COL_MUTED, 4)
+	foot.add_child(_hint)
 	return root
 
-func _make_mode_card(m: Dictionary) -> Control:
-	var is_open: bool = m["open"]
+func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
+	var is_open: bool = bool(m["open"])
+	var accent: Color = m["accent"]
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(0, 74)
-	if is_open:
-		card.add_theme_stylebox_override("panel", _comic_box(COL_CARD_ON, 20, COL_GOLD, 4, 8, 12))
+	card.custom_minimum_size = Vector2(298, 356)
+	card.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	card.add_theme_stylebox_override("panel", _comic_box(Color(0.06, 0.10, 0.20), 22, COL_OUTLINE, 4, 8, 0))
+
+	# Lapisan penuh: latar poster gradien + karakter + teks + tombol CTA
+	var layer := Control.new()
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_PASS
+	card.add_child(layer)
+
+	var art := ModePosterArt.new(m["top_col"], m["bot_col"], accent, String(m["theme"]), is_open)
+	layer.add_child(art)
+
+	# Karakter 3D Asli (render buddy.glb) di bagian tengah poster
+	var hero_tex := TextureRect.new()
+	hero_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	hero_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hero_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hero_tex.texture = PORTRAITS[clampi(int(m["portrait"]), 0, PORTRAITS.size() - 1)]
+	var rival_idx: int = int(m.get("rival_portrait", -1))
+	var rival_tex: TextureRect = null
+
+	if rival_idx >= 0:
+		# TDM: 2 karakter saling berhadapan (tim user vs lawan)
+		hero_tex.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		hero_tex.offset_left = -132.0
+		hero_tex.offset_right = 28.0
+		hero_tex.offset_top = -142.0
+		hero_tex.offset_bottom = 66.0
+		layer.add_child(hero_tex)
+
+		rival_tex = TextureRect.new()
+		rival_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		rival_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		rival_tex.flip_h = true
+		rival_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rival_tex.texture = PORTRAITS[clampi(rival_idx, 0, PORTRAITS.size() - 1)]
+		rival_tex.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		rival_tex.offset_left = -28.0
+		rival_tex.offset_right = 132.0
+		rival_tex.offset_top = -142.0
+		rival_tex.offset_bottom = 66.0
+		layer.add_child(rival_tex)
 	else:
-		card.add_theme_stylebox_override("panel", _comic_box(COL_CARD_LOCK, 20, COL_OUTLINE, 3, 6, 12))
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	card.add_child(h)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_child(v)
-	var name_l := _label(String(m["name"]), 20, COL_TEXT if is_open else COL_MUTED, 5 if is_open else 0)
-	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	v.add_child(name_l)
-	var sub_l := _label(String(m["sub"]), 13, COL_MUTED)
-	sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	v.add_child(sub_l)
-	var tag := _pill("MAIN ▶" if is_open else "KUNCI", COL_GREEN if is_open else Color(0.18, 0.22, 0.30), Color(1, 1, 1) if is_open else COL_MUTED)
-	h.add_child(tag)
-	_ignore_mouse(card)
-	var mode_name: String = String(m["name"])
+		hero_tex.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		hero_tex.offset_left = -98.0
+		hero_tex.offset_right = 98.0
+		hero_tex.offset_top = -148.0
+		hero_tex.offset_bottom = 66.0
+		if not is_open:
+			hero_tex.modulate = Color(0.76, 0.80, 0.88, 0.88)
+		layer.add_child(hero_tex)
+
+	# Overlay konten (badge atas, judul poster bold, subjudul, tombol MAIN / SEGERA)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.add_theme_constant_override("margin_top", 12)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	margin.mouse_filter = Control.MOUSE_FILTER_PASS
+	layer.add_child(margin)
+
+	var ov := VBoxContainer.new()
+	ov.add_theme_constant_override("separation", 6)
+	ov.mouse_filter = Control.MOUSE_FILTER_PASS
+	margin.add_child(ov)
+
+	var top_badge := _pill(String(m["badge"]), accent.darkened(0.28) if is_open else Color(0.14, 0.17, 0.26), Color(1, 1, 1) if is_open else COL_MUTED)
+	top_badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	top_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(top_badge)
+
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(spacer)
+
+	var title_l := _label(String(m["name"]), 27, Color(1, 1, 1) if is_open else Color(0.84, 0.88, 0.96), 8)
+	title_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
+	title_l.add_theme_constant_override("shadow_offset_y", 3)
+	title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(title_l)
+
+	var sub_l := _label(String(m["sub"]), 12, Color(0.92, 0.96, 1.0) if is_open else COL_MUTED, 4)
+	sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(sub_l)
+
 	var mode_id: String = String(m["id"])
-	_make_tap(card, func():
+	var mode_clean_name: String = String(m["name"]).replace("\n", " ")
+	var cta_btn: Button
+	if is_open:
+		cta_btn = _btn("MAIN ▶", COL_GOLD if idx == 0 else COL_GREEN, 18, Vector2(180, 44))
+		cta_btn.add_theme_color_override("font_color", Color(1, 1, 1))
+	else:
+		cta_btn = _btn("SEGERA HADIR", Color(0.20, 0.24, 0.34), 15, Vector2(180, 42))
+	cta_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cta_btn.pressed.connect(func():
+		_select_mode_card(idx)
 		if is_open:
 			_open_mode(mode_id)
 		else:
-			_hint.text = "%s segera hadir — saat ini fokus ke Team Deathmatch!" % mode_name
+			_hint.text = "%s sedang disiapkan untuk update berikutnya!" % mode_clean_name
 			_hint.add_theme_color_override("font_color", COL_GOLD)
 	)
-	return card
+	ov.add_child(cta_btn)
+
+	# Tap pada kartu (selain tombol CTA) -> fokuskan kartu (atau buka jika sudah terpilih & terbuka)
+	layer.gui_input.connect(func(ev: InputEvent):
+		var mb := ev as InputEventMouseButton
+		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			if _selected_mode_idx == idx:
+				if is_open:
+					_open_mode(mode_id)
+				else:
+					_hint.text = "%s sedang disiapkan untuk update berikutnya!" % mode_clean_name
+					_hint.add_theme_color_override("font_color", COL_GOLD)
+			else:
+				_select_mode_card(idx)
+	)
+
+	return {
+		"card": card,
+		"mode": m,
+		"hero_tex": hero_tex,
+		"rival_tex": rival_tex,
+		"cta_btn": cta_btn,
+	}
+
+func _select_mode_card(idx: int) -> void:
+	if _mode_cards.is_empty():
+		return
+	_selected_mode_idx = clampi(idx, 0, _mode_cards.size() - 1)
+	_refresh_carousel()
+	if _carousel_scroll != null:
+		# Geser mulus agar kartu terpilih masuk fokus di layar
+		var card_stride: float = 314.0
+		var target_x: float = maxf(0.0, float(_selected_mode_idx) * card_stride - 160.0)
+		if _scroll_tween != null and _scroll_tween.is_valid():
+			_scroll_tween.kill()
+		_scroll_tween = create_tween()
+		_scroll_tween.tween_property(_carousel_scroll, "scroll_horizontal", int(target_x), 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _refresh_carousel() -> void:
+	for i in range(_mode_cards.size()):
+		var entry: Dictionary = _mode_cards[i]
+		var card: PanelContainer = entry["card"]
+		var m: Dictionary = entry["mode"]
+		var sel: bool = (i == _selected_mode_idx)
+		var is_open: bool = bool(m["open"])
+		var border_col: Color = Color(1.0, 1.0, 1.0) if (sel and is_open) else (COL_GOLD if sel else COL_OUTLINE)
+		var sb := _comic_box(Color(0.06, 0.10, 0.20), 22, border_col, 5 if sel else 3, 9 if sel else 7, 0)
+		if sel:
+			var glow: Color = m["accent"]
+			sb.shadow_color = Color(glow.r, glow.g, glow.b, 0.55)
+			sb.shadow_size = 16
+		card.add_theme_stylebox_override("panel", sb)
+		# Sinkronkan karakter TDM dengan warna tim user
+		if String(m["id"]) == "tdm":
+			var ht: TextureRect = entry["hero_tex"]
+			var rt: TextureRect = entry["rival_tex"]
+			if ht != null:
+				ht.texture = PORTRAITS[clampi(_pc, 0, PORTRAITS.size() - 1)]
+			if rt != null:
+				rt.texture = PORTRAITS[clampi(_ec, 0, PORTRAITS.size() - 1)]
+
+	for i in range(_mode_dots.size()):
+		var dot: Button = _mode_dots[i]
+		var sel: bool = (i == _selected_mode_idx)
+		dot.custom_minimum_size = Vector2(36 if sel else 14, 10)
+		var dsb := StyleBoxFlat.new()
+		dsb.bg_color = COL_GOLD if sel else Color(1, 1, 1, 0.25)
+		dsb.set_corner_radius_all(5)
+		dot.add_theme_stylebox_override("normal", dsb)
+		dot.add_theme_stylebox_override("hover", dsb)
+		dot.add_theme_stylebox_override("pressed", dsb)
 
 
 # ---------------------------------------------------------------- LOBI (4v4v4v4 — Skuad 4 Pemain)
@@ -795,17 +1135,18 @@ func show_br() -> void:
 
 # ---------------------------------------------------------------- Sinkronisasi State
 func _refresh() -> void:
-	if _home_avatar == null:
+	if _home_color_label == null:
 		return
 	var pp: Dictionary = TeamColors.palette(_pc)
-	_home_avatar.set_team_color_idx(_pc)
-	_home_color_label.text = "TIM: " + TeamColors.color_name(_pc).to_upper()
+	_home_color_label.text = TeamColors.color_name(_pc).to_upper()
 	var hc_sb := _comic_box(pp["main"], 14, COL_OUTLINE, 3, 5)
-	hc_sb.content_margin_left = 14
-	hc_sb.content_margin_right = 14
+	hc_sb.content_margin_left = 12
+	hc_sb.content_margin_right = 12
 	hc_sb.content_margin_top = 5
 	hc_sb.content_margin_bottom = 5
 	_home_color_label.add_theme_stylebox_override("normal", hc_sb)
+
+	_refresh_carousel()
 
 	for av in _slot_avatars:
 		(av as BuddyPortrait).set_team_color_idx(_pc)
