@@ -174,21 +174,7 @@ func _gh(x: float, z: float) -> float:
 
 func _build_br_terrain() -> void:
 	var raw_def: Dictionary = MapLoader.load_map(map_id)
-	var d: Dictionary = raw_def.duplicate(true)
-	var sc: float = 1.35
-	if d.has("arena"):
-		d["arena"]["half_x"] = float(d["arena"]["half_x"]) * sc
-		d["arena"]["half_z"] = float(d["arena"]["half_z"]) * sc
-	if d.has("bases"):
-		var nb: Array = []
-		for b in d["bases"]:
-			nb.append([float(b[0]) * sc, float(b[1]) * sc])
-		d["bases"] = nb
-	if d.has("lakes"):
-		var nl: Array = []
-		for l in d["lakes"]:
-			nl.append([float(l[0]) * sc, float(l[1]) * sc, float(l[2]) * sc, float(l[3]) * sc])
-		d["lakes"] = nl
+	var d: Dictionary = MapLoader.scale_for_br(raw_def)
 
 	_terrain = TerrainScript.new()
 	_terrain.build(d)
@@ -288,9 +274,21 @@ func _build_br_terrain() -> void:
 			add_child(b)
 			_obstacles.append({"pos": Vector2(ox, oz), "r": maxf(bw, bd) * 0.56})
 
+	# vegetasi & batu mengikuti kontur (kluster rimbun/lapang dari Terrain.scatter)
+	var ground_col: Color = MapLoader.color(d["menu"]["ground"])
+	var leaf_cols: Array = [ground_col.darkened(0.22), ground_col.darkened(0.08), ground_col.lightened(0.10), ground_col.darkened(0.34)]
+	var leaf_mats: Array = []
+	for lc in leaf_cols:
+		var lm := StandardMaterial3D.new()
+		lm.albedo_color = lc
+		lm.roughness = 0.9
+		leaf_mats.append(lm)
+	var rock_mat := StandardMaterial3D.new()
+	rock_mat.albedo_color = pal["rock"]
+	rock_mat.roughness = 0.95
 	var tr_m := CylinderMesh.new()
-	tr_m.top_radius = 0.35
-	tr_m.bottom_radius = 0.50
+	tr_m.top_radius = 0.30
+	tr_m.bottom_radius = 0.48
 	tr_m.height = 2.6
 	tr_m.radial_segments = 6
 	var lf_m := SphereMesh.new()
@@ -298,23 +296,64 @@ func _build_br_terrain() -> void:
 	lf_m.height = 3.2
 	lf_m.radial_segments = 7
 	lf_m.rings = 5
-	for _t in range(44):
-		var tx: float = rng.randf_range(-_arena_half.x + 8.0, _arena_half.x - 8.0)
-		var tz: float = rng.randf_range(-_arena_half.y + 8.0, _arena_half.y - 8.0)
-		if _hits_obstacle(Vector2(tx, tz), 3.0) or _terrain.is_water(tx, tz):
+	var pine_m := CylinderMesh.new()
+	pine_m.top_radius = 0.0
+	pine_m.bottom_radius = 1.7
+	pine_m.height = 4.6
+	pine_m.radial_segments = 7
+	var bush_m := SphereMesh.new()
+	bush_m.radius = 0.8
+	bush_m.height = 1.0
+	bush_m.radial_segments = 6
+	bush_m.rings = 3
+	var rock_m := SphereMesh.new()
+	rock_m.radius = 1.0
+	rock_m.height = 1.4
+	rock_m.radial_segments = 6
+	rock_m.rings = 3
+
+	for tp in _terrain.scatter(170, 0.1, 9.0, 0.75, 9.0):
+		if _hits_obstacle(Vector2(tp.x, tp.z), 3.0):
 			continue
-		var gh: float = _gh(tx, tz)
-		var tr := MeshInstance3D.new()
-		tr.mesh = tr_m
-		tr.position = Vector3(tx, gh + 1.3, tz)
-		tr.material_override = trunk_mat
-		add_child(tr)
-		var lf := MeshInstance3D.new()
-		lf.mesh = lf_m
-		lf.position = Vector3(tx, gh + 3.3, tz)
-		lf.material_override = leaf_mat
-		add_child(lf)
-		_obstacles.append({"pos": Vector2(tx, tz), "r": 1.1})
+		var s: float = rng.randf_range(0.75, 1.55)
+		var trunk := MeshInstance3D.new()
+		trunk.mesh = tr_m
+		trunk.scale = Vector3(s, s, s)
+		trunk.position = Vector3(tp.x, tp.y + 1.3 * s, tp.z)
+		trunk.material_override = trunk_mat
+		add_child(trunk)
+		var crown := MeshInstance3D.new()
+		var pine: bool = rng.randf() < 0.4 or tp.y > 3.2   # di dataran tinggi dominan pinus
+		crown.mesh = pine_m if pine else lf_m
+		crown.scale = Vector3(s, s * rng.randf_range(0.9, 1.25), s)
+		crown.position = Vector3(tp.x, tp.y + (3.8 if pine else 3.3) * s, tp.z)
+		crown.rotation.y = rng.randf() * TAU
+		crown.material_override = leaf_mats[rng.randi() % leaf_mats.size()]
+		add_child(crown)
+		_obstacles.append({"pos": Vector2(tp.x, tp.z), "r": 1.1 * s})
+
+	for bp in _terrain.scatter(110, 0.0, 6.0, 0.9, 8.0):
+		var bs: float = rng.randf_range(0.7, 1.6)
+		var bush := MeshInstance3D.new()
+		bush.mesh = bush_m
+		bush.scale = Vector3(bs, bs * rng.randf_range(0.8, 1.2), bs)
+		bush.position = Vector3(bp.x, bp.y + 0.3 * bs, bp.z)
+		bush.material_override = leaf_mats[rng.randi() % leaf_mats.size()]
+		add_child(bush)
+
+	for rp in _terrain.scatter(60, 0.0, 9.0, 1.2, 8.0):
+		if _hits_obstacle(Vector2(rp.x, rp.z), 2.0):
+			continue
+		var rs: float = rng.randf_range(0.8, 2.2)
+		var rock := MeshInstance3D.new()
+		rock.mesh = rock_m
+		rock.scale = Vector3(rs * rng.randf_range(0.9, 1.4), rs * rng.randf_range(0.6, 1.0), rs * rng.randf_range(0.9, 1.4))
+		rock.position = Vector3(rp.x, rp.y + 0.25 * rs, rp.z)
+		rock.rotation = Vector3(rng.randf() * 0.5, rng.randf() * TAU, rng.randf() * 0.5)
+		rock.material_override = rock_mat
+		add_child(rock)
+		if rs > 1.3:
+			_obstacles.append({"pos": Vector2(rp.x, rp.z), "r": rs * 0.8})
 
 func _hits_obstacle(p: Vector2, pad: float) -> bool:
 	for o in _obstacles:

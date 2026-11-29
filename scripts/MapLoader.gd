@@ -163,3 +163,66 @@ static func colors(v: Array) -> Array:
 	for c in v:
 		out.append(color(c))
 	return out
+
+# peta untuk Battle Royale: pulau 1.35x lebih luas, dengan bukit tambahan agar tidak datar
+static func scale_for_br(raw_def: Dictionary) -> Dictionary:
+	# Pulau BR lebih luas: semua elemen medan ikut diperbesar (jangan buang parameter ke-5 dst.
+	# seperti kedalaman danau), lalu ditambah bukit/punggungan agar tidak datar.
+	var d: Dictionary = raw_def.duplicate(true)
+	var sc: float = 1.35
+	if d.has("arena"):
+		d["arena"]["half_x"] = float(d["arena"]["half_x"]) * sc
+		d["arena"]["half_z"] = float(d["arena"]["half_z"]) * sc
+	if d.has("bases"):
+		var nb: Array = []
+		for b in d["bases"]:
+			nb.append([float(b[0]) * sc, float(b[1]) * sc])
+		d["bases"] = nb
+	if d.has("lakes"):
+		var nl: Array = []
+		for l in d["lakes"]:
+			var l2: Array = (l as Array).duplicate()
+			for k in range(mini(4, l2.size())):
+				l2[k] = float(l2[k]) * sc
+			nl.append(l2)
+		d["lakes"] = nl
+	var hills: Array = []
+	if d.has("hills"):
+		for h in d["hills"]:
+			var h2: Array = (h as Array).duplicate()
+			for k in range(mini(4, h2.size())):
+				h2[k] = float(h2[k]) * sc
+			h2[4] = float(h2[4]) * 1.25
+			hills.append(h2)
+	# bukit tambahan: tersebar deterministik, menghindari markas, danau, dan plato tengah
+	var half: float = float(d["arena"]["half_x"])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7741 + int(d["terrain"]["seed"])
+	var placed: int = 0
+	var tries: int = 0
+	while placed < 22 and tries < 400:
+		tries += 1
+		var hx: float = rng.randf_range(-0.88, 0.88) * half
+		var hz: float = rng.randf_range(-0.88, 0.88) * half
+		var rx: float = rng.randf_range(7.0, 17.0)
+		var rz: float = rx * rng.randf_range(0.55, 1.0)
+		if Vector2(hx, hz).length() < 30.0:
+			continue
+		var ok: bool = true
+		for b in d["bases"]:
+			if Vector2(hx, hz).distance_to(Vector2(float(b[0]), float(b[1]))) < 34.0 + rx:
+				ok = false
+		for l in d["lakes"]:
+			if Vector2(hx, hz).distance_to(Vector2(float(l[0]), float(l[1]))) < maxf(float(l[2]), float(l[3])) * 1.3 + rx:
+				ok = false
+		if not ok:
+			continue
+		hills.append([hx, hz, rx, rz, rng.randf_range(1.5, 3.4), rng.randf_range(0.15, 0.5), rng.randf_range(0.0, 3.14)])
+		placed += 1
+	d["hills"] = hills
+	if d.has("terrain"):
+		d["terrain"]["amp"] = float(d["terrain"]["amp"]) * 1.35
+	if d.has("props"):
+		for pr in d["props"]:
+			pr["count"] = int(round(float(pr["count"]) * 1.8))
+	return d

@@ -200,22 +200,7 @@ func get_team_palette(team_id: int) -> Dictionary:
 
 # ------------------------------------------------------------------ arena
 func _scale_map_for_br(raw_def: Dictionary) -> Dictionary:
-	var d: Dictionary = raw_def.duplicate(true)
-	var sc: float = 1.35
-	if d.has("arena"):
-		d["arena"]["half_x"] = float(d["arena"]["half_x"]) * sc
-		d["arena"]["half_z"] = float(d["arena"]["half_z"]) * sc
-	if d.has("bases"):
-		var nb: Array = []
-		for b in d["bases"]:
-			nb.append([float(b[0]) * sc, float(b[1]) * sc])
-		d["bases"] = nb
-	if d.has("lakes"):
-		var nl: Array = []
-		for l in d["lakes"]:
-			nl.append([float(l[0]) * sc, float(l[1]) * sc, float(l[2]) * sc, float(l[3]) * sc])
-		d["lakes"] = nl
-	return d
+	return MapLoader.scale_for_br(raw_def)
 
 func _build_arena(map_key: String) -> void:
 	var raw_def: Dictionary = MapLoader.load_map(map_key)
