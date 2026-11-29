@@ -10,7 +10,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 - **Engine:** Godot 4.3-stable (`GL Compatibility` renderer untuk performa stabil di Android)
 - **Direktori Lokal Termux:** `~/crate-buddies`
 - **Repository GitHub:** `tmminunion/crate-buddies` (branch `main`)
-- **Rilis Stabil Terakhir:** `v1.0.28+28` (Build 28)
+- **Rilis Stabil Terakhir:** `v1.0.32+32` (Build 32)
 - **Pipeline Build:** 100% di cloud via GitHub Actions (`.github/workflows/build-apk.yml`), tidak perlu build lokal di Termux. Push ke `main` otomatis menghasilkan APK, GitHub Release, dan notifikasi Telegram. *(Gunakan `[skip ci]` di pesan commit jika hanya mengubah dokumen `.md`.)*
 
 ---
@@ -88,17 +88,29 @@ Warna = array `[r, g, b]` atau `[r, g, b, a]` bernilai 0..1.
 
 ---
 
-## 4. Rencana Tahap Berikutnya (Phase 5)
-1. **Tuning & Polish Gameplay (Prioritas Berikutnya)**
-   - Evaluasi hasil uji coba `v1.0.20+20` di HP (cek posisi/skala `Buddy3DView` di lobi, intensitas blur *tilt-shift*, dan respons tombol aksi).
-   - Penyempurnaan AI rekan agar lebih aktif membantu kumpul peti atau mengawal Mini Tank.
-2. **Multiplayer LAN (Wi-Fi Lokal — 2v2 / 1v1)**
+## 4. Rencana Tahap Berikutnya (Phase 7 & Phase 5 Lanjutan)
+1. **Interaksi Lingkungan & Sistem Cover Taktis (Prioritas Utama)**
+   - **Tembakan Tidak Tembus Objek (`Projectile.gd`, `Main.gd`, `Terrain.gd`):**
+     - Setiap langkah gerak proyektil di `_physics_process` melakukan *physics raycast* (`PhysicsRayQueryParameters3D` dari posisi frame sebelumnya ke posisi baru) terhadap `StaticBody3D` (pohon, batu, kontainer, karung pasir) serta pengecekan tinggi `get_ground_height(x, z)` terhadap bukit.
+     - Jika mengenai rintangan, peluru langsung berhenti & memicu `_spawn_hit_fx()` (plus splash damage bila bazooka/tank), sehingga pemain bisa benar-benar berlindung (*ngumpet*) di balik batu atau pohon.
+     - Tambahkan *line-of-sight* sederhana di AI & auto-aim agar unit berusaha mengitari batu/pohon jika garis tembak terhalang.
+   - **Mekanik Air & Tenggelam (`Unit.gd`, `Terrain.gd`):**
+     - Hapus blokade dinding tak terlihat pada tepi danau di `Unit.gd` (`is_walkable` hanya memblokir tepi gunung/prop padat; navigasi A* AI tetap menghindari air agar bot tidak bunuh diri).
+     - Saat `is_water_at(x, z)` bernilai `true`: kecepatan unit melambat (~50%), posisi Y badan diturunkan bertahap (efek tenggelam + efek riak/gelembung), dan menerima *drowning damage* berkala (mengurangi HP tiap ~0.6 detik serta penalti XP/skor saat sistem XP diaktifkan).
+2. **NPC Arena & Spesialis Tim (Variasi Gameplay)**
+   - **NPC Netral (`scripts/NeutralNpc.gd`):**
+     - *Cargo Bot (Drone/Truk Kurir)*: berjalan menyusuri jalan utama membawa peti langka; menjatuhkan loot saat dihancurkan.
+     - *Boss Bukit Tengah (Mega Welder)*: spawn berkala di `(0, 0)` menjaga Golden Crate; *last hit* berhadiah 2 Golden Crate + Shield tim.
+     - *Scrap Thief*: robot kecil pencuri peti nganggur/Pad; menjatuhkan peti curian + Health Crate saat dilumpuhkan.
+   - **NPC Spesialis Tim (`Unit.gd` / `StackingPad.gd`):**
+     - *Medic Buddy* (heal area rekan), *Engineer Buddy* (repair HP markas & menaikkan bendera kembali), dan *Auto-Turret* statis penjaga markas.
+3. **Multiplayer LAN (Wi-Fi Lokal — 2v2 / 1v1)**
    - Aktifkan `permissions/internet=true` di `export_presets.cfg`.
    - Tambahkan `ENetMultiplayerPeer` + UDP LAN broadcast discovery agar HP kedua bisa langsung melihat room di Lobi dan mengisi slot `is_ai = false` pada `LobbyMenu.gd`.
    - Sinkronisasi posisi unit, peti, *stacking pad*, proyektil, dan HP markas (host-authoritative).
-3. **Mode Tambahan & Progresi**
-   - Membuka mode **Battle Royale** atau **Ranked** di menu Beranda (`LobbyMenu.gd`).
-4. **Persiapan Rilis Google Play Store**
+4. **Mode Tambahan, Sistem XP & Progresi**
+   - Sistem XP / Level pemain (termasuk penalti XP saat tenggelam/kalah) serta membuka mode **Battle Royale**, **Ranked**, dan **Turnamen** di menu Beranda (`LobbyMenu.gd`).
+5. **Persiapan Rilis Google Play Store**
    - Tambah job build `.aab` signed di `.github/workflows/build-apk.yml` (menggunakan keystore rilis).
    - Siapkan aset *Store Listing* (feature graphic 1024×500 & screenshot gameplay).
 
