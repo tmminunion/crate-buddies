@@ -61,7 +61,12 @@ jobs:
       - name: Compute Version Metadata
         id: meta
         run: |
-          VER_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          TOTAL_STEPS=$(( 1000 + GITHUB_RUN_NUMBER ))
+          CALC_MAJOR=$(( TOTAL_STEPS / 1000 ))
+          REM_MAJOR=$(( TOTAL_STEPS % 1000 ))
+          CALC_MINOR=$(( REM_MAJOR / 100 ))
+          CALC_PATCH=$(( REM_MAJOR % 100 ))
+          VER_NAME="${CALC_MAJOR}.${CALC_MINOR}.${CALC_PATCH}"
           VER_CODE="${GITHUB_RUN_NUMBER}"
           echo "version_name=${VER_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VER_CODE}" >> "$GITHUB_OUTPUT"
