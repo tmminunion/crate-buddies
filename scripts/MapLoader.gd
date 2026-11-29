@@ -169,10 +169,11 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 	# Pulau BR lebih luas: semua elemen medan ikut diperbesar (jangan buang parameter ke-5 dst.
 	# seperti kedalaman danau), lalu ditambah bukit/punggungan agar tidak datar.
 	var d: Dictionary = raw_def.duplicate(true)
-	var sc: float = 1.35
+	var sc: float = 2.15
 	if d.has("arena"):
 		d["arena"]["half_x"] = float(d["arena"]["half_x"]) * sc
 		d["arena"]["half_z"] = float(d["arena"]["half_z"]) * sc
+		d["arena"]["cell"] = 3.0
 	if d.has("bases"):
 		var nb: Array = []
 		for b in d["bases"]:
@@ -200,7 +201,7 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 	rng.seed = 7741 + int(d["terrain"]["seed"])
 	var placed: int = 0
 	var tries: int = 0
-	while placed < 22 and tries < 400:
+	while placed < 36 and tries < 600:
 		tries += 1
 		var hx: float = rng.randf_range(-0.88, 0.88) * half
 		var hz: float = rng.randf_range(-0.88, 0.88) * half

@@ -22,8 +22,8 @@ const AIR_CHUTE: int = 2   # parasut terbuka
 const AIR_LAND: int = 3    # sudah mendarat
 const PLANE_ALT: float = 96.0
 const PHASE_COUNTS: Dictionary = {"slow": 5, "normal": 4, "fast": 3}
-const WAIT_TIMES: Dictionary = {"slow": 26.0, "normal": 18.0, "fast": 12.0}
-const SHRINK_TIMES: Dictionary = {"slow": 18.0, "normal": 13.0, "fast": 9.0}
+const WAIT_TIMES: Dictionary = {"slow": 36.0, "normal": 26.0, "fast": 18.0}
+const SHRINK_TIMES: Dictionary = {"slow": 24.0, "normal": 18.0, "fast": 12.0}
 
 const SQUAD_COLORS: Array = [
 	Color(0.09, 0.24, 0.62),  # 0 Biru Dongker
@@ -37,10 +37,13 @@ const SQUAD_COLORS: Array = [
 ]
 
 const WEAPON_STATS: Dictionary = {
-	"pistol":  {"name": "PISTOL",  "dmg": 26.0, "cd": 0.28, "spd": 40.0, "range": 25.0, "col": Color(0.24, 0.90, 1.0)},
-	"rifle":   {"name": "RIFLE",   "dmg": 22.0, "cd": 0.14, "spd": 44.0, "range": 28.0, "col": Color(0.18, 0.96, 0.50)},
-	"bazooka": {"name": "BAZOOKA", "dmg": 62.0, "cd": 0.80, "spd": 30.0, "range": 32.0, "col": Color(1.0, 0.50, 0.14)},
-	"heavy":   {"name": "HEAVY",   "dmg": 46.0, "cd": 0.38, "spd": 38.0, "range": 30.0, "col": Color(1.0, 0.82, 0.16)},
+	"smg":     {"name": "MP5 SMG",    "dmg": 18.0, "cd": 0.10, "spd": 46.0, "range": 24.0, "pellets": 1, "col": Color(0.22, 0.88, 1.0)},
+	"ar":      {"name": "M4 AR",      "dmg": 24.0, "cd": 0.15, "spd": 50.0, "range": 32.0, "pellets": 1, "col": Color(0.18, 0.96, 0.50)},
+	"lmg":     {"name": "CHOPPER LMG","dmg": 26.0, "cd": 0.12, "spd": 48.0, "range": 34.0, "pellets": 1, "col": Color(1.0, 0.68, 0.14)},
+	"shotgun": {"name": "BY15 SG",    "dmg": 18.0, "cd": 0.58, "spd": 42.0, "range": 17.0, "pellets": 4, "col": Color(0.96, 0.26, 0.32)},
+	"arctic":  {"name": "ARCTIC .50", "dmg": 92.0, "cd": 0.92, "spd": 74.0, "range": 54.0, "pellets": 1, "col": Color(0.58, 0.94, 1.0)},
+	"bazooka": {"name": "BAZOOKA",    "dmg": 74.0, "cd": 0.95, "spd": 34.0, "range": 36.0, "pellets": 1, "col": Color(1.0, 0.44, 0.12)},
+	"heavy":   {"name": "MINIGUN",    "dmg": 34.0, "cd": 0.18, "spd": 48.0, "range": 34.0, "pellets": 1, "col": Color(1.0, 0.86, 0.18)},
 }
 
 var map_id: String = "island"
@@ -59,6 +62,7 @@ var _bullets: Array = []
 var _loots: Array = []       # {node, chute, beam, pos, ground_y, falling, kind, active}
 var _npcs: Array = []        # {node, pos, hp, max_hp, kind, speed, dmg, cd}
 var _obstacles: Array = []
+var _armories: Array = []    # Daftar titik Weapon Center / Armory tetap
 
 # Zona Badai Acak
 var _total_phases: int = 4
@@ -126,6 +130,7 @@ class BrRadar extends Control:
 	var tgt_r: float = 70.0
 	var dots: Array = []
 	var drop_dots: Array = []
+	var armory_dots: Array = []
 
 	func _init() -> void:
 		custom_minimum_size = Vector2(148, 148)
@@ -139,6 +144,10 @@ class BrRadar extends Control:
 		var sc: float = (r - 6.0) / half_size
 		draw_arc(ctr + cur_c * sc, minf(r - 2.0, cur_r * sc), 0.0, TAU, 48, Color(1.0, 0.28, 0.24, 0.95), 2.2, true)
 		draw_arc(ctr + tgt_c * sc, minf(r - 2.0, tgt_r * sc), 0.0, TAU, 48, Color(0.24, 0.94, 1.0, 0.85), 1.6, true)
+		for ad in armory_dots:
+			var ap: Vector2 = ad * sc
+			if ap.length() <= r - 4.0:
+				draw_rect(Rect2(ctr + ap - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), Color(0.20, 0.96, 1.0))
 		for dd in drop_dots:
 			var rp: Vector2 = dd * sc
 			if rp.length() <= r - 4.0:
@@ -203,7 +212,7 @@ func _build_br_terrain() -> void:
 	# Laut luar + permukaan bukit halus dari Terrain.gd
 	var outer := MeshInstance3D.new()
 	var oplane := PlaneMesh.new()
-	oplane.size = Vector2(720, 720)
+	oplane.size = Vector2(1150, 1150)
 	outer.mesh = oplane
 	outer.position = Vector3(0, -2.6, 0)
 	var omat := StandardMaterial3D.new()
@@ -537,20 +546,81 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 		"fall": 9.0 if sky_h > 60.0 else 7.5,
 	})
 
+func _build_weapon_center(center_p: Vector2, label_txt: String) -> void:
+	var gy: float = _gh(center_p.x, center_p.y)
+	var root := Node3D.new()
+	root.position = Vector3(center_p.x, gy, center_p.y)
+	add_child(root)
+
+	var floor_m := MeshInstance3D.new()
+	var fbm := BoxMesh.new(); fbm.size = Vector3(11.0, 0.35, 11.0)
+	floor_m.mesh = fbm; floor_m.position = Vector3(0, 0.18, 0)
+	var fmat := StandardMaterial3D.new(); fmat.albedo_color = Color(0.16, 0.22, 0.32); fmat.roughness = 0.5
+	floor_m.material_override = fmat
+	root.add_child(floor_m)
+
+	var roof_m := MeshInstance3D.new()
+	var rbm := BoxMesh.new(); rbm.size = Vector3(11.4, 0.45, 11.4)
+	roof_m.mesh = rbm; roof_m.position = Vector3(0, 5.2, 0)
+	var rmat := StandardMaterial3D.new(); rmat.albedo_color = Color(0.10, 0.16, 0.28); rmat.metallic = 0.5
+	roof_m.material_override = rmat
+	root.add_child(roof_m)
+
+	var neon_m := MeshInstance3D.new()
+	var ntor := TorusMesh.new(); ntor.inner_radius = 4.6; ntor.outer_radius = 5.1; ntor.rings = 24
+	neon_m.mesh = ntor; neon_m.position = Vector3(0, 5.55, 0)
+	var nmat := StandardMaterial3D.new()
+	nmat.albedo_color = Color(0.20, 0.94, 1.0); nmat.emission_enabled = true
+	nmat.emission = Color(0.20, 0.94, 1.0); nmat.emission_energy_multiplier = 2.0
+	neon_m.material_override = nmat
+	root.add_child(neon_m)
+
+	var pil_m := CylinderMesh.new(); pil_m.top_radius = 0.32; pil_m.bottom_radius = 0.38; pil_m.height = 5.0
+	for sx in [-4.8, 4.8]:
+		for sz in [-4.8, 4.8]:
+			var pil := MeshInstance3D.new()
+			pil.mesh = pil_m; pil.position = Vector3(sx, 2.6, sz); pil.material_override = fmat
+			root.add_child(pil)
+
+	var lbl := Label3D.new()
+	lbl.text = label_txt
+	lbl.position = Vector3(0, 6.8, 0)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.font_size = 52; lbl.outline_size = 8; lbl.modulate = Color(0.24, 0.96, 1.0)
+	root.add_child(lbl)
+
+	# 4 Fix Weapon Crate + Medkit/Shield tertata rapi di dalam Weapon Center!
+	var rack_weps: Array = ["smg", "ar", "lmg", "shotgun", "arctic"]
+	var offsets: Array = [Vector2(-3.0, -2.5), Vector2(3.0, -2.5), Vector2(-3.0, 2.5), Vector2(3.0, 2.5)]
+	for i in range(offsets.size()):
+		var kind: String = String(rack_weps[randi() % rack_weps.size()]) if i < 3 else ("shield" if randf() < 0.5 else "medkit")
+		_spawn_loot_item(center_p + (offsets[i] as Vector2), kind, false)
+	_armories.append(center_p)
+
 func _spawn_loot_field() -> void:
 	_loots.clear()
-	# Di awal hanya medkit & shield di darat — semua senjata turun dari langit dengan parasut!
-	var cnt: int = 16 if loot_level == "low" else (30 if loot_level == "high" else 22)
-	var kinds: Array = ["medkit", "shield"]
+	_armories.clear()
+	# 1. Bangun 7 Fix Weapon Center / Armory (1 Pusat + 6 Wilayah) agar pemain bisa langsung terjun ke Armory!
+	_build_weapon_center(Vector2.ZERO, "ARMORY PUSAT")
+	var arm_names: Array = ["ARMORY UTARA", "ARMORY TIMUR", "ARMORY TENGGARA", "ARMORY SELATAN", "ARMORY BARAT", "ARMORY BUKIT"]
+	var arm_r: float = minf(_arena_half.x, _arena_half.y) * 0.54
+	for i in range(6):
+		var a: float = (float(i) / 6.0) * TAU + 0.25
+		var ap := Vector2(cos(a) * arm_r, sin(a) * arm_r)
+		_build_weapon_center(ap, String(arm_names[i]))
+
+	# 2. Loot medkit, shield & senjata dasar tersebar di seluruh pulau luas
+	var cnt: int = 24 if loot_level == "low" else (46 if loot_level == "high" else 34)
+	var kinds: Array = ["smg", "ar", "shotgun", "medkit", "shield", "medkit"]
 	for _i in range(cnt):
-		var p := Vector2(randf_range(-_arena_half.x + 10.0, _arena_half.x - 10.0), randf_range(-_arena_half.y + 10.0, _arena_half.y - 10.0))
-		if _hits_obstacle(p, 1.5) or _terrain.is_water(p.x, p.y):
+		var p := Vector2(randf_range(-_arena_half.x + 12.0, _arena_half.x - 12.0), randf_range(-_arena_half.y + 12.0, _arena_half.y - 12.0))
+		if _hits_obstacle(p, 1.6) or _terrain.is_water(p.x, p.y):
 			continue
 		_spawn_loot_item(p, String(kinds[randi() % kinds.size()]), false)
 
 func _spawn_sky_supply_drops(is_opening: bool = false) -> void:
-	var drop_cnt: int = (10 if loot_level == "low" else (18 if loot_level == "high" else 14)) if is_opening else 4
-	var kinds: Array = ["pistol", "rifle", "rifle", "heavy", "bazooka"] if is_opening else ["rifle", "heavy", "bazooka", "heavy"]
+	var drop_cnt: int = (12 if loot_level == "low" else (20 if loot_level == "high" else 16)) if is_opening else 4
+	var kinds: Array = ["smg", "ar", "lmg", "shotgun", "arctic", "bazooka", "heavy"] if is_opening else ["arctic", "lmg", "bazooka", "heavy"]
 	for i in range(drop_cnt):
 		var ang: float = (float(i) / float(drop_cnt)) * TAU + randf_range(-0.22, 0.22)
 		var max_rad: float = minf(_arena_half.x, _arena_half.y) * 0.68 if is_opening else maxf(12.0, _tgt_r * 0.72)
@@ -641,6 +711,7 @@ func _spawn_squads() -> void:
 				b.rotation.y = PI   # Hadap +Z agar sesuai dengan atan2(vx, vz) -> SELALU HADAP DEPAN!
 				_apply_team_mats(b, main_col, plate_col, glow_col)
 				root.add_child(b)
+			var gun_nodes: Dictionary = _attach_br_weapons(root)
 			var is_p: bool = (sq == 0 and m == 0)
 			var chute_n := MeshInstance3D.new()
 			var dome_m := SphereMesh.new()
@@ -679,10 +750,11 @@ func _spawn_squads() -> void:
 				"squad": sq,
 				"color": main_col,
 				"is_player": is_p,
-				"hp": 180.0,
-				"max_hp": 180.0,
+				"hp": 220.0,
+				"max_hp": 220.0,
 				"shield": 0.0,
 				"weapon": "none",
+				"guns": gun_nodes,
 				"fire_cd": 0.0,
 				"dash_cd": 0.0,
 				"flank_ang": float(m) * 1.57 + randf_range(-0.4, 0.4),
@@ -729,39 +801,112 @@ func _apply_team_mats(node: Node, tcol: Color, pcol: Color, gcol: Color) -> void
 	for ch in node.get_children():
 		_apply_team_mats(ch, tcol, pcol, gcol)
 
+func _mk_gun_mat(col: Color, emit_e: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col; m.roughness = 0.35; m.metallic = 0.65
+	if emit_e > 0.0:
+		m.emission_enabled = true; m.emission = col; m.emission_energy_multiplier = emit_e
+	return m
+
+func _attach_br_weapons(root: Node3D) -> Dictionary:
+	# 7 Model Senjata 3D terlihat jelas di tangan karakter (SMG, AR, LMG, Shotgun, Arctic .50, Bazooka, Heavy)!
+	var holder := Node3D.new()
+	holder.position = Vector3(0.56, 1.05, 0.38)
+	root.add_child(holder)
+	var dark := _mk_gun_mat(Color(0.14, 0.16, 0.22))
+	var guns: Dictionary = {}
+
+	# 1. SMG (pendek, lincah, aksen cyan)
+	var n_smg := Node3D.new()
+	var m1 := MeshInstance3D.new(); var b1 := BoxMesh.new(); b1.size = Vector3(0.18, 0.22, 0.78); m1.mesh = b1; m1.position = Vector3(0, 0, 0.20); m1.material_override = dark; n_smg.add_child(m1)
+	var m1g := MeshInstance3D.new(); var b1g := BoxMesh.new(); b1g.size = Vector3(0.20, 0.08, 0.42); m1g.mesh = b1g; m1g.position = Vector3(0, 0.08, 0.24); m1g.material_override = _mk_gun_mat(Color(0.22, 0.88, 1.0), 1.8); n_smg.add_child(m1g)
+	n_smg.visible = false; holder.add_child(n_smg); guns["smg"] = n_smg
+
+	# 2. AR (laras menengah, aksen hijau)
+	var n_ar := Node3D.new()
+	var m2 := MeshInstance3D.new(); var b2 := BoxMesh.new(); b2.size = Vector3(0.18, 0.24, 1.18); m2.mesh = b2; m2.position = Vector3(0, 0, 0.34); m2.material_override = dark; n_ar.add_child(m2)
+	var m2g := MeshInstance3D.new(); var b2g := BoxMesh.new(); b2g.size = Vector3(0.21, 0.09, 0.68); m2g.mesh = b2g; m2g.position = Vector3(0, 0.09, 0.42); m2g.material_override = _mk_gun_mat(Color(0.18, 0.96, 0.50), 1.8); n_ar.add_child(m2g)
+	n_ar.visible = false; holder.add_child(n_ar); guns["ar"] = n_ar
+
+	# 3. LMG (bodi tebal + drum magazine amber!)
+	var n_lmg := Node3D.new()
+	var m3 := MeshInstance3D.new(); var b3 := BoxMesh.new(); b3.size = Vector3(0.28, 0.30, 1.32); m3.mesh = b3; m3.position = Vector3(0, 0, 0.38); m3.material_override = dark; n_lmg.add_child(m3)
+	var m3d := MeshInstance3D.new(); var c3 := CylinderMesh.new(); c3.top_radius = 0.24; c3.bottom_radius = 0.24; c3.height = 0.26; m3d.mesh = c3; m3d.position = Vector3(0, -0.20, 0.32); m3d.material_override = _mk_gun_mat(Color(1.0, 0.68, 0.14), 1.6); n_lmg.add_child(m3d)
+	n_lmg.visible = false; holder.add_child(n_lmg); guns["lmg"] = n_lmg
+
+	# 4. SHOTGUN (laras lebar ganda merah)
+	var n_sg := Node3D.new()
+	var m4 := MeshInstance3D.new(); var b4 := BoxMesh.new(); b4.size = Vector3(0.24, 0.24, 1.05); m4.mesh = b4; m4.position = Vector3(0, 0, 0.28); m4.material_override = dark; n_sg.add_child(m4)
+	var m4g := MeshInstance3D.new(); var b4g := BoxMesh.new(); b4g.size = Vector3(0.28, 0.14, 0.42); m4g.mesh = b4g; m4g.position = Vector3(0, -0.02, 0.48); m4g.material_override = _mk_gun_mat(Color(0.96, 0.26, 0.32), 1.8); n_sg.add_child(m4g)
+	n_sg.visible = false; holder.add_child(n_sg); guns["shotgun"] = n_sg
+
+	# 5. ARCTIC .50 SNIPER (laras super panjang + scope es biru!)
+	var n_arc := Node3D.new()
+	var m5 := MeshInstance3D.new(); var b5 := BoxMesh.new(); b5.size = Vector3(0.16, 0.20, 1.85); m5.mesh = b5; m5.position = Vector3(0, 0.02, 0.62); m5.material_override = dark; n_arc.add_child(m5)
+	var m5s := MeshInstance3D.new(); var c5 := CylinderMesh.new(); c5.top_radius = 0.10; c5.bottom_radius = 0.10; c5.height = 0.65; m5s.mesh = c5; m5s.rotation.x = PI * 0.5; m5s.position = Vector3(0, 0.22, 0.35); m5s.material_override = _mk_gun_mat(Color(0.58, 0.94, 1.0), 2.0); n_arc.add_child(m5s)
+	n_arc.visible = false; holder.add_child(n_arc); guns["arctic"] = n_arc
+
+	# 6. BAZOOKA (tabung roket besar di bahu)
+	var n_baz := Node3D.new()
+	var m6 := MeshInstance3D.new(); var c6 := CylinderMesh.new(); c6.top_radius = 0.20; c6.bottom_radius = 0.22; c6.height = 1.55; m6.mesh = c6; m6.rotation.x = PI * 0.5; m6.position = Vector3(0.06, 0.22, 0.30); m6.material_override = dark; n_baz.add_child(m6)
+	var m6t := MeshInstance3D.new(); var c6t := CylinderMesh.new(); c6t.top_radius = 0.25; c6t.bottom_radius = 0.25; c6t.height = 0.26; m6t.mesh = c6t; m6t.rotation.x = PI * 0.5; m6t.position = Vector3(0.06, 0.22, 1.02); m6t.material_override = _mk_gun_mat(Color(1.0, 0.44, 0.12), 2.0); n_baz.add_child(m6t)
+	n_baz.visible = false; holder.add_child(n_baz); guns["bazooka"] = n_baz
+
+	# 7. HEAVY MINIGUN (tabung gatling emas)
+	var n_hvy := Node3D.new()
+	var m7 := MeshInstance3D.new(); var c7 := CylinderMesh.new(); c7.top_radius = 0.22; c7.bottom_radius = 0.24; c7.height = 1.35; m7.mesh = c7; m7.rotation.x = PI * 0.5; m7.position = Vector3(0.04, -0.02, 0.42); m7.material_override = _mk_gun_mat(Color(1.0, 0.86, 0.18), 1.5); n_hvy.add_child(m7)
+	n_hvy.visible = false; holder.add_child(n_hvy); guns["heavy"] = n_hvy
+
+	return guns
+
+func _sync_unit_gun(u: Dictionary) -> void:
+	var guns: Dictionary = u.get("guns", {})
+	var cur: String = String(u.get("weapon", "none"))
+	for k in guns.keys():
+		var gn: Node3D = guns[k]
+		if gn != null and is_instance_valid(gn):
+			gn.visible = (String(k) == cur)
+
 func _setup_camera() -> void:
 	_cam = Camera3D.new()
 	_cam.fov = 46.0
-	_cam.far = 450.0
+	_cam.far = 680.0
 	add_child(_cam)
 	_cam.current = true
 
 func _spawn_bullet(pos: Vector3, dir: Vector3, w_key: String, owner_sq: int, from_player: bool) -> void:
 	var ws: Dictionary = WEAPON_STATS[w_key]
-	var mi := MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.34 if w_key == "bazooka" else 0.24
-	sph.height = sph.radius * 2.0
-	mi.mesh = sph
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = ws["col"]
-	mat.emission_enabled = true
-	mat.emission = ws["col"]
-	mat.emission_energy_multiplier = 2.0
-	mi.material_override = mat
-	mi.position = pos
-	add_child(mi)
-	_bullets.append({
-		"node": mi,
-		"pos": pos,
-		"dir": dir.normalized(),
-		"spd": float(ws["spd"]),
-		"dmg": float(ws["dmg"]),
-		"splash": 4.4 if w_key == "bazooka" else 0.0,
-		"squad": owner_sq,
-		"from_p": from_player,
-		"life": 1.4,
-	})
+	var pellets: int = int(ws.get("pellets", 1))
+	var base_dir: Vector3 = dir.normalized()
+	for pi in range(pellets):
+		var sdir: Vector3 = base_dir
+		if pellets > 1:
+			var ang: float = (float(pi) - float(pellets - 1) * 0.5) * 0.13
+			sdir = base_dir.rotated(Vector3.UP, ang)
+		var mi := MeshInstance3D.new()
+		var sph := SphereMesh.new()
+		sph.radius = 0.36 if w_key == "bazooka" else (0.18 if w_key == "smg" or w_key == "shotgun" else 0.25)
+		sph.height = sph.radius * 2.0
+		mi.mesh = sph
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = ws["col"]
+		mat.emission_enabled = true
+		mat.emission = ws["col"]
+		mat.emission_energy_multiplier = 2.2
+		mi.material_override = mat
+		mi.position = pos
+		add_child(mi)
+		_bullets.append({
+			"node": mi,
+			"pos": pos,
+			"dir": sdir,
+			"spd": float(ws["spd"]),
+			"dmg": float(ws["dmg"]),
+			"splash": 5.0 if w_key == "bazooka" else 0.0,
+			"squad": owner_sq,
+			"from_p": from_player,
+			"life": 1.6 if w_key == "arctic" else (0.55 if w_key == "shotgun" else 1.4),
+		})
 
 func _damage_unit(u: Dictionary, amount: float, attacker_from_player: bool = false) -> void:
 	if not bool(u["alive"]):
@@ -1021,7 +1166,7 @@ func _process(delta: float) -> void:
 					# Menghindar dari musuh bersenjata sambil menunggu peti turun
 					var away_e: Vector3 = _flat_dir(nearest_e["pos"], pos)
 					move_dir = away_e
-			elif move_dir == Vector3.ZERO and w_key == "pistol" and (not is_ally or _squad_order == "attack"):
+			elif move_dir == Vector3.ZERO and w_key == "smg" and (not is_ally or _squad_order == "attack"):
 				var loot_p2: Vector3 = _find_nearest_loot(pos, 28.0, false, false)
 				if loot_p2 != Vector3.ZERO:
 					move_dir = _flat_dir(pos, loot_p2)
@@ -1115,8 +1260,9 @@ func _process(delta: float) -> void:
 				elif k == "shield" and float(u["shield"]) < 90.0:
 					u["shield"] = 100.0
 					taken = true
-				elif WEAPON_STATS.has(k) and (bool(u["is_player"]) or String(u["weapon"]) == "none" or String(u["weapon"]) == "pistol" or bool(lt["is_drop"])):
+				elif WEAPON_STATS.has(k) and (bool(u["is_player"]) or String(u["weapon"]) == "none" or String(u["weapon"]) == "smg" or bool(lt["is_drop"])):
 					u["weapon"] = k
+					_sync_unit_gun(u)
 					taken = true
 				if taken:
 					lt["active"] = false
@@ -1253,6 +1399,7 @@ func _process(delta: float) -> void:
 		_radar.tgt_r = _tgt_r
 		_radar.dots = radar_dots
 		_radar.drop_dots = drop_dots
+		_radar.armory_dots = _armories
 		_radar.queue_redraw()
 
 # ------------------------------------------------------------------ fase terjun (pesawat + parasut)
@@ -1645,7 +1792,7 @@ func _build_hud() -> void:
 	var pill_l := PanelContainer.new()
 	pill_l.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.88), 16, Color(0.22, 0.88, 1.0), 2))
 	top.add_child(pill_l)
-	_stats_lbl = _hud_lbl("HP: 180 · SHIELD: 0 · TANGAN KOSONG", 16, Color(0.96, 0.98, 1.0))
+	_stats_lbl = _hud_lbl("HP: 220 · SHIELD: 0 · TANGAN KOSONG", 16, Color(0.96, 0.98, 1.0))
 	_stats_lbl.custom_minimum_size = Vector2(260, 0)
 	pill_l.add_child(_stats_lbl)
 
