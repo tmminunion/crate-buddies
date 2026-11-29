@@ -1,6 +1,14 @@
 extends Node3D
 
 const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
+const MapLoader = preload("res://scripts/MapLoader.gd")
+const BALL_TEX: Texture2D = preload("res://assets/arenas/soccer_ball.png")
+const PITCH_TEX: Dictionary = {
+	"island": preload("res://assets/arenas/pitch_island.png"),
+	"canyon": preload("res://assets/arenas/pitch_canyon.png"),
+	"factory": preload("res://assets/arenas/pitch_factory.png"),
+	"arctic": preload("res://assets/arenas/pitch_arctic.png"),
+}
 # Mode CUP BALL 5v5 FUTSAL (Sepak Bola Futsal Arcade + AI Dinamis + Ganti Pemain + Fisika Tendang Sentuh).
 # Formasi 5v5: 1 Kiper, 1 Anchor (Bek), 2 Flank (Sayap Kiri/Kanan), 1 Pivot/Striker.
 
@@ -53,6 +61,7 @@ var _players: Array = []     # {node, home, pos, vel, yaw, team, role, is_player
 var _active_player_idx: int = 0
 var _last_switched_idx: int = -1
 var _switch_cycle_t: float = 0.0
+var _auto_switch_cd: float = 0.0
 var _switch_key_held: bool = false
 var _active_ring: MeshInstance3D = null
 var _active_arrow: MeshInstance3D = null
@@ -73,6 +82,8 @@ var _last_move_in: Vector2 = Vector2.ZERO
 # HUD
 var _canvas: CanvasLayer
 var _score_lbl: Label
+var _score_a_lbl: Label
+var _score_b_lbl: Label
 var _timer_lbl: Label
 var _round_lbl: Label
 var _banner_lbl: Label
@@ -160,39 +171,80 @@ func _switch_to_best_teammate() -> void:
 		pick_idx = int(candidates[1]["idx"])
 	_last_switched_idx = _active_player_idx
 	_switch_cycle_t = 1.4
+	_auto_switch_cd = 1.5
 	_set_active_player(pick_idx, true)
 
+
+func _auto_switch_closest_to_ball() -> void:
+	if _players.is_empty() or _auto_switch_cd > 0.0:
+		return
+	var act: Dictionary = _get_active_player()
+	if act.is_empty():
+		return
+	var b_xz := Vector3(_ball_pos.x, 0.0, _ball_pos.z)
+	var act_d: float = (act["pos"] as Vector3).distance_to(b_xz)
+	# Jangan pindahkan kontrol jika pemain aktif sudah dekat/menggiring bola
+	if act_d <= 3.0:
+		return
+	var best_idx: int = _active_player_idx
+	var best_d: float = act_d
+	for i in range(_players.size()):
+		var p: Dictionary = _players[i]
+		if int(p["team"]) != 0 or i == _active_player_idx:
+			continue
+		if String(p["role"]) == "gk" and _ball_pos.x > -14.0:
+			continue
+		var d: float = (p["pos"] as Vector3).distance_to(b_xz)
+		if d < best_d:
+			best_d = d
+			best_idx = i
+	if best_idx != _active_player_idx and best_d + 2.4 < act_d:
+		_auto_switch_cd = 0.45
+		_set_active_player(best_idx, false)
+
 func _build_stadium() -> void:
-	var turf_col: Color = PITCH_THEMES.get(map_id, PITCH_THEMES["island"])
-	# Lantai dasar stadion luar
+	var mdef: Dictionary = MapLoader.load_map(map_id)
+	var outer_cols: Dictionary = {
+		"island": Color(0.14, 0.36, 0.52),
+		"canyon": Color(0.32, 0.18, 0.12),
+		"factory": Color(0.07, 0.09, 0.14),
+		"arctic": Color(0.16, 0.28, 0.42),
+	}
+	# Atmosfer & pencahayaan khas tiap arena
+	var env_d: Dictionary = mdef.get("environment", {})
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = MapLoader.color(env_d.get("sky_top", [0.14, 0.28, 0.55]))
+	sky_mat.sky_horizon_color = MapLoader.color(env_d.get("sky_hor", [0.48, 0.68, 0.88]))
+	sky_mat.ground_bottom_color = sky_mat.sky_top_color.darkened(0.5)
+	var sky := Sky.new(); sky.sky_material = sky_mat
+	var env := Environment.new(); env.background_mode = Environment.BG_SKY; env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.65
+	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
+
+	# Lantai dasar stadion luar sesuai gaya arena
 	var outer := MeshInstance3D.new()
 	var om := BoxMesh.new()
-	om.size = Vector3(HALF_X * 2.0 + 54.0, 0.6, HALF_Z * 2.0 + 48.0)
+	om.size = Vector3(HALF_X * 2.0 + 58.0, 0.6, HALF_Z * 2.0 + 52.0)
 	outer.mesh = om
 	outer.position = Vector3(0, -0.45, 0)
 	var omat := StandardMaterial3D.new()
-	omat.albedo_color = Color(0.10, 0.13, 0.20)
-	omat.roughness = 0.90
+	omat.albedo_color = outer_cols.get(map_id, Color(0.10, 0.13, 0.20))
+	omat.roughness = 0.86
 	outer.material_override = omat
 	add_child(outer)
 
-	# Lapangan rumput bergaris-garis (striped mowed turf ala stadion profesional)
-	var stripe_cnt: int = 12
-	var stripe_w: float = (HALF_X * 2.0 + 2.0) / float(stripe_cnt)
-	var mat_a := StandardMaterial3D.new()
-	mat_a.albedo_color = turf_col
-	mat_a.roughness = 0.84
-	var mat_b := StandardMaterial3D.new()
-	mat_b.albedo_color = turf_col.lightened(0.08)
-	mat_b.roughness = 0.84
-	for i in range(stripe_cnt):
-		var st_mi := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(stripe_w + 0.04, 0.36, HALF_Z * 2.0 + 2.0)
-		st_mi.mesh = sm
-		st_mi.position = Vector3(-(HALF_X + 1.0) + (float(i) + 0.5) * stripe_w, -0.18, 0.0)
-		st_mi.material_override = mat_a if (i % 2 == 0) else mat_b
-		add_child(st_mi)
+	# Lapangan Street Football bertekstur gambar khusus per arena
+	var pitch_mi := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(HALF_X * 2.0 + 2.0, HALF_Z * 2.0 + 2.0)
+	pitch_mi.mesh = pm
+	pitch_mi.position = Vector3(0, 0.01, 0)
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_texture = PITCH_TEX.get(map_id, PITCH_TEX["island"])
+	pmat.roughness = 0.72 if map_id != "arctic" else 0.28
+	pmat.metallic = 0.12 if map_id == "factory" else 0.0
+	pitch_mi.material_override = pmat
+	add_child(pitch_mi)
 
 	# Garis lapangan putih (tepi, tengah, lingkaran tengah, kotak penalti)
 	var line_mat := StandardMaterial3D.new()
@@ -427,11 +479,9 @@ func _build_ball() -> void:
 	sph.rings = 14
 	mi.mesh = sph
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.86, 0.18)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.72, 0.10)
-	mat.emission_energy_multiplier = 0.95
-	mat.roughness = 0.25
+	mat.albedo_texture = BALL_TEX
+	mat.albedo_color = Color(1.0, 1.0, 1.0)
+	mat.roughness = 0.30
 	mi.material_override = mat
 	_ball_node.add_child(mi)
 
@@ -778,6 +828,9 @@ func _process(delta: float) -> void:
 		move_in = move_in.normalized()
 	_last_move_in = move_in
 
+	_auto_switch_cd = maxf(0.0, _auto_switch_cd - delta)
+	_auto_switch_closest_to_ball()
+
 	# Keyboard Ganti Pemain (TAB atau Q)
 	var sw_down: bool = Input.is_key_pressed(KEY_TAB) or Input.is_key_pressed(KEY_Q)
 	if sw_down and not _switch_key_held:
@@ -1056,11 +1109,14 @@ func _finish_match() -> void:
 	_end_overlay.visible = true
 
 func _update_hud() -> void:
-	_score_lbl.text = "KAMU  %d  -  %d  LAWAN" % [_score_a, _score_b]
+	if _score_a_lbl != null:
+		_score_a_lbl.text = "%02d" % _score_a
+	if _score_b_lbl != null:
+		_score_b_lbl.text = "%02d" % _score_b
 	var mins: int = int(_time_left) / 60
 	var secs: int = int(_time_left) % 60
 	_timer_lbl.text = "%02d:%02d" % [mins, secs]
-	_round_lbl.text = String(ROUND_NAMES[cup_round]) if is_tournament else "FUTSAL 5v5"
+	_round_lbl.text = String(ROUND_NAMES[cup_round]) if is_tournament else "STREET 5v5"
 
 func _make_box(bg: Color, r: int, border: Color = Color(0.05, 0.08, 0.14), bw: int = 4) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -1089,38 +1145,65 @@ func _build_hud() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_PASS
 	_canvas.add_child(root)
 
-	var top := HBoxContainer.new()
-	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.offset_left = 18
-	top.offset_right = -18
-	top.offset_top = 14
-	top.offset_bottom = 66
-	top.add_theme_constant_override("separation", 12)
-	root.add_child(top)
-
+	# Papan Skor Digital LED di Tengah Atas
 	var board := PanelContainer.new()
-	board.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.90), 18, Color(1.0, 0.80, 0.14), 3))
-	top.add_child(board)
-	var bh := HBoxContainer.new()
-	bh.add_theme_constant_override("separation", 18)
-	board.add_child(bh)
-	_round_lbl = _hud_lbl("PEREMPAT FINAL", 16, Color(0.22, 0.92, 1.0))
-	_score_lbl = _hud_lbl("KAMU  0  -  0  LAWAN", 24, Color(1.0, 0.86, 0.16))
-	_timer_lbl = _hud_lbl("02:00", 22, Color(0.96, 0.98, 1.0))
-	for lb in [_round_lbl, _score_lbl, _timer_lbl]:
-		bh.add_child(lb)
+	board.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	board.offset_left = -230
+	board.offset_right = 230
+	board.offset_top = 10
+	board.offset_bottom = 68
+	var b_style := _make_box(Color(0.04, 0.06, 0.12, 0.94), 16, Color(0.20, 0.88, 1.0), 2)
+	b_style.content_margin_left = 14
+	b_style.content_margin_right = 14
+	b_style.content_margin_top = 4
+	b_style.content_margin_bottom = 4
+	board.add_theme_stylebox_override("panel", b_style)
+	root.add_child(board)
 
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(sp)
+	var bh := HBoxContainer.new()
+	bh.alignment = BoxContainer.ALIGNMENT_CENTER
+	bh.add_theme_constant_override("separation", 12)
+	board.add_child(bh)
+
+	var tag_a := _hud_lbl("KAMU", 13, Color(0.38, 0.78, 1.0))
+	var box_a := PanelContainer.new()
+	var sba := _make_box(Color(0.08, 0.24, 0.56), 10, Color(0.30, 0.75, 1.0), 2)
+	sba.content_margin_left = 10; sba.content_margin_right = 10
+	box_a.add_theme_stylebox_override("panel", sba)
+	_score_a_lbl = _hud_lbl("00", 26, Color(1.0, 0.96, 0.70))
+	box_a.add_child(_score_a_lbl)
+
+	var mid_v := VBoxContainer.new()
+	mid_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	mid_v.add_theme_constant_override("separation", 0)
+	_timer_lbl = _hud_lbl("02:00", 20, Color(0.96, 0.98, 1.0))
+	_round_lbl = _hud_lbl("STREET 5v5", 10, Color(0.24, 0.94, 1.0))
+	mid_v.add_child(_timer_lbl)
+	mid_v.add_child(_round_lbl)
+
+	var box_b := PanelContainer.new()
+	var sbb := _make_box(Color(0.52, 0.10, 0.14), 10, Color(1.0, 0.36, 0.34), 2)
+	sbb.content_margin_left = 10; sbb.content_margin_right = 10
+	box_b.add_theme_stylebox_override("panel", sbb)
+	_score_b_lbl = _hud_lbl("00", 26, Color(1.0, 0.96, 0.70))
+	box_b.add_child(_score_b_lbl)
+	var tag_b := _hud_lbl("LAWAN", 13, Color(1.0, 0.45, 0.42))
+
+	for w in [tag_a, box_a, mid_v, box_b, tag_b]:
+		bh.add_child(w)
+
 	var exit_btn := Button.new()
 	exit_btn.text = "◀ Lobi"
 	exit_btn.focus_mode = Control.FOCUS_NONE
-	exit_btn.custom_minimum_size = Vector2(114, 46)
-	exit_btn.add_theme_font_size_override("font_size", 18)
-	exit_btn.add_theme_stylebox_override("normal", _make_box(Color(0.24, 0.30, 0.44, 0.92), 18))
+	exit_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	exit_btn.offset_left = -126
+	exit_btn.offset_right = -16
+	exit_btn.offset_top = 12
+	exit_btn.offset_bottom = 58
+	exit_btn.add_theme_font_size_override("font_size", 17)
+	exit_btn.add_theme_stylebox_override("normal", _make_box(Color(0.24, 0.30, 0.44, 0.92), 16))
 	exit_btn.pressed.connect(func(): exit_requested.emit())
-	top.add_child(exit_btn)
+	root.add_child(exit_btn)
 
 	_banner_lbl = _hud_lbl("", 28, Color(1.0, 0.86, 0.18))
 	_banner_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
