@@ -6,18 +6,25 @@ const StackingPadScript = preload("res://scripts/StackingPad.gd")
 const TouchControlsScript = preload("res://scripts/TouchControls.gd")
 const SfxScript = preload("res://scripts/Sfx.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
+const TerrainScript = preload("res://scripts/Terrain.gd")
+const MapLoader = preload("res://scripts/MapLoader.gd")
 const CinematicLensShader = preload("res://shaders/cinematic_lens.gdshader")
 
-var match_time: float = 300.0
+const NUM_TEAMS: int = 4
+const MATCH_SECONDS: float = 600.0
+const MAX_CRATES: int = 40
+
+var match_time: float = MATCH_SECONDS
 var match_over: bool = false
 var match_started: bool = false
 var current_map: String = "island"
 var current_difficulty: String = "normal"
 var player_color_idx: int = 0   # indeks warna tim pemain (lihat TeamColors.gd)
-var enemy_color_idx: int = 1    # warna lawan, otomatis berbeda dari pemain
+var enemy_color_idx: int = 1    # warna tim lawan utama, otomatis berbeda dari pemain
+var team_color_idx: Array = [0, 1, 2, 3]   # warna tiap tim (4 markas)
 
-var blue_base_hp: float = 500.0
-var red_base_hp: float = 500.0
+var base_hp: Array = [500.0, 500.0, 500.0, 500.0]
+var team_alive: Array = [true, true, true, true]
 var blue_order_attack: bool = false
 
 var _crate_timer: float = 2.0
@@ -32,14 +39,25 @@ var _lens_mat: ShaderMaterial
 var _hud: Control
 var _sfx: Node
 var _arena_root: Node3D
+var _terrain_root: Node3D
+var _team_root: Node3D
 var _entities_root: Node3D
 var _flags: Array[Node3D] = []
 
+var _terrain = null          # Terrain.gd (RefCounted) - tanpa tipe statis, hasil panggilan selalu diberi tipe eksplisit
+var _terrain_key: String = ""
+var _map_def: Dictionary = {}               # definisi peta aktif (maps/<id>.json)
+var _water_mat: StandardMaterial3D = null
+var _prop_rng := RandomNumberGenerator.new()
+var _prop_body: StaticBody3D = null
+
 var _active_player: Node3D = null
-var _blue_pad: Node3D = null
-var _red_pad: Node3D = null
+var _bases: Array = [null, null, null, null]
+var _pads: Array = [null, null, null, null]
 var _shake_strength: float = 0.0
 var _menu_orbit_angle: float = 0.0
+var _cam_ground: float = 0.0
+var _cam_snap: bool = true
 
 func _ready() -> void:
 	randomize()
@@ -50,13 +68,18 @@ func _ready() -> void:
 	_setup_environment()
 	_arena_root = Node3D.new()
 	add_child(_arena_root)
+	_terrain_root = Node3D.new()
+	_arena_root.add_child(_terrain_root)
+	_team_root = Node3D.new()
+	_arena_root.add_child(_team_root)
 	_entities_root = Node3D.new()
 	add_child(_entities_root)
 
 	_setup_camera()
 	_setup_cinematic_lens()
 	_setup_hud()
-	_hud.set_team_colors(player_color_idx, enemy_color_idx)
+	_assign_team_colors()
+	_hud.set_team_colors(team_color_idx)
 	_build_arena(current_map)
 
 func _setup_environment() -> void:
@@ -72,39 +95,41 @@ func _setup_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.58, 0.68, 0.80)
-	env.ambient_light_energy = 0.46
+	env.ambient_light_color = Color(0.42, 0.52, 0.68)
+	env.ambient_light_energy = 0.28
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.88
-	env.tonemap_white = 3.2
+	env.tonemap_exposure = 0.84
+	env.tonemap_white = 3.8
 	env.glow_enabled = true
-	env.glow_intensity = 0.20
-	env.glow_bloom = 0.03
-	env.glow_hdr_threshold = 1.45
+	env.glow_intensity = 0.34
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.25
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 0.96
-	env.adjustment_contrast = 1.04
-	env.adjustment_saturation = 1.05
+	env.adjustment_brightness = 0.92
+	env.adjustment_contrast = 1.15
+	env.adjustment_saturation = 1.16
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_density = 0.0075
-	env.fog_sky_affect = 0.35
-	env.fog_light_color = Color(0.72, 0.82, 0.92)
-	env.fog_light_energy = 0.80
+	env.fog_density = 0.0020   # kabut sangat tipis & gelap agar arena tajam, tidak berkabut putih
+	env.fog_sky_affect = 0.30
+	env.fog_light_color = Color(0.36, 0.48, 0.62)
+	env.fog_light_energy = 0.52
 
 	_world_env = WorldEnvironment.new()
 	_world_env.environment = env
 	add_child(_world_env)
 
-	# Warm golden-hour key light with soft, eye-friendly shadows
+	# Dramatic cinematic key light with crisp, deeper shadows
 	_sun = DirectionalLight3D.new()
-	_sun.rotation_degrees = Vector3(-42, 36, 0)
-	_sun.light_energy = 0.82
-	_sun.light_color = Color(1.0, 0.94, 0.84)
+	_sun.rotation_degrees = Vector3(-44, 38, 0)
+	_sun.light_energy = 0.98
+	_sun.light_color = Color(1.0, 0.93, 0.82)
 	_sun.shadow_enabled = true
-	_sun.shadow_opacity = 0.56
-	_sun.shadow_blur = 2.2
+	_sun.shadow_opacity = 0.80
+	_sun.shadow_blur = 1.15
 	_sun.shadow_bias = 0.04
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sun.directional_shadow_max_distance = 70.0
 	add_child(_sun)
 
 	# Cool opposite rim/fill light for sculptural 3D depth without harsh contrast
@@ -129,116 +154,48 @@ func _setup_cinematic_lens() -> void:
 	rect.material = _lens_mat
 	lens_layer.add_child(rect)
 
-func _make_checker_texture(c1: Color, c2: Color, line_col: Color, tile_px: int = 32, add_rivets: bool = false) -> ImageTexture:
-	var sz := tile_px * 2
-	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	for y in range(sz):
-		for x in range(sz):
-			var tx := x / tile_px
-			var ty := y / tile_px
-			var lx := x % tile_px
-			var ly := y % tile_px
-			var col := c1 if ((tx + ty) % 2 == 0) else c2
-			if lx == 0 or ly == 0:
-				col = col.lerp(line_col, 0.35)
-			elif add_rivets and ((lx == 4 or lx == tile_px - 5) and (ly == 4 or ly == tile_px - 5)):
-				col = line_col
-			img.set_pixel(x, y, col)
-	return ImageTexture.create_from_image(img)
-
-func _make_road_texture(base_col: Color, border_col: Color, stripe_col: Color, hazard: bool = false) -> ImageTexture:
-	var sz := 64
-	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
-	for y in range(sz):
-		for x in range(sz):
-			var col := base_col
-			if y < 6 or y >= sz - 6:
-				if hazard:
-					col = stripe_col if (((x + y) / 8) % 2 == 0) else border_col
-				else:
-					col = border_col if ((x / 8) % 2 == 0) else border_col.darkened(0.14)
-			elif y >= 30 and y <= 33 and (x % 16) < 9:
-				col = stripe_col
-			elif ((x + y * 3) % 11) == 0:
-				col = base_col.darkened(0.06)
-			img.set_pixel(x, y, col)
-	return ImageTexture.create_from_image(img)
-
 func _clear_node_children(node: Node) -> void:
 	for child in node.get_children():
 		child.queue_free()
 
+# ------------------------------------------------------------------ warna tim
+func _assign_team_colors() -> void:
+	var others: Array = []
+	for c in range(TeamColors.NAMES.size()):
+		if c != player_color_idx and c != enemy_color_idx:
+			others.append(c)
+	var c2: int = int(others[0]) if others.size() > 0 else 2
+	var c3: int = int(others[1]) if others.size() > 1 else 3
+	team_color_idx = [player_color_idx, enemy_color_idx, c2, c3]
+
+func get_team_palette(team_id: int) -> Dictionary:
+	return TeamColors.palette(int(team_color_idx[clampi(team_id, 0, NUM_TEAMS - 1)]))
+
+# ------------------------------------------------------------------ arena
 func _build_arena(map_key: String) -> void:
-	_clear_node_children(_arena_root)
-	_flags.clear()
+	_map_def = MapLoader.load_map(map_key)
+	_apply_map_environment(_map_def)
+	if _terrain == null or _terrain_key != map_key:
+		_build_terrain(map_key)
+	_build_team_objects()
 
-	var sky_top := Color(0.18, 0.42, 0.72)
-	var sky_hor := Color(0.66, 0.80, 0.90)
-	var sun_col := Color(1.0, 0.94, 0.84)
-	var sun_energy := 0.82
-	var amb_col := Color(0.56, 0.68, 0.82)
-	var amb_energy := 0.46
-	var fill_col := Color(0.62, 0.78, 1.0)
-	var fog_col := Color(0.68, 0.80, 0.90)
-	var grade_tint := Color(1.0, 0.98, 0.94)
-	var g1 := Color(0.22, 0.50, 0.25)
-	var g2 := Color(0.18, 0.44, 0.21)
-	var gline := Color(0.11, 0.30, 0.14)
-	var road_base := Color(0.45, 0.40, 0.34)
-	var road_edge := Color(0.34, 0.31, 0.28)
-	var road_stripe := Color(0.66, 0.61, 0.52)
-	var center_col := Color(0.68, 0.54, 0.22)
-	var wall_col := Color(0.36, 0.40, 0.46)
-	var pillar_col := Color(0.46, 0.44, 0.40)
-	var hazard_road := false
-	var rivets := false
-
-	if map_key == "canyon":
-		sky_top = Color(0.56, 0.30, 0.24)
-		sky_hor = Color(0.92, 0.66, 0.44)
-		sun_col = Color(1.0, 0.82, 0.58)
-		sun_energy = 0.80
-		amb_col = Color(0.74, 0.54, 0.46)
-		amb_energy = 0.44
-		fill_col = Color(0.72, 0.62, 0.86)
-		fog_col = Color(0.86, 0.64, 0.46)
-		grade_tint = Color(1.0, 0.94, 0.86)
-		g1 = Color(0.62, 0.37, 0.22)
-		g2 = Color(0.55, 0.32, 0.19)
-		gline = Color(0.40, 0.21, 0.12)
-		road_base = Color(0.42, 0.27, 0.18)
-		road_edge = Color(0.30, 0.18, 0.12)
-		road_stripe = Color(0.68, 0.48, 0.28)
-		center_col = Color(0.70, 0.48, 0.20)
-		wall_col = Color(0.44, 0.24, 0.16)
-		pillar_col = Color(0.54, 0.31, 0.19)
-	elif map_key == "factory":
-		sky_top = Color(0.06, 0.10, 0.17)
-		sky_hor = Color(0.16, 0.24, 0.34)
-		sun_col = Color(0.80, 0.88, 1.0)
-		sun_energy = 0.78
-		amb_col = Color(0.36, 0.46, 0.60)
-		amb_energy = 0.50
-		fill_col = Color(0.96, 0.68, 0.36)
-		fog_col = Color(0.14, 0.20, 0.29)
-		grade_tint = Color(0.92, 0.97, 1.0)
-		g1 = Color(0.20, 0.23, 0.28)
-		g2 = Color(0.17, 0.20, 0.25)
-		gline = Color(0.10, 0.12, 0.16)
-		road_base = Color(0.14, 0.16, 0.20)
-		road_edge = Color(0.10, 0.11, 0.13)
-		road_stripe = Color(0.82, 0.64, 0.14)
-		center_col = Color(0.74, 0.56, 0.14)
-		wall_col = Color(0.16, 0.19, 0.24)
-		pillar_col = Color(0.72, 0.52, 0.14)
-		hazard_road = true
-		rivets = true
+func _apply_map_environment(def: Dictionary) -> void:
+	var ev: Dictionary = def["environment"]
+	var sky_top: Color = MapLoader.color(ev["sky_top"])
+	var sky_hor: Color = MapLoader.color(ev["sky_hor"])
+	var sun_col: Color = MapLoader.color(ev["sun_col"])
+	var sun_energy: float = float(ev["sun_energy"])
+	var amb_col: Color = MapLoader.color(ev["amb_col"])
+	var amb_energy: float = float(ev["amb_energy"])
+	var fill_col: Color = MapLoader.color(ev["fill_col"])
+	var fog_col: Color = MapLoader.color(ev["fog_col"])
+	var grade_tint: Color = MapLoader.color(ev["grade_tint"])
 
 	if _world_env != null and _world_env.environment != null:
 		var env := _world_env.environment
-		env.ambient_light_color = amb_col
-		env.ambient_light_energy = amb_energy
-		env.fog_light_color = fog_col
+		env.ambient_light_color = amb_col.darkened(0.22)
+		env.ambient_light_energy = amb_energy * 0.62
+		env.fog_light_color = fog_col.darkened(0.35)
 		if env.sky != null:
 			var sm := env.sky.sky_material as ProceduralSkyMaterial
 			if sm != null:
@@ -248,295 +205,303 @@ func _build_arena(map_key: String) -> void:
 				sm.ground_bottom_color = sky_top.darkened(0.35)
 	if _sun != null:
 		_sun.light_color = sun_col
-		_sun.light_energy = sun_energy
+		_sun.light_energy = sun_energy * 1.14
 	if _fill_light != null:
 		_fill_light.light_color = fill_col
 	if _lens_mat != null:
 		_lens_mat.set_shader_parameter("grade_tint", grade_tint)
 
-	# Surrounding sea / canyon floor / industrial pit backdrop
+# medan: bukit, danau, jalan berliku, prop, penutup di depan markas, plato tengah
+func _build_terrain(map_key: String) -> void:
+	_clear_node_children(_terrain_root)
+	_terrain = TerrainScript.new()
+	_terrain.build(_map_def)
+	_terrain_key = map_key
+	var pal: Dictionary = _terrain.get_palette()
+
+	# laut / dasar jurang di luar arena
 	var outer := MeshInstance3D.new()
 	var oplane := PlaneMesh.new()
-	oplane.size = Vector2(180, 140)
+	oplane.size = Vector2(700, 700)
 	outer.mesh = oplane
-	outer.position = Vector3(0, -1.6, 0)
+	outer.position = Vector3(0, -3.2, 0)
 	var omat := StandardMaterial3D.new()
-	if map_key == "island":
-		omat.albedo_color = Color(0.08, 0.44, 0.78)
-		omat.roughness = 0.25
-		omat.metallic = 0.15
-	elif map_key == "canyon":
-		omat.albedo_color = Color(0.46, 0.22, 0.12)
-		omat.roughness = 0.95
-	else:
-		omat.albedo_color = Color(0.08, 0.10, 0.14)
-		omat.roughness = 0.8
+	omat.albedo_color = pal["outer"]
+	omat.roughness = 0.9
 	outer.material_override = omat
-	_arena_root.add_child(outer)
+	_terrain_root.add_child(outer)
 
-	# Main ground with crisp procedural tile texture
-	var ground_body := StaticBody3D.new()
-	var gcol := CollisionShape3D.new()
-	var gshape := BoxShape3D.new()
-	gshape.size = Vector3(46, 2.2, 32)
-	gcol.shape = gshape
-	gcol.position = Vector3(0, -1.1, 0)
-	ground_body.add_child(gcol)
+	# permukaan tanah berbukit (low-poly, warna vertex)
+	var ground := MeshInstance3D.new()
+	ground.mesh = _terrain.make_mesh()
+	var gmat := StandardMaterial3D.new()
+	gmat.vertex_color_use_as_albedo = true
+	gmat.vertex_color_is_srgb = true
+	gmat.roughness = 0.92
+	gmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	ground.material_override = gmat
+	_terrain_root.add_child(ground)
 
-	var gmesh := MeshInstance3D.new()
-	var gbox := BoxMesh.new()
-	gbox.size = Vector3(46, 2.2, 32)
-	gmesh.mesh = gbox
-	gmesh.position = Vector3(0, -1.1, 0)
-	var grass_mat := StandardMaterial3D.new()
-	grass_mat.albedo_texture = _make_checker_texture(g1, g2, gline, 32, rivets)
-	grass_mat.uv1_scale = Vector3(14, 10, 1)
-	grass_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	grass_mat.roughness = 0.78 if not rivets else 0.5
-	grass_mat.metallic = 0.25 if rivets else 0.0
-	gmesh.material_override = grass_mat
-	ground_body.add_child(gmesh)
-	_arena_root.add_child(ground_body)
+	# air danau
+	var water := MeshInstance3D.new()
+	var wplane := PlaneMesh.new()
+	wplane.size = Vector2(_terrain.hx * 2.0, _terrain.hz * 2.0)
+	water.mesh = wplane
+	water.position = Vector3(0, _terrain.water_y, 0)
+	_water_mat = StandardMaterial3D.new()
+	var wcol: Color = pal["water"]
+	_water_mat.albedo_color = wcol
+	_water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_water_mat.roughness = 0.12
+	_water_mat.metallic = 0.2
+	_water_mat.emission_enabled = true
+	_water_mat.emission = Color(wcol.r, wcol.g, wcol.b)
+	_water_mat.emission_energy_multiplier = 0.16
+	water.material_override = _water_mat
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_terrain_root.add_child(water)
 
-	# Central textured lane
-	var road := MeshInstance3D.new()
-	var rbox := BoxMesh.new()
-	rbox.size = Vector3(38, 0.08, 6.6)
-	road.mesh = rbox
-	road.position = Vector3(0, 0.04, 0)
-	var road_mat := StandardMaterial3D.new()
-	road_mat.albedo_texture = _make_road_texture(road_base, road_edge, road_stripe, hazard_road)
-	road_mat.uv1_scale = Vector3(10, 1, 1)
-	road_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	road_mat.roughness = 0.72
-	road.material_override = road_mat
-	_arena_root.add_child(road)
+	_build_center_pad(pal)
+	_build_base_covers(pal)
+	_build_props(map_key)
 
-	# Center drop zone platform + glowing target ring
+	# peta mini radar mengikuti kontur asli
+	if _hud != null and _hud.has_method("set_radar_terrain"):
+		var rimg: Image = _terrain.make_radar_image()
+		var rbases: Array = []
+		for rt in range(NUM_TEAMS):
+			rbases.append(base_xz(rt))
+		_hud.set_radar_terrain(ImageTexture.create_from_image(rimg), _terrain.arena_half(), rbases)
+
+func _build_center_pad(pal: Dictionary) -> void:
+	var ch: float = _terrain.center_h
+	var center_col: Color = pal["center"]
 	var center_pad := MeshInstance3D.new()
 	var cbox := CylinderMesh.new()
 	cbox.top_radius = 3.2
 	cbox.bottom_radius = 3.7
 	cbox.height = 0.22
+	cbox.radial_segments = 28
+	cbox.rings = 1
 	center_pad.mesh = cbox
-	center_pad.position = Vector3(0, 0.11, 0)
+	center_pad.position = Vector3(0, ch + 0.11, 0)
 	var cmat := StandardMaterial3D.new()
 	cmat.albedo_color = center_col
 	cmat.roughness = 0.55
 	center_pad.material_override = cmat
-	_arena_root.add_child(center_pad)
+	_terrain_root.add_child(center_pad)
 
 	var center_ring := MeshInstance3D.new()
 	var crt := TorusMesh.new()
 	crt.inner_radius = 2.4
 	crt.outer_radius = 2.75
+	crt.rings = 28
+	crt.ring_segments = 10
 	center_ring.mesh = crt
-	center_ring.position = Vector3(0, 0.24, 0)
+	center_ring.position = Vector3(0, ch + 0.24, 0)
 	var crmat := StandardMaterial3D.new()
 	crmat.albedo_color = Color(1.0, 0.9, 0.25)
 	crmat.emission_enabled = true
 	crmat.emission = Color(1.0, 0.78, 0.12)
 	crmat.emission_energy_multiplier = 0.45
 	center_ring.material_override = crmat
-	_arena_root.add_child(center_ring)
+	_terrain_root.add_child(center_ring)
 
-	# 4 symmetrical tactical cover structures (stylized per map)
-	var pillar_mat := StandardMaterial3D.new()
-	pillar_mat.albedo_color = pillar_col
-	pillar_mat.roughness = 0.6
-	pillar_mat.metallic = 0.25 if map_key == "factory" else 0.0
-
+# 3 blok penutup (karung pasir) di depan tiap markas
+func _build_base_covers(pal: Dictionary) -> void:
+	var rock: Color = pal["rock"]
+	var cover_mat := StandardMaterial3D.new()
+	cover_mat.albedo_color = rock.lightened(0.12)
+	cover_mat.roughness = 0.7
 	var cap_mat := StandardMaterial3D.new()
-	cap_mat.albedo_color = wall_col.lightened(0.15)
+	cap_mat.albedo_color = rock.lightened(0.32)
 	cap_mat.roughness = 0.55
-
-	var cover_positions := [
-		Vector3(-6.0, 0.0, -8.5),
-		Vector3(6.0, 0.0, -8.5),
-		Vector3(-6.0, 0.0, 8.5),
-		Vector3(6.0, 0.0, 8.5),
-	]
-	for cp in cover_positions:
-		var obs := StaticBody3D.new()
-		obs.position = cp
-		var ocol := CollisionShape3D.new()
-		var oshape := BoxShape3D.new()
-		oshape.size = Vector3(2.4, 2.0, 2.4)
-		ocol.shape = oshape
-		ocol.position = Vector3(0, 1.0, 0)
-		obs.add_child(ocol)
-
-		var om := MeshInstance3D.new()
-		var ob := BoxMesh.new()
-		ob.size = Vector3(2.4, 1.7, 2.4)
-		om.mesh = ob
-		om.position = Vector3(0, 0.85, 0)
-		om.material_override = pillar_mat
-		obs.add_child(om)
-
-		var cap := MeshInstance3D.new()
-		var cb := BoxMesh.new()
-		cb.size = Vector3(2.65, 0.28, 2.65)
-		cap.mesh = cb
-		cap.position = Vector3(0, 1.82, 0)
-		cap.material_override = cap_mat
-		obs.add_child(cap)
-		_arena_root.add_child(obs)
-
-	# Perimeter walls + corner watch posts
-	var wall_mat := StandardMaterial3D.new()
-	wall_mat.albedo_color = wall_col
-	wall_mat.roughness = 0.72
-	var borders := [
-		[Vector3(0, 0.65, -15.5), Vector3(45, 1.3, 1.3)],
-		[Vector3(0, 0.65, 15.5), Vector3(45, 1.3, 1.3)],
-		[Vector3(-22.5, 0.65, 0), Vector3(1.3, 1.3, 32)],
-		[Vector3(22.5, 0.65, 0), Vector3(1.3, 1.3, 32)],
-	]
-	for b in borders:
-		var wm := MeshInstance3D.new()
-		var wb := BoxMesh.new()
-		wb.size = b[1]
-		wm.mesh = wb
-		wm.position = b[0]
-		wm.material_override = wall_mat
-		_arena_root.add_child(wm)
-
-	for cx in [-22.5, 22.5]:
-		for cz in [-15.5, 15.5]:
-			var post := MeshInstance3D.new()
-			var pb := BoxMesh.new()
-			pb.size = Vector3(2.1, 2.2, 2.1)
-			post.mesh = pb
-			post.position = Vector3(cx, 1.1, cz)
-			post.material_override = cap_mat
-			_arena_root.add_child(post)
-
-	# Decorative environmental props around arena perimeter
-	_build_map_props(map_key)
-
-	# Fortress Bases & Stacking Pads
-	_create_base_core(0, Vector3(-18.5, 0, 0))
-	_create_base_core(1, Vector3(18.5, 0, 0))
-
-	_blue_pad = Node3D.new()
-	_blue_pad.set_script(StackingPadScript)
-	_blue_pad.team = 0
-	_blue_pad.team_color = get_team_palette(0)["main"]
-	_blue_pad.position = Vector3(-13.5, 0, 0)
-	_arena_root.add_child(_blue_pad)
-
-	_red_pad = Node3D.new()
-	_red_pad.set_script(StackingPadScript)
-	_red_pad.team = 1
-	_red_pad.team_color = get_team_palette(1)["main"]
-	_red_pad.position = Vector3(13.5, 0, 0)
-	_arena_root.add_child(_red_pad)
-
-func _build_map_props(map_key: String) -> void:
-	var prop_spots := [
-		Vector3(-16.0, 0, -13.2), Vector3(-10.5, 0, -13.4), Vector3(0.0, 0, -13.6),
-		Vector3(10.5, 0, -13.4), Vector3(16.0, 0, -13.2),
-		Vector3(-16.0, 0, 13.2), Vector3(-10.5, 0, 13.4), Vector3(0.0, 0, 13.6),
-		Vector3(10.5, 0, 13.4), Vector3(16.0, 0, 13.2),
-	]
-
-	if map_key == "island":
-		var trunk_mat := StandardMaterial3D.new()
-		trunk_mat.albedo_color = Color(0.45, 0.27, 0.14)
-		var leaf_mat := StandardMaterial3D.new()
-		leaf_mat.albedo_color = Color(0.14, 0.62, 0.18)
-		var leaf_hi := StandardMaterial3D.new()
-		leaf_hi.albedo_color = Color(0.24, 0.78, 0.24)
-		for i in range(prop_spots.size()):
-			var p: Vector3 = prop_spots[i]
-			var tree := Node3D.new()
-			tree.position = p
-			var trunk := MeshInstance3D.new()
-			var tm := CylinderMesh.new()
-			tm.top_radius = 0.22
-			tm.bottom_radius = 0.32
-			tm.height = 1.6
-			trunk.mesh = tm
-			trunk.position = Vector3(0, 0.8, 0)
-			trunk.material_override = trunk_mat
-			tree.add_child(trunk)
-
-			var crown := MeshInstance3D.new()
-			var cm := SphereMesh.new()
-			cm.radius = 1.15
-			cm.height = 2.1
-			cm.radial_segments = 8
-			cm.rings = 5
-			crown.mesh = cm
-			crown.position = Vector3(0, 2.2, 0)
-			crown.material_override = leaf_mat if i % 2 == 0 else leaf_hi
-			tree.add_child(crown)
-			_arena_root.add_child(tree)
-	elif map_key == "canyon":
-		var rock_mat := StandardMaterial3D.new()
-		rock_mat.albedo_color = Color(0.62, 0.30, 0.16)
-		var cactus_mat := StandardMaterial3D.new()
-		cactus_mat.albedo_color = Color(0.20, 0.58, 0.26)
-		for i in range(prop_spots.size()):
-			var p: Vector3 = prop_spots[i]
-			if i % 2 == 0:
-				var spire := MeshInstance3D.new()
-				var cm := CylinderMesh.new()
-				cm.top_radius = 0.45
-				cm.bottom_radius = 1.15
-				cm.height = 2.6
-				cm.radial_segments = 7
-				spire.mesh = cm
-				spire.position = p + Vector3(0, 1.3, 0)
-				spire.material_override = rock_mat
-				_arena_root.add_child(spire)
-			else:
-				var cac := MeshInstance3D.new()
-				var ccm := CylinderMesh.new()
-				ccm.top_radius = 0.24
-				ccm.bottom_radius = 0.26
-				ccm.height = 1.9
-				ccm.radial_segments = 8
-				cac.mesh = ccm
-				cac.position = p + Vector3(0, 0.95, 0)
-				cac.material_override = cactus_mat
-				_arena_root.add_child(cac)
-	else:
-		var cont_mat1 := StandardMaterial3D.new()
-		cont_mat1.albedo_color = Color(0.18, 0.44, 0.68)
-		cont_mat1.metallic = 0.45
-		var cont_mat2 := StandardMaterial3D.new()
-		cont_mat2.albedo_color = Color(0.86, 0.48, 0.12)
-		cont_mat2.metallic = 0.45
-		var beacon_mat := StandardMaterial3D.new()
-		beacon_mat.albedo_color = Color(0.0, 0.92, 1.0)
-		beacon_mat.emission_enabled = true
-		beacon_mat.emission = Color(0.0, 0.92, 1.0)
-		beacon_mat.emission_energy_multiplier = 1.1
-		for i in range(prop_spots.size()):
-			var p: Vector3 = prop_spots[i]
-			var box := MeshInstance3D.new()
+	var specs: Array = [Vector2(14.0, -8.0), Vector2(16.5, 0.0), Vector2(14.0, 8.0)]
+	for t in range(NUM_TEAMS):
+		var b: Vector2 = base_xz(t)
+		var d: Vector2 = team_dir(t)
+		var perp := Vector2(-d.y, d.x)
+		var yaw: float = atan2(-d.y, d.x)
+		for spec in specs:
+			var sv: Vector2 = spec
+			var sp: Vector2 = b + d * sv.x + perp * sv.y
+			var gh: float = _terrain.height_at(sp.x, sp.y)
+			var body := StaticBody3D.new()
+			body.position = Vector3(sp.x, gh, sp.y)
+			body.rotation.y = yaw
+			var col := CollisionShape3D.new()
+			var shp := BoxShape3D.new()
+			shp.size = Vector3(1.8, 2.0, 3.8)
+			col.shape = shp
+			col.position = Vector3(0, 1.0, 0)
+			body.add_child(col)
+			var mi := MeshInstance3D.new()
 			var bm := BoxMesh.new()
-			bm.size = Vector3(2.4, 1.5, 1.3)
-			box.mesh = bm
-			box.position = p + Vector3(0, 0.75, 0)
-			box.material_override = cont_mat1 if i % 2 == 0 else cont_mat2
-			_arena_root.add_child(box)
+			bm.size = Vector3(1.6, 1.7, 3.6)
+			mi.mesh = bm
+			mi.position = Vector3(0, 0.85, 0)
+			mi.material_override = cover_mat
+			body.add_child(mi)
+			var cap := MeshInstance3D.new()
+			var cb := BoxMesh.new()
+			cb.size = Vector3(1.9, 0.28, 3.9)
+			cap.mesh = cb
+			cap.position = Vector3(0, 1.82, 0)
+			cap.material_override = cap_mat
+			body.add_child(cap)
+			_terrain_root.add_child(body)
+			_terrain.block_circle(sp.x, sp.y, 1.8)
 
-			var light_cap := MeshInstance3D.new()
-			var lm := CylinderMesh.new()
-			lm.top_radius = 0.2
-			lm.bottom_radius = 0.2
-			lm.height = 0.24
-			light_cap.mesh = lm
-			light_cap.position = p + Vector3(0, 1.62, 0)
-			light_cap.material_override = beacon_mat
-			_arena_root.add_child(light_cap)
+# ------------------------------------------------------------------ prop (MultiMesh = hemat draw call di HP)
+func _cyl_mesh(top: float, bottom: float, height: float, seg: int = 7) -> CylinderMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = top
+	m.bottom_radius = bottom
+	m.height = height
+	m.radial_segments = seg
+	m.rings = 1
+	return m
 
-func _create_base_core(team_id: int, pos: Vector3) -> void:
+func _sph_mesh(radius: float, height: float, seg: int = 8, rings: int = 5) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = radius
+	m.height = height
+	m.radial_segments = seg
+	m.rings = rings
+	return m
+
+func _box_mesh(size: Vector3) -> BoxMesh:
+	var m := BoxMesh.new()
+	m.size = size
+	return m
+
+func _part(mesh: Mesh, off: Vector3, cols: Array, mat: Material) -> Dictionary:
+	return {"mesh": mesh, "off": off, "cols": cols, "mat": mat}
+
+func _scatter_kind(parts: Array, count: int, smin: float, smax: float, coll_r: float, coll_h: float, min_h: float, max_h: float, max_slope: float) -> void:
+	var spots: Array = _terrain.scatter(count, min_h, max_h, max_slope)
+	if spots.is_empty():
+		return
+	var xf_lists: Array = []
+	var col_lists: Array = []
+	for i in range(parts.size()):
+		xf_lists.append([])
+		col_lists.append([])
+	for s in spots:
+		var sp: Vector3 = s
+		var sc: float = _prop_rng.randf_range(smin, smax)
+		var sy: float = sc * _prop_rng.randf_range(0.85, 1.2)
+		var yaw: float = _prop_rng.randf() * TAU
+		var basis := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sy, sc))
+		for i in range(parts.size()):
+			var part: Dictionary = parts[i]
+			var off: Vector3 = part["off"]
+			var xf := Transform3D(basis, sp + basis * off)
+			(xf_lists[i] as Array).append(xf)
+			var cols: Array = part["cols"]
+			(col_lists[i] as Array).append(cols[_prop_rng.randi() % cols.size()])
+		if coll_r > 0.0:
+			var cs := CollisionShape3D.new()
+			var cyl := CylinderShape3D.new()
+			cyl.radius = coll_r * sc
+			cyl.height = coll_h * sy
+			cs.shape = cyl
+			cs.position = Vector3(sp.x, sp.y + coll_h * sy * 0.5, sp.z)
+			_prop_body.add_child(cs)
+			_terrain.block_circle(sp.x, sp.z, coll_r * sc)
+	for i in range(parts.size()):
+		var part2: Dictionary = parts[i]
+		_add_multimesh(part2["mesh"], part2["mat"], xf_lists[i], col_lists[i])
+
+func _add_multimesh(mesh: Mesh, mat: Material, xforms: Array, colors: Array) -> void:
+	if xforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.instance_count = xforms.size()
+	mm.mesh = mesh
+	for i in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, colors[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	_terrain_root.add_child(mmi)
+
+func _build_props(map_key: String) -> void:
+	_prop_rng = RandomNumberGenerator.new()
+	_prop_rng.seed = hash(map_key)
+	_prop_body = StaticBody3D.new()
+	_terrain_root.add_child(_prop_body)
+
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.85
+	var mat_metal := StandardMaterial3D.new()
+	mat_metal.vertex_color_use_as_albedo = true
+	mat_metal.vertex_color_is_srgb = true
+	mat_metal.roughness = 0.5
+	mat_metal.metallic = 0.35
+	var mat_beacon := StandardMaterial3D.new()
+	mat_beacon.albedo_color = Color(0.0, 0.92, 1.0)
+	mat_beacon.emission_enabled = true
+	mat_beacon.emission = Color(0.0, 0.92, 1.0)
+	mat_beacon.emission_energy_multiplier = 1.2
+	var mats: Dictionary = {"base": mat, "metal": mat_metal, "beacon": mat_beacon}
+	var wy: float = _terrain.water_y
+	var prop_defs: Array = _map_def.get("props", [])
+	for pdef in prop_defs:
+		var pd: Dictionary = pdef
+		var parts: Array = []
+		for pt in pd["parts"]:
+			parts.append(_part_from_def(pt, mats))
+		var sc: Array = pd.get("scale", [1.0, 1.0])
+		var cl: Array = pd.get("coll", [0.0, 0.0])
+		var ht: Array = pd.get("height", [0.0, 5.0])
+		var h0: float = wy if String(pd.get("height_ref", "ground")) == "water" else 0.0
+		_scatter_kind(parts, int(pd.get("count", 0)), float(sc[0]), float(sc[1]), float(cl[0]), float(cl[1]),
+			h0 + float(ht[0]), h0 + float(ht[1]), float(pd.get("max_slope", 0.8)))
+
+# satu bagian prop dari JSON -> {mesh, off, cols, mat}
+func _part_from_def(pt: Dictionary, mats: Dictionary) -> Dictionary:
+	var kind: String = String(pt.get("mesh", "sph"))
+	var mesh: Mesh
+	if kind == "cyl":
+		mesh = _cyl_mesh(float(pt["top"]), float(pt["bottom"]), float(pt["h"]), int(pt.get("seg", 7)))
+	elif kind == "box":
+		mesh = _box_mesh(MapLoader.vec3(pt.get("size", [1, 1, 1]), Vector3.ONE))
+	else:
+		mesh = _sph_mesh(float(pt["r"]), float(pt["h"]), int(pt.get("seg", 8)), int(pt.get("rings", 5)))
+	var mat: Material = mats.get(String(pt.get("mat", "base")), mats["base"])
+	return _part(mesh, MapLoader.vec3(pt.get("off", [0, 0, 0])), MapLoader.colors(pt.get("colors", [[1, 1, 1]])), mat)
+
+func _build_team_objects() -> void:
+	_clear_node_children(_team_root)
+	_flags.clear()
+	_bases = [null, null, null, null]
+	_pads = [null, null, null, null]
+	for t in range(NUM_TEAMS):
+		_create_base_core(t)
+		var b: Vector2 = base_xz(t)
+		var d: Vector2 = team_dir(t)
+		var pp: Vector2 = b + d * 5.0
+		var pad := Node3D.new()
+		pad.set_script(StackingPadScript)
+		pad.team = t
+		pad.team_color = get_team_palette(t)["main"]
+		pad.position = Vector3(pp.x, get_ground_height(pp.x, pp.y), pp.y)
+		_team_root.add_child(pad)
+		_pads[t] = pad
+
+func _create_base_core(team_id: int) -> void:
+	var bxz: Vector2 = base_xz(team_id)
+	var dir: Vector2 = team_dir(team_id)
 	var base := Node3D.new()
-	base.position = pos
+	base.position = Vector3(bxz.x, get_ground_height(bxz.x, bxz.y), bxz.y)
+	# sumbu +X lokal menghadap tengah arena
+	base.rotation.y = atan2(-dir.y, dir.x)
 	base.set_meta("team", team_id)
 	base.add_to_group("bases")
 
@@ -592,7 +557,7 @@ func _create_base_core(team_id: int, pos: Vector3) -> void:
 	var cm := BoxMesh.new()
 	cm.size = Vector3(0.45, 1.4, 1.4)
 	crystal.mesh = cm
-	crystal.position = Vector3(1.55 if team_id == 0 else -1.55, 2.4, 0)
+	crystal.position = Vector3(1.55, 2.4, 0)
 	crystal.rotation.x = PI * 0.25
 	crystal.material_override = core_mat
 	base.add_child(crystal)
@@ -603,6 +568,8 @@ func _create_base_core(team_id: int, pos: Vector3) -> void:
 	pm.top_radius = 0.08
 	pm.bottom_radius = 0.1
 	pm.height = 3.2
+	pm.radial_segments = 8
+	pm.rings = 1
 	pole.mesh = pm
 	pole.position = Vector3(0, 5.5, 0)
 	var pole_mat := StandardMaterial3D.new()
@@ -617,7 +584,7 @@ func _create_base_core(team_id: int, pos: Vector3) -> void:
 	var fm := BoxMesh.new()
 	fm.size = Vector3(2.1, 1.15, 0.08)
 	flag.mesh = fm
-	flag.position = Vector3(1.05 if team_id == 0 else -1.05, 0, 0)
+	flag.position = Vector3(1.05, 0, 0)
 	var fmat := StandardMaterial3D.new()
 	fmat.albedo_color = col
 	fmat.emission_enabled = true
@@ -629,21 +596,23 @@ func _create_base_core(team_id: int, pos: Vector3) -> void:
 	_flags.append(flag_pivot)
 
 	var lbl := Label3D.new()
-	lbl.text = "MARKAS " + TeamColors.color_name(player_color_idx if team_id == 0 else enemy_color_idx).to_upper()
+	lbl.text = "MARKAS " + TeamColors.color_name(int(team_color_idx[team_id])).to_upper()
 	lbl.position = Vector3(0, 7.8, 0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 48
 	lbl.outline_size = 10
 	base.add_child(lbl)
 
-	_arena_root.add_child(base)
+	_team_root.add_child(base)
+	_bases[team_id] = base
 
 func _setup_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 44.0
-	_camera.position = Vector3(0, 20.5, 20.5)
-	_camera.look_at(Vector3.ZERO, Vector3.UP)
+	_camera.far = 600.0
+	_camera.position = Vector3(0, 58.0, 78.0)
 	add_child(_camera)
+	_camera.look_at(Vector3(0, 2.0, 0), Vector3.UP)
 
 func _setup_hud() -> void:
 	var canvas := CanvasLayer.new()
@@ -670,39 +639,47 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	if color_idx >= 0:
 		player_color_idx = color_idx
 		enemy_color_idx = enemy_idx if (enemy_idx >= 0 and enemy_idx != color_idx) else TeamColors.enemy_for(color_idx)
+	_assign_team_colors()
 	current_map = map_key
 	current_difficulty = difficulty
-	match_time = 300.0
+	match_time = MATCH_SECONDS
 	match_over = false
 	match_started = true
-	blue_base_hp = 500.0
-	red_base_hp = 500.0
+	base_hp = [500.0, 500.0, 500.0, 500.0]
+	team_alive = [true, true, true, true]
 	blue_order_attack = false
 	_crate_timer = 2.5
 	_crate_spawn_count = 0
 	_active_player = null
+	_cam_snap = true
 
 	_clear_node_children(_entities_root)
 	_build_arena(current_map)
 	_spawn_initial_teams()
-	for i in range(5):
-		_spawn_crate(i == 4)
 
-	_hud.set_team_colors(player_color_idx, enemy_color_idx)
+	# peti awal: tersebar di arena + beberapa dekat tiap markas + 1 Golden Crate di plato tengah
+	for i in range(10):
+		_spawn_crate(false, false)
+	for t in range(NUM_TEAMS):
+		for i in range(3):
+			_spawn_crate_near(t)
+	_spawn_crate(true)
+
+	_hud.set_team_colors(team_color_idx)
 	_hud.set_menu_visible(false)
 	if _sfx != null and _sfx.has_method("set_bgm_active"):
 		_sfx.set_bgm_active(true)
 	play_sfx("build")
-	show_banner("ARENA %s (%s) — GOLDEN CRATE = 2x POWER!" % [map_key.to_upper(), difficulty.to_upper()])
+	show_banner("ARENA %s (%s) — 4 MARKAS! GOLDEN CRATE DI BUKIT TENGAH!" % [map_key.to_upper(), difficulty.to_upper()])
 
 func _spawn_initial_teams() -> void:
-	_active_player = spawn_unit(0, Vector3(-11.0, 0, 2.5), true)
-	spawn_unit(0, Vector3(-11.0, 0, -2.5), false)
-
-	spawn_unit(1, Vector3(11.0, 0, 2.5), false)
-	spawn_unit(1, Vector3(11.0, 0, -2.5), false)
-	if current_difficulty == "hard":
-		spawn_unit(1, Vector3(13.0, 0, 5.0), false)
+	for t in range(NUM_TEAMS):
+		var first := spawn_unit(t, get_spawn_point(t, 0), t == 0)
+		if t == 0:
+			_active_player = first
+		spawn_unit(t, get_spawn_point(t, 1), false)
+		if t != 0 and current_difficulty == "hard":
+			spawn_unit(t, get_spawn_point(t, 2), false)
 
 func spawn_unit(team_id: int, pos: Vector3, player_ctrl: bool) -> Node3D:
 	var unit := CharacterBody3D.new()
@@ -710,34 +687,152 @@ func spawn_unit(team_id: int, pos: Vector3, player_ctrl: bool) -> Node3D:
 	unit.team = team_id
 	unit.is_player_controlled = player_ctrl
 	_entities_root.add_child(unit)
-	unit.global_position = pos
+	unit.global_position = Vector3(pos.x, get_ground_height(pos.x, pos.z), pos.z)
 	return unit
 
-func _spawn_crate(force_golden: bool = false) -> void:
-	if get_tree().get_nodes_in_group("crates").size() >= 12:
-		return
-	_crate_spawn_count += 1
-	var make_golden := force_golden or (_crate_spawn_count % 4 == 0)
+# titik spawn pasukan di depan markas (slot 0/1 di kiri-kanan pad, slot 2 lebih ke depan)
+func get_spawn_point(team_id: int, slot: int = 0) -> Vector3:
+	var b: Vector2 = base_xz(team_id)
+	var d: Vector2 = team_dir(team_id)
+	var perp := Vector2(-d.y, d.x)
+	var fwd: float = 9.0
+	var side: float = 0.0
+	if slot == 0:
+		side = 2.6
+	elif slot == 1:
+		side = -2.6
+	else:
+		fwd = 12.0
+	var p: Vector2 = b + d * fwd + perp * side
+	return Vector3(p.x, get_ground_height(p.x, p.y), p.y)
 
+func _random_crate_point() -> Vector2:
+	for i in range(30):
+		var x: float = randf_range(-_terrain.hx + 9.0, _terrain.hx - 9.0)
+		var z: float = randf_range(-_terrain.hz + 9.0, _terrain.hz - 9.0)
+		if is_free_point(x, z):
+			return Vector2(x, z)
+	return Vector2(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
+
+func _crate_point_near_base(team_id: int) -> Vector2:
+	var b: Vector2 = base_xz(team_id)
+	var d: Vector2 = team_dir(team_id)
+	var perp := Vector2(-d.y, d.x)
+	for i in range(20):
+		var p: Vector2 = b + d * randf_range(9.0, 19.0) + perp * randf_range(-10.0, 10.0)
+		if is_free_point(p.x, p.y):
+			return p
+	return _random_crate_point()
+
+func _spawn_crate_near(team_id: int) -> void:
+	var p: Vector2 = _crate_point_near_base(team_id)
+	_spawn_crate_at(p, false)
+
+func _spawn_crate_at(p: Vector2, golden: bool) -> void:
 	var crate := Node3D.new()
 	crate.set_script(CrateScript)
-	crate.is_golden = make_golden
+	crate.is_golden = golden
 	_entities_root.add_child(crate)
+	crate.global_position = Vector3(p.x, get_ground_height(p.x, p.y) + 14.0, p.y)
+
+func _spawn_crate(force_golden: bool = false, allow_near_base: bool = true) -> void:
+	if get_tree().get_nodes_in_group("crates").size() >= MAX_CRATES:
+		return
+	_crate_spawn_count += 1
+	var make_golden: bool = force_golden or (_crate_spawn_count % 9 == 0)
 
 	if make_golden:
-		crate.global_position = Vector3(randf_range(-2.2, 2.2), 16.0, randf_range(-2.2, 2.2))
+		var gp := Vector2(randf_range(-2.2, 2.2), randf_range(-2.2, 2.2))
+		_spawn_crate_at(gp, true)
 		if match_started and not force_golden:
-			show_banner("GOLDEN CRATE JATUH DI TENGAH ARENA!")
-	else:
-		var rx := randf_range(-10.5, 10.5)
-		var rz := randf_range(-10.0, 10.0)
-		crate.global_position = Vector3(rx, 14.0, rz)
+			show_banner("GOLDEN CRATE JATUH DI BUKIT TENGAH ARENA!")
+		return
 
+	# sebagian peti jatuh dekat markas yang masih hidup agar ekonomi tiap tim tetap jalan
+	if allow_near_base and randf() < 0.4:
+		var alive_teams: Array = []
+		for t in range(NUM_TEAMS):
+			if bool(team_alive[t]):
+				alive_teams.append(t)
+		if not alive_teams.is_empty():
+			var pick: int = int(alive_teams[randi() % alive_teams.size()])
+			_spawn_crate_near(pick)
+			return
+	_spawn_crate_at(_random_crate_point(), false)
+
+# peti tenggelam di danau -> Golden Crate dijatuhkan ulang di tengah
+func on_crate_lost(was_golden: bool) -> void:
+	if was_golden and match_started and not match_over:
+		_spawn_crate(true)
+
+# posisi & arah markas dari definisi peta aktif
+func base_xz(team_id: int) -> Vector2:
+	if _terrain != null:
+		return _terrain.base_xz(team_id)
+	var bl: Array = _map_def.get("bases", [])
+	if team_id >= 0 and team_id < bl.size():
+		return Vector2(float(bl[team_id][0]), float(bl[team_id][1]))
+	return Vector2.ZERO
+
+func team_dir(team_id: int) -> Vector2:
+	return (Vector2.ZERO - base_xz(team_id)).normalized()
+
+# ------------------------------------------------------------------ kueri medan (dipakai Unit, Crate, Projectile, Pad)
+func get_ground_height(x: float, z: float) -> float:
+	if _terrain == null:
+		return 0.0
+	var h: float = _terrain.height_at(x, z)
+	return h
+
+func get_surface_height(x: float, z: float) -> float:
+	if _terrain == null:
+		return 0.0
+	var h: float = _terrain.surface_at(x, z)
+	return h
+
+func is_water_at(x: float, z: float) -> bool:
+	if _terrain == null:
+		return false
+	var w: bool = _terrain.is_water(x, z)
+	return w
+
+func is_walkable(x: float, z: float) -> bool:
+	if _terrain == null:
+		return true
+	var ok: bool = _terrain.is_land(x, z)
+	return ok
+
+func is_free_point(x: float, z: float) -> bool:
+	if _terrain == null:
+		return true
+	var ok: bool = _terrain.is_free_point(x, z)
+	return ok
+
+func is_line_walkable(a: Vector3, b: Vector3) -> bool:
+	if _terrain == null:
+		return true
+	var ok: bool = _terrain.line_walkable(a, b)
+	return ok
+
+func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
+	if _terrain == null:
+		return PackedVector3Array()
+	var p: PackedVector3Array = _terrain.find_path(from, to)
+	return p
+
+func get_arena_half() -> Vector2:
+	if _terrain == null:
+		return Vector2(72.0, 51.0)
+	return _terrain.arena_half()
+
+# ------------------------------------------------------------------ loop
 func _process(delta: float) -> void:
 	_flag_phase += delta * 3.2
 	for i in range(_flags.size()):
 		if is_instance_valid(_flags[i]):
 			_flags[i].rotation.y = sin(_flag_phase + i * 1.4) * 0.24
+	if _water_mat != null:
+		_water_mat.emission_energy_multiplier = 0.16 + 0.05 * sin(_flag_phase * 0.5)
 
 	if _shake_strength > 0.01:
 		_shake_strength = lerpf(_shake_strength, 0.0, 9.0 * delta)
@@ -745,9 +840,9 @@ func _process(delta: float) -> void:
 		_shake_strength = 0.0
 
 	if not match_started:
-		_menu_orbit_angle += delta * 0.25
-		_camera.position = Vector3(sin(_menu_orbit_angle) * 20.0, 17.5, cos(_menu_orbit_angle) * 20.0)
-		_camera.look_at(Vector3.ZERO, Vector3.UP)
+		_menu_orbit_angle += delta * 0.12
+		_camera.position = Vector3(sin(_menu_orbit_angle) * 78.0, 58.0, cos(_menu_orbit_angle) * 78.0)
+		_camera.look_at(Vector3(0, 2.0, 0), Vector3.UP)
 		return
 
 	if match_over:
@@ -755,12 +850,12 @@ func _process(delta: float) -> void:
 
 	match_time = maxf(0.0, match_time - delta)
 	if match_time <= 0.0:
-		_finish_match("MENANG!" if blue_base_hp >= red_base_hp else "KALAH!", blue_base_hp >= red_base_hp)
+		_finish_by_time()
 		return
 
 	_crate_timer -= delta
 	if _crate_timer <= 0.0:
-		_crate_timer = 5.0
+		_crate_timer = 1.7
 		_spawn_crate()
 
 	if _active_player != null and is_instance_valid(_active_player):
@@ -769,9 +864,15 @@ func _process(delta: float) -> void:
 			randf_range(-_shake_strength * 0.6, _shake_strength * 0.6),
 			randf_range(-_shake_strength, _shake_strength)
 		)
-		var target_cam := Vector3(_active_player.global_position.x, 19.2, _active_player.global_position.z + 16.0) + shake_off
-		_camera.position = _camera.position.lerp(target_cam, 6.0 * delta)
-		_camera.look_at(_active_player.global_position + Vector3(0, 0.5, 0), Vector3.UP)
+		var pp := _active_player.global_position
+		_cam_ground = lerpf(_cam_ground, pp.y, minf(1.0, 3.0 * delta))
+		var target_cam := Vector3(pp.x, 21.0 + _cam_ground * 0.7, pp.z + 17.5) + shake_off
+		if _cam_snap:
+			_camera.position = target_cam
+			_cam_snap = false
+		else:
+			_camera.position = _camera.position.lerp(target_cam, 6.0 * delta)
+		_camera.look_at(pp + Vector3(0, 0.5, 0), Vector3.UP)
 
 	var weapon_name := "none"
 	var ammo := 0
@@ -781,10 +882,8 @@ func _process(delta: float) -> void:
 
 	_hud.update_hud(
 		match_time,
-		blue_base_hp,
-		red_base_hp,
-		get_team_unit_count(0),
-		get_team_unit_count(1),
+		base_hp,
+		_unit_counts(),
 		weapon_name,
 		ammo,
 		blue_order_attack
@@ -792,8 +891,17 @@ func _process(delta: float) -> void:
 
 	_radar_timer -= delta
 	if _radar_timer <= 0.0:
-		_radar_timer = 0.033
+		_radar_timer = 0.08
 		_push_radar_snapshot()
+
+func _unit_counts() -> Array:
+	var counts: Array = [0, 0, 0, 0]
+	for u in get_tree().get_nodes_in_group("units"):
+		if is_instance_valid(u) and not u.is_dead:
+			var t: int = u.team
+			if t >= 0 and t < NUM_TEAMS:
+				counts[t] = int(counts[t]) + 1
+	return counts
 
 func _push_radar_snapshot() -> void:
 	var p_pos := Vector2.ZERO
@@ -823,15 +931,13 @@ func _push_radar_snapshot() -> void:
 			})
 	_hud.update_radar(udata, cdata, p_pos, p_face)
 
-func get_team_palette(team_id: int) -> Dictionary:
-	return TeamColors.palette(player_color_idx if team_id == 0 else enemy_color_idx)
-
 func _on_colors_changed(player_idx: int, enemy_idx: int) -> void:
 	player_color_idx = player_idx
 	enemy_color_idx = enemy_idx if enemy_idx != player_idx else TeamColors.enemy_for(player_idx)
-	_hud.set_team_colors(player_color_idx, enemy_color_idx)
+	_assign_team_colors()
+	_hud.set_team_colors(team_color_idx)
 	if not match_started:
-		_build_arena(current_map)  # pratinjau warna markas & pad di latar menu
+		_build_team_objects()  # pratinjau warna markas & pad di latar menu (medan tidak dibangun ulang)
 
 func is_match_active() -> bool:
 	return match_started and not match_over
@@ -878,7 +984,12 @@ func get_joystick_vector() -> Vector2:
 	return Vector2.ZERO
 
 func get_team_pad(team_id: int) -> Node3D:
-	return _blue_pad if team_id == 0 else _red_pad
+	if team_id < 0 or team_id >= NUM_TEAMS:
+		return null
+	var p = _pads[team_id]
+	if p != null and is_instance_valid(p):
+		return p
+	return null
 
 func is_blue_order_attack() -> bool:
 	return blue_order_attack
@@ -890,24 +1001,99 @@ func get_team_unit_count(team_id: int) -> int:
 			count += 1
 	return count
 
+# ------------------------------------------------------------------ markas hancur / kondisi menang
 func damage_base(team_id: int, amount: float) -> void:
 	if match_over or not match_started:
 		return
-	add_camera_shake(0.32)
-	play_sfx("explosion", -2.0)
-	var base_pos := Vector3(-18.5, 5.2, 0) if team_id == 0 else Vector3(18.5, 5.2, 0)
+	if team_id < 0 or team_id >= NUM_TEAMS or not bool(team_alive[team_id]):
+		return
+
+	var bxz: Vector2 = base_xz(team_id)
+	var base_pos := Vector3(bxz.x, get_ground_height(bxz.x, bxz.y) + 5.2, bxz.y)
 	spawn_damage_popup(base_pos, int(roundf(amount)), Color(1.0, 0.55, 0.15))
 
-	if team_id == 0:
-		blue_base_hp -= amount
-		if blue_base_hp <= 0.0:
-			blue_base_hp = 0.0
-			_finish_match("MARKAS HANCUR - KALAH!", false)
-	else:
-		red_base_hp -= amount
-		if red_base_hp <= 0.0:
-			red_base_hp = 0.0
-			_finish_match("KEMENANGAN TIM %s!" % TeamColors.color_name(player_color_idx).to_upper(), true)
+	# getar & suara hanya jika serangan terjadi dekat pemain (map luas, 4 tim)
+	var near_player := true
+	if _active_player != null and is_instance_valid(_active_player):
+		near_player = _active_player.global_position.distance_to(base_pos) < 48.0
+	if near_player:
+		add_camera_shake(0.32)
+		play_sfx("explosion", -2.0)
+
+	base_hp[team_id] = float(base_hp[team_id]) - amount
+	if float(base_hp[team_id]) <= 0.0:
+		_eliminate_team(team_id)
+
+func _eliminate_team(team_id: int) -> void:
+	base_hp[team_id] = 0.0
+	team_alive[team_id] = false
+
+	var base_node = _bases[team_id]
+	if base_node != null and is_instance_valid(base_node):
+		base_node.remove_from_group("bases")
+		_spawn_explosion(base_node.global_position + Vector3(0, 2.5, 0))
+		var tw: Tween = base_node.create_tween()
+		tw.tween_property(base_node, "position:y", base_node.position.y - 4.5, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+	var pad = _pads[team_id]
+	if pad != null and is_instance_valid(pad):
+		for c in get_tree().get_nodes_in_group("crates"):
+			if is_instance_valid(c) and c.pad_owner == pad:
+				c.queue_free()
+		pad.queue_free()
+	_pads[team_id] = null
+
+	for u in get_tree().get_nodes_in_group("units"):
+		if is_instance_valid(u) and not u.is_dead and u.team == team_id:
+			u.eliminate()
+
+	play_sfx("explosion", 3.0)
+	add_camera_shake(0.8)
+	show_banner("MARKAS %s HANCUR!" % TeamColors.short_name(int(team_color_idx[team_id])).to_upper())
+	_check_victory()
+
+func _spawn_explosion(pos: Vector3) -> void:
+	var fx := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 3.2
+	sph.height = 6.4
+	sph.radial_segments = 12
+	sph.rings = 8
+	fx.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.6, 0.12, 0.9)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.45, 0.05)
+	mat.emission_energy_multiplier = 1.6
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fx.material_override = mat
+	add_child(fx)
+	fx.global_position = pos
+	var tw := fx.create_tween()
+	tw.tween_property(fx, "scale", Vector3(2.4, 2.4, 2.4), 0.55)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.55)
+	tw.tween_callback(fx.queue_free)
+
+func _check_victory() -> void:
+	if match_over:
+		return
+	if not bool(team_alive[0]):
+		_finish_match("MARKAS HANCUR - KALAH!", false)
+		return
+	var alive := 0
+	for t in range(NUM_TEAMS):
+		if bool(team_alive[t]):
+			alive += 1
+	if alive <= 1:
+		_finish_match("KEMENANGAN TIM %s!" % TeamColors.color_name(player_color_idx).to_upper(), true)
+
+func _finish_by_time() -> void:
+	var best_other: float = 0.0
+	for t in range(1, NUM_TEAMS):
+		if bool(team_alive[t]):
+			best_other = maxf(best_other, float(base_hp[t]))
+	var won: bool = bool(team_alive[0]) and float(base_hp[0]) >= best_other
+	_finish_match("MENANG!" if won else "KALAH!", won)
 
 func on_unit_died(unit: Node3D) -> void:
 	if match_over or not match_started:
@@ -917,13 +1103,15 @@ func on_unit_died(unit: Node3D) -> void:
 		_active_player = null
 		_assign_next_blue_player()
 
+	if not bool(team_alive[team_id]):
+		return
 	if get_team_unit_count(team_id) <= 1:
 		var tw := create_tween()
 		tw.tween_interval(3.5)
 		tw.tween_callback(func():
-			if match_over or not match_started:
+			if match_over or not match_started or not bool(team_alive[team_id]):
 				return
-			var spawn_pos := Vector3(-15.5, 0, 3.0) if team_id == 0 else Vector3(15.5, 0, -3.0)
+			var spawn_pos: Vector3 = get_spawn_point(team_id, randi() % 2)
 			var make_player := (team_id == 0 and (_active_player == null or not is_instance_valid(_active_player)))
 			var nu := spawn_unit(team_id, spawn_pos, make_player)
 			if make_player:

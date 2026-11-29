@@ -1,6 +1,6 @@
 # TODO — The Cup Tip (Godot 4 Android)
 
-> **Status Terakhir:** `v1.0.22+22` (Build 22, `id.nufat.thecuptip`) — **29 November 2026**
+> **Status Terakhir:** `v1.0.23+23` (Build 23, `id.nufat.thecuptip`) — **29 November 2026**
 > Lihat [`PLAN.md`](./PLAN.md) untuk arsitektur lengkap, kontrak antar-script, dan panduan melanjutkan di sesi berikutnya.
 
 ## Phase 1: MVP Single-Player vs AI (Done)
@@ -33,6 +33,19 @@
 - [x] Pencahayaan **Cinematic Diorama** (2-point lighting lembut, soft shadows, kabut atmosfer, palet mata-nyaman) + shader fokus lensa *tilt-shift* (`shaders/cinematic_lens.gdshader`)
 - [x] Menu Beranda & Lobi ala CODM bergaya **Vector Cartoon Game** dengan potret PNG anti-aliased hasil render 3D `buddy.glb` + podium neon (`assets/portraits/buddy_0..3.png`) pada Beranda & 4 slot 2v2 (`scripts/LobbyMenu.gd`)
 - [x] Radar minimap **lingkaran futuristik** mengikuti pergerakan player (player-centered), lengkap dengan arah mata angin **N/S/W/E**, grid dinamis, *sonar sweep*, dan kerucut arah pandang (`scripts/TouchControls.gd`, `scripts/Main.gd`)
+- [x] HUD Clean: **Ikon Gerigi Pengaturan** (dropdown kaca SFX/BGM/Lobi) di kiri atas + tombol bulat **Komando AI** di kanan bawah dekat kontrol (`scripts/TouchControls.gd`)
+- [x] **Dark & Sharp Cinematic Lens**: unsharp-mask clarity sharpening di tengah, kontras S-curve gelap, bayangan tajam (`shadow_opacity = 0.80`), kabut tipis gelap, & vignette sinematik (`shaders/cinematic_lens.gdshader`, `scripts/Main.gd`)
+
+## Phase 6: Sistem Peta Dinamis — satu file per peta (Kode selesai, BELUM diuji di Godot/HP)
+> Tujuan: tiap peta = satu file `maps/<id>.json` yang berisi semua atribut (bentuk medan, ukuran arena, posisi markas, air, palet, cahaya/langit, prop, info menu). Menambah peta cukup menambah file, tanpa mengubah kode. Dikerjakan berurutan; centang tiap langkah setelah selesai.
+- [x] 6.1 Skema JSON peta + loader `scripts/MapLoader.gd` (daftar peta otomatis, nilai default, validasi, fallback ke `island`)
+- [x] 6.2 Ekstrak 3 peta lama ke `maps/island.json`, `maps/canyon.json`, `maps/factory.json` (hasil identik dengan sekarang)
+- [x] 6.3 `Terrain.gd` membaca definisi peta: ukuran arena, posisi 4 markas, level air, radius area datar markas & tengah, pasangan jalan — tidak lagi konstanta global
+- [x] 6.4 `Main.gd` membaca lingkungan (langit/cahaya/kabut) dan prop dari definisi; hapus blok `if map_key == ...`; posisi markas lewat helper dari definisi
+- [x] 6.5 Menu (`LobbyMenu.gd`, `TouchControls.gd`) mengambil daftar peta, nama, deskripsi, warna dari `MapLoader`
+- [x] 6.6 `export_presets.cfg`: `include_filter="maps/*.json"` + `tools/validate_maps.py` (cek skema semua peta) + dokumentasi `PLAN.md`
+- [x] 6.7 Peta ke-4 `maps/arctic.json` (arena lebih kecil 128×92, markas & air berbeda) sebagai bukti: hanya tambah 1 file JSON
+- [ ] 6.8 Uji build CI: pastikan 4 peta muncul di lobi, kontur/prop/cahaya sama seperti sebelumnya, `maps/*.json` ikut terekspor di APK
 
 ## Phase 5: Gameplay Depth, Multiplayer & Play Store (Next)
 - [ ] Uji coba & tuning rasa main (balancing HP/damage, kekuatan blur tilt-shift, respons AI rekan)

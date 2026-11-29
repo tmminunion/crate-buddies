@@ -22,9 +22,8 @@ var _selected_map: String = "island"
 var _selected_diff: String = "normal"
 var _lobby_menu  # LobbyMenu.gd (tanpa tipe statis: pakai fungsi & sinyal custom)
 var _menu_shown_once: bool = false
-var _team_cols: Array = [Color(0.14, 0.54, 1.0), Color(0.95, 0.20, 0.20)]
-var _player_name: String = "BIRU"
-var _enemy_name: String = "MERAH"
+var _team_cols: Array = [Color(0.14, 0.54, 1.0), Color(0.95, 0.20, 0.20), Color(0.95, 0.80, 0.18), Color(0.25, 0.80, 0.35)]
+var _team_names: Array = ["BIRU", "MERAH", "KUNING", "HIJAU"]
 
 var _joy_touch_id: int = -1
 var _joy_center: Vector2 = Vector2(150, 560)
@@ -37,11 +36,16 @@ var _round_btns: Array = [
 	{"id": "crate", "pos": Vector2(1050, 620), "radius": 54.0, "color": Color(0.94, 0.70, 0.10), "touch_id": -1, "pressed": false},
 	{"id": "build", "pos": Vector2(1182, 492), "radius": 54.0, "color": Color(0.06, 0.76, 0.90), "touch_id": -1, "pressed": false},
 	{"id": "switch", "pos": Vector2(1076, 514), "radius": 48.0, "color": Color(0.24, 0.46, 0.96), "touch_id": -1, "pressed": false},
+	{"id": "order", "pos": Vector2(918, 598), "radius": 44.0, "color": Color(0.10, 0.68, 0.56), "touch_id": -1, "pressed": false},
 ]
+var _ai_order_attack: bool = false
 
 var _radar_center: Vector2 = Vector2(1174, 214)
 var _radar_radius: float = 78.0
-var _radar_range: float = 21.0
+var _radar_range: float = 30.0
+var _radar_tex: Texture2D = null                      # peta kontur asli (dari Terrain.gd)
+var _radar_half: Vector2 = Vector2(72.0, 51.0)        # setengah ukuran arena (HX, HZ)
+var _radar_bases: Array = [Vector2(-52.0, 32.0), Vector2(52.0, -32.0), Vector2(52.0, 32.0), Vector2(-52.0, -32.0)]
 var _radar_player_pos: Vector2 = Vector2.ZERO
 var _radar_player_facing: Vector2 = Vector2(0.0, -1.0)
 var _radar_sweep_angle: float = 0.0
@@ -51,11 +55,14 @@ var _radar_crates: Array = []
 
 var _top_bar: HBoxContainer
 var _timer_label: Label
-var _blue_hp_label: Label
-var _red_hp_label: Label
+var _team_pills: Array = []
 var _weapon_label: Label
 var _banner_label: Label
-var _order_btn: Button
+var _settings_btn: Button
+var _settings_icon: Control
+var _settings_backdrop: Control
+var _settings_panel: PanelContainer
+var _settings_open: bool = false
 var _mute_btn: Button
 var _bgm_btn: Button
 var _menu_btn: Button
@@ -84,11 +91,7 @@ const COL_CYAN := Color(0.18, 0.86, 1.0)
 const COL_GREEN := Color(0.10, 0.80, 0.48)
 const COL_RED := Color(1.0, 0.42, 0.38)
 
-var _map_info: Dictionary = {
-	"island": {"name": "Island", "desc": "Padang hijau terbuka", "sky": Color(0.32, 0.68, 0.96), "ground": Color(0.18, 0.72, 0.22)},
-	"canyon": {"name": "Canyon", "desc": "Lembah gurun berbatu", "sky": Color(0.95, 0.66, 0.42), "ground": Color(0.76, 0.44, 0.24)},
-	"factory": {"name": "Factory", "desc": "Pabrik di malam hari", "sky": Color(0.17, 0.24, 0.40), "ground": Color(0.36, 0.39, 0.46)},
-}
+const MapLoader = preload("res://scripts/MapLoader.gd")   # info arena dibaca dari maps/*.json
 var _diff_info: Dictionary = {
 	"easy": {"name": "Easy", "col": Color(0.16, 0.72, 0.46)},
 	"normal": {"name": "Normal", "col": Color(0.96, 0.62, 0.12)},
@@ -134,10 +137,11 @@ func _reposition_layout() -> void:
 	_round_btns[1]["pos"] = Vector2(vp.x - 250.0, vp.y - 104.0) # CRATE (left of fire)
 	_round_btns[2]["pos"] = Vector2(vp.x - 104.0, vp.y - 258.0) # BUILD (above fire)
 	_round_btns[3]["pos"] = Vector2(vp.x - 236.0, vp.y - 236.0) # SWITCH (diagonal top-left)
+	_round_btns[4]["pos"] = Vector2(vp.x - 362.0, vp.y - 122.0) # AI COMMAND (tactical left of crate)
 	queue_redraw()
 
 func _process(delta: float) -> void:
-	if _menu_open or (_end_center != null and _end_center.visible):
+	if _menu_open or _settings_open or (_end_center != null and _end_center.visible):
 		return
 	# Animate futuristic radar sweep & pulse
 	_radar_sweep_angle = fmod(_radar_sweep_angle + delta * 1.9, TAU)
@@ -157,8 +161,11 @@ func _build_hud() -> void:
 	_top_bar.add_theme_constant_override("separation", 12)
 	add_child(_top_bar)
 
-	_blue_hp_label = _make_pill_label("BIRU: 500 HP | 2", Color(0.1, 0.45, 0.95, 0.88))
-	_top_bar.add_child(_blue_hp_label)
+	for ti in range(2):
+		var pl: Label = _make_pill_label("%s: 500 HP | 0" % _team_names[ti], _team_cols[ti])
+		pl.add_theme_font_size_override("font_size", 16)
+		_top_bar.add_child(pl)
+		_team_pills.append(pl)
 
 	var spacer1 := Control.new()
 	spacer1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -172,33 +179,80 @@ func _build_hud() -> void:
 	spacer2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_top_bar.add_child(spacer2)
 
-	_red_hp_label = _make_pill_label("MERAH: 500 HP | 2", Color(0.88, 0.18, 0.18, 0.88))
-	_top_bar.add_child(_red_hp_label)
+	for ti in range(2, 4):
+		var pl2: Label = _make_pill_label("%s: 500 HP | 0" % _team_names[ti], _team_cols[ti])
+		pl2.add_theme_font_size_override("font_size", 16)
+		_top_bar.add_child(pl2)
+		_team_pills.append(pl2)
 
-	# Sub-row top-left: AI order + SFX + BGM + Menu
-	_order_btn = _make_action_btn("AI: KUMPUL PETI", Color(0.12, 0.25, 0.45, 0.92), 15)
-	_order_btn.position = Vector2(18, 76)
-	_order_btn.size = Vector2(168, 42)
-	_order_btn.pressed.connect(func(): order_toggled.emit())
-	add_child(_order_btn)
+	# Clean single Settings Gear icon button (top-left) + frosted dropdown popover
+	_settings_backdrop = Control.new()
+	_settings_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_settings_backdrop.visible = false
+	_settings_backdrop.gui_input.connect(func(ev: InputEvent):
+		if (ev is InputEventMouseButton and ev.pressed) or (ev is InputEventScreenTouch and ev.pressed):
+			_set_settings_open(false)
+	)
+	add_child(_settings_backdrop)
 
-	_mute_btn = _make_action_btn("SFX ON", Color(0.12, 0.38, 0.3, 0.92), 14)
-	_mute_btn.position = Vector2(194, 76)
-	_mute_btn.size = Vector2(86, 42)
+	_settings_btn = Button.new()
+	_settings_btn.focus_mode = Control.FOCUS_NONE
+	_settings_btn.position = Vector2(18, 76)
+	_settings_btn.size = Vector2(52, 52)
+	_settings_btn.pressed.connect(func(): _set_settings_open(not _settings_open))
+	add_child(_settings_btn)
+
+	_settings_icon = _GearIcon.new()
+	_settings_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_settings_btn.add_child(_settings_icon)
+
+	_settings_panel = PanelContainer.new()
+	_settings_panel.position = Vector2(18, 136)
+	_settings_panel.custom_minimum_size = Vector2(224, 0)
+	var sp_sb := _box(Color(0.05, 0.08, 0.16, 0.95), 20, Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.72), 2)
+	sp_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	sp_sb.shadow_size = 18
+	sp_sb.shadow_offset = Vector2(0, 6)
+	sp_sb.content_margin_left = 14
+	sp_sb.content_margin_right = 14
+	sp_sb.content_margin_top = 12
+	sp_sb.content_margin_bottom = 14
+	_settings_panel.add_theme_stylebox_override("panel", sp_sb)
+	_settings_panel.visible = false
+	add_child(_settings_panel)
+
+	var sp_vbox := VBoxContainer.new()
+	sp_vbox.add_theme_constant_override("separation", 10)
+	_settings_panel.add_child(sp_vbox)
+
+	var sp_title := Label.new()
+	sp_title.text = "PENGATURAN"
+	sp_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sp_title.add_theme_font_size_override("font_size", 13)
+	sp_title.add_theme_color_override("font_color", COL_CYAN)
+	sp_vbox.add_child(sp_title)
+
+	_mute_btn = _make_action_btn("SFX: ON", Color(0.12, 0.44, 0.34, 0.96), 15)
+	_mute_btn.custom_minimum_size = Vector2(0, 42)
 	_mute_btn.pressed.connect(func(): mute_toggled.emit())
-	add_child(_mute_btn)
+	sp_vbox.add_child(_mute_btn)
 
-	_bgm_btn = _make_action_btn("BGM ON", Color(0.18, 0.34, 0.58, 0.92), 14)
-	_bgm_btn.position = Vector2(288, 76)
-	_bgm_btn.size = Vector2(92, 42)
+	_bgm_btn = _make_action_btn("BGM: ON", Color(0.16, 0.38, 0.64, 0.96), 15)
+	_bgm_btn.custom_minimum_size = Vector2(0, 42)
 	_bgm_btn.pressed.connect(func(): bgm_toggled.emit())
-	add_child(_bgm_btn)
+	sp_vbox.add_child(_bgm_btn)
 
-	_menu_btn = _make_action_btn("MENU", Color(0.24, 0.26, 0.34, 0.92), 14)
-	_menu_btn.position = Vector2(388, 76)
-	_menu_btn.size = Vector2(78, 42)
-	_menu_btn.pressed.connect(func(): menu_requested.emit())
-	add_child(_menu_btn)
+	_menu_btn = _make_action_btn("KEMBALI KE LOBI", Color(0.72, 0.22, 0.24, 0.96), 14)
+	_menu_btn.custom_minimum_size = Vector2(0, 44)
+	_menu_btn.pressed.connect(func():
+		_set_settings_open(false)
+		menu_requested.emit()
+	)
+	sp_vbox.add_child(_menu_btn)
+
+	_style_settings_btn(false)
 
 	_weapon_label = _make_pill_label("SENJATA: TANGAN", Color(0.12, 0.15, 0.24, 0.88))
 	_weapon_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
@@ -306,7 +360,7 @@ func _build_setup_menu() -> void:
 	_setup_panel.add_child(_lobby_menu)
 	_lobby_menu.colors_changed.connect(func(p: int, e: int): colors_changed.emit(p, e))
 	_lobby_menu.start_requested.connect(func(map_key: String, diff: String, p: int, e: int):
-		var map_name: String = String(_map_info[map_key]["name"])
+		var map_name: String = String(MapLoader.load_map(map_key)["menu"]["name"])
 		_run_with_loading("Memuat arena " + map_name, func(): start_match_requested.emit(map_key, diff, p, e))
 	)
 
@@ -405,14 +459,31 @@ func _style_swatch(btn: Button, col: Color, selected: bool) -> void:
 	btn.add_theme_stylebox_override("pressed", hov)
 
 # dipanggil Main: warna pill HUD, nama tim, dan titik radar mengikuti warna pilihan
-func set_team_colors(player_idx: int, enemy_idx: int) -> void:
-	var pp: Dictionary = TeamColors.palette(player_idx)
-	var ep: Dictionary = TeamColors.palette(enemy_idx)
-	_team_cols = [pp["main"], ep["main"]]
-	_player_name = TeamColors.short_name(player_idx).to_upper()
-	_enemy_name = TeamColors.short_name(enemy_idx).to_upper()
-	_restyle_pill(_blue_hp_label, pp["main"])
-	_restyle_pill(_red_hp_label, ep["main"])
+func set_team_colors(first, enemy_idx: int = -1) -> void:
+	var idxs: Array = []
+	if first is Array:
+		idxs = (first as Array).duplicate()
+	else:
+		idxs = [int(first), enemy_idx if enemy_idx >= 0 else TeamColors.enemy_for(int(first))]
+	var cols: Array = []
+	var names: Array = []
+	for t in range(4):
+		var ci: int = int(idxs[t]) if t < idxs.size() else t
+		var pal: Dictionary = TeamColors.palette(ci)
+		cols.append(pal["main"])
+		names.append(TeamColors.short_name(ci).to_upper())
+	_team_cols = cols
+	_team_names = names
+	for t in range(_team_pills.size()):
+		_restyle_pill(_team_pills[t], _team_cols[t])
+	queue_redraw()
+
+# peta kontur untuk radar + posisi markas (dipanggil Main setelah medan dibangun)
+func set_radar_terrain(tex: Texture2D, half: Vector2 = Vector2(72.0, 51.0), bases: Array = []) -> void:
+	_radar_tex = tex
+	_radar_half = half
+	if bases.size() > 0:
+		_radar_bases = bases.duplicate()
 	queue_redraw()
 
 func _restyle_pill(lbl: Label, col: Color) -> void:
@@ -474,17 +545,62 @@ func _reset_touch_states() -> void:
 		b["touch_id"] = -1
 		b["pressed"] = false
 
+class _GearIcon extends Control:
+	var active: bool = false
+	func _draw() -> void:
+		var c := size * 0.5
+		var col := Color(0.20, 0.92, 1.0) if active else Color(0.95, 0.97, 1.0)
+		var r_outer := 13.5
+		var r_base := 9.8
+		var r_hole := 4.8
+		for i in range(8):
+			var a := float(i) * (TAU / 8.0) + (0.22 if active else 0.0)
+			var p1 := c + Vector2(cos(a), sin(a)) * (r_base - 1.0)
+			var p2 := c + Vector2(cos(a), sin(a)) * r_outer
+			draw_line(p1, p2, col, 4.6)
+		draw_arc(c, r_base - 1.4, 0.0, TAU, 28, col, 4.2)
+		draw_circle(c, r_hole, Color(0.05, 0.09, 0.16, 0.96))
+		draw_arc(c, r_hole, 0.0, TAU, 18, col, 1.8)
+
+func _style_settings_btn(opened: bool) -> void:
+	if _settings_btn == null:
+		return
+	var bg := Color(0.08, 0.22, 0.36, 0.94) if opened else Color(0.05, 0.09, 0.16, 0.84)
+	var border := COL_CYAN if opened else Color(1, 1, 1, 0.35)
+	var sb := _box(bg, 26, border, 2)
+	sb.shadow_color = Color(0, 0, 0, 0.38)
+	sb.shadow_size = 8
+	sb.shadow_offset = Vector2(0, 3)
+	var hov := sb.duplicate() as StyleBoxFlat
+	hov.bg_color = bg.lightened(0.12)
+	_settings_btn.add_theme_stylebox_override("normal", sb)
+	_settings_btn.add_theme_stylebox_override("hover", hov)
+	_settings_btn.add_theme_stylebox_override("pressed", hov)
+	if _settings_icon != null:
+		_settings_icon.active = opened
+		_settings_icon.queue_redraw()
+
+func _set_settings_open(opened: bool) -> void:
+	_settings_open = opened
+	if _settings_backdrop != null:
+		_settings_backdrop.visible = opened
+	if _settings_panel != null:
+		_settings_panel.visible = opened
+		if opened:
+			_pop_in(_settings_panel)
+	_style_settings_btn(opened)
+	if opened:
+		_reset_touch_states()
+
 func set_menu_visible(vis: bool) -> void:
 	_menu_open = vis
+	_set_settings_open(false)
 	_setup_center.visible = vis
 	_setup_dim.visible = vis
 	_end_center.visible = false
 	_end_dim.visible = false
 	_top_bar.visible = not vis
-	_order_btn.visible = not vis
-	_mute_btn.visible = not vis
-	_bgm_btn.visible = not vis
-	_menu_btn.visible = not vis
+	_settings_btn.visible = not vis
 	_weapon_label.visible = not vis
 	if vis:
 		if _lobby_menu != null:
@@ -499,11 +615,11 @@ func set_menu_visible(vis: bool) -> void:
 	queue_redraw()
 
 func set_muted(is_muted: bool) -> void:
-	_mute_btn.text = "SFX OFF" if is_muted else "SFX ON"
+	_mute_btn.text = "SFX: OFF" if is_muted else "SFX: ON"
 	_recolor_btn(_mute_btn, Color(0.45, 0.18, 0.2, 0.92) if is_muted else Color(0.12, 0.38, 0.3, 0.92))
 
 func set_bgm_muted(is_muted: bool) -> void:
-	_bgm_btn.text = "BGM OFF" if is_muted else "BGM ON"
+	_bgm_btn.text = "BGM: OFF" if is_muted else "BGM: ON"
 	_recolor_btn(_bgm_btn, Color(0.45, 0.18, 0.2, 0.92) if is_muted else Color(0.18, 0.34, 0.58, 0.92))
 
 func update_radar(units_data: Array, crates_data: Array, player_pos: Vector2 = Vector2.ZERO, player_facing: Vector2 = Vector2(0.0, -1.0)) -> void:
@@ -555,6 +671,8 @@ func _emit_round_btn(btn_id: String) -> void:
 			build_pressed.emit()
 		"switch":
 			switch_pressed.emit()
+		"order":
+			order_toggled.emit()
 
 func _input(event: InputEvent) -> void:
 	if _menu_open or (_end_center != null and _end_center.visible):
@@ -629,6 +747,22 @@ func _draw_futuristic_radar() -> void:
 	draw_circle(c, r + 4.0, Color(0.02, 0.06, 0.13, 0.86))
 	draw_circle(c, r, Color(0.04, 0.10, 0.19, 0.84))
 
+	# 1b. Peta kontur asli (bukit, danau, jalan) mengikuti pemain, terpotong lingkaran
+	if _radar_tex != null:
+		var seg := 48
+		var pts := PackedVector2Array()
+		var cols := PackedColorArray()
+		var uvs := PackedVector2Array()
+		var px_scale := (r - 6.0) / _radar_range
+		for si in range(seg):
+			var sa := float(si) / float(seg) * TAU
+			var rel := Vector2(cos(sa), sin(sa)) * (r - 2.0)
+			var wpos := _radar_player_pos + rel / px_scale
+			pts.append(c + rel)
+			cols.append(Color(1, 1, 1, 0.62))
+			uvs.append(Vector2((wpos.x + _radar_half.x) / (_radar_half.x * 2.0), (wpos.y + _radar_half.y) / (_radar_half.y * 2.0)))
+		draw_polygon(pts, cols, uvs, _radar_tex)
+
 	# 2. Scrolling world tactical grid (clipped to circle) so player movement feels live
 	var grid_step := 6.0
 	var scale := (r - 6.0) / _radar_range
@@ -676,11 +810,11 @@ func _draw_futuristic_radar() -> void:
 	draw_line(c, sweep_end, Color(0.45, 0.98, 1.0, 0.72), 1.8)
 
 	# 5. Bases (relative to player, clamped to perimeter if far)
-	var base_coords := [Vector2(-18.5, 0.0), Vector2(18.5, 0.0)]
-	for bi in range(2):
-		var info := _world_to_radar_rel(base_coords[bi].x, base_coords[bi].y)
+	for bi in range(_radar_bases.size()):
+		var bxz: Vector2 = _radar_bases[bi]
+		var info := _world_to_radar_rel(bxz.x, bxz.y)
 		var bp: Vector2 = info["pos"]
-		var bcol: Color = _team_cols[bi]
+		var bcol: Color = _team_cols[clampi(bi, 0, _team_cols.size() - 1)]
 		var sz := 4.8 if info["clamped"] else 6.4
 		var diamond := PackedVector2Array([
 			bp + Vector2(0, -sz),
@@ -708,7 +842,7 @@ func _draw_futuristic_radar() -> void:
 			continue
 		var info := _world_to_radar_rel(u["x"], u["z"])
 		var up: Vector2 = info["pos"]
-		var ucol: Color = _team_cols[0] if u["team"] == 0 else _team_cols[1]
+		var ucol: Color = _team_cols[clampi(int(u["team"]), 0, _team_cols.size() - 1)]
 		var rad := (4.8 if u["tank"] else 3.4) if info["clamped"] else (6.0 if u["tank"] else 4.2)
 		draw_circle(up, rad, ucol)
 		draw_arc(up, rad + 0.6, 0.0, TAU, 14, Color(1, 1, 1, 0.55), 1.0)
@@ -807,6 +941,12 @@ func _draw_round_action_buttons() -> void:
 				_draw_icon_build(c, dr * 0.48, ic)
 			"switch":
 				_draw_icon_switch(c, dr * 0.48, ic)
+			"order":
+				if _ai_order_attack:
+					var pulse_r := dr + 5.0 + sin(_radar_pulse) * 2.5
+					draw_arc(c, pulse_r, 0.0, TAU, 32, Color(1.0, 0.55, 0.20, 0.55), 2.2)
+				_draw_icon_ai_order(c + Vector2(0, -3.0), dr * 0.44, ic, _ai_order_attack)
+				_draw_order_badge(c + Vector2(0, dr - 2.0), "SERANG" if _ai_order_attack else "AI: PETI", col)
 
 func _draw_icon_crosshair(c: Vector2, s: float, col: Color) -> void:
 	draw_arc(c, s * 0.72, 0.0, TAU, 32, col, 3.6)
@@ -854,6 +994,45 @@ func _draw_icon_switch(c: Vector2, s: float, col: Color) -> void:
 	draw_line(p2, p2 + Vector2(9, 4), col, 3.2)
 	draw_line(p2, p2 + Vector2(1, 10), col, 3.2)
 
+func _draw_icon_ai_order(c: Vector2, s: float, col: Color, attack_mode: bool) -> void:
+	if attack_mode:
+		# Crossed tactical swords (Attack AI order)
+		for sx in [-1.0, 1.0]:
+			var tip := c + Vector2(sx * s * 0.85, -s * 0.85)
+			var hilt := c + Vector2(-sx * s * 0.72, s * 0.72)
+			draw_line(hilt, tip, col, 3.6)
+			var g_mid := c + Vector2(-sx * s * 0.36, s * 0.36)
+			var perp := Vector2(sx * s * 0.28, s * 0.28)
+			draw_line(g_mid - perp, g_mid + perp, col, 3.0)
+	else:
+		# Tactical rally flag + small crate (Gather Crates AI order)
+		var pole_top := c + Vector2(-s * 0.55, -s * 0.85)
+		var pole_bot := c + Vector2(-s * 0.55, s * 0.82)
+		draw_line(pole_top, pole_bot, col, 3.4)
+		var flag_pts := PackedVector2Array([
+			pole_top,
+			c + Vector2(s * 0.80, -s * 0.42),
+			c + Vector2(-s * 0.55, -s * 0.02),
+		])
+		draw_colored_polygon(flag_pts, col)
+		# Small crate silhouette at bottom-right of flag
+		var bx := c + Vector2(s * 0.35, s * 0.42)
+		var bs := s * 0.38
+		draw_rect(Rect2(bx - Vector2(bs, bs), Vector2(bs * 2.0, bs * 2.0)), Color(col.r, col.g, col.b, 0.25), true)
+		draw_rect(Rect2(bx - Vector2(bs, bs), Vector2(bs * 2.0, bs * 2.0)), col, false, 2.4)
+
+func _draw_order_badge(pos: Vector2, label_txt: String, accent: Color) -> void:
+	var font := ThemeDB.fallback_font
+	if font == null:
+		return
+	var tsz := font.get_string_size(label_txt, HORIZONTAL_ALIGNMENT_CENTER, -1, 11)
+	var w := tsz.x + 14.0
+	var h := 18.0
+	var rect := Rect2(pos.x - w * 0.5, pos.y - h * 0.5, w, h)
+	draw_rect(rect, Color(0.04, 0.07, 0.14, 0.92), true)
+	draw_rect(rect, accent.lightened(0.25), false, 1.5)
+	draw_string(font, Vector2(pos.x - tsz.x * 0.5, pos.y + tsz.y * 0.26), label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1))
+
 func _draw() -> void:
 	if _menu_open:
 		return
@@ -871,12 +1050,18 @@ func _draw() -> void:
 	# 3. Futuristic Circular Player-Following Radar with N/S/W/E (Top-Right)
 	_draw_futuristic_radar()
 
-func update_hud(time_left: float, blue_hp: float, red_hp: float, blue_units: int, red_units: int, weapon_name: String, ammo: int, order_attack: bool) -> void:
+func update_hud(time_left: float, base_hp: Array, unit_counts: Array, weapon_name: String, ammo: int, order_attack: bool) -> void:
 	var mins := int(time_left) / 60
 	var secs := int(time_left) % 60
 	_timer_label.text = "%02d:%02d" % [mins, secs]
-	_blue_hp_label.text = "%s: %d HP | %d" % [_player_name, int(maxf(blue_hp, 0)), blue_units]
-	_red_hp_label.text = "%s: %d HP | %d" % [_enemy_name, int(maxf(red_hp, 0)), red_units]
+	for t in range(_team_pills.size()):
+		var hp_v: float = float(base_hp[t]) if t < base_hp.size() else 0.0
+		var un_v: int = int(unit_counts[t]) if t < unit_counts.size() else 0
+		var pill: Label = _team_pills[t]
+		if hp_v <= 0.0:
+			pill.text = "%s: HANCUR" % _team_names[t]
+		else:
+			pill.text = "%s: %d HP | %d" % [_team_names[t], int(hp_v), un_v]
 	if weapon_name == "none":
 		_weapon_label.text = "SENJATA: TANGAN"
 		_weapon_label.add_theme_color_override("font_color", Color(1, 1, 1))
@@ -886,7 +1071,8 @@ func update_hud(time_left: float, blue_hp: float, red_hp: float, blue_units: int
 	else:
 		_weapon_label.text = "%s (%d)" % [weapon_name.to_upper(), ammo]
 		_weapon_label.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
-	_order_btn.text = "AI: SERANG!" if order_attack else "AI: KUMPUL PETI"
+	_ai_order_attack = order_attack
+	_round_btns[4]["color"] = Color(0.96, 0.36, 0.12) if order_attack else Color(0.10, 0.68, 0.56)
 
 func show_banner(msg: String) -> void:
 	_banner_label.text = msg
@@ -896,6 +1082,7 @@ func show_banner(msg: String) -> void:
 	tw.tween_callback(func(): _banner_label.visible = false)
 
 func show_match_result(title: String) -> void:
+	_set_settings_open(false)
 	_reset_touch_states()
 	_end_title.text = title
 	var lost := title.contains("KALAH")

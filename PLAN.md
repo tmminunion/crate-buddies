@@ -10,7 +10,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 - **Engine:** Godot 4.3-stable (`GL Compatibility` renderer untuk performa stabil di Android)
 - **Direktori Lokal Termux:** `~/crate-buddies`
 - **Repository GitHub:** `tmminunion/crate-buddies` (branch `main`)
-- **Rilis Stabil Terakhir:** `v1.0.22+22` (Build 22)
+- **Rilis Stabil Terakhir:** `v1.0.23+23` (Build 23)
 - **Pipeline Build:** 100% di cloud via GitHub Actions (`.github/workflows/build-apk.yml`), tidak perlu build lokal di Termux. Push ke `main` otomatis menghasilkan APK, GitHub Release, dan notifikasi Telegram. *(Gunakan `[skip ci]` di pesan commit jika hanya mengubah dokumen `.md`.)*
 
 ---
@@ -22,6 +22,8 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 | :--- | :--- |
 | `Main.gd` | Entry point 3D (`scenes/Main.tscn`), manajemen match (timer, base HP, spawn peti/unit), 3 arena (`island`, `canyon`, `factory`), pencahayaan 2-titik cinematic, fog, kamera telefoto (`FOV 44°`), dan pemasangan layer shader lensa (`layer = 1`) di bawah HUD (`layer = 10`). |
 | `Unit.gd` | Logika karakter pemain & AI (FSM: `COLLECT_CRATE`, `BUILD`, `ATTACK`), auto-aim assist, pemuatan `buddy.glb` / `bazooka.glb` / `mini_tank.glb`, animasi sendi prosedural (`LegL/R`, `ArmL/R`, `Head`, `Barrel` recoil), serta override material `TeamColor`, `Plate`, dan `Glow`. |
+| `Terrain.gd` | Medan berkontur per peta: heightmap (bukit, danau, tepi gunung), mesh low-poly warna vertex, jalan berliku, kueri tinggi/air/lereng, jalur A* AI, sebar prop. Semua ukuran & posisi (arena, markas, air, radius datar) dibaca dari definisi peta, bukan konstanta. |
+| `MapLoader.gd` | Memuat `res://maps/<id>.json`: daftar peta otomatis (`list_ids()`), nilai default, validasi, fallback ke `island`, util konversi warna/vektor. |
 | `Crate.gd` | Fisika jatuh/lempar peti, pemuatan `crate.glb` & `crate_gold.glb`, efek rotasi + aura Golden Crate (`2× power` di pad + heal `+30 HP`). |
 | `StackingPad.gd` | Pad 2×2 di tiap markas untuk menumpuk peti dan merakit: `1 = Pistol`, `2 = Buddy/Bazooka`, `3 = Heavy + Buddy`, `4 = Mini Tank`. |
 | `Projectile.gd` | Proyektil pistol, roket bazooka, dan peluru tank dengan *splash damage*, *shockwave ring*, serpihan *low-poly*, dan *camera shake*. |
@@ -34,13 +36,45 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 | `TouchControls.gd` | Root HUD layar sentuh (`PRESET_FULL_RECT`), multi-touch joystick kiri, 4 tombol aksi bulat berikon vektor (Tembak/Crosshair, Peti, Build/Palu, Ganti/Panah) yang mendukung multi-touch bersamaan dengan joystick, radar minimap lingkaran futuristik player-centered (dengan N/S/W/E, sonar sweep, grid bergerak, & arah pandang player) di kanan atas, serta container menu & layar akhir. |
 | `LobbyMenu.gd` | Menu Beranda (pilih mode) & Lobi 2v2 ala CODM bergaya **Vector Cartoon Game** (outline tebal, bevel chunky). Menampilkan potret PNG transparan hasil render 3D `buddy.glb` (`assets/portraits/buddy_0..3.png`) via inner class `BuddyPortrait` (`TextureRect`) agar 100% tampil stabil & ringan di semua GPU Android `GL Compatibility`. Menyimpan array `_slots` ber-flag `is_ai` untuk persiapan multiplayer. |
 | `LauncherScreen.gd` | Layar pembuka dengan logo + bar loading serta overlay loading sebelum masuk arena. |
-| `shaders/cinematic_lens.gdshader` | Post-processing *tilt-shift* (fokus tajam di pita tengah arena, blur lembut atas/bawah), *filmic highlight roll-off*, *color grading tint* per arena, dan *vignette* halus. |
+| `shaders/cinematic_lens.gdshader` | Post-processing **Dark & Sharp Cinematic Lens**: *unsharp-mask* clarity sharpening di pita tengah, *tilt-shift bokeh* di tepi atas/bawah, *black crush* & kontras S-curve gelap, *cool shadow split-toning*, saturasi kaya, dan *vignette* sinematik. |
 
 ### Aset & Generator (`assets/` & `tools/`)
 - `tools/make_buddy_glb.py`: Generator Python murni (jalan langsung di Termux tanpa Blender) untuk `assets/models/buddy.glb`.
   - **Kontrak penting dengan `Unit.gd`:** Harus selalu mempertahankan nama node sendi `Head`, `ArmL`, `ArmR`, `LegL`, `LegR` dan nama material `TeamColor` (cincin badan 360° + ikat kepala + sepatu/sarung tangan), `Plate` (sabuk/saku), `Glow` (ring pinggang & aksen neon).
 - `tools/generate_blender_assets.py` + `.github/workflows/generate-models.yml`: Generator Blender (`bpy`) untuk `bazooka.glb`, `mini_tank.glb`, `crate.glb`, `crate_gold.glb`.
 - `assets/icon_*.png` & `assets/boot_splash.png`: Ikon adaptif Android (menggunakan logo **THE CUP TIP**) dan splash screen.
+
+---
+
+## 2b. Sistem Peta (satu file per peta)
+Setiap peta = satu file `maps/<id>.json`. Menambah peta cukup menambah file; kode tidak perlu diubah (lobi membaca daftar via `MapLoader.list_ids()`).
+
+**Field (yang tidak ditulis memakai default di `MapLoader._defaults()`):**
+| Kunci | Isi |
+| :--- | :--- |
+| `id`, `order` | id (sama dengan nama file) dan urutan di menu (kecil = awal) |
+| `menu` | `name`, `desc`, `sky`, `ground` (kartu pilih arena) |
+| `arena` | `half_x`, `half_z`, `cell` (ukuran & resolusi grid) |
+| `water_y` | tinggi permukaan air |
+| `bases`, `base_flat_r`, `base_blend_r` | 4 posisi markas `[x, z]`, radius area datar & transisi |
+| `center` | `height`, `flat_r`, `blend_r` — dataran tengah (Golden Crate selalu di titik 0,0) |
+| `terrain` | `seed`, `amp`, `freq`, `rim`, `land_h`, `flat_h` |
+| `lakes` | `[cx, cz, rx, rz, kedalaman]` |
+| `hills` | `[cx, cz, rx, rz, tinggi, kerataan 0..0.95, rotasi]` |
+| `roads` | pasangan tim `[a, b]` yang dihubungkan jalan |
+| `palette` | 12 warna: `g1 g2 sand rock high bed road roadedge plaza center water outer` |
+| `environment` | `sky_top sky_hor sun_col sun_energy amb_col amb_energy fill_col fog_col grade_tint` |
+| `props` | daftar jenis prop: `count`, `scale [min,maks]`, `coll [radius,tinggi]`, `height [min,maks]`, `height_ref` (`ground`/`water`), `max_slope`, `parts` (mesh `cyl`/`sph`/`box` + `off`, `colors`, `mat` `base`/`metal`/`beacon`) |
+
+Warna = array `[r, g, b]` atau `[r, g, b, a]` bernilai 0..1.
+
+**Menambah peta:** salin `maps/arctic.json` → `maps/<id_baru>.json`, ubah isinya, jalankan `python3 tools/validate_maps.py`. Selesai.
+
+**Catatan teknis:**
+- `export_presets.cfg` memakai `include_filter="maps/*.json"` agar JSON ikut masuk APK (tanpa ini peta hilang di build).
+- Urutan `props` mempengaruhi hasil acak (seed = hash id peta); ubah urutan = tata letak prop berubah.
+- Peta rusak ditolak `MapLoader.validate()` dan tidak tampil di menu; jika `island.json` sendiri rusak, game tidak bisa memuat arena.
+- Batasan yang masih tetap: titik tengah (0,0), 4 tim, dan pola jalan antar-markas berbasis indeks tim 0..3.
 
 ---
 
@@ -72,3 +106,4 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 ## 5. Aturan Kerja Lintas Sesi
 - **Sebelum mulai coding:** Baca `PLAN.md` dan `TODO.md` untuk memastikan konteks & kontrak file terbaru.
 - **Setelah selesai tugas:** Selalu perbarui checklist di `TODO.md` dan catat perubahan arsitektur / versi terbaru di `PLAN.md` sebelum commit.
+- **Setelah mengubah/menambah peta:** jalankan `python3 tools/validate_maps.py` sebelum commit.

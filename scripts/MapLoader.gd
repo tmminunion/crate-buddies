@@ -1,0 +1,165 @@
+extends RefCounted
+# MapLoader.gd — memuat definisi peta dari res://maps/<id>.json (satu file per peta).
+# Menambah peta = menambah satu file JSON di folder maps/ (lihat PLAN.md bagian "Sistem Peta").
+#
+# Pemakaian:
+#   const MapLoader = preload("res://scripts/MapLoader.gd")
+#   var ids: Array = MapLoader.list_ids()          # urut berdasarkan "order" lalu id
+#   var def: Dictionary = MapLoader.load_map("island")
+#   var col: Color = MapLoader.color(def["palette"]["g1"])
+
+const DIR: String = "res://maps"
+const DEFAULT_ID: String = "island"
+const BUILTIN_IDS: Array = ["island", "canyon", "factory"]   # cadangan jika folder gagal dibaca
+const PALETTE_KEYS: Array = ["g1", "g2", "sand", "rock", "high", "bed", "road", "roadedge", "plaza", "center", "water", "outer"]
+
+static var _cache: Dictionary = {}
+static var _ids_cache: Array = []
+
+# nilai bawaan; field yang tidak ada di JSON diisi dari sini
+static func _defaults() -> Dictionary:
+	return {
+		"version": 1,
+		"order": 100,
+		"menu": {"name": "Peta", "desc": "", "sky": [0.28, 0.68, 0.96], "ground": [0.30, 0.62, 0.27]},
+		"arena": {"half_x": 72.0, "half_z": 51.0, "cell": 2.0},
+		"water_y": -0.55,
+		"bases": [[-52.0, 32.0], [52.0, -32.0], [52.0, 32.0], [-52.0, -32.0]],
+		"base_flat_r": 13.0,
+		"base_blend_r": 23.0,
+		"center": {"height": 2.4, "flat_r": 7.0, "blend_r": 20.0},
+		"terrain": {"seed": 1, "amp": 0.9, "freq": 0.05, "rim": 6.5, "land_h": 0.75, "flat_h": 0.6},
+		"lakes": [],
+		"hills": [],
+		"roads": [[0, 2], [2, 1], [1, 3], [3, 0], [0, 1], [2, 3]],
+		"palette": {},
+		"environment": {
+			"sky_top": [0.18, 0.42, 0.72], "sky_hor": [0.66, 0.80, 0.90],
+			"sun_col": [1.0, 0.94, 0.84], "sun_energy": 0.82,
+			"amb_col": [0.56, 0.68, 0.82], "amb_energy": 0.46,
+			"fill_col": [0.62, 0.78, 1.0], "fog_col": [0.68, 0.80, 0.90],
+			"grade_tint": [1.0, 0.98, 0.94],
+		},
+		"props": [],
+	}
+
+# ---------------------------------------------------------------- daftar peta
+static func list_ids() -> Array:
+	if not _ids_cache.is_empty():
+		return _ids_cache
+	var found: Array = []
+	var da := DirAccess.open(DIR)
+	if da != null:
+		for fn in da.get_files():
+			var f: String = fn
+			if f.ends_with(".remap"):
+				f = f.trim_suffix(".remap")
+			if f.ends_with(".json"):
+				found.append(f.trim_suffix(".json"))
+	if found.is_empty():
+		found = BUILTIN_IDS.duplicate()
+	var entries: Array = []
+	for id in found:
+		var d: Dictionary = load_map(String(id))
+		if d.is_empty() or String(d.get("id", "")) != String(id):
+			continue   # peta rusak (jatuh ke fallback) tidak ditampilkan
+		entries.append({"id": String(id), "order": int(d["order"])})
+	entries.sort_custom(func(a, b):
+		if a["order"] != b["order"]:
+			return a["order"] < b["order"]
+		return String(a["id"]) < String(b["id"]))
+	for e in entries:
+		_ids_cache.append(e["id"])
+	if _ids_cache.is_empty():
+		_ids_cache = [DEFAULT_ID]
+	return _ids_cache
+
+# ---------------------------------------------------------------- muat satu peta
+static func load_map(id: String) -> Dictionary:
+	if _cache.has(id):
+		return _cache[id]
+	var path: String = "%s/%s.json" % [DIR, id]
+	if not FileAccess.file_exists(path):
+		push_warning("MapLoader: file peta tidak ada: " + path)
+		return _fallback(id)
+	var txt: String = FileAccess.get_file_as_string(path)
+	var parsed = JSON.parse_string(txt)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_error("MapLoader: JSON peta tidak valid: " + path)
+		return _fallback(id)
+	var def: Dictionary = _merge(_defaults(), parsed as Dictionary)
+	def["id"] = id
+	var err: String = validate(def)
+	if err != "":
+		push_error("MapLoader: peta '%s' ditolak: %s" % [id, err])
+		return _fallback(id)
+	_cache[id] = def
+	return def
+
+static func _fallback(id: String) -> Dictionary:
+	if id != DEFAULT_ID:
+		return load_map(DEFAULT_ID)
+	return {}
+
+# gabung rekursif: nilai dari src menimpa dst; array/skalar diganti utuh
+static func _merge(dst: Dictionary, src: Dictionary) -> Dictionary:
+	var out: Dictionary = dst.duplicate(true)
+	for k in src.keys():
+		if out.has(k) and typeof(out[k]) == TYPE_DICTIONARY and typeof(src[k]) == TYPE_DICTIONARY:
+			out[k] = _merge(out[k], src[k])
+		else:
+			out[k] = src[k]
+	return out
+
+# kembalikan "" jika valid, selain itu pesan kesalahan
+static func validate(def: Dictionary) -> String:
+	var bases: Array = def["bases"]
+	if bases.size() != 4:
+		return "bases harus 4 titik [x, z]"
+	for b in bases:
+		if typeof(b) != TYPE_ARRAY or (b as Array).size() < 2:
+			return "tiap base harus [x, z]"
+	var ar: Dictionary = def["arena"]
+	if float(ar["half_x"]) < 30.0 or float(ar["half_z"]) < 20.0 or float(ar["cell"]) < 0.5:
+		return "ukuran arena terlalu kecil"
+	for lk in def["lakes"]:
+		if typeof(lk) != TYPE_ARRAY or (lk as Array).size() < 5:
+			return "danau harus [cx, cz, rx, rz, kedalaman]"
+	for hl in def["hills"]:
+		if typeof(hl) != TYPE_ARRAY or (hl as Array).size() < 7:
+			return "bukit harus [cx, cz, rx, rz, tinggi, rata, rotasi]"
+	var pal: Dictionary = def["palette"]
+	for k in PALETTE_KEYS:
+		if not pal.has(k):
+			return "palet kekurangan warna: " + String(k)
+	for pr in def["roads"]:
+		if typeof(pr) != TYPE_ARRAY or (pr as Array).size() < 2:
+			return "jalan harus [tim_a, tim_b]"
+		if int(pr[0]) < 0 or int(pr[0]) > 3 or int(pr[1]) < 0 or int(pr[1]) > 3:
+			return "indeks tim jalan harus 0..3"
+	for pp in def["props"]:
+		if typeof(pp) != TYPE_DICTIONARY or not (pp as Dictionary).has("parts"):
+			return "tiap prop butuh daftar parts"
+	return ""
+
+# ---------------------------------------------------------------- util konversi
+static func color(v, fallback: Color = Color.WHITE) -> Color:
+	if typeof(v) == TYPE_ARRAY:
+		var a: Array = v
+		if a.size() >= 4:
+			return Color(float(a[0]), float(a[1]), float(a[2]), float(a[3]))
+		if a.size() == 3:
+			return Color(float(a[0]), float(a[1]), float(a[2]))
+	return fallback
+
+static func vec3(v, fallback: Vector3 = Vector3.ZERO) -> Vector3:
+	if typeof(v) == TYPE_ARRAY and (v as Array).size() >= 3:
+		var a: Array = v
+		return Vector3(float(a[0]), float(a[1]), float(a[2]))
+	return fallback
+
+static func colors(v: Array) -> Array:
+	var out: Array = []
+	for c in v:
+		out.append(color(c))
+	return out

@@ -88,16 +88,35 @@ func _physics_process(delta: float) -> void:
 	if is_carried:
 		return
 
+	var main_node := get_tree().current_scene
+	var has_terrain: bool = main_node != null and main_node.has_method("get_ground_height")
+
 	if is_falling or velocity.length_squared() > 0.01:
 		velocity.y -= 26.0 * delta
 		global_position += velocity * delta
-		if global_position.y <= 0.0:
-			global_position.y = 0.0
+		# batas arena mengikuti ukuran medan
+		var half_v := Vector2(21.0, 14.0)
+		if main_node != null and main_node.has_method("get_arena_half"):
+			var hv: Vector2 = main_node.get_arena_half()
+			half_v = hv - Vector2(7.0, 7.0)
+		global_position.x = clampf(global_position.x, -half_v.x, half_v.x)
+		global_position.z = clampf(global_position.z, -half_v.y, half_v.y)
+		var ground_y: float = 0.0
+		if has_terrain:
+			ground_y = main_node.get_ground_height(global_position.x, global_position.z)
+		if global_position.y <= ground_y:
+			var in_water: bool = false
+			if main_node != null and main_node.has_method("is_water_at"):
+				in_water = main_node.is_water_at(global_position.x, global_position.z)
+			if in_water and not is_on_pad:
+				# peti tenggelam di danau; Golden Crate dijatuhkan ulang oleh Main
+				if main_node.has_method("on_crate_lost"):
+					main_node.on_crate_lost(is_golden)
+				queue_free()
+				return
+			global_position.y = ground_y
 			velocity = Vector3.ZERO
 			is_falling = false
-
-	global_position.x = clampf(global_position.x, -21.0, 21.0)
-	global_position.z = clampf(global_position.z, -14.0, 14.0)
 
 func pick_up(by_unit: Node3D) -> void:
 	if is_on_pad and pad_owner != null and pad_owner.has_method("remove_crate"):

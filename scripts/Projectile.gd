@@ -82,11 +82,20 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 			return
 
-	# Out of bounds
-	if absf(global_position.x) > 24.0 or absf(global_position.z) > 17.0:
+	# Peluru meluncur mengikuti kontur tanah (naik bukit tidak langsung tertahan)
+	var terrain_main := get_tree().current_scene
+	if terrain_main != null and terrain_main.has_method("get_ground_height"):
+		var gy: float = terrain_main.get_ground_height(global_position.x, global_position.z)
+		global_position.y = maxf(global_position.y, gy + 0.9)
+
+	# Out of bounds (ukuran arena dari Main)
+	var half_v := Vector2(24.0, 17.0)
+	if terrain_main != null and terrain_main.has_method("get_arena_half"):
+		half_v = terrain_main.get_arena_half()
+	if absf(global_position.x) > half_v.x or absf(global_position.z) > half_v.y:
 		queue_free()
 
-func _explode_and_damage(direct_target: Node3D) -> void:
+func _explode_and_damage(direct_target: Node3D = null) -> void:
 	var main_node := get_tree().current_scene
 	if splash_radius > 0.1:
 		for unit in get_tree().get_nodes_in_group("units"):
@@ -103,7 +112,7 @@ func _explode_and_damage(direct_target: Node3D) -> void:
 			main_node.play_sfx("explosion", 1.5 if is_tank_shell else 0.0)
 		if main_node != null and main_node.has_method("add_camera_shake"):
 			main_node.add_camera_shake(0.65 if is_tank_shell else 0.38)
-	else:
+	elif direct_target != null:
 		direct_target.take_damage(damage, direction * 3.5)
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("hit", -2.0)

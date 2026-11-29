@@ -28,6 +28,13 @@ var _ai_wander_dir: Vector3 = Vector3.ZERO
 var _bob_phase: float = 0.0
 var _recoil_timer: float = 0.0
 
+# navigasi AI (jalur A* dari Main/Terrain)
+var _path: PackedVector3Array = PackedVector3Array()
+var _path_idx: int = 0
+var _path_timer: float = 0.0
+var _path_goal: Vector3 = Vector3.ZERO
+var _idle_goal: Vector3 = Vector3.ZERO
+
 var _body_root: Node3D
 var _soldier_group: Node3D
 var _tank_group: Node3D
@@ -341,17 +348,49 @@ func _physics_process(delta: float) -> void:
 	elif carried_crate != null:
 		spd = move_speed * 0.82
 
-	if not is_player_controlled and team == 1 and main_node != null and main_node.has_method("get_ai_speed_mult"):
+	if not is_player_controlled and team != 0 and main_node != null and main_node.has_method("get_ai_speed_mult"):
 		spd *= main_node.get_ai_speed_mult()
+
+	# medan berbukit: menanjak melambat, menurun sedikit lebih cepat
+	if move_dir.length_squared() > 0.04 and main_node != null and main_node.has_method("get_ground_height"):
+		var h_now: float = main_node.get_ground_height(global_position.x, global_position.z)
+		var ahead: Vector3 = move_dir.normalized() * 1.2
+		var h_ahead: float = main_node.get_ground_height(global_position.x + ahead.x, global_position.z + ahead.z)
+		var slope: float = (h_ahead - h_now) / 1.2
+		spd *= clampf(1.0 - slope * 0.45, 0.6, 1.2)
 
 	velocity.x = move_dir.x * spd + _knockback.x
 	velocity.z = move_dir.z * spd + _knockback.z
 	velocity.y = 0.0
 
+	var prev_pos: Vector3 = global_position
 	move_and_slide()
-	global_position.y = 0.0
-	global_position.x = clampf(global_position.x, -21.0, 21.0)
-	global_position.z = clampf(global_position.z, -14.0, 14.0)
+
+	# batas arena, danau tidak bisa dimasuki, tinggi badan mengikuti kontur tanah
+	var nx: float = global_position.x
+	var nz: float = global_position.z
+	var half_v := Vector2(21.0, 14.0)
+	if main_node != null and main_node.has_method("get_arena_half"):
+		var hv: Vector2 = main_node.get_arena_half()
+		half_v = hv - Vector2(5.0, 5.0)
+	nx = clampf(nx, -half_v.x, half_v.x)
+	nz = clampf(nz, -half_v.y, half_v.y)
+	if main_node != null and main_node.has_method("is_walkable"):
+		var walk_ok: bool = main_node.is_walkable(nx, nz)
+		if not walk_ok:
+			var ok_x: bool = main_node.is_walkable(nx, prev_pos.z)
+			var ok_z: bool = main_node.is_walkable(prev_pos.x, nz)
+			if ok_x:
+				nz = prev_pos.z
+			elif ok_z:
+				nx = prev_pos.x
+			else:
+				nx = prev_pos.x
+				nz = prev_pos.z
+	var gy: float = 0.0
+	if main_node != null and main_node.has_method("get_ground_height"):
+		gy = main_node.get_ground_height(nx, nz)
+	global_position = Vector3(nx, gy, nz)
 
 	var moving := move_dir.length_squared() > 0.04
 	if moving:
@@ -385,8 +424,57 @@ func _get_player_input() -> Vector3:
 		vec = vec.normalized()
 	return Vector3(vec.x, 0.0, vec.y)
 
+# arah menuju goal: lurus kalau jalur bersih, kalau tidak ikuti jalur A* (menghindari danau & rintangan)
+func _nav_dir(goal: Vector3) -> Vector3:
+	var to := goal - global_position
+	to.y = 0.0
+	var dist := to.length()
+	if dist < 0.2:
+		return Vector3.ZERO
+	var main_node := get_tree().current_scene
+	if main_node == null or not main_node.has_method("find_path"):
+		return to / dist
+
+	if dist < 24.0:
+		var clear: bool = main_node.is_line_walkable(global_position, goal)
+		if clear:
+			_path = PackedVector3Array()
+			return to / dist
+
+	if _path.is_empty() or _path_timer <= 0.0 or _path_goal.distance_to(goal) > 5.0:
+		_path = main_node.find_path(global_position, goal)
+		_path_idx = 0
+		_path_goal = goal
+		_path_timer = 0.9
+	if _path.is_empty():
+		return to / dist
+
+	# loncat ke titik terjauh di depan yang masih terlihat lurus (jalur lebih halus)
+	var best := _path_idx
+	var limit := mini(_path.size(), _path_idx + 7)
+	for i in range(_path_idx, limit):
+		if i == _path_idx:
+			continue
+		var seen: bool = main_node.is_line_walkable(global_position, _path[i])
+		if seen:
+			best = i
+	_path_idx = best
+	while _path_idx < _path.size() - 1:
+		var wp0 := _path[_path_idx]
+		if Vector2(global_position.x - wp0.x, global_position.z - wp0.z).length() < 1.5:
+			_path_idx += 1
+		else:
+			break
+	var wp := _path[_path_idx]
+	var dir := wp - global_position
+	dir.y = 0.0
+	if dir.length() < 0.1:
+		return to / dist
+	return dir.normalized()
+
 func _run_ai(delta: float) -> Vector3:
 	_ai_timer -= delta
+	_path_timer -= delta
 	var main_node := get_tree().current_scene
 	var pad: Node3D = null
 	if main_node != null and main_node.has_method("get_team_pad"):
@@ -397,7 +485,10 @@ func _run_ai(delta: float) -> Vector3:
 		order_attack = main_node.is_blue_order_attack()
 
 	# 1. If carrying a crate -> bring to team Stacking Pad
-	if carried_crate != null and is_instance_valid(carried_crate) and pad != null:
+	if carried_crate != null and is_instance_valid(carried_crate):
+		if pad == null:
+			action_crate()
+			return Vector3.ZERO
 		var to_pad := pad.global_position - global_position
 		to_pad.y = 0.0
 		if to_pad.length() < 2.2:
@@ -406,7 +497,7 @@ func _run_ai(delta: float) -> Vector3:
 			if pwr >= 4 or (pwr >= 2 and randf() < 0.65) or (weapon == "none" and pwr >= 1 and randf() < 0.45):
 				action_build()
 			return Vector3.ZERO
-		return to_pad.normalized()
+		return _nav_dir(pad.global_position)
 
 	# 2. If pad has crates ready and unit is unarmed -> trigger build
 	if pad != null and weapon == "none" and pad.get_effective_power() >= 2:
@@ -415,41 +506,40 @@ func _run_ai(delta: float) -> Vector3:
 		if to_pad2.length() < 2.5:
 			action_build()
 			return Vector3.ZERO
-		return to_pad2.normalized()
+		return _nav_dir(pad.global_position)
 
 	# 3. Decide between ATTACK vs COLLECT_CRATE
 	var enemy_unit := _find_nearest_enemy_unit()
 	var should_fight := (weapon != "none" and ammo > 0) or order_attack
-	if team == 1 and weapon == "none" and enemy_unit != null and global_position.distance_to(enemy_unit.global_position) < 6.5:
+	if team != 0 and weapon == "none" and enemy_unit != null and global_position.distance_to(enemy_unit.global_position) < 6.5:
 		should_fight = true
 
 	if should_fight:
 		var target_pos := Vector3.ZERO
 		var has_target := false
-		if enemy_unit != null:
+		var enemy_base := _find_enemy_base()
+		# musuh dekat -> kejar unit; kalau jauh -> serbu markas terdekat
+		if enemy_unit != null and (enemy_base == null or global_position.distance_to(enemy_unit.global_position) < 38.0):
 			target_pos = enemy_unit.global_position
 			has_target = true
-		else:
-			var enemy_base := _find_enemy_base()
-			if enemy_base != null:
-				target_pos = enemy_base.global_position
-				has_target = true
+		elif enemy_base != null:
+			target_pos = enemy_base.global_position
+			has_target = true
 
 		if has_target:
 			var to_enemy := target_pos - global_position
 			to_enemy.y = 0.0
 			var dist := to_enemy.length()
-			if dist > 0.05:
-				_facing = to_enemy.normalized()
-				_body_root.rotation.y = atan2(-_facing.x, -_facing.z)
-
 			var attack_range := 11.5 if is_tank else (9.5 if weapon != "none" else 2.2)
 			if dist <= attack_range:
+				if dist > 0.05:
+					_facing = to_enemy.normalized()
+					_body_root.rotation.y = atan2(-_facing.x, -_facing.z)
 				action_fire()
 				if dist < attack_range * 0.55:
 					return -to_enemy.normalized() * 0.35
 				return Vector3.ZERO
-			return to_enemy.normalized()
+			return _nav_dir(target_pos)
 
 	# 4. Collect nearest free crate (prioritize Golden Crate if nearby)
 	if not is_tank and pad != null and pad.has_space():
@@ -460,14 +550,19 @@ func _run_ai(delta: float) -> Vector3:
 			if to_crate.length() < 1.7:
 				action_crate()
 				return Vector3.ZERO
-			return to_crate.normalized()
+			return _nav_dir(crate.global_position)
 
-	# 5. Patrol center
-	if _ai_timer <= 0.0:
-		_ai_timer = 1.6
-		var ang := randf() * TAU
-		_ai_wander_dir = Vector3(cos(ang), 0.0, sin(ang))
-	return _ai_wander_dir * 0.6
+	# 5. Jaga area markas sendiri
+	if pad != null:
+		if _ai_timer <= 0.0:
+			_ai_timer = 3.0 + randf() * 2.0
+			var ang := randf() * TAU
+			var rad := randf_range(4.0, 10.0)
+			_idle_goal = pad.global_position + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+		if global_position.distance_to(_idle_goal) < 1.5:
+			return Vector3.ZERO
+		return _nav_dir(_idle_goal) * 0.55
+	return Vector3.ZERO
 
 func _find_nearest_free_crate() -> Node3D:
 	var best: Node3D = null
@@ -495,10 +590,16 @@ func _find_nearest_enemy_unit() -> Node3D:
 	return best
 
 func _find_enemy_base() -> Node3D:
+	var best: Node3D = null
+	var best_d := 99999.0
 	for b in get_tree().get_nodes_in_group("bases"):
-		if is_instance_valid(b) and b.get_meta("team", -1) != team:
-			return b
-	return null
+		if not is_instance_valid(b) or int(b.get_meta("team", -1)) == team:
+			continue
+		var d := global_position.distance_to(b.global_position)
+		if d < best_d:
+			best_d = d
+			best = b
+	return best
 
 func _auto_aim_for_player() -> void:
 	var max_range := 14.5 if is_tank else 12.5
@@ -633,7 +734,7 @@ func action_fire() -> void:
 		_auto_aim_for_player()
 
 	var cd_mult := 1.0
-	if not is_player_controlled and team == 1 and main_node != null and main_node.has_method("get_ai_fire_mult"):
+	if not is_player_controlled and team != 0 and main_node != null and main_node.has_method("get_ai_fire_mult"):
 		cd_mult = main_node.get_ai_fire_mult()
 
 	if weapon == "none" or ammo <= 0:
@@ -726,6 +827,16 @@ func action_fire() -> void:
 	proj.global_position = muzzle_pos
 	_spawn_muzzle_flash(muzzle_pos, flash_col, flash_rad)
 	_update_visual_state()
+
+# markas timnya hancur: unit langsung lenyap tanpa respawn
+func eliminate() -> void:
+	if is_dead:
+		return
+	is_dead = true
+	if carried_crate != null and is_instance_valid(carried_crate):
+		carried_crate.drop_or_throw(global_position + Vector3(0, 1.0, 0), Vector3(0, 3.0, 0))
+		carried_crate = null
+	queue_free()
 
 func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO) -> void:
 	if is_dead:

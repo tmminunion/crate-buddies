@@ -34,12 +34,8 @@ const MODES: Array = [
 	{"id": "ranked", "name": "RANKED", "sub": "Terkunci  ·  segera hadir", "open": false},
 	{"id": "tournament", "name": "TURNAMEN", "sub": "Terkunci  ·  segera hadir", "open": false},
 ]
-const MAP_KEYS: Array = ["island", "canyon", "factory"]
-const MAPS: Dictionary = {
-	"island": {"name": "Island", "desc": "Padang hijau", "sky": Color(0.28, 0.68, 0.96), "ground": Color(0.20, 0.68, 0.26)},
-	"canyon": {"name": "Canyon", "desc": "Lembah gurun", "sky": Color(0.96, 0.62, 0.36), "ground": Color(0.74, 0.40, 0.22)},
-	"factory": {"name": "Factory", "desc": "Pabrik malam", "sky": Color(0.16, 0.25, 0.42), "ground": Color(0.32, 0.36, 0.44)},
-}
+# daftar arena dibaca otomatis dari res://maps/*.json (lihat MapLoader.gd)
+const MapLoader = preload("res://scripts/MapLoader.gd")
 const DIFF_KEYS: Array = ["easy", "normal", "hard"]
 const DIFFS: Dictionary = {
 	"easy": {"name": "Easy", "col": Color(0.16, 0.78, 0.44)},
@@ -54,7 +50,7 @@ var _slots: Array = [
 	{"team": 1, "name": "BOT 2", "status": "AI", "is_ai": true},
 ]
 
-var _map: String = "island"
+var _map: String = MapLoader.DEFAULT_ID
 var _diff: String = "normal"
 var _pc: int = 0   # Biru Dongker default
 var _ec: int = 1   # Merah default
@@ -376,7 +372,7 @@ func _build_lobby() -> Control:
 	var map_row := HBoxContainer.new()
 	map_row.add_theme_constant_override("separation", 8)
 	right.add_child(map_row)
-	for key in MAP_KEYS:
+	for key in MapLoader.list_ids():
 		var card := _make_map_card(key)
 		map_row.add_child(card)
 		_map_cards[key] = card
@@ -482,7 +478,12 @@ func _make_slot_card(s: Dictionary) -> Control:
 	return card
 
 func _make_map_card(key: String) -> Control:
-	var info: Dictionary = MAPS[key]
+	var def: Dictionary = MapLoader.load_map(key)
+	var menu_def: Dictionary = def["menu"]
+	var info: Dictionary = {
+		"name": String(menu_def["name"]), "desc": String(menu_def["desc"]),
+		"sky": MapLoader.color(menu_def["sky"]), "ground": MapLoader.color(menu_def["ground"]),
+	}
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v := VBoxContainer.new()
