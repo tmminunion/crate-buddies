@@ -707,7 +707,7 @@ func _build_hud() -> void:
 	)
 	_touch_pad.button_pressed.connect(func(btn_id: String):
 		if btn_id == "order":
-			_cmd_bar.toggle_open()
+			_cmd_bar.cycle_next()
 		elif btn_id == "dash":
 			var p: Dictionary = _allies[0]
 			if float(p["hp"]) > 0.0 and float(p["dash_cd"]) <= 0.0:

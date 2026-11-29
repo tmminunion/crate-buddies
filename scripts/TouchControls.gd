@@ -842,7 +842,7 @@ func _emit_round_btn(btn_id: String) -> void:
 			switch_pressed.emit()
 		"order":
 			if _cmd_bar != null:
-				_cmd_bar.toggle_open()
+				_cmd_bar.cycle_next()
 			else:
 				order_toggled.emit()
 

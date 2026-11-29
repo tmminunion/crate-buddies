@@ -89,8 +89,24 @@ func get_active_info() -> Dictionary:
 			return cmd
 	return _commands[0] if not _commands.is_empty() else {"id": "", "label": "AI", "col": Color(0.10, 0.68, 0.56)}
 
+func cycle_next() -> void:
+	if _commands.is_empty():
+		return
+	var cur_idx: int = 0
+	for i in range(_commands.size()):
+		if String(_commands[i]["id"]) == _active_id:
+			cur_idx = i
+			break
+	var next_cmd: Dictionary = _commands[(cur_idx + 1) % _commands.size()]
+	var cid: String = String(next_cmd["id"])
+	var lbl: String = String(next_cmd["label"])
+	var col: Color = next_cmd["col"]
+	set_active(cid)
+	visible = false
+	command_selected.emit(cid, lbl, col)
+
 func toggle_open() -> void:
-	visible = not visible
+	cycle_next()
 
 func close() -> void:
 	visible = false
