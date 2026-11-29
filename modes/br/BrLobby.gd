@@ -134,7 +134,7 @@ func _build_ui() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	head.add_child(UiTheme.pill("OFFLINE · AI", UiTheme.COL_GREEN, Color(1, 1, 1)))
-	head.add_child(UiTheme.pill("PERSIAPAN", UiTheme.COL_ORANGE, Color(1, 1, 1)))
+	head.add_child(UiTheme.pill("SIAP MAIN", UiTheme.COL_ORANGE, Color(1, 1, 1)))
 
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation", 16)
@@ -190,7 +190,7 @@ func _build_ui() -> void:
 	_br_team_pill = UiTheme.pill("SKUAD: BIRU DONGKER", Color(0.09, 0.20, 0.50), Color(1, 1, 1))
 	sum.add_child(_br_team_pill)
 
-	var note := UiTheme.label("Zona menyempit & eliminasi masih tahap persiapan. Pertandingan berjalan sebagai uji coba dengan peta dan level AI pilihanmu; aturan di atas sudah tersimpan untuk rilis berikutnya.", 12, UiTheme.COL_MUTED)
+	var note := UiTheme.label("Badai merah menyempit tiap fase: unit & markas di luar zona kena damage. Ikuti cincin putih di radar. Tim terakhir yang bertahan menang; mode Eliminasi tanpa respawn.", 12, UiTheme.COL_MUTED)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size = Vector2(300, 0)
 	right.add_child(note)

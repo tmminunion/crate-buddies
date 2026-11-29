@@ -779,6 +779,13 @@ func _run_ai(delta: float) -> Vector3:
 	if team == 0 and main_node != null and main_node.has_method("is_blue_order_attack"):
 		order_attack = main_node.is_blue_order_attack()
 
+	# Battle Royale: dekat/di luar badai -> lari ke zona aman dulu
+	if main_node != null and main_node.has_method("storm_is_outside"):
+		var in_storm: bool = main_node.storm_is_outside(global_position, -4.0)
+		if in_storm:
+			var safe_c: Vector3 = main_node.get_storm_center()
+			return _nav_dir(safe_c)
+
 	# 1. If carrying an armed prank bomb -> panic & throw it toward nearest enemy!
 	if carried_crate != null and is_instance_valid(carried_crate):
 		if carried_crate.has_method("is_armed_bomb") and carried_crate.is_armed_bomb():

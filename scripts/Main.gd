@@ -12,6 +12,7 @@ const TerrainScript = preload("res://scripts/Terrain.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const CinematicLensShader = preload("res://shaders/cinematic_lens.gdshader")
 const ModeRegistry = preload("res://scripts/ModeRegistry.gd")
+const StormZoneScript = preload("res://modes/br/StormZone.gd")
 
 const NUM_TEAMS: int = 4
 const TEAM_SQUAD_SIZE: int = 4
@@ -56,6 +57,10 @@ var _radar_timer: float = 0.0
 var _flag_phase: float = 0.0
 var _camera: Camera3D
 var _active_mode: Node3D = null
+var _storm: Node3D = null                 # zona badai Battle Royale (modes/br/StormZone.gd)
+var _br_no_respawn: bool = false          # BR: eliminasi tanpa respawn
+var _max_crates: int = MAX_CRATES
+var _crate_interval: float = 1.7
 var _world_env: WorldEnvironment
 var _sun: DirectionalLight3D
 var _fill_light: DirectionalLight3D
@@ -744,6 +749,7 @@ func _stop_active_mode() -> void:
 
 func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, enemy_idx: int = -1) -> void:
 	_stop_active_mode()
+	_free_storm()
 	if color_idx >= 0:
 		player_color_idx = color_idx
 		enemy_color_idx = enemy_idx if (enemy_idx >= 0 and enemy_idx != color_idx) else TeamColors.enemy_for(color_idx)
@@ -796,6 +802,9 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	blue_order_attack = false
 	_crate_timer = 2.5
 	_crate_spawn_count = 0
+	_br_no_respawn = false
+	_max_crates = MAX_CRATES
+	_crate_interval = 1.7
 	_airdrop_timer = 12.0
 	_airdrop_count = 0
 	_active_player = null
@@ -818,7 +827,47 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	if _sfx != null and _sfx.has_method("set_bgm_active"):
 		_sfx.set_bgm_active(true)
 	play_sfx("build")
-	show_banner("ARENA %s (%s) — 4 MARKAS! GOLDEN CRATE DI BUKIT TENGAH!" % [map_key.to_upper(), difficulty.to_upper()])
+	if match_mode == "br":
+		_setup_battle_royale()
+	else:
+		show_banner("ARENA %s (%s) — 4 MARKAS! GOLDEN CRATE DI BUKIT TENGAH!" % [map_key.to_upper(), difficulty.to_upper()])
+
+# ------------------------------------------------------------------ Battle Royale
+func _setup_battle_royale() -> void:
+	var loot: String = String(match_options.get("loot", "normal"))
+	if loot == "low":
+		_max_crates = 22
+		_crate_interval = 3.2
+	elif loot == "high":
+		_max_crates = 60
+		_crate_interval = 0.9
+	else:
+		_max_crates = MAX_CRATES
+		_crate_interval = 1.7
+	_br_no_respawn = String(match_options.get("respawn", "off")) == "off"
+	_storm = Node3D.new()
+	_storm.set_script(StormZoneScript)
+	add_child(_storm)
+	_storm.setup(self, match_options)
+
+func _free_storm() -> void:
+	if _storm != null and is_instance_valid(_storm):
+		_storm.queue_free()
+	_storm = null
+	if _hud != null and _hud.has_method("clear_storm"):
+		_hud.clear_storm()
+
+func storm_is_outside(pos: Vector3, margin: float = 0.0) -> bool:
+	if _storm == null or not is_instance_valid(_storm):
+		return false
+	var o: bool = _storm.ai_outside(pos, margin)
+	return o
+
+func get_storm_center() -> Vector3:
+	if _storm == null or not is_instance_valid(_storm):
+		return Vector3.ZERO
+	var c: Vector2 = _storm.ai_center()
+	return Vector3(c.x, get_ground_height(c.x, c.y), c.y)
 
 func _spawn_initial_teams() -> void:
 	for t in range(NUM_TEAMS):
@@ -904,7 +953,7 @@ func _spawn_crate_at(p: Vector2, ctype: String = "normal") -> void:
 	crate.global_position = Vector3(p.x, get_ground_height(p.x, p.y) + 14.0, p.y)
 
 func _spawn_crate(force_golden: bool = false, allow_near_base: bool = true) -> void:
-	if get_tree().get_nodes_in_group("crates").size() >= MAX_CRATES:
+	if get_tree().get_nodes_in_group("crates").size() >= _max_crates:
 		return
 	_crate_spawn_count += 1
 	var make_golden: bool = force_golden or (_crate_spawn_count % 9 == 0)
@@ -1094,7 +1143,7 @@ func _process(delta: float) -> void:
 
 	_crate_timer -= delta
 	if _crate_timer <= 0.0:
-		_crate_timer = 1.7
+		_crate_timer = _crate_interval
 		_spawn_crate()
 
 	if match_started:
@@ -1761,6 +1810,11 @@ func on_unit_died(unit: Node3D) -> void:
 		_assign_next_blue_player()
 
 	if not bool(team_alive[team_id]):
+		return
+	# Battle Royale (eliminasi): tanpa respawn, tim gugur saat semua unitnya habis
+	if _br_no_respawn:
+		if get_team_unit_count(team_id) <= 0:
+			_eliminate_team(team_id)
 		return
 	var q: Array = _respawn_queues[team_id]
 	# Antrean respawn berurutan (jeda 10 detik per unit agar tidak muncul bersamaan)
