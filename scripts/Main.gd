@@ -1,5 +1,7 @@
 extends Node3D
 
+const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
+
 const UnitScript = preload("res://scripts/Unit.gd")
 const CrateScript = preload("res://scripts/Crate.gd")
 const StackingPadScript = preload("res://scripts/StackingPad.gd")
@@ -1774,6 +1776,7 @@ func _check_victory() -> void:
 		var winner_t: int = int(alive_list[0]) if alive_list.size() == 1 else 0
 		var win_name: String = TeamColors.color_name(int(team_color_idx[winner_t])).to_upper()
 		if winner_t == 0 and bool(team_alive[0]):
+			VictoryShowcase.launch(self, TeamColors.color(int(team_color_idx[0])), Color(1.0, 0.84, 0.18), 4)
 			_finish_match("KEMENANGAN TIM %s!" % win_name, true)
 		else:
 			_finish_match("TIM %s MENANG!" % win_name, false)

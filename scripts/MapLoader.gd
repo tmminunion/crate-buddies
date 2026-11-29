@@ -236,7 +236,7 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 			var h2: Array = (h as Array).duplicate()
 			for k in range(mini(4, h2.size())):
 				h2[k] = float(h2[k]) * sc
-			h2[4] = float(h2[4]) * 3.0
+			h2[4] = float(h2[4]) * 2.0
 			hills.append(h2)
 	var target: int = mini(260, int(roundf(60.0 * (half / 118.0))))
 	var placed: int = 0
@@ -250,26 +250,26 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 		var rz: float = 0.0
 		var hh: float = 0.0
 		var flat: float = 0.0
-		if kind < 0.50:       # bukit kecil
-			rx = rng.randf_range(28.0, 70.0)
-			rz = rx * rng.randf_range(0.55, 1.0)
-			hh = rng.randf_range(6.0, 18.0)
-			flat = rng.randf_range(0.05, 0.40)
-		elif kind < 0.78:     # punggungan / bukit besar memanjang
-			rx = rng.randf_range(70.0, 140.0)
-			rz = rx * rng.randf_range(0.40, 0.80)
-			hh = rng.randf_range(14.0, 30.0)
-			flat = rng.randf_range(0.10, 0.45)
-		elif kind < 0.92:     # gunung
-			rx = rng.randf_range(110.0, 170.0)
+		if kind < 0.50:       # bukit landai
+			rx = rng.randf_range(38.0, 82.0)
 			rz = rx * rng.randf_range(0.60, 1.0)
-			hh = rng.randf_range(28.0, 44.0)
-			flat = rng.randf_range(0.0, 0.12)
-		else:                 # dataran tinggi (mesa)
-			rx = rng.randf_range(55.0, 100.0)
-			rz = rx * rng.randf_range(0.60, 1.0)
-			hh = rng.randf_range(7.0, 13.0)
-			flat = rng.randf_range(0.55, 0.75)
+			hh = rng.randf_range(4.5, 10.5)
+			flat = rng.randf_range(0.0, 0.22)
+		elif kind < 0.78:     # punggungan memanjang alami
+			rx = rng.randf_range(80.0, 150.0)
+			rz = rx * rng.randf_range(0.48, 0.85)
+			hh = rng.randf_range(8.0, 16.5)
+			flat = rng.randf_range(0.0, 0.24)
+		elif kind < 0.92:     # gunung lebar (lereng bisa didaki)
+			rx = rng.randf_range(125.0, 195.0)
+			rz = rx * rng.randf_range(0.65, 1.0)
+			hh = rng.randf_range(14.0, 23.0)
+			flat = rng.randf_range(0.0, 0.08)
+		else:                 # dataran tinggi landai
+			rx = rng.randf_range(65.0, 115.0)
+			rz = rx * rng.randf_range(0.65, 1.0)
+			hh = rng.randf_range(5.0, 9.5)
+			flat = rng.randf_range(0.22, 0.40)
 		if Vector2(hx, hz).length() < 30.0:
 			continue
 		var ok: bool = true
@@ -289,7 +289,7 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 		placed += 1
 	d["hills"] = hills
 	if d.has("terrain"):
-		d["terrain"]["amp"] = float(d["terrain"]["amp"]) * 3.6
+		d["terrain"]["amp"] = float(d["terrain"]["amp"]) * 2.4
 		d["terrain"]["freq"] = float(d["terrain"]["freq"]) * 0.38
 		d["terrain"]["land_h"] = 2.2      # dasar daratan lebih tinggi: tanpa genangan liar, danau hanya yang direncanakan
 		d["terrain"]["flat_h"] = 2.2

@@ -1,4 +1,6 @@
 extends Node3D
+
+const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
 # Mode CUP BALL 5v5 FUTSAL (Sepak Bola Futsal Arcade + AI Dinamis + Ganti Pemain + Fisika Tendang Sentuh).
 # Formasi 5v5: 1 Kiper, 1 Anchor (Bek), 2 Flank (Sayap Kiri/Kanan), 1 Pivot/Striker.
 
@@ -1048,6 +1050,9 @@ func _finish_match() -> void:
 		_end_title.text = "KEMENANGAN! (%d - %d)" % [_score_a, _score_b] if won else "KALAH (%d - %d)" % [_score_a, _score_b]
 		_end_sub.text = "Coba lagi dan rebut Piala Emas!"
 		_next_btn.visible = false
+	if won:
+		_end_overlay.anchor_top = 0.58
+		VictoryShowcase.launch(self, Color(0.14, 0.56, 1.0), Color(1.0, 0.84, 0.18), 4)
 	_end_overlay.visible = true
 
 func _update_hud() -> void:

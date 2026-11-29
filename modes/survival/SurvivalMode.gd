@@ -1,4 +1,6 @@
 extends Node3D
+
+const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
 # Mode SURVIVAL WAVE (Co-op 4 Skuad vs Gelombang Robot & Boss Mega Welder + Sistem Rank Permanen).
 
 const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
@@ -1124,6 +1126,9 @@ func _trigger_game_over() -> void:
 	var rk: Dictionary = SurvivalLobby.rank_for_wave(int(prog["best_wave"]))
 	_end_title.text = "REKOR BARU! WAVE %d" % _wave if new_rec else "SURVIVAL BERAKHIR · WAVE %d" % _wave
 	_end_stats.text = "Skor: %d   ·   Rekor Wave: %d\nPeringkat Saat Ini: %s" % [_score, int(prog["best_wave"]), String(rk["name"])]
+	if new_rec or _wave >= 5:
+		_end_overlay.anchor_top = 0.58
+		VictoryShowcase.launch(self, Color(0.16, 0.84, 0.56), Color(0.22, 0.92, 1.0), 4)
 	_end_overlay.visible = true
 
 func _update_hud() -> void:

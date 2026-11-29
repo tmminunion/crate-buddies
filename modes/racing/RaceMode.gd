@@ -1,4 +1,6 @@
 extends Node3D
+
+const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
 # Pengelola Mode CUP RACING (CTR-Style Arcade Kart Racing):
 #   - 6 pembalap (1 pemain + 5 AI), 3-2-1-GO countdown, kamera chase dinamis dengan FOV boost
 #   - 6 Senjata/Item CTR: Turbo, Misil, Triple Misil, Perisai, Bom, Shockwave
@@ -524,6 +526,9 @@ func _show_finish_screen(rank: int, standings: Array) -> void:
 	if _finish_overlay == null:
 		return
 	_finish_title.text = "JUARA 1! PODIUM EMAS!" if rank == 1 else ("PODIUM #%d!" % rank if rank <= 3 else "FINIS POSISI #%d" % rank)
+	if rank <= 3:
+		_finish_overlay.anchor_top = 0.56
+		VictoryShowcase.launch(self, Color(0.96, 0.42, 0.14), Color(1.0, 0.84, 0.18), 3)
 	var lines: Array = []
 	for i in range(standings.size()):
 		var r: Node3D = standings[i]
