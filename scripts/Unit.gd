@@ -12,8 +12,17 @@ var is_player_controlled: bool = false
 var is_dead: bool = false
 var is_tank: bool = false
 
-var max_hp: float = 100.0
-var hp: float = 100.0
+const BASE_MAX_HP: float = 200.0
+const HEAVY_MAX_HP: float = 260.0
+const TANK_MAX_HP: float = 380.0
+
+var max_hp: float = BASE_MAX_HP
+var hp: float = BASE_MAX_HP
+var shield_hp: float = 0.0
+var shield_max_hp: float = 100.0
+var shield_timer: float = 0.0
+var turbo_timer: float = 0.0
+var _low_hp_warn_cd: float = 0.0
 var move_speed: float = 8.2
 
 var weapon: String = "none" # none, pistol, bazooka, heavy, tank
@@ -43,6 +52,9 @@ var _pistol_mesh: MeshInstance3D
 var _bazooka_node: Node3D
 var _select_ring: MeshInstance3D
 var _hp_bar_fill: MeshInstance3D
+var _shield_bar_fill: MeshInstance3D
+var _shield_bubble: MeshInstance3D
+var _turbo_ring: MeshInstance3D
 
 # GLB bone/pivot references for procedural limb animation
 var _leg_l: Node3D = null
@@ -224,21 +236,73 @@ func _build_visual() -> void:
 	_hp_bar_fill.material_override = hp_mat
 	add_child(_hp_bar_fill)
 
+	# 5b. Overhead Shield bar (visible when Shield Crate active)
+	_shield_bar_fill = MeshInstance3D.new()
+	var sbm := BoxMesh.new()
+	sbm.size = Vector3(1.18, 0.11, 0.1)
+	_shield_bar_fill.mesh = sbm
+	_shield_bar_fill.position = Vector3(0, 3.04, 0)
+	var shb_mat := StandardMaterial3D.new()
+	shb_mat.albedo_color = Color(0.18, 0.90, 1.0)
+	shb_mat.emission_enabled = true
+	shb_mat.emission = Color(0.12, 0.85, 1.0)
+	shb_mat.emission_energy_multiplier = 1.2
+	_shield_bar_fill.material_override = shb_mat
+	_shield_bar_fill.visible = false
+	add_child(_shield_bar_fill)
+
+	# 6. 3D Energy Shield Bubble (Shield Crate skill)
+	_shield_bubble = MeshInstance3D.new()
+	var b_sph := SphereMesh.new()
+	b_sph.radius = 1.32
+	b_sph.height = 2.64
+	b_sph.radial_segments = 16
+	b_sph.rings = 10
+	_shield_bubble.mesh = b_sph
+	_shield_bubble.position = Vector3(0, 1.22, 0)
+	var b_mat := StandardMaterial3D.new()
+	b_mat.albedo_color = Color(0.14, 0.88, 1.0, 0.24)
+	b_mat.emission_enabled = true
+	b_mat.emission = Color(0.10, 0.85, 1.0)
+	b_mat.emission_energy_multiplier = 1.15
+	b_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	b_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_shield_bubble.material_override = b_mat
+	_shield_bubble.visible = false
+	add_child(_shield_bubble)
+
+	# 7. 3D Turbo Overdrive Ring (Turbo Crate skill)
+	_turbo_ring = MeshInstance3D.new()
+	var t_tor := TorusMesh.new()
+	t_tor.inner_radius = 0.88
+	t_tor.outer_radius = 1.04
+	_turbo_ring.mesh = t_tor
+	_turbo_ring.position = Vector3(0, 0.14, 0)
+	var t_mat := StandardMaterial3D.new()
+	t_mat.albedo_color = Color(0.95, 0.35, 1.0, 0.85)
+	t_mat.emission_enabled = true
+	t_mat.emission = Color(0.95, 0.32, 1.0)
+	t_mat.emission_energy_multiplier = 1.6
+	t_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_turbo_ring.material_override = t_mat
+	_turbo_ring.visible = false
+	add_child(_turbo_ring)
+
 func equip_weapon(kind: String) -> void:
 	weapon = kind
 	is_tank = (kind == "tank")
 	if kind == "pistol":
 		ammo = 18
-		max_hp = maxf(max_hp, 100.0)
+		max_hp = maxf(max_hp, BASE_MAX_HP)
 	elif kind == "bazooka":
 		ammo = 8
 	elif kind == "heavy":
 		ammo = 14
-		max_hp = 150.0
+		max_hp = HEAVY_MAX_HP
 		hp = max_hp
 	elif kind == "tank":
 		ammo = 12
-		max_hp = 260.0
+		max_hp = TANK_MAX_HP
 		hp = max_hp
 		if carried_crate != null and is_instance_valid(carried_crate):
 			carried_crate.drop_or_throw(global_position + Vector3(0, 1.0, 0), Vector3(0, 3.0, 0))
@@ -247,6 +311,73 @@ func equip_weapon(kind: String) -> void:
 		ammo = 0
 		is_tank = false
 	_update_visual_state()
+
+func heal(amount: float) -> void:
+	if is_dead:
+		return
+	var before := hp
+	hp = minf(max_hp, hp + amount)
+	var gained := int(roundf(hp - before))
+	var main_node := get_tree().current_scene
+	if main_node != null:
+		if main_node.has_method("spawn_text_popup"):
+			main_node.spawn_text_popup(global_position + Vector3(0, 3.1, 0), "+%d HP" % maxi(gained, int(roundf(amount))), Color(0.22, 1.0, 0.48))
+		if main_node.has_method("play_sfx"):
+			main_node.play_sfx("build", 0.5)
+	_spawn_skill_ring(Color(0.18, 0.98, 0.45))
+	_update_visual_state()
+
+func activate_shield(amount: float = 100.0, duration: float = 11.0) -> void:
+	if is_dead:
+		return
+	shield_max_hp = amount
+	shield_hp = amount
+	shield_timer = duration
+	var main_node := get_tree().current_scene
+	if main_node != null:
+		if main_node.has_method("spawn_text_popup"):
+			main_node.spawn_text_popup(global_position + Vector3(0, 3.2, 0), "SHIELD!", Color(0.20, 0.92, 1.0))
+		if main_node.has_method("play_sfx"):
+			main_node.play_sfx("build", 1.0)
+	_spawn_skill_ring(Color(0.16, 0.90, 1.0))
+	_update_visual_state()
+
+func activate_turbo(duration: float = 9.0) -> void:
+	if is_dead:
+		return
+	turbo_timer = duration
+	var main_node := get_tree().current_scene
+	if main_node != null:
+		if main_node.has_method("spawn_text_popup"):
+			main_node.spawn_text_popup(global_position + Vector3(0, 3.2, 0), "TURBO!", Color(0.98, 0.42, 1.0))
+		if main_node.has_method("play_sfx"):
+			main_node.play_sfx("tank_build", -1.0)
+	_spawn_skill_ring(Color(0.95, 0.35, 1.0))
+	_update_visual_state()
+
+func _spawn_skill_ring(col: Color) -> void:
+	var root := get_tree().current_scene
+	if root == null:
+		return
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.65
+	tor.outer_radius = 0.92
+	ring.mesh = tor
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(col.r, col.g, col.b, 0.9)
+	rmat.emission_enabled = true
+	rmat.emission = col
+	rmat.emission_energy_multiplier = 1.8
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = rmat
+	root.add_child(ring)
+	ring.global_position = global_position + Vector3(0, 0.25, 0)
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "scale", Vector3(2.8, 1.0, 2.8), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(ring, "global_position:y", global_position.y + 1.8, 0.35)
+	tw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.35)
+	tw.tween_callback(ring.queue_free)
 
 func _update_visual_state() -> void:
 	if _select_ring != null:
@@ -273,6 +404,19 @@ func _update_visual_state() -> void:
 	if _hp_bar_fill != null:
 		var ratio := clampf(hp / max_hp, 0.01, 1.0)
 		_hp_bar_fill.scale.x = ratio
+	if _shield_bar_fill != null:
+		var has_sh := shield_hp > 0.0 and shield_timer > 0.0
+		_shield_bar_fill.visible = has_sh
+		if has_sh:
+			_shield_bar_fill.scale.x = clampf(shield_hp / maxf(shield_max_hp, 1.0), 0.02, 1.0)
+	if _shield_bubble != null:
+		var show_sh := shield_hp > 0.0 and shield_timer > 0.0
+		_shield_bubble.visible = show_sh
+		if show_sh:
+			var sc := 1.48 if is_tank else 1.0
+			_shield_bubble.scale = Vector3(sc, sc, sc)
+	if _turbo_ring != null:
+		_turbo_ring.visible = turbo_timer > 0.0
 
 func _animate_limbs(moving: bool, delta: float) -> void:
 	if is_tank:
@@ -330,6 +474,19 @@ func _physics_process(delta: float) -> void:
 		fire_cooldown -= delta
 	if _recoil_timer > 0.0:
 		_recoil_timer -= delta
+	if _low_hp_warn_cd > 0.0:
+		_low_hp_warn_cd -= delta
+	if shield_timer > 0.0:
+		shield_timer -= delta
+		if _shield_bubble != null and _shield_bubble.visible:
+			_shield_bubble.rotation.y += delta * 1.4
+		if shield_timer <= 0.0:
+			shield_hp = 0.0
+	if turbo_timer > 0.0:
+		turbo_timer -= delta
+		if _turbo_ring != null and _turbo_ring.visible:
+			var tp := 1.0 + sin(Time.get_ticks_msec() * 0.015) * 0.14
+			_turbo_ring.scale = Vector3(tp, 1.0, tp)
 
 	if _knockback.length_squared() > 0.05:
 		_knockback = _knockback.lerp(Vector3.ZERO, 8.0 * delta)
@@ -347,6 +504,8 @@ func _physics_process(delta: float) -> void:
 		spd = move_speed * 0.88
 	elif carried_crate != null:
 		spd = move_speed * 0.82
+	if turbo_timer > 0.0:
+		spd *= 1.42
 
 	if not is_player_controlled and team != 0 and main_node != null and main_node.has_method("get_ai_speed_mult"):
 		spd *= main_node.get_ai_speed_mult()
@@ -484,8 +643,17 @@ func _run_ai(delta: float) -> Vector3:
 	if team == 0 and main_node != null and main_node.has_method("is_blue_order_attack"):
 		order_attack = main_node.is_blue_order_attack()
 
-	# 1. If carrying a crate -> bring to team Stacking Pad
+	# 1. If carrying an armed prank bomb -> panic & throw it toward nearest enemy!
 	if carried_crate != null and is_instance_valid(carried_crate):
+		if carried_crate.has_method("is_armed_bomb") and carried_crate.is_armed_bomb():
+			var en := _find_nearest_enemy_unit()
+			if en != null:
+				var d_en := en.global_position - global_position
+				d_en.y = 0.0
+				if d_en.length_squared() > 0.01:
+					_facing = d_en.normalized()
+			action_crate()
+			return Vector3.ZERO
 		if pad == null:
 			action_crate()
 			return Vector3.ZERO
@@ -567,11 +735,21 @@ func _run_ai(delta: float) -> Vector3:
 func _find_nearest_free_crate() -> Node3D:
 	var best: Node3D = null
 	var best_score := 999.0
+	var need_heal := hp < max_hp * 0.60
 	for c in get_tree().get_nodes_in_group("crates"):
 		if not is_instance_valid(c) or c.is_carried or c.is_on_pad or c.is_falling:
 			continue
+		if c.has_method("is_armed_bomb") and c.is_armed_bomb():
+			continue
 		var d := global_position.distance_to(c.global_position)
-		var score := d - (4.0 if c.is_golden else 0.0)
+		var bonus := 0.0
+		if c.is_golden:
+			bonus = 4.5
+		elif c.crate_type == "health" and need_heal:
+			bonus = 10.0
+		elif c.crate_type == "shield" or c.crate_type == "turbo":
+			bonus = 3.5
+		var score := d - bonus
 		if score < best_score:
 			best_score = score
 			best = c
@@ -655,23 +833,26 @@ func _spawn_muzzle_flash(pos: Vector3, col: Color, radius: float) -> void:
 	tw.tween_callback(fx.queue_free)
 
 func action_crate() -> void:
-	if is_dead or is_tank:
+	if is_dead:
 		return
 	var main_node := get_tree().current_scene
 	var pad: Node3D = null
 	if main_node != null and main_node.has_method("get_team_pad"):
 		pad = main_node.get_team_pad(team)
 
+	# If currently carrying a crate: place on pad (unless armed bomb) or throw it
 	if carried_crate != null and is_instance_valid(carried_crate):
-		if pad != null and global_position.distance_to(pad.global_position) < 4.2 and pad.has_space():
+		var is_bomb: bool = carried_crate.has_method("is_armed_bomb") and carried_crate.is_armed_bomb()
+		if not is_bomb and pad != null and global_position.distance_to(pad.global_position) < 4.2 and pad.has_space():
 			pad.add_crate(carried_crate)
 			carried_crate = null
 			if main_node != null and main_node.has_method("play_sfx"):
 				main_node.play_sfx("drop")
 			_update_visual_state()
 			return
+		var throw_spd := 12.0 if is_bomb else 6.5
 		var toss_pos := global_position + _facing * 1.1 + Vector3(0, 1.2, 0)
-		carried_crate.drop_or_throw(toss_pos, _facing * 6.5 + Vector3(0, 4.5, 0))
+		carried_crate.drop_or_throw(toss_pos, _facing * throw_spd + Vector3(0, 4.8, 0))
 		carried_crate = null
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("drop")
@@ -679,11 +860,13 @@ func action_crate() -> void:
 		return
 
 	var nearest: Node3D = null
-	var best_d := 3.4
+	var best_d := 3.6
 	for c in get_tree().get_nodes_in_group("crates"):
 		if not is_instance_valid(c) or c.is_carried:
 			continue
-		if c.is_falling and c.global_position.y > 1.2:
+		if is_tank and not (c.has_method("is_instant_pickup") and c.is_instant_pickup()):
+			continue
+		if c.is_falling and c.global_position.y > 1.6:
 			continue
 		var d := Vector2(global_position.x - c.global_position.x, global_position.z - c.global_position.z).length()
 		if d < best_d:
@@ -691,17 +874,43 @@ func action_crate() -> void:
 			nearest = c
 
 	if nearest != null:
+		# Instant-use skill & health crates
+		if nearest.crate_type == "health":
+			heal(95.0)
+			if team == 0 and main_node != null and main_node.has_method("show_banner"):
+				main_node.show_banner("HEALTH CRATE! (+95 HP PULIH)")
+			nearest.queue_free()
+			return
+		elif nearest.crate_type == "shield":
+			activate_shield(100.0, 11.0)
+			if team == 0 and main_node != null and main_node.has_method("show_banner"):
+				main_node.show_banner("SHIELD CRATE! (+100 PERISAI ENERGI)")
+			nearest.queue_free()
+			return
+		elif nearest.crate_type == "turbo":
+			activate_turbo(9.0)
+			if team == 0 and main_node != null and main_node.has_method("show_banner"):
+				main_node.show_banner("TURBO CRATE! (SPEED & RAPID FIRE!)")
+			nearest.queue_free()
+			return
+
+		# Standard / Golden / Prank Bomb crates
 		nearest.pick_up(self)
 		carried_crate = nearest
-		if nearest.is_golden:
-			hp = minf(max_hp, hp + 30.0)
+		if nearest.crate_type == "bomb":
+			nearest.arm_bomb(self)
+		elif nearest.is_golden:
+			heal(45.0)
 			if team == 0 and main_node != null and main_node.has_method("show_banner"):
-				main_node.show_banner("GOLDEN CRATE! (+30 HP & 2x POWER DI PAD)")
-		if main_node != null and main_node.has_method("play_sfx"):
-			main_node.play_sfx("pickup", 1.5 if nearest.is_golden else 0.0)
+				main_node.show_banner("GOLDEN CRATE! (+45 HP & 2x POWER DI PAD)")
+			if main_node != null and main_node.has_method("play_sfx"):
+				main_node.play_sfx("pickup", 1.5)
+		else:
+			if main_node != null and main_node.has_method("play_sfx"):
+				main_node.play_sfx("pickup", 0.0)
 		_update_visual_state()
 	elif is_player_controlled and main_node != null and main_node.has_method("show_banner"):
-		main_node.show_banner("Dekati peti untuk mengangkat")
+		main_node.show_banner("Dekati peti untuk mengangkat / pakai skill")
 
 func action_build() -> void:
 	if is_dead:
@@ -736,6 +945,8 @@ func action_fire() -> void:
 	var cd_mult := 1.0
 	if not is_player_controlled and team != 0 and main_node != null and main_node.has_method("get_ai_fire_mult"):
 		cd_mult = main_node.get_ai_fire_mult()
+	if turbo_timer > 0.0:
+		cd_mult *= 0.60
 
 	if weapon == "none" or ammo <= 0:
 		fire_cooldown = 0.45 * cd_mult
@@ -817,8 +1028,8 @@ func action_fire() -> void:
 		weapon = "none"
 		if is_tank:
 			is_tank = false
-			max_hp = 100.0
-			hp = minf(hp, 100.0)
+			max_hp = BASE_MAX_HP
+			hp = minf(hp, BASE_MAX_HP)
 
 	get_tree().current_scene.add_child(proj)
 	var muzzle_dist := 1.95 if is_tank else 1.0
@@ -842,23 +1053,45 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO) -> void:
 	if is_dead:
 		return
 	var main_node := get_tree().current_scene
-	hp -= amount
+	var remaining := amount
+
+	# Shield absorbs damage first!
+	if shield_hp > 0.0 and shield_timer > 0.0:
+		var absorbed := minf(shield_hp, remaining)
+		shield_hp -= absorbed
+		remaining -= absorbed
+		if shield_hp <= 0.0:
+			shield_hp = 0.0
+			shield_timer = 0.0
+		if main_node != null and main_node.has_method("spawn_text_popup"):
+			main_node.spawn_text_popup(global_position + Vector3(0, 3.15, 0), "SHIELD -%d" % int(roundf(absorbed)), Color(0.22, 0.94, 1.0))
+		if remaining <= 0.01:
+			_knockback += impulse * 0.20
+			_update_visual_state()
+			return
+
+	hp -= remaining
 	_knockback += impulse * (0.25 if is_tank else 1.0)
 
 	if main_node != null and main_node.has_method("spawn_damage_popup"):
 		main_node.spawn_damage_popup(
 			global_position + Vector3(0, 2.95, 0),
-			int(roundf(amount)),
-			Color(1.0, 0.92, 0.2) if amount >= 50.0 else Color(1.0, 0.4, 0.35)
+			int(roundf(remaining)),
+			Color(1.0, 0.92, 0.2) if remaining >= 50.0 else Color(1.0, 0.4, 0.35)
 		)
+
+	if is_player_controlled and hp > 0.0 and hp < max_hp * 0.35 and _low_hp_warn_cd <= 0.0:
+		_low_hp_warn_cd = 7.0
+		if main_node != null and main_node.has_method("show_banner"):
+			main_node.show_banner("HP RENDAH! AMBIL HEALTH / SHIELD CRATE!")
 
 	if hp <= 0.0:
 		if is_tank:
 			is_tank = false
 			weapon = "none"
 			ammo = 0
-			max_hp = 100.0
-			hp = 45.0
+			max_hp = BASE_MAX_HP
+			hp = 100.0
 			if main_node != null and main_node.has_method("play_sfx"):
 				main_node.play_sfx("explosion", 2.0)
 			if main_node != null and main_node.has_method("add_camera_shake"):

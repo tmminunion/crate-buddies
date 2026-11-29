@@ -829,16 +829,24 @@ func _draw_futuristic_radar() -> void:
 		draw_colored_polygon(diamond, bcol)
 		draw_polyline(PackedVector2Array([diamond[0], diamond[1], diamond[2], diamond[3], diamond[0]]), Color(1, 1, 1, 0.85), 1.4)
 
-	# 6. Crates (normal inside circle; Golden Crate always tracked even at rim)
+	# 6. Crates (Golden always tracked; Health/Shield/Turbo color-coded; Bomb disguised as normal)
 	for cr in _radar_crates:
 		var info := _world_to_radar_rel(cr["x"], cr["z"])
 		var cp: Vector2 = info["pos"]
-		if cr["golden"]:
+		var ctype: String = String(cr.get("type", "golden" if cr["golden"] else "normal"))
+		if ctype == "golden":
 			var pr := 5.2 + sin(_radar_pulse) * 1.4
 			draw_circle(cp, 3.8, Color(1.0, 0.92, 0.28))
 			draw_arc(cp, pr, 0.0, TAU, 16, Color(1.0, 0.80, 0.12, 0.92), 1.5)
 		elif not info["clamped"]:
-			draw_rect(Rect2(cp - Vector2(2.4, 2.4), Vector2(4.8, 4.8)), Color(0.98, 0.76, 0.18, 0.92), true)
+			if ctype == "health":
+				draw_circle(cp, 3.2, Color(0.20, 0.98, 0.45))
+			elif ctype == "shield":
+				draw_circle(cp, 3.2, Color(0.18, 0.90, 1.0))
+			elif ctype == "turbo":
+				draw_circle(cp, 3.2, Color(0.96, 0.38, 1.0))
+			else:
+				draw_rect(Rect2(cp - Vector2(2.4, 2.4), Vector2(4.8, 4.8)), Color(0.98, 0.76, 0.18, 0.92), true)
 
 	# 7. Ally & Enemy Units (enemies clamped to rim as threat indicators when far)
 	for u in _radar_units:

@@ -12,6 +12,9 @@ const CinematicLensShader = preload("res://shaders/cinematic_lens.gdshader")
 
 const NUM_TEAMS: int = 4
 const MATCH_SECONDS: float = 600.0
+const BASE_MAX_HP: float = 500.0
+const FLAG_TOP_Y: float = 7.45
+const FLAG_BOT_Y: float = 4.40
 const MAX_CRATES: int = 40
 
 var match_time: float = MATCH_SECONDS
@@ -562,42 +565,58 @@ func _create_base_core(team_id: int) -> void:
 	crystal.material_override = core_mat
 	base.add_child(crystal)
 
-	# Tall flagpole + animated waving team flag
+	# Tall flagpole + HP-linked lowering team flag
 	var pole := MeshInstance3D.new()
 	var pm := CylinderMesh.new()
 	pm.top_radius = 0.08
-	pm.bottom_radius = 0.1
-	pm.height = 3.2
+	pm.bottom_radius = 0.11
+	pm.height = 4.2
 	pm.radial_segments = 8
 	pm.rings = 1
 	pole.mesh = pm
-	pole.position = Vector3(0, 5.5, 0)
+	pole.position = Vector3(0, 6.0, 0)
 	var pole_mat := StandardMaterial3D.new()
 	pole_mat.albedo_color = Color(0.85, 0.88, 0.92)
 	pole_mat.metallic = 0.7
 	pole.material_override = pole_mat
 	base.add_child(pole)
 
+	# Golden finial ball on top of flagpole
+	var finial := MeshInstance3D.new()
+	var fin_m := SphereMesh.new()
+	fin_m.radius = 0.18
+	fin_m.height = 0.36
+	finial.mesh = fin_m
+	finial.position = Vector3(0, 8.15, 0)
+	var fin_mat := StandardMaterial3D.new()
+	fin_mat.albedo_color = Color(1.0, 0.82, 0.22)
+	fin_mat.metallic = 0.75
+	finial.material_override = fin_mat
+	base.add_child(finial)
+
 	var flag_pivot := Node3D.new()
-	flag_pivot.position = Vector3(0, 6.65, 0)
+	var hp_ratio := clampf(float(base_hp[team_id]) / BASE_MAX_HP, 0.0, 1.0)
+	flag_pivot.position = Vector3(0, lerpf(FLAG_BOT_Y, FLAG_TOP_Y, hp_ratio), 0)
 	var flag := MeshInstance3D.new()
 	var fm := BoxMesh.new()
-	fm.size = Vector3(2.1, 1.15, 0.08)
+	fm.size = Vector3(2.3, 1.25, 0.09)
 	flag.mesh = fm
-	flag.position = Vector3(1.05, 0, 0)
+	flag.position = Vector3(1.15, 0, 0)
 	var fmat := StandardMaterial3D.new()
 	fmat.albedo_color = col
 	fmat.emission_enabled = true
 	fmat.emission = col
-	fmat.emission_energy_multiplier = 0.35
+	fmat.emission_energy_multiplier = 0.40
 	flag.material_override = fmat
 	flag_pivot.add_child(flag)
 	base.add_child(flag_pivot)
-	_flags.append(flag_pivot)
+	if _flags.size() < NUM_TEAMS:
+		_flags.resize(NUM_TEAMS)
+	_flags[team_id] = flag_pivot
 
 	var lbl := Label3D.new()
 	lbl.text = "MARKAS " + TeamColors.color_name(int(team_color_idx[team_id])).to_upper()
-	lbl.position = Vector3(0, 7.8, 0)
+	lbl.position = Vector3(0, 8.8, 0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 48
 	lbl.outline_size = 10
@@ -724,14 +743,29 @@ func _crate_point_near_base(team_id: int) -> Vector2:
 			return p
 	return _random_crate_point()
 
+func _pick_variant_crate_type() -> String:
+	var r := randf()
+	if r < 0.50:
+		return "normal"
+	elif r < 0.66:
+		return "health"
+	elif r < 0.79:
+		return "shield"
+	elif r < 0.90:
+		return "turbo"
+	else:
+		return "bomb"
+
 func _spawn_crate_near(team_id: int) -> void:
 	var p: Vector2 = _crate_point_near_base(team_id)
-	_spawn_crate_at(p, false)
+	var ctype := "health" if randf() < 0.22 else "normal"
+	_spawn_crate_at(p, ctype)
 
-func _spawn_crate_at(p: Vector2, golden: bool) -> void:
+func _spawn_crate_at(p: Vector2, ctype: String = "normal") -> void:
 	var crate := Node3D.new()
 	crate.set_script(CrateScript)
-	crate.is_golden = golden
+	crate.crate_type = ctype
+	crate.is_golden = (ctype == "golden")
 	_entities_root.add_child(crate)
 	crate.global_position = Vector3(p.x, get_ground_height(p.x, p.y) + 14.0, p.y)
 
@@ -743,7 +777,7 @@ func _spawn_crate(force_golden: bool = false, allow_near_base: bool = true) -> v
 
 	if make_golden:
 		var gp := Vector2(randf_range(-2.2, 2.2), randf_range(-2.2, 2.2))
-		_spawn_crate_at(gp, true)
+		_spawn_crate_at(gp, "golden")
 		if match_started and not force_golden:
 			show_banner("GOLDEN CRATE JATUH DI BUKIT TENGAH ARENA!")
 		return
@@ -758,7 +792,7 @@ func _spawn_crate(force_golden: bool = false, allow_near_base: bool = true) -> v
 			var pick: int = int(alive_teams[randi() % alive_teams.size()])
 			_spawn_crate_near(pick)
 			return
-	_spawn_crate_at(_random_crate_point(), false)
+	_spawn_crate_at(_random_crate_point(), _pick_variant_crate_type())
 
 # peti tenggelam di danau -> Golden Crate dijatuhkan ulang di tengah
 func on_crate_lost(was_golden: bool) -> void:
@@ -928,6 +962,7 @@ func _push_radar_snapshot() -> void:
 				"x": c.global_position.x,
 				"z": c.global_position.z,
 				"golden": c.is_golden,
+				"type": c.crate_type,
 			})
 	_hud.update_radar(udata, cdata, p_pos, p_face)
 
@@ -962,6 +997,21 @@ func play_sfx(sfx_name: String, vol_offset_db: float = 0.0) -> void:
 
 func add_camera_shake(amount: float) -> void:
 	_shake_strength = minf(_shake_strength + amount, 1.2)
+
+func spawn_text_popup(world_pos: Vector3, text_str: String, color: Color) -> void:
+	var lbl := Label3D.new()
+	lbl.text = text_str
+	lbl.font_size = 42
+	lbl.outline_size = 8
+	lbl.modulate = color
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	add_child(lbl)
+	lbl.global_position = world_pos
+
+	var tw := lbl.create_tween()
+	tw.tween_property(lbl, "global_position", world_pos + Vector3(0, 1.7, 0), 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(lbl, "modulate:a", 0.0, 0.72)
+	tw.tween_callback(lbl.queue_free)
 
 func spawn_damage_popup(world_pos: Vector3, amount: int, color: Color) -> void:
 	var lbl := Label3D.new()
@@ -1020,7 +1070,17 @@ func damage_base(team_id: int, amount: float) -> void:
 		add_camera_shake(0.32)
 		play_sfx("explosion", -2.0)
 
-	base_hp[team_id] = float(base_hp[team_id]) - amount
+	base_hp[team_id] = maxf(0.0, float(base_hp[team_id]) - amount)
+	var hp_ratio := clampf(float(base_hp[team_id]) / BASE_MAX_HP, 0.0, 1.0)
+	var target_flag_y := lerpf(FLAG_BOT_Y, FLAG_TOP_Y, hp_ratio)
+
+	# Lower the team flag proportionally to remaining HP with a hit jolt
+	if team_id < _flags.size() and _flags[team_id] != null and is_instance_valid(_flags[team_id]):
+		var fp: Node3D = _flags[team_id]
+		var ftw := fp.create_tween()
+		ftw.tween_property(fp, "position:y", target_flag_y, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ftw.parallel().tween_property(fp, "rotation:z", -0.22 * (1.0 - hp_ratio), 0.25)
+
 	if float(base_hp[team_id]) <= 0.0:
 		_eliminate_team(team_id)
 
@@ -1031,9 +1091,26 @@ func _eliminate_team(team_id: int) -> void:
 	var base_node = _bases[team_id]
 	if base_node != null and is_instance_valid(base_node):
 		base_node.remove_from_group("bases")
-		_spawn_explosion(base_node.global_position + Vector3(0, 2.5, 0))
-		var tw: Tween = base_node.create_tween()
-		tw.tween_property(base_node, "position:y", base_node.position.y - 4.5, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		var bpos: Vector3 = base_node.global_position
+		var tcol: Color = get_team_palette(team_id)["main"]
+		# Drop flag completely to bottom, then trigger dramatic chain-explosion & collapse!
+		if team_id < _flags.size() and _flags[team_id] != null and is_instance_valid(_flags[team_id]):
+			var fp: Node3D = _flags[team_id]
+			var drop_tw := fp.create_tween()
+			drop_tw.tween_property(fp, "position:y", FLAG_BOT_Y, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			drop_tw.parallel().tween_property(fp, "rotation:z", -0.55, 0.28)
+			drop_tw.tween_callback(func():
+				if is_instance_valid(self):
+					_spawn_base_destruction_fx(bpos, tcol)
+				if is_instance_valid(base_node):
+					var tw: Tween = base_node.create_tween().set_parallel(true)
+					tw.tween_property(base_node, "position:y", base_node.position.y - 5.0, 1.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+					tw.tween_property(base_node, "rotation:z", 0.28, 1.5)
+			)
+		else:
+			_spawn_base_destruction_fx(bpos, tcol)
+			var tw: Tween = base_node.create_tween()
+			tw.tween_property(base_node, "position:y", base_node.position.y - 5.0, 1.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 	var pad = _pads[team_id]
 	if pad != null and is_instance_valid(pad):
@@ -1051,6 +1128,104 @@ func _eliminate_team(team_id: int) -> void:
 	add_camera_shake(0.8)
 	show_banner("MARKAS %s HANCUR!" % TeamColors.short_name(int(team_color_idx[team_id])).to_upper())
 	_check_victory()
+
+func spawn_explosion_fx(pos: Vector3, rad: float = 2.4, tint: Color = Color(1.0, 0.45, 0.08)) -> void:
+	var fx := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = rad
+	sph.height = rad * 2.0
+	sph.radial_segments = 12
+	sph.rings = 8
+	fx.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(tint.r, tint.g, tint.b, 0.92)
+	mat.emission_enabled = true
+	mat.emission = tint
+	mat.emission_energy_multiplier = 1.65
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fx.material_override = mat
+	add_child(fx)
+	fx.global_position = pos
+	var tw := fx.create_tween()
+	tw.tween_property(fx, "scale", Vector3(2.2, 2.2, 2.2), 0.42)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.42)
+	tw.tween_callback(fx.queue_free)
+
+	# Expanding shockwave ring
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.7
+	tor.outer_radius = 1.05
+	ring.mesh = tor
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(1.0, 0.85, 0.30, 0.85)
+	rmat.emission_enabled = true
+	rmat.emission = tint
+	rmat.emission_energy_multiplier = 1.4
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = rmat
+	add_child(ring)
+	ring.global_position = Vector3(pos.x, pos.y - 0.5, pos.z)
+	var rtw := ring.create_tween()
+	rtw.tween_property(ring, "scale", Vector3(rad * 2.1, 1.0, rad * 2.1), 0.45)
+	rtw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.45)
+	rtw.tween_callback(ring.queue_free)
+
+	# Flying burning debris cubes
+	for i in range(8):
+		var d := MeshInstance3D.new()
+		var db := BoxMesh.new()
+		var sz := randf_range(0.28, 0.55)
+		db.size = Vector3(sz, sz, sz)
+		d.mesh = db
+		var dmat := StandardMaterial3D.new()
+		dmat.albedo_color = tint.lerp(Color(1.0, 0.85, 0.2), randf())
+		dmat.emission_enabled = true
+		dmat.emission = dmat.albedo_color
+		dmat.emission_energy_multiplier = 1.2
+		d.material_override = dmat
+		add_child(d)
+		d.global_position = pos
+		var ang := randf() * TAU
+		var dist := randf_range(2.2, rad * 2.6)
+		var target := pos + Vector3(cos(ang) * dist, randf_range(1.0, 3.8), sin(ang) * dist)
+		var dtw := d.create_tween()
+		dtw.tween_property(d, "global_position", target, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		dtw.parallel().tween_property(d, "scale", Vector3(0.05, 0.05, 0.05), 0.55)
+		dtw.tween_callback(d.queue_free)
+
+func _spawn_base_destruction_fx(bpos: Vector3, team_col: Color) -> void:
+	# Multi-stage chain explosions + team rubble + rising smoke
+	spawn_explosion_fx(bpos + Vector3(0, 2.6, 0), 3.4, Color(1.0, 0.48, 0.10))
+	for k in range(2):
+		var delay := 0.18 * float(k + 1)
+		var off := Vector3(randf_range(-2.2, 2.2), randf_range(1.6, 4.2), randf_range(-2.2, 2.2))
+		var ctw := create_tween()
+		ctw.tween_interval(delay)
+		ctw.tween_callback(func():
+			if is_instance_valid(self):
+				spawn_explosion_fx(bpos + off, 2.5, Color(1.0, 0.62, 0.15))
+		)
+	# Team-colored fortress rubble & dark smoke puffs
+	for i in range(10):
+		var puff := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = randf_range(0.85, 1.55)
+		sm.height = sm.radius * 2.0
+		sm.radial_segments = 8
+		sm.rings = 6
+		puff.mesh = sm
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = Color(0.14, 0.15, 0.18, 0.78) if i % 2 == 0 else Color(team_col.r, team_col.g, team_col.b, 0.85)
+		pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		puff.material_override = pmat
+		add_child(puff)
+		puff.global_position = bpos + Vector3(randf_range(-2.0, 2.0), randf_range(1.0, 3.0), randf_range(-2.0, 2.0))
+		var ptw := puff.create_tween()
+		ptw.tween_property(puff, "global_position", puff.global_position + Vector3(randf_range(-2.5, 2.5), randf_range(4.5, 8.0), randf_range(-2.5, 2.5)), 1.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		ptw.parallel().tween_property(puff, "scale", Vector3(2.2, 2.2, 2.2), 1.3)
+		ptw.parallel().tween_property(pmat, "albedo_color:a", 0.0, 1.3)
+		ptw.tween_callback(puff.queue_free)
 
 func _spawn_explosion(pos: Vector3) -> void:
 	var fx := MeshInstance3D.new()
