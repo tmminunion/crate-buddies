@@ -1266,7 +1266,7 @@ func _draw() -> void:
 	# 3. Futuristic Circular Player-Following Radar with N/S/W/E (Top-Right)
 	_draw_futuristic_radar()
 
-func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: int, order_attack: bool, xp: int = 0) -> void:
+func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: int, order_attack: bool, xp: int = 0, armor_q: int = 0, weapon_q: int = 0) -> void:
 	for t in range(_team_pills.size()):
 		var hp_v: float = float(base_hp[t]) if t < base_hp.size() else 0.0
 		var un_v: int = int(unit_counts[t]) if t < unit_counts.size() else 0
@@ -1275,14 +1275,19 @@ func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: i
 			pill.text = "%s: HANCUR" % _team_names[t]
 		else:
 			pill.text = "%s: %d HP | %d" % [_team_names[t], int(hp_v), un_v]
+	var q_txt: String = ""
+	if weapon_q > 0:
+		q_txt += "  ·  SLOT %d/3" % weapon_q
+	if armor_q > 0:
+		q_txt += "  ·  ARMOR %d/3" % armor_q
 	if weapon_name == "none":
-		_weapon_label.text = "TANGAN  ·  XP %d" % xp
+		_weapon_label.text = "TANGAN%s  ·  XP %d" % [q_txt, xp]
 		_weapon_label.add_theme_color_override("font_color", Color(1, 1, 1))
 	elif weapon_name == "tank":
-		_weapon_label.text = "TANK (%d)  ·  XP %d" % [ammo, xp]
+		_weapon_label.text = "TANK (%d)%s  ·  XP %d" % [ammo, q_txt, xp]
 		_weapon_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.2))
 	else:
-		_weapon_label.text = "%s (%d)  ·  XP %d" % [weapon_name.to_upper(), ammo, xp]
+		_weapon_label.text = "%s (%d)%s  ·  XP %d" % [weapon_name.to_upper(), ammo, q_txt, xp]
 		_weapon_label.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	_ai_order_attack = order_attack
 

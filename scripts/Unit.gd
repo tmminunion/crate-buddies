@@ -30,9 +30,13 @@ const WEAPON_RANK: Dictionary = {"none": 0, "pistol": 1, "bazooka": 2, "heavy": 
 
 var max_hp: float = BASE_MAX_HP
 var hp: float = BASE_MAX_HP
+const MAX_ARMOR_QUEUE: int = 3
+const MAX_WEAPON_QUEUE: int = 3
 var shield_hp: float = 0.0
 var shield_max_hp: float = 100.0
 var shield_timer: float = 0.0
+var armor_queue: Array = []    # Antrean hingga 3 slot Armor/Perisai cadangan
+var weapon_queue: Array = []   # Antrean hingga 3 slot Senjata/Amunisi cadangan
 var turbo_timer: float = 0.0
 var _low_hp_warn_cd: float = 0.0
 var move_speed: float = 5.8
@@ -348,13 +352,14 @@ func equip_weapon(kind: String) -> void:
 
 # ambil isi peti Supply Drop: ganti senjata bila lebih baik / peluru habis, kalau tidak tambah amunisi
 func collect_airdrop(kind: String) -> String:
-	var cur: int = int(WEAPON_RANK.get(weapon, 0))
-	var nw: int = int(WEAPON_RANK.get(kind, 1))
-	if ammo <= 0 or nw >= cur:
+	if weapon == "none" or ammo <= 0:
 		equip_weapon(kind)
 		return kind.to_upper()
+	if weapon_queue.size() < MAX_WEAPON_QUEUE:
+		weapon_queue.append(kind)
+		return "%s → SLOT %d/3" % [kind.to_upper(), weapon_queue.size()]
 	ammo += 8
-	return "AMUNISI +8"
+	return "AMUNISI +8 (SLOT PENUH)"
 
 func heal(amount: float) -> void:
 	if is_dead:
@@ -371,13 +376,22 @@ func heal(amount: float) -> void:
 	_spawn_skill_ring(Color(0.18, 0.98, 0.45))
 	_update_visual_state()
 
-func activate_shield(amount: float = 100.0, duration: float = 11.0) -> void:
+func activate_shield(amount: float = 100.0, duration: float = 11.0, force_now: bool = false) -> void:
 	if is_dead:
 		return
+	var main_node := get_tree().current_scene
+	if not force_now and shield_hp > 0.0 and shield_timer > 0.0:
+		if armor_queue.size() < MAX_ARMOR_QUEUE:
+			armor_queue.append({"amount": amount, "duration": duration})
+			if main_node != null:
+				if main_node.has_method("spawn_text_popup"):
+					main_node.spawn_text_popup(global_position + Vector3(0, 3.2, 0), "ARMOR SLOT %d/3" % armor_queue.size(), Color(0.20, 0.92, 1.0))
+				if main_node.has_method("play_sfx"):
+					main_node.play_sfx("pickup", 1.0)
+			return
 	shield_max_hp = amount
 	shield_hp = amount
 	shield_timer = duration
-	var main_node := get_tree().current_scene
 	if main_node != null:
 		if main_node.has_method("spawn_text_popup"):
 			main_node.spawn_text_popup(global_position + Vector3(0, 3.2, 0), "SHIELD!", Color(0.20, 0.92, 1.0))
@@ -385,6 +399,15 @@ func activate_shield(amount: float = 100.0, duration: float = 11.0) -> void:
 			main_node.play_sfx("build", 1.0)
 	_spawn_skill_ring(Color(0.16, 0.90, 1.0))
 	_update_visual_state()
+
+func _try_pop_armor_queue() -> void:
+	if is_dead or armor_queue.is_empty():
+		return
+	var slot: Dictionary = armor_queue.pop_front()
+	activate_shield(float(slot.get("amount", 100.0)), float(slot.get("duration", 11.0)), true)
+	var main_node := get_tree().current_scene
+	if team == 0 and is_player_controlled and main_node != null and main_node.has_method("show_banner"):
+		main_node.show_banner("ARMOR ANTREAN AKTIF! (Sisa: %d/3)" % armor_queue.size())
 
 func activate_turbo(duration: float = 9.0) -> void:
 	if is_dead:
@@ -524,6 +547,7 @@ func _physics_process(delta: float) -> void:
 			_shield_bubble.rotation.y += delta * 1.4
 		if shield_timer <= 0.0:
 			shield_hp = 0.0
+			_try_pop_armor_queue()
 	if turbo_timer > 0.0:
 		turbo_timer -= delta
 		if _turbo_ring != null and _turbo_ring.visible:
@@ -1163,15 +1187,13 @@ func action_crate() -> void:
 		return
 
 	var nearest: Node3D = null
-	var best_d := 3.6
+	var best_d := 4.8
 	for c in get_tree().get_nodes_in_group("crates"):
 		if not is_instance_valid(c) or c.is_carried:
 			continue
 		if c.is_on_pad and c.pad_owner != null and is_instance_valid(c.pad_owner) and c.pad_owner.is_building:
 			continue
-		if is_tank and not (c.has_method("is_instant_pickup") and c.is_instant_pickup()):
-			continue
-		if c.is_falling and c.global_position.y > 1.6:
+		if c.is_falling and (c.global_position.y - global_position.y) > 2.2:
 			continue
 		var d := Vector2(global_position.x - c.global_position.x, global_position.z - c.global_position.z).length()
 		if d < best_d:
@@ -1187,9 +1209,14 @@ func action_crate() -> void:
 			nearest.queue_free()
 			return
 		elif nearest.crate_type == "shield":
+			var had_sh: bool = (shield_hp > 0.0 and shield_timer > 0.0)
+			var q_before: int = armor_queue.size()
 			activate_shield(100.0, 11.0)
 			if team == 0 and main_node != null and main_node.has_method("show_banner"):
-				main_node.show_banner("SHIELD CRATE! (+100 PERISAI ENERGI)")
+				if had_sh and armor_queue.size() > q_before:
+					main_node.show_banner("ARMOR DISIMPAN KE ANTREAN! (%d/3 SLOT)" % armor_queue.size())
+				else:
+					main_node.show_banner("SHIELD CRATE! (+100 PERISAI ENERGI)")
 			nearest.queue_free()
 			return
 		elif nearest.crate_type == "turbo":
@@ -1338,11 +1365,17 @@ func action_fire() -> void:
 
 	ammo -= 1
 	if ammo <= 0:
-		weapon = "none"
-		if is_tank:
-			is_tank = false
-			max_hp = BASE_MAX_HP
-			hp = minf(hp, BASE_MAX_HP)
+		if not weapon_queue.is_empty():
+			var next_w: String = String(weapon_queue.pop_front())
+			equip_weapon(next_w)
+			if team == 0 and is_player_controlled and main_node != null and main_node.has_method("show_banner"):
+				main_node.show_banner("SENJATA ANTREAN AKTIF: %s! (Sisa: %d/3)" % [next_w.to_upper(), weapon_queue.size()])
+		else:
+			weapon = "none"
+			if is_tank:
+				is_tank = false
+				max_hp = BASE_MAX_HP
+				hp = minf(hp, BASE_MAX_HP)
 
 	get_tree().current_scene.add_child(proj)
 	var muzzle_dist := 1.95 if is_tank else 1.0
@@ -1380,6 +1413,7 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: 
 		if shield_hp <= 0.0:
 			shield_hp = 0.0
 			shield_timer = 0.0
+			_try_pop_armor_queue()
 		if main_node != null and main_node.has_method("spawn_text_popup"):
 			main_node.spawn_text_popup(global_position + Vector3(0, 3.15, 0), "SHIELD -%d" % int(roundf(absorbed)), Color(0.22, 0.94, 1.0))
 		if remaining <= 0.01:

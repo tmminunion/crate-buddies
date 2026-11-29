@@ -1216,13 +1216,17 @@ func _process(delta: float) -> void:
 		weapon_name = _active_player.weapon
 		ammo = _active_player.ammo
 
+	var a_q: int = _active_player.armor_queue.size() if (_active_player != null and is_instance_valid(_active_player)) else 0
+	var w_q: int = _active_player.weapon_queue.size() if (_active_player != null and is_instance_valid(_active_player)) else 0
 	_hud.update_hud(
 		base_hp,
 		_unit_counts(),
 		weapon_name,
 		ammo,
 		blue_order_attack,
-		player_xp
+		player_xp,
+		a_q,
+		w_q
 	)
 
 	_radar_timer -= delta
