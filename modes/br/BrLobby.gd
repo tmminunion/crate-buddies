@@ -232,7 +232,7 @@ func _build_ui() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rv.add_child(note)
 
-	var start := UiTheme.btn("MULAI BATTLE ROYALE ▶", UiTheme.COL_GREEN, 24, Vector2(0, 70))
+	var start := UiTheme.btn("MULAI BATTLE ROYALE ▶", UiTheme.COL_GREEN, 32, Vector2(0, 96))
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("br", _br_opts.duplicate()))
 	rv.add_child(start)

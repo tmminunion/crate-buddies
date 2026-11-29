@@ -170,7 +170,7 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("MULAI CUP BALL ▶", UiTheme.COL_GREEN, 24, Vector2(0, 70))
+	var start := UiTheme.btn("MULAI CUP BALL ▶", UiTheme.COL_GREEN, 32, Vector2(0, 96))
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("cupball", {"format": _format, "round": 1}))
 	rcol.add_child(start)

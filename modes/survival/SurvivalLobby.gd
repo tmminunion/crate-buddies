@@ -182,7 +182,7 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("MULAI SURVIVAL ▶", UiTheme.COL_GREEN, 24, Vector2(0, 70))
+	var start := UiTheme.btn("MULAI SURVIVAL ▶", UiTheme.COL_GREEN, 32, Vector2(0, 96))
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("survival", {}))
 	rcol.add_child(start)
