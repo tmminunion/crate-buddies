@@ -817,8 +817,8 @@ func _spawn_squads() -> void:
 				"squad": sq,
 				"color": main_col,
 				"is_player": is_p,
-				"hp": 220.0,
-				"max_hp": 220.0,
+				"hp": 1000.0,
+				"max_hp": 1000.0,
 				"shield": 0.0,
 				"weapon": "none",
 				"slots": ["none", "none"],   # 2 slot senjata
@@ -1337,10 +1337,10 @@ func _process(delta: float) -> void:
 				var k: String = String(lt["kind"])
 				var taken: bool = false
 				if k == "medkit" and float(u["hp"]) < float(u["max_hp"]):
-					u["hp"] = minf(float(u["max_hp"]), float(u["hp"]) + 85.0)
+					u["hp"] = minf(float(u["max_hp"]), float(u["hp"]) + 350.0)
 					taken = true
-				elif k == "shield" and float(u["shield"]) < 90.0:
-					u["shield"] = 100.0
+				elif k == "shield" and float(u["shield"]) < 280.0:
+					u["shield"] = 300.0
 					taken = true
 				elif k == "ammo" and _refill_ammo(u):
 					taken = true
@@ -1892,7 +1892,7 @@ func _build_hud() -> void:
 	var pill_l := PanelContainer.new()
 	pill_l.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.88), 16, Color(0.22, 0.88, 1.0), 2))
 	top.add_child(pill_l)
-	_stats_lbl = _hud_lbl("HP: 220 · SHIELD: 0 · TANGAN KOSONG", 16, Color(0.96, 0.98, 1.0))
+	_stats_lbl = _hud_lbl("HP: 1000 · SHIELD: 0 · TANGAN KOSONG", 16, Color(0.96, 0.98, 1.0))
 	_stats_lbl.custom_minimum_size = Vector2(260, 0)
 	pill_l.add_child(_stats_lbl)
 
@@ -2244,7 +2244,7 @@ func _build_squad_hud(root: Control) -> void:
 	_squad_panel.anchor_left = 0.0
 	_squad_panel.anchor_right = 0.0
 	_squad_panel.offset_left = 16.0
-	_squad_panel.offset_right = 212.0
+	_squad_panel.offset_right = 232.0
 	_squad_panel.offset_top = 68.0
 	var sb := _make_box(Color(0.07, 0.11, 0.22, 0.82), 14, Color(0.22, 0.88, 1.0, 0.75), 2)
 	sb.set_content_margin_all(6)
@@ -2269,16 +2269,16 @@ func _build_squad_hud(root: Control) -> void:
 		var bar := ProgressBar.new()
 		bar.show_percentage = false
 		bar.min_value = 0.0
-		bar.max_value = 220.0
-		bar.value = 220.0
+		bar.max_value = 1000.0
+		bar.value = 1000.0
 		bar.custom_minimum_size = Vector2(64, 12)
 		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		bar.add_theme_stylebox_override("background", _bar_style(Color(0.03, 0.05, 0.10, 0.9)))
 		bar.add_theme_stylebox_override("fill", _sb_hp[3])
-		var hp: Label = _hud_lbl("220", 12, Color(0.96, 0.98, 1.0))
-		hp.custom_minimum_size = Vector2(34, 0)
+		var hp: Label = _hud_lbl("1000", 12, Color(0.96, 0.98, 1.0))
+		hp.custom_minimum_size = Vector2(54, 0)
 		h.add_child(nm)
 		h.add_child(bar)
 		h.add_child(hp)
