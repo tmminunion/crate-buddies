@@ -253,6 +253,130 @@ func _start_wave(w: int) -> void:
 		_show_banner("WAVE %d DIMULAI! BERTAHAN!" % w)
 		_play_sfx("build", 0.5)
 
+func _mat_monster(col: Color, emit: Color = Color(0, 0, 0), emit_e: float = 0.0, rough: float = 0.45, metal: float = 0.35) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	m.metallic = metal
+	if emit_e > 0.0:
+		m.emission_enabled = true
+		m.emission = emit
+		m.emission_energy_multiplier = emit_e
+	return m
+
+func _add_part(parent: Node3D, mesh: Mesh, pos: Vector3, mat: Material, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	mi.material_override = mat
+	parent.add_child(mi)
+	return mi
+
+func _build_monster_visual(root: Node3D, kind: String) -> Dictionary:
+	var vis := Node3D.new()
+	root.add_child(vis)
+	var spin_ring: Node3D = null
+	var hp_fill: MeshInstance3D = null
+
+	var dark_armor := _mat_monster(Color(0.09, 0.09, 0.12), Color(0, 0, 0), 0.0, 0.38, 0.55)
+	var bone_mat := _mat_monster(Color(0.84, 0.80, 0.72), Color(0, 0, 0), 0.0, 0.60, 0.10)
+
+	if kind == "boss":
+		# BOSS DREAD OVERLORD: raksasa bertanduk 4, mata merah menyala, tungku lava dada, cakar plasma & aura api!
+		var sc: float = 1.65
+		var lava := _mat_monster(Color(1.0, 0.24, 0.08), Color(1.0, 0.30, 0.06), 2.4, 0.2, 0.1)
+		var crimson := _mat_monster(Color(0.32, 0.05, 0.08), Color(0.65, 0.08, 0.12), 0.45, 0.35, 0.6)
+		var torso := BoxMesh.new(); torso.size = Vector3(1.5 * sc, 1.55 * sc, 1.15 * sc)
+		_add_part(vis, torso, Vector3(0, 1.45 * sc, 0), dark_armor)
+		var core := SphereMesh.new(); core.radius = 0.44 * sc; core.height = 0.88 * sc
+		_add_part(vis, core, Vector3(0, 1.45 * sc, 0.52 * sc), lava)
+		# Kepala tengkorak iblis + 4 tanduk melengkung tajam
+		var head := BoxMesh.new(); head.size = Vector3(0.95 * sc, 0.82 * sc, 0.90 * sc)
+		_add_part(vis, head, Vector3(0, 2.52 * sc, 0.08 * sc), crimson)
+		var visor := BoxMesh.new(); visor.size = Vector3(0.76 * sc, 0.18 * sc, 0.14 * sc)
+		_add_part(vis, visor, Vector3(0, 2.58 * sc, 0.50 * sc), lava)
+		var horn := CylinderMesh.new(); horn.top_radius = 0.02; horn.bottom_radius = 0.16 * sc; horn.height = 0.95 * sc; horn.radial_segments = 7
+		for sx in [-1.0, 1.0]:
+			_add_part(vis, horn, Vector3(sx * 0.52 * sc, 3.05 * sc, 0.12 * sc), bone_mat, Vector3(0.35, 0.0, -sx * 0.55))
+			_add_part(vis, horn, Vector3(sx * 0.34 * sc, 2.98 * sc, -0.22 * sc), lava, Vector3(-0.30, 0.0, -sx * 0.30))
+			# Bahu berduri + lengan cakar plasma
+			var sh := BoxMesh.new(); sh.size = Vector3(0.72 * sc, 0.65 * sc, 0.85 * sc)
+			_add_part(vis, sh, Vector3(sx * 1.05 * sc, 2.02 * sc, 0), crimson)
+			_add_part(vis, horn, Vector3(sx * 1.18 * sc, 2.52 * sc, 0), bone_mat, Vector3(0, 0, -sx * 0.45))
+			var arm := BoxMesh.new(); arm.size = Vector3(0.45 * sc, 1.35 * sc, 0.48 * sc)
+			_add_part(vis, arm, Vector3(sx * 1.12 * sc, 1.15 * sc, 0.22 * sc), dark_armor, Vector3(-0.35, 0, 0))
+			var claw := CylinderMesh.new(); claw.top_radius = 0.02; claw.bottom_radius = 0.14 * sc; claw.height = 0.72 * sc; claw.radial_segments = 6
+			_add_part(vis, claw, Vector3(sx * 1.12 * sc, 0.52 * sc, 0.58 * sc), lava, Vector3(1.1, 0, 0))
+			var leg := BoxMesh.new(); leg.size = Vector3(0.50 * sc, 0.85 * sc, 0.58 * sc)
+			_add_part(vis, leg, Vector3(sx * 0.45 * sc, 0.42 * sc, 0), dark_armor)
+		# Cincin aura api berputar di tanah
+		var aura := TorusMesh.new(); aura.inner_radius = 1.65 * sc; aura.outer_radius = 1.95 * sc; aura.rings = 24
+		spin_ring = _add_part(root, aura, Vector3(0, 0.14, 0), lava)
+		# Label & HP bar 3D Boss
+		var lbl := Label3D.new()
+		lbl.text = "☠ BOSS DREAD OVERLORD ☠"
+		lbl.position = Vector3(0, 3.85 * sc, 0)
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.font_size = 44
+		lbl.outline_size = 8
+		lbl.modulate = Color(1.0, 0.32, 0.18)
+		root.add_child(lbl)
+		var bar_bg := BoxMesh.new(); bar_bg.size = Vector3(3.4, 0.24, 0.08)
+		_add_part(root, bar_bg, Vector3(0, 3.45 * sc, 0), dark_armor)
+		var bar_fg := BoxMesh.new(); bar_fg.size = Vector3(3.32, 0.18, 0.11)
+		hp_fill = _add_part(root, bar_fg, Vector3(0, 3.45 * sc, 0), lava)
+	elif kind == "stalker":
+		# SHADOW STALKER: laba-laba siber hitam berkaki 4, 3 mata merah neon, taring energi & duri punggung!
+		var red_glow := _mat_monster(Color(1.0, 0.12, 0.22), Color(1.0, 0.10, 0.20), 2.5, 0.2, 0.1)
+		var body := SphereMesh.new(); body.radius = 0.62; body.height = 0.85; body.radial_segments = 10; body.rings = 6
+		_add_part(vis, body, Vector3(0, 0.72, 0), dark_armor)
+		var eye := SphereMesh.new(); eye.radius = 0.13; eye.height = 0.26
+		_add_part(vis, eye, Vector3(0, 0.88, 0.56), red_glow)
+		_add_part(vis, eye, Vector3(-0.24, 0.78, 0.52), red_glow)
+		_add_part(vis, eye, Vector3(0.24, 0.78, 0.52), red_glow)
+		var fang := CylinderMesh.new(); fang.top_radius = 0.015; fang.bottom_radius = 0.09; fang.height = 0.48; fang.radial_segments = 6
+		var leg_m := CylinderMesh.new(); leg_m.top_radius = 0.05; leg_m.bottom_radius = 0.09; leg_m.height = 0.98; leg_m.radial_segments = 6
+		for sx in [-1.0, 1.0]:
+			_add_part(vis, fang, Vector3(sx * 0.22, 0.54, 0.64), red_glow, Vector3(1.35, 0, -sx * 0.2))
+			_add_part(vis, leg_m, Vector3(sx * 0.68, 0.46, 0.36), dark_armor, Vector3(0.25, 0, -sx * 0.65))
+			_add_part(vis, leg_m, Vector3(sx * 0.72, 0.46, -0.34), dark_armor, Vector3(-0.25, 0, -sx * 0.65))
+		for bz in [-0.25, 0.05, 0.30]:
+			_add_part(vis, fang, Vector3(0, 1.24, bz), red_glow, Vector3(-0.35, 0, 0))
+	elif kind == "phantom":
+		# WRAITH PHANTOM: tengkorak melayang ungu gelap, mata hijau beracun, rahang bergerigi & cincin spektral!
+		var toxic := _mat_monster(Color(0.28, 1.0, 0.32), Color(0.22, 1.0, 0.30), 2.4, 0.2, 0.1)
+		var cloak_m := _mat_monster(Color(0.16, 0.06, 0.28), Color(0.36, 0.10, 0.62), 0.55, 0.5, 0.2)
+		var robe := CylinderMesh.new(); robe.top_radius = 0.46; robe.bottom_radius = 0.10; robe.height = 1.35; robe.radial_segments = 8
+		_add_part(vis, robe, Vector3(0, 1.05, 0), cloak_m)
+		var skull := SphereMesh.new(); skull.radius = 0.48; skull.height = 0.92; skull.radial_segments = 10; skull.rings = 6
+		_add_part(vis, skull, Vector3(0, 1.88, 0.05), bone_mat)
+		var eye := SphereMesh.new(); eye.radius = 0.12; eye.height = 0.22
+		for sx in [-0.18, 0.18]:
+			_add_part(vis, eye, Vector3(sx, 1.94, 0.42), toxic)
+		var halo := TorusMesh.new(); halo.inner_radius = 0.72; halo.outer_radius = 0.84; halo.rings = 20
+		spin_ring = _add_part(vis, halo, Vector3(0, 1.55, 0), toxic, Vector3(0.45, 0, 0.25))
+	else:
+		# IRON BRUTE: monster lapis baja bertanduk iblis, bahu berduri & tinju magma menyala!
+		var magma := _mat_monster(Color(1.0, 0.48, 0.08), Color(1.0, 0.44, 0.06), 2.1, 0.25, 0.15)
+		var iron := _mat_monster(Color(0.20, 0.18, 0.24), Color(0.45, 0.12, 0.10), 0.25, 0.42, 0.65)
+		var torso := BoxMesh.new(); torso.size = Vector3(1.18, 1.15, 0.88)
+		_add_part(vis, torso, Vector3(0, 1.12, 0), iron)
+		var head := BoxMesh.new(); head.size = Vector3(0.72, 0.64, 0.68)
+		_add_part(vis, head, Vector3(0, 1.96, 0.06), dark_armor)
+		var slit := BoxMesh.new(); slit.size = Vector3(0.56, 0.14, 0.12)
+		_add_part(vis, slit, Vector3(0, 2.00, 0.38), magma)
+		var horn := CylinderMesh.new(); horn.top_radius = 0.02; horn.bottom_radius = 0.11; horn.height = 0.62; horn.radial_segments = 6
+		for sx in [-1.0, 1.0]:
+			_add_part(vis, horn, Vector3(sx * 0.38, 2.38, 0.06), bone_mat, Vector3(0.25, 0, -sx * 0.55))
+			var arm := BoxMesh.new(); arm.size = Vector3(0.36, 0.98, 0.38)
+			_add_part(vis, arm, Vector3(sx * 0.82, 0.98, 0.16), iron, Vector3(-0.3, 0, 0))
+			var fist := SphereMesh.new(); fist.radius = 0.24; fist.height = 0.48
+			_add_part(vis, fist, Vector3(sx * 0.82, 0.48, 0.36), magma)
+			var leg := BoxMesh.new(); leg.size = Vector3(0.38, 0.64, 0.44)
+			_add_part(vis, leg, Vector3(sx * 0.32, 0.32, 0), dark_armor)
+	return {"vis": vis, "ring": spin_ring, "hp_fill": hp_fill}
+
 func _spawn_enemy(is_boss: bool) -> void:
 	var ang: float = randf() * TAU
 	var pos := Vector3(cos(ang) * (ARENA_RADIUS - 2.4), 0.0, sin(ang) * (ARENA_RADIUS - 2.4))
@@ -260,29 +384,28 @@ func _spawn_enemy(is_boss: bool) -> void:
 	root.position = pos
 	add_child(root)
 
-	var sc: float = 1.9 if is_boss else 0.95
-	var body := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(1.1 * sc, 1.5 * sc, 1.1 * sc)
-	body.mesh = bm
-	body.position = Vector3(0, 0.75 * sc, 0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.88, 0.14, 0.22) if is_boss else Color(0.32, 0.36, 0.44)
-	mat.emission_enabled = true
-	mat.emission = Color(1.0, 0.38, 0.10) if is_boss else Color(0.92, 0.22, 0.26)
-	mat.emission_energy_multiplier = 0.9 if is_boss else 0.35
-	body.material_override = mat
-	root.add_child(body)
+	var kind: String = "boss"
+	if not is_boss:
+		var pool: Array = ["stalker", "brute", "phantom"]
+		kind = String(pool[randi() % pool.size()])
+	var parts: Dictionary = _build_monster_visual(root, kind)
 
 	var diff_m: float = 0.85 if difficulty == "easy" else (1.22 if difficulty == "hard" else 1.0)
-	var hp: float = (260.0 + float(_wave) * 55.0) * diff_m if is_boss else (46.0 + float(_wave) * 10.0) * diff_m
+	var base_hp: float = 280.0 + float(_wave) * 58.0 if is_boss else (36.0 + float(_wave) * 8.0 if kind == "stalker" else (62.0 + float(_wave) * 14.0 if kind == "brute" else 46.0 + float(_wave) * 10.0))
+	var base_spd: float = 4.5 if is_boss else (7.6 if kind == "stalker" else (4.9 if kind == "brute" else 6.1))
+	var hp: float = base_hp * diff_m
 	_enemies.append({
 		"node": root,
+		"vis": parts["vis"],
+		"ring": parts["ring"],
+		"hp_fill": parts["hp_fill"],
+		"kind": kind,
+		"anim_phase": randf() * TAU,
 		"pos": pos,
 		"hp": hp,
 		"max_hp": hp,
-		"speed": (4.4 if is_boss else randf_range(5.2, 6.8)) * (1.0 + float(_wave) * 0.025),
-		"dmg": (24.0 if is_boss else 10.0) * diff_m,
+		"speed": base_spd * (1.0 + float(_wave) * 0.025),
+		"dmg": (24.0 if is_boss else (14.0 if kind == "brute" else 10.0)) * diff_m,
 		"is_boss": is_boss,
 		"atk_cd": 0.0,
 	})
@@ -488,6 +611,30 @@ func _process(delta: float) -> void:
 				_core_hp = maxf(0.0, _core_hp - float(e["dmg"]))
 		e["pos"] = ep
 		var enode: Node3D = e["node"]
+		if dist > 0.1:
+			enode.rotation.y = atan2(to_t.x, to_t.z)
+		var ph: float = float(e.get("anim_phase", 0.0)) + float(Time.get_ticks_msec()) * 0.001
+		var vis: Node3D = e.get("vis", null)
+		var ek: String = String(e.get("kind", "brute"))
+		if vis != null:
+			if ek == "phantom":
+				vis.position.y = 0.35 + sin(ph * 3.8) * 0.25
+				vis.rotation.z = sin(ph * 2.2) * 0.12
+			elif ek == "stalker":
+				vis.position.y = absf(sin(ph * 11.0)) * 0.14
+				vis.rotation.z = sin(ph * 11.0) * 0.10
+			elif ek == "boss":
+				vis.position.y = absf(sin(ph * 4.5)) * 0.18
+				vis.rotation.z = sin(ph * 4.5) * 0.06
+			else:
+				vis.position.y = absf(sin(ph * 6.5)) * 0.12
+				vis.rotation.z = sin(ph * 6.5) * 0.08
+		var rng_n: Node3D = e.get("ring", null)
+		if rng_n != null:
+			rng_n.rotation.y += delta * (2.8 if ek == "phantom" else 1.6)
+		var hpf: MeshInstance3D = e.get("hp_fill", null)
+		if hpf != null:
+			hpf.scale.x = clampf(float(e["hp"]) / maxf(float(e["max_hp"]), 1.0), 0.01, 1.0)
 		enode.position = ep
 		if dist > 0.1:
 			enode.rotation.y = atan2(to_t.x, to_t.z)
