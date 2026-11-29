@@ -94,7 +94,7 @@ var _ring_mesh: MeshInstance3D
 var _safe_ring_mesh: MeshInstance3D
 var _zone_plan: Array = []        # per fase: {"c": Vector2, "r": float}; tiap lingkaran baru ada DI DALAM yang lama
 var _slot_cards: Array = []       # HUD 2 slot senjata
-var _squad_rows: Array = []       # HUD HP skuad (kanan)
+var _squad_rows: Array = []       # HUD HP skuad (kiri)
 var _squad_panel: PanelContainer = null
 var _squad_title: Label = null
 var _sb_slot_on: StyleBoxFlat = null
@@ -138,40 +138,48 @@ var _end_sub: Label
 
 
 class BrRadar extends Control:
-	var half_size: float = 95.0
+	var half_size: float = 195.0
 	var cur_c: Vector2 = Vector2.ZERO
-	var cur_r: float = 100.0
+	var cur_r: float = 200.0
 	var tgt_c: Vector2 = Vector2.ZERO
-	var tgt_r: float = 70.0
+	var tgt_r: float = 140.0
 	var dots: Array = []
 	var drop_dots: Array = []
 	var armory_dots: Array = []
+	var weapon_dots: Array = []
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(148, 148)
+		custom_minimum_size = Vector2(220, 220)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
 		var ctr := size * 0.5
 		var r: float = minf(size.x, size.y) * 0.48
-		draw_circle(ctr, r, Color(0.05, 0.09, 0.17, 0.84))
-		draw_arc(ctr, r, 0.0, TAU, 48, Color(0.22, 0.88, 1.0, 0.85), 2.5, true)
-		var sc: float = (r - 6.0) / half_size
-		draw_arc(ctr + cur_c * sc, minf(r - 2.0, cur_r * sc), 0.0, TAU, 48, Color(1.0, 0.28, 0.24, 0.95), 2.2, true)
-		draw_arc(ctr + tgt_c * sc, minf(r - 2.0, tgt_r * sc), 0.0, TAU, 48, Color(0.24, 0.94, 1.0, 0.85), 1.6, true)
+		draw_circle(ctr, r, Color(0.05, 0.09, 0.17, 0.86))
+		draw_arc(ctr, r, 0.0, TAU, 56, Color(0.22, 0.88, 1.0, 0.88), 2.8, true)
+		# Garis bidik tipis agar navigasi peta luas lebih mudah
+		draw_line(Vector2(ctr.x - r + 6.0, ctr.y), Vector2(ctr.x + r - 6.0, ctr.y), Color(0.22, 0.88, 1.0, 0.12), 1.0)
+		draw_line(Vector2(ctr.x, ctr.y - r + 6.0), Vector2(ctr.x, ctr.y + r - 6.0), Color(0.22, 0.88, 1.0, 0.12), 1.0)
+		var sc: float = (r - 6.0) / maxf(half_size, 1.0)
+		draw_arc(ctr + cur_c * sc, minf(r - 2.0, cur_r * sc), 0.0, TAU, 56, Color(1.0, 0.28, 0.24, 0.95), 2.5, true)
+		draw_arc(ctr + tgt_c * sc, minf(r - 2.0, tgt_r * sc), 0.0, TAU, 56, Color(0.24, 0.94, 1.0, 0.88), 1.8, true)
+		for wd in weapon_dots:
+			var wp: Vector2 = wd * sc
+			if wp.length() <= r - 5.0:
+				draw_circle(ctr + wp, 2.0, Color(0.55, 1.0, 0.42, 0.72))
 		for ad in armory_dots:
 			var ap: Vector2 = ad * sc
-			if ap.length() <= r - 4.0:
-				draw_rect(Rect2(ctr + ap - Vector2(3.0, 3.0), Vector2(6.0, 6.0)), Color(0.20, 0.96, 1.0))
+			if ap.length() <= r - 5.0:
+				draw_rect(Rect2(ctr + ap - Vector2(3.8, 3.8), Vector2(7.6, 7.6)), Color(0.20, 0.96, 1.0))
 		for dd in drop_dots:
 			var rp: Vector2 = dd * sc
-			if rp.length() <= r - 4.0:
-				draw_circle(ctr + rp, 3.4, Color(1.0, 0.62, 0.12))
+			if rp.length() <= r - 5.0:
+				draw_circle(ctr + rp, 4.2, Color(1.0, 0.62, 0.12))
 		for d in dots:
 			var rp: Vector2 = (d["p"] as Vector2) * sc
-			if rp.length() > r - 4.0:
+			if rp.length() > r - 5.0:
 				continue
-			draw_circle(ctr + rp, 3.8 if bool(d["me"]) else 2.3, d["c"])
+			draw_circle(ctr + rp, 4.8 if bool(d["me"]) else 2.8, d["c"])
 
 
 func start_mode(cfg: Dictionary) -> void:
@@ -487,9 +495,10 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 	node.position = Vector3(p.x, start_y, p.y)
 	var col: Color = Color(0.16, 0.94, 0.44) if kind == "medkit" else (Color(0.20, 0.86, 1.0) if kind == "shield" else (Color(1.0, 0.86, 0.22) if kind == "ammo" else WEAPON_STATS[kind]["col"]))
 
+	var is_wep: bool = WEAPON_STATS.has(kind)
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(1.35, 1.05, 1.35) if from_sky else Vector3(1.05, 0.82, 1.05)
+	bm.size = Vector3(1.35, 1.05, 1.35) if from_sky else (Vector3(1.18, 0.90, 1.18) if is_wep else Vector3(1.00, 0.78, 1.00))
 	mi.mesh = bm
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
@@ -544,6 +553,23 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		beam.material_override = bmat
 		node.add_child(beam)
+	elif is_wep:
+		# Pilar cahaya lembut untuk senjata di lantai agar langsung terlihat saat turun parasut
+		var gbeam := MeshInstance3D.new()
+		var gcyl := CylinderMesh.new()
+		gcyl.top_radius = 0.08
+		gcyl.bottom_radius = 0.28
+		gcyl.height = 9.5
+		gbeam.mesh = gcyl
+		gbeam.position = Vector3(0, 4.75, 0)
+		var gmat := StandardMaterial3D.new()
+		gmat.albedo_color = Color(col.r, col.g, col.b, 0.24)
+		gmat.emission_enabled = true
+		gmat.emission = col
+		gmat.emission_energy_multiplier = 1.2
+		gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gbeam.material_override = gmat
+		node.add_child(gbeam)
 
 	add_child(node)
 	_loots.append({
@@ -613,24 +639,49 @@ func _build_weapon_center(center_p: Vector2, label_txt: String) -> void:
 func _spawn_loot_field() -> void:
 	_loots.clear()
 	_armories.clear()
-	# 1. Bangun 7 Fix Weapon Center / Armory (1 Pusat + 6 Wilayah) agar pemain bisa langsung terjun ke Armory!
+	# 1. Bangun 9 Fix Weapon Center / Armory (1 Pusat + 8 Wilayah) di pulau luas
 	_build_weapon_center(Vector2.ZERO, "ARMORY PUSAT")
-	var arm_names: Array = ["ARMORY UTARA", "ARMORY TIMUR", "ARMORY TENGGARA", "ARMORY SELATAN", "ARMORY BARAT", "ARMORY BUKIT"]
-	var arm_r: float = minf(_arena_half.x, _arena_half.y) * 0.54
-	for i in range(6):
-		var a: float = (float(i) / 6.0) * TAU + 0.25
+	var arm_names: Array = [
+		"ARMORY UTARA", "ARMORY TIMUR LAUT", "ARMORY TIMUR", "ARMORY TENGGARA",
+		"ARMORY SELATAN", "ARMORY BARAT DAYA", "ARMORY BARAT", "ARMORY BARAT LAUT"
+	]
+	var arm_r: float = minf(_arena_half.x, _arena_half.y) * 0.56
+	for i in range(8):
+		var a: float = (float(i) / 8.0) * TAU + 0.18
 		var ap := Vector2(cos(a) * arm_r, sin(a) * arm_r)
 		_build_weapon_center(ap, String(arm_names[i]))
 
-	# 2. Loot medkit, shield & senjata dasar tersebar di seluruh pulau luas
-	var cnt: int = 24 if loot_level == "low" else (46 if loot_level == "high" else 34)
+	# 2. Senjata lantai melimpah tersebar di seluruh pulau agar pas turun langsung bisa ambil senjata
+	var cnt: int = 44 if loot_level == "low" else (78 if loot_level == "high" else 60)
 	cnt = int(roundf(float(cnt) * _size_k() * _size_k()))
-	var kinds: Array = ["smg", "ar", "shotgun", "medkit", "shield", "ammo", "ammo", "medkit"]
+	var kinds: Array = ["smg", "ar", "shotgun", "smg", "ar", "shotgun", "lmg", "arctic", "ammo", "medkit", "shield"]
 	for _i in range(cnt):
 		var p := Vector2(randf_range(-_arena_half.x + 12.0, _arena_half.x - 12.0), randf_range(-_arena_half.y + 12.0, _arena_half.y - 12.0))
 		if _hits_obstacle(p, 1.6) or _terrain.is_water(p.x, p.y):
 			continue
 		_spawn_loot_item(p, String(kinds[randi() % kinds.size()]), false)
+
+func _ensure_landing_loot(land_p: Vector2) -> void:
+	# Pastikan ada minimal 2 senjata lantai di sekitar titik mendarat pemain (radius 15m)
+	var near_weps: int = 0
+	for lt in _loots:
+		if not bool(lt["active"]) or bool(lt["falling"]):
+			continue
+		if not WEAPON_STATS.has(String(lt["kind"])):
+			continue
+		var lp: Vector3 = lt["pos"]
+		if Vector2(lp.x - land_p.x, lp.z - land_p.y).length() <= 15.0:
+			near_weps += 1
+	if near_weps >= 2:
+		return
+	var starter_weps: Array = ["ar", "smg", "shotgun"]
+	var offs: Array = [Vector2(4.2, 2.4), Vector2(-4.4, 2.8), Vector2(0.0, -4.6)]
+	for i in range(offs.size()):
+		var sp: Vector2 = land_p + (offs[i] as Vector2)
+		sp.x = clampf(sp.x, -_arena_half.x + 8.0, _arena_half.x - 8.0)
+		sp.y = clampf(sp.y, -_arena_half.y + 8.0, _arena_half.y - 8.0)
+		var kind: String = String(starter_weps[i % starter_weps.size()]) if i < 2 else "ammo"
+		_spawn_loot_item(sp, kind, false)
 
 func _spawn_sky_supply_drops(is_opening: bool = false) -> void:
 	var drop_cnt: int = (12 if loot_level == "low" else (20 if loot_level == "high" else 16)) if is_opening else 4
@@ -1282,7 +1333,7 @@ func _process(delta: float) -> void:
 			if not bool(lt["active"]) or bool(lt["falling"]):
 				continue
 			var lp: Vector3 = lt["pos"]
-			if Vector2(pos.x - lp.x, pos.z - lp.z).length() < 2.2:
+			if Vector2(pos.x - lp.x, pos.z - lp.z).length() < 2.6:
 				var k: String = String(lt["kind"])
 				var taken: bool = false
 				if k == "medkit" and float(u["hp"]) < float(u["max_hp"]):
@@ -1436,9 +1487,15 @@ func _process(delta: float) -> void:
 		_radar.cur_r = _cur_r
 		_radar.tgt_c = _tgt_c
 		_radar.tgt_r = _tgt_r
+		var wep_dots: Array = []
+		for lt in _loots:
+			if bool(lt["active"]) and not bool(lt["falling"]) and not bool(lt["is_drop"]) and WEAPON_STATS.has(String(lt["kind"])):
+				var lp: Vector3 = lt["pos"]
+				wep_dots.append(Vector2(lp.x, lp.z))
 		_radar.dots = radar_dots
 		_radar.drop_dots = drop_dots
 		_radar.armory_dots = _armories
+		_radar.weapon_dots = wep_dots
 		_radar.queue_redraw()
 
 # ------------------------------------------------------------------ fase terjun (pesawat + parasut)
@@ -1639,8 +1696,9 @@ func _update_air_unit(u: Dictionary, delta: float, move_in: Vector2, want_fire: 
 		(u["chute"] as Node3D).visible = false
 		nd.rotation.x = 0.0
 		if is_p:
+			_ensure_landing_loot(Vector2(pos.x, pos.z))
 			_play_sfx("build", 0.3)
-			_show_banner("MENDARAT! REBUT SENJATA DARI PETI!")
+			_show_banner("MENDARAT! AMBIL SENJATA DI LANTAI SEKITARMU!")
 	u["pos"] = pos
 	nd.position = pos
 	nd.rotation.y = float(u["yaw"])
@@ -1868,10 +1926,10 @@ func _build_hud() -> void:
 
 	_radar = BrRadar.new()
 	_radar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_radar.offset_right = -18
-	_radar.offset_top = 70
-	_radar.offset_left = -166
-	_radar.offset_bottom = 218
+	_radar.offset_right = -16
+	_radar.offset_top = 68
+	_radar.offset_left = -236
+	_radar.offset_bottom = 288
 	root.add_child(_radar)
 
 	_build_inventory_hud(root)
@@ -2183,11 +2241,11 @@ func _build_squad_hud(root: Control) -> void:
 	_sb_row.set_content_margin_all(3)
 
 	_squad_panel = PanelContainer.new()
-	_squad_panel.anchor_left = 1.0
-	_squad_panel.anchor_right = 1.0
-	_squad_panel.offset_left = -198.0
-	_squad_panel.offset_right = -18.0
-	_squad_panel.offset_top = 226.0
+	_squad_panel.anchor_left = 0.0
+	_squad_panel.anchor_right = 0.0
+	_squad_panel.offset_left = 16.0
+	_squad_panel.offset_right = 212.0
+	_squad_panel.offset_top = 68.0
 	var sb := _make_box(Color(0.07, 0.11, 0.22, 0.82), 14, Color(0.22, 0.88, 1.0, 0.75), 2)
 	sb.set_content_margin_all(6)
 	_squad_panel.add_theme_stylebox_override("panel", sb)
