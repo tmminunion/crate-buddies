@@ -398,6 +398,7 @@ func _spawn_teams() -> void:
 		add_child(root)
 		if BuddyModel != null:
 			var b := BuddyModel.instantiate()
+			b.rotation.y = PI
 			_apply_team_mats(b, pal["main"], pal["plate"], pal["glow"])
 			root.add_child(b)
 		if bool(sp["is_p"]):
