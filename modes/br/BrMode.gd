@@ -24,9 +24,9 @@ const AIR_CHUTE: int = 2   # parasut terbuka
 const AIR_LAND: int = 3    # sudah mendarat
 const PLANE_ALT: float = 96.0
 const PHASE_COUNTS: Dictionary = {"slow": 5, "normal": 4, "fast": 3}
-# Satu fase = tunggu (lingkaran baru DITANDAI di peta) + menyempit. Normal = 45 + 15 dtk = 1 menit per fase.
-const WAIT_TIMES: Dictionary = {"slow": 65.0, "normal": 45.0, "fast": 30.0}
-const SHRINK_TIMES: Dictionary = {"slow": 35.0, "normal": 25.0, "fast": 16.0}
+# Satu fase = tunggu (lingkaran baru DITANDAI di peta) + menyempit. Normal = 60 dtk tunggu + 60 dtk menyempit.
+const WAIT_TIMES: Dictionary = {"slow": 90.0, "normal": 60.0, "fast": 40.0}
+const SHRINK_TIMES: Dictionary = {"slow": 90.0, "normal": 60.0, "fast": 30.0}
 # Peluru maksimum per senjata (1 peluru per tembakan; shotgun 1 per tembakan walau 4 pelet)
 const AMMO_MAX: Dictionary = {"smg": 120, "ar": 90, "lmg": 150, "shotgun": 28, "arctic": 14, "bazooka": 8, "heavy": 130}
 # Tier senjata: loot di tanah hanya menggantikan slot aktif bila tier-nya lebih tinggi
@@ -1987,7 +1987,7 @@ func _build_hud() -> void:
 	var pill_z := PanelContainer.new()
 	pill_z.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.90), 16, Color(1.0, 0.42, 0.26), 2))
 	top.add_child(pill_z)
-	_zone_lbl = _hud_lbl("ZONA 1/4 · 45d", 15, Color(1.0, 0.84, 0.20))
+	_zone_lbl = _hud_lbl("ZONA 1/4 · 60d", 15, Color(1.0, 0.84, 0.20))
 	pill_z.add_child(_zone_lbl)
 
 	var pill_p := PanelContainer.new()

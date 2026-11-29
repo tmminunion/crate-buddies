@@ -109,7 +109,7 @@
 - [x] **Peta BR diperluas** (1000x1000) dengan batas gambar/terrain aman untuk mobile
 - [x] **Zona menyempit bertahap**: tiap fase tahan (tunggu) lalu menyempit perlahan, **pusat lingkaran baru berubah tiap fase** dan selalu di dalam lingkaran lama (`_plan_zones`)
 - [ ] Uji di HP: rasa terbang/terjun (`PLANE_ALT`, kecepatan jatuh 17 & parasut 5,8 m/s), FPS di peta 1000x1000
-- [ ] Sesuaikan durasi zona bila ingin 1 menit tahan + 1 menit menyempit per fase (saat ini `WAIT_TIMES`/`SHRINK_TIMES` normal = 45 dtk / 25 dtk)
+- [x] Sesuaikan durasi zona bila ingin 1 menit tahan + 1 menit menyempit per fase (sekarang normal = 60 dtk tunggu + 60 dtk menyempit; slow 90/90, fast 40/30)
 - [ ] Model 3D pesawat & parasut dari Blender (saat ini bentuk dasar sederhana)
 - [ ] Opsional: per-arena mood pencahayaan (golden hour / sunset / malam)
 
