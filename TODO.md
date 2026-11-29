@@ -98,3 +98,18 @@
 - [x] Partikel mobil: asap drift / debu offroad, percikan drift (warna sesuai tier), jejak turbo
 - [x] `TrackScenery.gd`: tribun + penonton melompat, bendera berkibar, lampu jalan, papan sponsor THE CUP TIP, pagar tikungan, bukit jauh, awan, blimp, dekor per tema (palem / kaktus & batu / kontainer & cerobong berasap / pinus & kristal es), partikel atmosfer
 - [ ] Uji di Godot/HP: jumlah draw call & FPS (6 mobil), tampilan tiap tema
+
+## Phase 10: Battle Royale Mode Mandiri (`modes/br/BrMode.gd`) — Kode selesai, BELUM diuji penuh di HP
+- [x] Medan BR tidak datar: perbaiki skala peta (parameter kedalaman danau hilang → `Terrain.gd` error → semua tinggi 0), `MapLoader.scale_for_br`, bukit tambahan, vegetasi (pohon/pinus/semak/batu) mengikuti kontur
+- [x] Gerakan karakter lebih lambat & halus (`Unit.gd`: kecepatan 5.8, akselerasi/pengereman, joystick analog; `Main.gd`: kamera lembut)
+- [x] Terjun ala CODM: naik pesawat melintasi pulau, tombol **LOMPAT**, jatuh bebas lalu parasut (kendali joystick), AI lompat di waktu/titik berbeda dan mendarat tersebar, rekan skuad ikut terjun, zona badai ditahan selama pesawat terbang
+- [x] Loadout senjata jatuh dari langit: peti berparasut + sinar oranye dari ketinggian ±90 m, AI sebagian mendarat dekat peti
+- [x] **2 slot senjata** (aktif + cadangan) + HUD slot + peluru per senjata
+- [x] **HUD HP skuad** (4 anggota) di layar BR
+- [x] **Peta BR diperluas** (1000x1000) dengan batas gambar/terrain aman untuk mobile
+- [x] **Zona menyempit bertahap**: tiap fase tahan (tunggu) lalu menyempit perlahan, **pusat lingkaran baru berubah tiap fase** dan selalu di dalam lingkaran lama (`_plan_zones`)
+- [ ] Uji di HP: rasa terbang/terjun (`PLANE_ALT`, kecepatan jatuh 17 & parasut 5,8 m/s), FPS di peta 1000x1000
+- [ ] Sesuaikan durasi zona bila ingin 1 menit tahan + 1 menit menyempit per fase (saat ini `WAIT_TIMES`/`SHRINK_TIMES` normal = 45 dtk / 25 dtk)
+- [ ] Model 3D pesawat & parasut dari Blender (saat ini bentuk dasar sederhana)
+- [ ] Opsional: per-arena mood pencahayaan (golden hour / sunset / malam)
+
