@@ -43,6 +43,32 @@ var _setup_center: CenterContainer
 var _setup_panel: PanelContainer
 var _map_btns: Dictionary = {}
 var _diff_btns: Dictionary = {}
+var _setup_dim: ColorRect
+var _end_dim: ColorRect
+var _end_kicker: Label
+
+# ---- design tokens (menu & HUD) ----
+const COL_INK := Color(0.04, 0.07, 0.13, 0.93)
+const COL_CARD := Color(0.09, 0.13, 0.22, 0.95)
+const COL_CARD_ON := Color(0.07, 0.19, 0.30, 0.98)
+const COL_LINE := Color(1, 1, 1, 0.12)
+const COL_TEXT := Color(0.96, 0.98, 1.0)
+const COL_MUTED := Color(0.62, 0.72, 0.86)
+const COL_GOLD := Color(1.0, 0.78, 0.14)
+const COL_CYAN := Color(0.18, 0.86, 1.0)
+const COL_GREEN := Color(0.10, 0.80, 0.48)
+const COL_RED := Color(1.0, 0.42, 0.38)
+
+var _map_info: Dictionary = {
+	"island": {"name": "Island", "desc": "Padang hijau terbuka", "sky": Color(0.32, 0.68, 0.96), "ground": Color(0.18, 0.72, 0.22)},
+	"canyon": {"name": "Canyon", "desc": "Lembah gurun berbatu", "sky": Color(0.95, 0.66, 0.42), "ground": Color(0.76, 0.44, 0.24)},
+	"factory": {"name": "Factory", "desc": "Pabrik di malam hari", "sky": Color(0.17, 0.24, 0.40), "ground": Color(0.36, 0.39, 0.46)},
+}
+var _diff_info: Dictionary = {
+	"easy": {"name": "Easy", "col": Color(0.16, 0.72, 0.46)},
+	"normal": {"name": "Normal", "col": Color(0.96, 0.62, 0.12)},
+	"hard": {"name": "Hard", "col": Color(0.90, 0.26, 0.24)},
+}
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -173,7 +199,14 @@ func _build_hud() -> void:
 	btn_switch.pressed.connect(func(): switch_pressed.emit())
 	_action_anchor.add_child(btn_switch)
 
-	# End-of-match centered overlay
+	# End-of-match overlay
+	_end_dim = ColorRect.new()
+	_end_dim.color = Color(0.02, 0.04, 0.09, 0.6)
+	_end_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_end_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_end_dim.visible = false
+	add_child(_end_dim)
+
 	_end_center = CenterContainer.new()
 	_end_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_end_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -181,123 +214,119 @@ func _build_hud() -> void:
 	add_child(_end_center)
 
 	_end_panel = PanelContainer.new()
-	_end_panel.custom_minimum_size = Vector2(480, 220)
-	var pstyle := StyleBoxFlat.new()
-	pstyle.bg_color = Color(0.06, 0.09, 0.16, 0.95)
-	pstyle.border_color = Color(0.0, 0.88, 1.0)
-	pstyle.set_border_width_all(3)
-	pstyle.set_corner_radius_all(20)
-	pstyle.content_margin_left = 24
-	pstyle.content_margin_right = 24
-	pstyle.content_margin_top = 20
-	pstyle.content_margin_bottom = 20
-	_end_panel.add_theme_stylebox_override("panel", pstyle)
+	_end_panel.custom_minimum_size = Vector2(560, 0)
+	_end_panel.add_theme_stylebox_override("panel", _glass_style(COL_GOLD))
 	_end_center.add_child(_end_panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 18)
+	vbox.add_theme_constant_override("separation", 10)
 	_end_panel.add_child(vbox)
+
+	_end_kicker = Label.new()
+	_end_kicker.text = "Pertandingan selesai"
+	_end_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_kicker.add_theme_font_size_override("font_size", 16)
+	_end_kicker.add_theme_color_override("font_color", COL_MUTED)
+	vbox.add_child(_end_kicker)
 
 	_end_title = Label.new()
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_title.add_theme_font_size_override("font_size", 30)
-	_end_title.add_theme_color_override("font_color", Color(1, 1, 1))
+	_end_title.add_theme_font_size_override("font_size", 40)
+	_end_title.add_theme_color_override("font_color", COL_GOLD)
+	_end_title.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.13))
+	_end_title.add_theme_constant_override("outline_size", 10)
 	vbox.add_child(_end_title)
+
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 8)
+	vbox.add_child(gap)
 
 	var end_btns := HBoxContainer.new()
 	end_btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	end_btns.add_theme_constant_override("separation", 14)
+	end_btns.add_theme_constant_override("separation", 16)
 	vbox.add_child(end_btns)
 
-	var restart_btn := _make_action_btn("MAIN LAGI", Color(0.0, 0.82, 0.45, 0.98), 20)
-	restart_btn.custom_minimum_size = Vector2(180, 52)
+	var restart_btn := _make_action_btn("Main lagi", COL_GREEN, 22)
+	restart_btn.custom_minimum_size = Vector2(200, 58)
 	restart_btn.pressed.connect(func(): restart_pressed.emit())
 	end_btns.add_child(restart_btn)
 
-	var back_menu_btn := _make_action_btn("PILIH ARENA", Color(0.2, 0.42, 0.88, 0.98), 18)
-	back_menu_btn.custom_minimum_size = Vector2(165, 52)
+	var back_menu_btn := _make_action_btn("Pilih arena", Color(0.24, 0.44, 0.92), 20)
+	back_menu_btn.custom_minimum_size = Vector2(190, 58)
 	back_menu_btn.pressed.connect(func(): menu_requested.emit())
 	end_btns.add_child(back_menu_btn)
 
 func _build_setup_menu() -> void:
+	_setup_dim = ColorRect.new()
+	_setup_dim.color = Color(0.02, 0.04, 0.09, 0.5)
+	_setup_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_setup_dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_setup_dim)
+
 	_setup_center = CenterContainer.new()
 	_setup_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_setup_center.mouse_filter = Control.MOUSE_FILTER_STOP
+	_setup_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_setup_center)
 
 	_setup_panel = PanelContainer.new()
-	_setup_panel.custom_minimum_size = Vector2(620, 420)
-	var pstyle := StyleBoxFlat.new()
-	pstyle.bg_color = Color(0.05, 0.08, 0.15, 0.94)
-	pstyle.border_color = Color(0.0, 0.88, 1.0, 0.9)
-	pstyle.set_border_width_all(3)
-	pstyle.set_corner_radius_all(24)
-	pstyle.content_margin_left = 26
-	pstyle.content_margin_right = 26
-	pstyle.content_margin_top = 20
-	pstyle.content_margin_bottom = 20
-	_setup_panel.add_theme_stylebox_override("panel", pstyle)
+	_setup_panel.custom_minimum_size = Vector2(700, 0)
+	_setup_panel.add_theme_stylebox_override("panel", _glass_style(COL_CYAN))
 	_setup_center.add_child(_setup_panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 12)
 	_setup_panel.add_child(vbox)
 
 	var title := Label.new()
 	title.text = "THE CUP TIP"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 34)
-	title.add_theme_color_override("font_color", Color(1.0, 0.78, 0.14))
+	title.add_theme_font_size_override("font_size", 48)
+	title.add_theme_color_override("font_color", COL_GOLD)
+	title.add_theme_color_override("font_outline_color", Color(0.36, 0.2, 0.02))
+	title.add_theme_constant_override("outline_size", 12)
+	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+	title.add_theme_constant_override("shadow_offset_y", 4)
 	vbox.add_child(title)
 
-	var sub := Label.new()
-	sub.text = "1 Peti: Pistol  |  2 Peti: Buddy/Bazooka  |  3 Peti: Heavy  |  4 Peti: MINI TANK!"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 14)
-	sub.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0))
-	vbox.add_child(sub)
+	# resep peti -> senjata
+	vbox.add_child(_section_label("Rakit dari peti"))
+	var chips := HBoxContainer.new()
+	chips.alignment = BoxContainer.ALIGNMENT_CENTER
+	chips.add_theme_constant_override("separation", 8)
+	vbox.add_child(chips)
+	chips.add_child(_chip("1", "Pistol", COL_GOLD))
+	chips.add_child(_chip("2", "Buddy / Bazooka", COL_GOLD))
+	chips.add_child(_chip("3", "Heavy", COL_GOLD))
+	chips.add_child(_chip("4", "Mini Tank", COL_CYAN))
 
-	var map_lbl := Label.new()
-	map_lbl.text = "PILIH ARENA"
-	map_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	map_lbl.add_theme_font_size_override("font_size", 16)
-	map_lbl.add_theme_color_override("font_color", Color(0.65, 0.78, 0.92))
-	vbox.add_child(map_lbl)
-
+	vbox.add_child(_section_label("Pilih arena"))
 	var map_row := HBoxContainer.new()
 	map_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	map_row.add_theme_constant_override("separation", 12)
+	map_row.add_theme_constant_override("separation", 14)
 	vbox.add_child(map_row)
+	for key in ["island", "canyon", "factory"]:
+		var card := _make_map_card(key)
+		map_row.add_child(card)
+		_map_btns[key] = card
 
-	for m in [["island", "ISLAND"], ["canyon", "CANYON"], ["factory", "FACTORY"]]:
-		var key: String = m[0]
-		var b := _make_action_btn(m[1], Color(0.14, 0.2, 0.34, 0.95), 17)
-		b.custom_minimum_size = Vector2(160, 48)
-		b.pressed.connect(func():
-			_selected_map = key
-			_refresh_setup_highlights()
-		)
-		map_row.add_child(b)
-		_map_btns[key] = b
-
-	var diff_lbl := Label.new()
-	diff_lbl.text = "LEVEL AI LAWAN"
-	diff_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	diff_lbl.add_theme_font_size_override("font_size", 16)
-	diff_lbl.add_theme_color_override("font_color", Color(0.65, 0.78, 0.92))
-	vbox.add_child(diff_lbl)
-
+	vbox.add_child(_section_label("Level AI lawan"))
+	var seg := PanelContainer.new()
+	seg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var seg_sb := _box(Color(0, 0, 0, 0.35), 28, COL_LINE, 1)
+	seg_sb.set_content_margin_all(5)
+	seg.add_theme_stylebox_override("panel", seg_sb)
+	vbox.add_child(seg)
 	var diff_row := HBoxContainer.new()
-	diff_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	diff_row.add_theme_constant_override("separation", 12)
-	vbox.add_child(diff_row)
-
-	for d in [["easy", "EASY"], ["normal", "NORMAL"], ["hard", "HARD"]]:
-		var key: String = d[0]
-		var b := _make_action_btn(d[1], Color(0.14, 0.2, 0.34, 0.95), 17)
-		b.custom_minimum_size = Vector2(160, 48)
+	diff_row.add_theme_constant_override("separation", 4)
+	seg.add_child(diff_row)
+	for key in ["easy", "normal", "hard"]:
+		var b := Button.new()
+		b.text = _diff_info[key]["name"]
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(150, 44)
+		b.add_theme_font_size_override("font_size", 18)
 		b.pressed.connect(func():
 			_selected_diff = key
 			_refresh_setup_highlights()
@@ -305,9 +334,15 @@ func _build_setup_menu() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start_btn := _make_action_btn("MULAI PERTEMPURAN!", Color(0.0, 0.82, 0.45, 0.98), 22)
-	start_btn.custom_minimum_size = Vector2(300, 58)
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 4)
+	vbox.add_child(gap)
+
+	var start_btn := _make_action_btn("Mulai bertempur", COL_GREEN, 26)
+	start_btn.custom_minimum_size = Vector2(380, 66)
 	start_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	start_btn.add_theme_color_override("font_outline_color", Color(0.02, 0.3, 0.16))
+	start_btn.add_theme_constant_override("outline_size", 6)
 	start_btn.pressed.connect(func(): start_match_requested.emit(_selected_map, _selected_diff))
 	vbox.add_child(start_btn)
 
@@ -315,29 +350,197 @@ func _build_setup_menu() -> void:
 
 func _refresh_setup_highlights() -> void:
 	for k in _map_btns.keys():
-		var b: Button = _map_btns[k]
-		var col := Color(0.04, 0.68, 0.88, 0.98) if k == _selected_map else Color(0.14, 0.2, 0.32, 0.9)
-		_recolor_btn(b, col)
+		var card: PanelContainer = _map_btns[k]
+		card.add_theme_stylebox_override("panel", _card_style(k == _selected_map))
 	for k in _diff_btns.keys():
 		var b: Button = _diff_btns[k]
-		var col := Color(0.92, 0.56, 0.08, 0.98) if k == _selected_diff else Color(0.14, 0.2, 0.32, 0.9)
-		_recolor_btn(b, col)
+		_style_segment(b, k == _selected_diff, _diff_info[k]["col"])
+
+# ---------------------------------------------------------------- style helpers
+func _box(bg: Color, radius: int, border: Color = Color(0, 0, 0, 0), bw: int = 0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	if bw > 0:
+		sb.border_color = border
+		sb.set_border_width_all(bw)
+	return sb
+
+func _glass_style(accent: Color) -> StyleBoxFlat:
+	var sb := _box(COL_INK, 30, Color(accent.r, accent.g, accent.b, 0.55), 2)
+	sb.shadow_color = Color(accent.r, accent.g, accent.b, 0.22)
+	sb.shadow_size = 40
+	sb.shadow_offset = Vector2(0, 10)
+	sb.content_margin_left = 34
+	sb.content_margin_right = 34
+	sb.content_margin_top = 26
+	sb.content_margin_bottom = 30
+	return sb
+
+func _card_style(selected: bool) -> StyleBoxFlat:
+	var sb: StyleBoxFlat
+	if selected:
+		sb = _box(COL_CARD_ON, 20, COL_CYAN, 3)
+		sb.shadow_color = Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.35)
+		sb.shadow_size = 16
+	else:
+		sb = _box(COL_CARD, 20, Color(1, 1, 1, 0.1), 3)
+	sb.set_content_margin_all(10)
+	return sb
+
+func _section_label(txt: String) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_color_override("font_color", COL_MUTED)
+	return l
+
+func _chip(count: String, label: String, accent: Color) -> PanelContainer:
+	var chip := PanelContainer.new()
+	var sb := _box(Color(1, 1, 1, 0.06), 18, COL_LINE, 1)
+	sb.content_margin_left = 6
+	sb.content_margin_right = 14
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	chip.add_theme_stylebox_override("panel", sb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	chip.add_child(row)
+	var bubble := Label.new()
+	bubble.text = count
+	bubble.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bubble.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bubble.custom_minimum_size = Vector2(26, 26)
+	bubble.add_theme_font_size_override("font_size", 15)
+	bubble.add_theme_color_override("font_color", Color(0.1, 0.08, 0.02))
+	bubble.add_theme_stylebox_override("normal", _box(accent, 13))
+	row.add_child(bubble)
+	var name_lbl := Label.new()
+	name_lbl.text = label
+	name_lbl.add_theme_font_size_override("font_size", 15)
+	name_lbl.add_theme_color_override("font_color", COL_TEXT)
+	row.add_child(name_lbl)
+	return chip
+
+func _make_map_card(key: String) -> PanelContainer:
+	var info: Dictionary = _map_info[key]
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(196, 0)
+	card.add_theme_stylebox_override("panel", _card_style(false))
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(v)
+
+	# pratinjau: langit di atas, tanah di bawah
+	var sky := Panel.new()
+	sky.custom_minimum_size = Vector2(0, 40)
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sky_sb := _box(info["sky"], 0)
+	sky_sb.corner_radius_top_left = 12
+	sky_sb.corner_radius_top_right = 12
+	sky.add_theme_stylebox_override("panel", sky_sb)
+	v.add_child(sky)
+	var ground := Panel.new()
+	ground.custom_minimum_size = Vector2(0, 24)
+	ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gr_sb := _box(info["ground"], 0)
+	gr_sb.corner_radius_bottom_left = 12
+	gr_sb.corner_radius_bottom_right = 12
+	ground.add_theme_stylebox_override("panel", gr_sb)
+	v.add_child(ground)
+
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 8)
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(gap)
+
+	var name_lbl := Label.new()
+	name_lbl.text = info["name"]
+	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_lbl.add_theme_font_size_override("font_size", 20)
+	name_lbl.add_theme_color_override("font_color", COL_TEXT)
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(name_lbl)
+
+	var desc := Label.new()
+	desc.text = info["desc"]
+	desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc.add_theme_font_size_override("font_size", 13)
+	desc.add_theme_color_override("font_color", COL_MUTED)
+	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(desc)
+
+	# tombol transparan di atas kartu menerima sentuhan
+	var hit := Button.new()
+	hit.flat = true
+	hit.focus_mode = Control.FOCUS_NONE
+	for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+		hit.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	hit.pressed.connect(func():
+		_selected_map = key
+		_refresh_setup_highlights()
+	)
+	card.add_child(hit)
+	return card
+
+func _style_segment(btn: Button, selected: bool, col: Color) -> void:
+	var sb: StyleBoxFlat
+	if selected:
+		sb = _box(col, 22)
+	else:
+		sb = _box(Color(1, 1, 1, 0), 22)
+	var hov := sb.duplicate() as StyleBoxFlat
+	if not selected:
+		hov.bg_color = Color(1, 1, 1, 0.08)
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", hov)
+	var fc := Color(1, 1, 1) if selected else COL_MUTED
+	btn.add_theme_color_override("font_color", fc)
+	btn.add_theme_color_override("font_hover_color", fc)
+	btn.add_theme_color_override("font_pressed_color", fc)
+
+# tombol "chunky": tepi bawah tebal memberi kesan bisa ditekan
+func _style_chunky(btn: Button, col: Color, radius: int = 20) -> void:
+	var sb := _box(col, radius)
+	sb.border_color = col.darkened(0.38)
+	sb.border_width_bottom = 6
+	sb.content_margin_bottom = 4
+	var hov := sb.duplicate() as StyleBoxFlat
+	hov.bg_color = col.lightened(0.08)
+	var prs := sb.duplicate() as StyleBoxFlat
+	prs.bg_color = col.darkened(0.1)
+	prs.border_width_bottom = 2
+	prs.content_margin_top = 4
+	prs.content_margin_bottom = 0
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", prs)
 
 func _recolor_btn(btn: Button, col: Color) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = col
-	sb.set_corner_radius_all(16)
-	sb.border_color = Color(1, 1, 1, 0.5)
-	sb.set_border_width_all(2)
-	btn.add_theme_stylebox_override("normal", sb)
-	btn.add_theme_stylebox_override("hover", sb)
-	var sbp := sb.duplicate() as StyleBoxFlat
-	sbp.bg_color = col.darkened(0.2)
-	btn.add_theme_stylebox_override("pressed", sbp)
+	_style_chunky(btn, col)
+
+# masuk dengan sedikit membesar + muncul perlahan
+func _pop_in(ctrl: Control) -> void:
+	ctrl.modulate.a = 0.0
+	ctrl.scale = Vector2(0.93, 0.93)
+	await get_tree().process_frame
+	if not is_instance_valid(ctrl):
+		return
+	ctrl.pivot_offset = ctrl.size * 0.5
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(ctrl, "modulate:a", 1.0, 0.18)
+	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 func set_menu_visible(vis: bool) -> void:
 	_menu_open = vis
 	_setup_center.visible = vis
+	_setup_dim.visible = vis
+	_end_center.visible = false
+	_end_dim.visible = false
 	_top_bar.visible = not vis
 	_action_anchor.visible = not vis
 	_order_btn.visible = not vis
@@ -346,7 +549,7 @@ func set_menu_visible(vis: bool) -> void:
 	_menu_btn.visible = not vis
 	_weapon_label.visible = not vis
 	if vis:
-		_end_center.visible = false
+		_pop_in(_setup_panel)
 		_joy_touch_id = -1
 		joystick_vector = Vector2.ZERO
 		_joy_knob_pos = _joy_center
@@ -371,10 +574,14 @@ func _make_pill_label(txt: String, bg: Color) -> Label:
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", 18)
-	lbl.add_theme_color_override("font_color", Color(1, 1, 1))
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(12)
+	lbl.add_theme_color_override("font_color", COL_TEXT)
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	lbl.add_theme_constant_override("outline_size", 4)
+	# kaca gelap dengan garis warna tim; warna gelap dipakai garis putih tipis
+	var accent := Color(bg.r, bg.g, bg.b, 0.95)
+	if bg.v < 0.35:
+		accent = Color(1, 1, 1, 0.18)
+	var sb := _box(Color(0.05, 0.08, 0.15, 0.8), 14, accent, 2)
 	sb.content_margin_left = 14
 	sb.content_margin_right = 14
 	sb.content_margin_top = 6
@@ -388,16 +595,9 @@ func _make_action_btn(txt: String, bg: Color, font_sz: int) -> Button:
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.add_theme_font_size_override("font_size", font_sz)
 	btn.add_theme_color_override("font_color", Color(1, 1, 1))
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(20)
-	sb.border_color = Color(1, 1, 1, 0.35)
-	sb.set_border_width_all(2)
-	btn.add_theme_stylebox_override("normal", sb)
-	var sb_p := sb.duplicate() as StyleBoxFlat
-	sb_p.bg_color = bg.darkened(0.25)
-	btn.add_theme_stylebox_override("pressed", sb_p)
-	btn.add_theme_stylebox_override("hover", sb)
+	btn.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	btn.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
+	_style_chunky(btn, bg)
 	return btn
 
 func _input(event: InputEvent) -> void:
@@ -512,4 +712,10 @@ func show_banner(msg: String) -> void:
 
 func show_match_result(title: String) -> void:
 	_end_title.text = title
+	var lost := title.contains("KALAH")
+	var accent := COL_RED if lost else COL_GOLD
+	_end_title.add_theme_color_override("font_color", accent)
+	_end_panel.add_theme_stylebox_override("panel", _glass_style(accent))
+	_end_dim.visible = true
 	_end_center.visible = true
+	_pop_in(_end_panel)
