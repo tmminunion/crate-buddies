@@ -16,6 +16,11 @@ signal exit_requested
 signal restart_requested
 
 const SQUAD_SIZE: int = 4
+const AIR_PLANE: int = 0   # di pesawat
+const AIR_FALL: int = 1    # jatuh bebas
+const AIR_CHUTE: int = 2   # parasut terbuka
+const AIR_LAND: int = 3    # sudah mendarat
+const PLANE_ALT: float = 96.0
 const PHASE_COUNTS: Dictionary = {"slow": 5, "normal": 4, "fast": 3}
 const WAIT_TIMES: Dictionary = {"slow": 26.0, "normal": 18.0, "fast": 12.0}
 const SHRINK_TIMES: Dictionary = {"slow": 18.0, "normal": 13.0, "fast": 9.0}
@@ -82,6 +87,19 @@ var _safe_ring_mesh: MeshInstance3D
 var _kills: int = 0
 var _match_over: bool = false
 var _anim_t: float = 0.0
+
+# Fase terjun: pesawat melintas pulau, tiap pemain lompat sendiri & turun dengan parasut
+var _plane: Node3D = null
+var _plane_active: bool = false
+var _plane_pos: Vector3 = Vector3.ZERO
+var _plane_start: Vector3 = Vector3.ZERO
+var _plane_dir: Vector3 = Vector3.FORWARD
+var _plane_speed: float = 11.0
+var _flight_t: float = 0.0
+var _flight_dur: float = 17.0
+var _player_jump_req: bool = false
+var _jump_btn: Button = null
+var _squad_land: Dictionary = {}
 
 # HUD & Unified Multi-Touch Pad
 var _canvas: CanvasLayer
@@ -154,7 +172,8 @@ func start_mode(cfg: Dictionary) -> void:
 	_spawn_squads()
 	_setup_camera()
 	_build_hud()
-	_show_banner("BATTLE ROYALE %d PEMAIN — CARI PETI SENJATA YANG TURUN!" % (total_squads * SQUAD_SIZE))
+	_setup_flight()
+	_show_banner("BATTLE ROYALE %d PEMAIN — NAIK PESAWAT, TEKAN LOMPAT!" % (total_squads * SQUAD_SIZE))
 
 func _play_sfx(sfx_name: String, vol: float = 0.0) -> void:
 	if _sfx_owner != null and _sfx_owner.has_method("play_sfx"):
@@ -439,9 +458,9 @@ func _sync_zone_visuals() -> void:
 	_safe_ring_mesh.scale = Vector3(_tgt_r, 1.0, _tgt_r)
 	_safe_ring_mesh.visible = (_phase <= _total_phases and _cur_r > _tgt_r + 0.5)
 
-func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool) -> void:
+func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 42.0) -> void:
 	var gy: float = _gh(p.x, p.y) + 0.65
-	var start_y: float = gy + 42.0 if from_sky else gy
+	var start_y: float = gy + sky_h if from_sky else gy
 	var node := Node3D.new()
 	node.position = Vector3(p.x, start_y, p.y)
 	var col: Color = Color(0.16, 0.94, 0.44) if kind == "medkit" else (Color(0.20, 0.86, 1.0) if kind == "shield" else WEAPON_STATS[kind]["col"])
@@ -515,6 +534,7 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool) -> void:
 		"is_drop": from_sky,
 		"kind": kind,
 		"active": true,
+		"fall": 9.0 if sky_h > 60.0 else 7.5,
 	})
 
 func _spawn_loot_field() -> void:
@@ -539,7 +559,7 @@ func _spawn_sky_supply_drops(is_opening: bool = false) -> void:
 		var p: Vector2 = base_c + Vector2(cos(ang) * rad, sin(ang) * rad)
 		if _hits_obstacle(p, 1.5) or _terrain.is_water(p.x, p.y):
 			p = base_c + Vector2(cos(ang) * (rad * 0.65), sin(ang) * (rad * 0.65))
-		_spawn_loot_item(p, String(kinds[i % kinds.size()]), true)
+		_spawn_loot_item(p, String(kinds[i % kinds.size()]), true, 90.0 if is_opening else 42.0)
 	_show_banner("PETI SENJATA TURUN DARI LANGIT! REBUT SEBELUM PERANG!" if is_opening else "SUPPLY DROP JATUH DARI LANGIT! IKUTI SINAR ORANYE!")
 	_play_sfx("build", 0.6)
 
@@ -622,6 +642,22 @@ func _spawn_squads() -> void:
 				_apply_team_mats(b, main_col, plate_col, glow_col)
 				root.add_child(b)
 			var is_p: bool = (sq == 0 and m == 0)
+			var chute_n := MeshInstance3D.new()
+			var dome_m := SphereMesh.new()
+			dome_m.radius = 2.3
+			dome_m.height = 2.2
+			dome_m.is_hemisphere = true
+			chute_n.mesh = dome_m
+			chute_n.position = Vector3(0, 3.6, 0)
+			var chute_mat := StandardMaterial3D.new()
+			chute_mat.albedo_color = main_col.lightened(0.15)
+			chute_mat.emission_enabled = true
+			chute_mat.emission = main_col
+			chute_mat.emission_energy_multiplier = 0.35
+			chute_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+			chute_n.material_override = chute_mat
+			chute_n.visible = false
+			root.add_child(chute_n)
 			if is_p:
 				var ring := MeshInstance3D.new()
 				var rt := TorusMesh.new()
@@ -657,6 +693,11 @@ func _spawn_squads() -> void:
 				"sidestep_t": 0.0,
 				"last_pos": Vector3(up.x, gy, up.y),
 				"alive": true,
+				"air": AIR_LAND,
+				"jump_t": 1e9,
+				"land": Vector3.ZERO,
+				"drift": Vector3.ZERO,
+				"chute": chute_n,
 			}
 			_units.append(u)
 			if is_p:
@@ -779,6 +820,15 @@ func _process(delta: float) -> void:
 	if _match_over:
 		return
 
+	# 0. Pesawat melintas pulau
+	if _plane_active:
+		_flight_t += delta
+		_plane_pos = _plane_start + _plane_dir * _plane_speed * _flight_t
+		if _plane != null and is_instance_valid(_plane):
+			_plane.position = _plane_pos
+		if _flight_t >= _flight_dur:
+			_end_flight()
+
 	# 1. Supply Drop berkala dari langit
 	if _no_gun_warn_cd > 0.0:
 		_no_gun_warn_cd -= delta
@@ -799,7 +849,7 @@ func _process(delta: float) -> void:
 			continue
 		var lp: Vector3 = lt["pos"]
 		if bool(lt["falling"]):
-			lp.y = maxf(float(lt["ground_y"]), lp.y - 7.5 * delta)
+			lp.y = maxf(float(lt["ground_y"]), lp.y - float(lt["fall"]) * delta)
 			lt["pos"] = lp
 			(lt["node"] as Node3D).position = lp
 			if lp.y <= float(lt["ground_y"]) + 0.05:
@@ -810,7 +860,7 @@ func _process(delta: float) -> void:
 			drop_dots.append(Vector2(lp.x, lp.z))
 
 	# 2. Update Zona Badai Acak
-	if _phase <= _total_phases:
+	if _phase <= _total_phases and not _plane_active:
 		_phase_t -= delta
 		if not _shrinking:
 			if _phase_t <= 0.0:
@@ -873,6 +923,12 @@ func _process(delta: float) -> void:
 		alive_sq_map[sq] = true
 		u["fire_cd"] = maxf(0.0, float(u["fire_cd"]) - delta)
 		u["dash_cd"] = maxf(0.0, float(u["dash_cd"]) - delta)
+
+		if int(u["air"]) != AIR_LAND:
+			_update_air_unit(u, delta, move_in, want_fire)
+			if bool(u["is_player"]) or int(u["air"]) != AIR_PLANE:
+				radar_dots.append({"p": Vector2((u["pos"] as Vector3).x, (u["pos"] as Vector3).z), "c": Color(1.0, 0.90, 0.16) if bool(u["is_player"]) else u["color"], "me": bool(u["is_player"])})
+			continue
 
 		var pos: Vector3 = u["pos"]
 		var in_storm: bool = Vector2(pos.x - _cur_c.x, pos.z - _cur_c.y).length() > _cur_r
@@ -1011,7 +1067,7 @@ func _process(delta: float) -> void:
 
 			# Soft separation agar antar unit tidak bertumpuk di titik sama
 			for other in _units:
-				if other == u or not bool(other["alive"]):
+				if other == u or not bool(other["alive"]) or int(other["air"]) != AIR_LAND:
 					continue
 				var op3: Vector3 = other["pos"]
 				var sep := Vector2(pos.x - op3.x, pos.z - op3.z)
@@ -1137,13 +1193,13 @@ func _process(delta: float) -> void:
 						break
 				if not hit:
 					for u in _units:
-						if not bool(u["alive"]) or int(u["squad"]) == int(b["squad"]):
+						if not bool(u["alive"]) or int(u["squad"]) == int(b["squad"]) or int(u["air"]) != AIR_LAND:
 							continue
 						if Vector2(bpos.x - (u["pos"] as Vector3).x, bpos.z - (u["pos"] as Vector3).z).length() < 1.30:
 							_damage_unit(u, float(b["dmg"]), bool(b["from_p"]))
 							if float(b["splash"]) > 0.0:
 								for u2 in _units:
-									if bool(u2["alive"]) and int(u2["squad"]) != int(b["squad"]) and u2 != u:
+									if bool(u2["alive"]) and int(u2["squad"]) != int(b["squad"]) and u2 != u and int(u2["air"]) == AIR_LAND:
 										if Vector2(bpos.x - (u2["pos"] as Vector3).x, bpos.z - (u2["pos"] as Vector3).z).length() < float(b["splash"]):
 											_damage_unit(u2, float(b["dmg"]) * 0.55, bool(b["from_p"]))
 							hit = true
@@ -1157,7 +1213,14 @@ func _process(delta: float) -> void:
 
 	# 6. Kamera & HUD
 	var focus: Vector3 = _active_unit["pos"] if (not _active_unit.is_empty() and bool(_active_unit["alive"])) else Vector3(_cur_c.x, 0.0, _cur_c.y)
-	_cam.position = _cam.position.lerp(focus + Vector3(0, 21.5, 18.0), minf(1.0, 6.5 * delta))
+	var cam_off := Vector3(0, 21.5, 18.0)
+	if not _active_unit.is_empty() and bool(_active_unit["alive"]):
+		var cst: int = int(_active_unit["air"])
+		if cst == AIR_PLANE:
+			cam_off = Vector3(0, 30.0, 34.0)
+		elif cst != AIR_LAND:
+			cam_off = Vector3(0, 27.0, 26.0)
+	_cam.position = _cam.position.lerp(focus + cam_off, minf(1.0, 6.5 * delta))
 	_cam.look_at(focus + Vector3(0, 0.8, 0), Vector3.UP)
 
 	if _zone_lbl != null:
@@ -1173,6 +1236,12 @@ func _process(delta: float) -> void:
 		var aw: String = String(_active_unit["weapon"])
 		var wn: String = String(WEAPON_STATS[aw]["name"]) if WEAPON_STATS.has(aw) else "TANGAN KOSONG"
 		_stats_lbl.text = "HP: %d  ·  SHIELD: %d  ·  %s" % [int(ceilf(float(_active_unit["hp"]))), int(ceilf(float(_active_unit["shield"]))), wn]
+		var a_st: int = int(_active_unit["air"])
+		if a_st == AIR_PLANE:
+			_stats_lbl.text = "DI PESAWAT  ·  TEKAN LOMPAT!"
+		elif a_st != AIR_LAND:
+			var ap: Vector3 = _active_unit["pos"]
+			_stats_lbl.text = "TINGGI: %dm  ·  %s" % [int(maxf(0.0, ap.y - _gh(ap.x, ap.z))), "PARASUT" if a_st == AIR_CHUTE else "JATUH BEBAS"]
 	if _danger_rect != null:
 		var ta: float = (0.14 + 0.06 * sin(_anim_t * 6.0)) if player_in_storm else 0.0
 		_danger_rect.color.a = lerpf(_danger_rect.color.a, ta, 8.0 * delta)
@@ -1186,13 +1255,217 @@ func _process(delta: float) -> void:
 		_radar.drop_dots = drop_dots
 		_radar.queue_redraw()
 
+# ------------------------------------------------------------------ fase terjun (pesawat + parasut)
+func _setup_flight() -> void:
+	var half: float = maxf(_arena_half.x, _arena_half.y)
+	var ang: float = randf() * TAU
+	_plane_dir = Vector3(cos(ang), 0.0, sin(ang))
+	var perp := Vector3(-_plane_dir.z, 0.0, _plane_dir.x)
+	var length: float = half * 2.5
+	_plane_start = perp * (randf_range(-0.30, 0.30) * half) - _plane_dir * (length * 0.5)
+	_plane_start.y = PLANE_ALT
+	_flight_dur = 17.0
+	_plane_speed = length / _flight_dur
+	_flight_t = 0.0
+	_plane_pos = _plane_start
+	_plane_active = true
+	_player_jump_req = false
+	_plane = _build_plane_model()
+	add_child(_plane)
+	_plane.position = _plane_pos
+	_plane.rotation.y = atan2(_plane_dir.x, _plane_dir.z)
+	# waktu lompat tiap skuad AI tersebar sepanjang bagian jalur yang melintasi pulau
+	var t_in: float = (length * 0.5 - half * 0.9) / _plane_speed
+	var t_out: float = (length * 0.5 + half * 0.9) / _plane_speed
+	for sq in range(total_squads):
+		var base_t: float = randf_range(t_in, t_out)
+		var k: int = 0
+		for u in _units:
+			if int(u["squad"]) != sq:
+				continue
+			u["jump_t"] = 1e9 if sq == 0 else base_t + float(k) * randf_range(0.25, 0.7)
+			k += 1
+	for u in _units:
+		u["air"] = AIR_PLANE
+		u["pos"] = _plane_pos
+		(u["node"] as Node3D).visible = false
+
+func _build_plane_model() -> Node3D:
+	var n := Node3D.new()
+	var white := StandardMaterial3D.new()
+	white.albedo_color = Color(0.93, 0.95, 0.98)
+	white.roughness = 0.5
+	var accent := StandardMaterial3D.new()
+	accent.albedo_color = Color(1.0, 0.46, 0.16)
+	accent.roughness = 0.6
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.25, 0.6, 0.95)
+	glass.metallic = 0.4
+	glass.roughness = 0.2
+	var body := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 1.7
+	cap.height = 13.0
+	body.mesh = cap
+	body.rotation_degrees = Vector3(90, 0, 0)
+	body.material_override = white
+	n.add_child(body)
+	var wing := MeshInstance3D.new()
+	var wm := BoxMesh.new()
+	wm.size = Vector3(20.0, 0.4, 3.6)
+	wing.mesh = wm
+	wing.position = Vector3(0, -0.3, 0.6)
+	wing.material_override = accent
+	n.add_child(wing)
+	var tail := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(7.0, 0.3, 2.0)
+	tail.mesh = tm
+	tail.position = Vector3(0, 0.3, -5.6)
+	tail.material_override = accent
+	n.add_child(tail)
+	var fin := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(0.4, 3.2, 2.2)
+	fin.mesh = fm
+	fin.position = Vector3(0, 1.9, -5.4)
+	fin.material_override = accent
+	n.add_child(fin)
+	var cock := MeshInstance3D.new()
+	var cm := SphereMesh.new()
+	cm.radius = 1.25
+	cm.height = 2.2
+	cock.mesh = cm
+	cock.position = Vector3(0, 0.9, 3.4)
+	cock.material_override = glass
+	n.add_child(cock)
+	return n
+
+func _end_flight() -> void:
+	_plane_active = false
+	if _plane != null and is_instance_valid(_plane):
+		_plane.queue_free()
+	_plane = null
+	if _jump_btn != null:
+		_jump_btn.visible = false
+	_phase_t = _wait_dur + 6.0   # badai baru mulai hitung setelah semua turun
+
+func _pick_land_target(from_p: Vector3) -> Vector3:
+	var cands: Array = []
+	for lt in _loots:
+		if bool(lt["active"]) and bool(lt["is_drop"]):
+			var lp: Vector3 = lt["pos"]
+			if Vector2(lp.x - from_p.x, lp.z - from_p.z).length() < 80.0:
+				cands.append(lp)
+	if cands.size() > 0 and randf() < 0.7:
+		var c: Vector3 = cands[randi() % cands.size()]
+		return Vector3(c.x, 0.0, c.z)
+	var p := Vector3(from_p.x, 0.0, from_p.z)
+	for _i in range(14):
+		var a: float = randf() * TAU
+		var r: float = randf_range(12.0, 70.0)
+		p = Vector3(from_p.x + cos(a) * r, 0.0, from_p.z + sin(a) * r)
+		p.x = clampf(p.x, -_arena_half.x + 12.0, _arena_half.x - 12.0)
+		p.z = clampf(p.z, -_arena_half.y + 12.0, _arena_half.y - 12.0)
+		if not _terrain.is_water(p.x, p.z) and not _hits_obstacle(Vector2(p.x, p.z), 2.0):
+			return p
+	return p
+
+func _jump_unit(u: Dictionary) -> void:
+	u["air"] = AIR_FALL
+	u["pos"] = _plane_pos
+	u["drift"] = _plane_dir * _plane_speed * 0.9
+	var nd: Node3D = u["node"]
+	nd.visible = true
+	nd.rotation.x = 1.0
+	var sq: int = int(u["squad"])
+	if bool(u["is_player"]):
+		_player_jump_req = false
+		if _jump_btn != null:
+			_jump_btn.visible = false
+		_show_banner("TERJUN! GESER JOYSTICK UNTUK MENGARAH, PARASUT TERBUKA OTOMATIS")
+		_play_sfx("switch", 0.6)
+		var k: int = 1
+		for o in _units:
+			if int(o["squad"]) == 0 and o != u and int(o["air"]) == AIR_PLANE:
+				o["jump_t"] = _flight_t + 0.3 * float(k)
+				k += 1
+	elif sq != 0:
+		if not _squad_land.has(sq):
+			_squad_land[sq] = _pick_land_target(_plane_pos)
+		var base: Vector3 = _squad_land[sq]
+		var fa: float = float(u["flank_ang"])
+		u["land"] = base + Vector3(cos(fa) * 4.5, 0.0, sin(fa) * 4.5)
+
+func _update_air_unit(u: Dictionary, delta: float, move_in: Vector2, want_fire: bool) -> void:
+	var pos: Vector3 = u["pos"]
+	var st: int = int(u["air"])
+	var is_p: bool = bool(u["is_player"])
+	var nd: Node3D = u["node"]
+	if st == AIR_PLANE:
+		pos = _plane_pos
+		u["pos"] = pos
+		var want_jump: bool = not _plane_active
+		if is_p:
+			want_jump = want_jump or _player_jump_req or (want_fire and _flight_t > 0.8)
+		else:
+			want_jump = want_jump or _flight_t >= float(u["jump_t"])
+		if not want_jump:
+			return
+		_jump_unit(u)
+		st = AIR_FALL
+	var gy: float = _gh(pos.x, pos.z)
+	var agl: float = pos.y - gy
+	var dir := Vector3.ZERO
+	if is_p:
+		dir = Vector3(move_in.x, 0.0, move_in.y)
+	else:
+		var tgt: Vector3 = u["land"]
+		if int(u["squad"]) == 0 and not _active_unit.is_empty() and _active_unit != u:
+			var lp: Vector3 = _active_unit["pos"]
+			var fa: float = float(u["flank_ang"])
+			tgt = Vector3(lp.x + cos(fa) * 5.0, 0.0, lp.z + sin(fa) * 5.0)
+		var to_t := Vector3(tgt.x - pos.x, 0.0, tgt.z - pos.z)
+		if to_t.length() > 1.5:
+			dir = to_t.normalized() * minf(1.0, to_t.length() / 10.0)
+	var hs: float = 11.5 if st == AIR_FALL else 8.5
+	var drift: Vector3 = u["drift"]
+	u["drift"] = drift * maxf(0.0, 1.0 - 0.55 * delta)
+	pos += (dir * hs + drift) * delta
+	if st == AIR_FALL:
+		pos.y -= 17.0 * delta
+		if agl <= 36.0:
+			u["air"] = AIR_CHUTE
+			(u["chute"] as Node3D).visible = true
+			nd.rotation.x = 0.0
+			if is_p:
+				_show_banner("PARASUT TERBUKA!")
+	else:
+		pos.y -= 5.8 * delta
+	pos.x = clampf(pos.x, -_arena_half.x - 18.0, _arena_half.x + 18.0)
+	pos.z = clampf(pos.z, -_arena_half.y + 2.0, _arena_half.y - 2.0)
+	if dir.length_squared() > 0.04:
+		u["yaw"] = atan2(dir.x, dir.z)
+	if pos.y <= _gh(pos.x, pos.z) + 0.05:
+		pos.y = _gh(pos.x, pos.z)
+		u["air"] = AIR_LAND
+		(u["chute"] as Node3D).visible = false
+		nd.rotation.x = 0.0
+		if is_p:
+			_play_sfx("build", 0.3)
+			_show_banner("MENDARAT! REBUT SENJATA DARI PETI!")
+	u["pos"] = pos
+	nd.position = pos
+	nd.rotation.y = float(u["yaw"])
+
+
 func _find_nearest_enemy(me: Dictionary, max_r: float) -> Dictionary:
 	var my_sq: int = int(me["squad"])
 	var mp: Vector3 = me["pos"]
 	var best: Dictionary = {}
 	var best_d2: float = max_r * max_r
 	for u in _units:
-		if not bool(u["alive"]) or int(u["squad"]) == my_sq:
+		if not bool(u["alive"]) or int(u["squad"]) == my_sq or int(u["air"]) != AIR_LAND:
 			continue
 		var d2: float = mp.distance_squared_to(u["pos"])
 		if d2 < best_d2:
@@ -1204,7 +1477,7 @@ func _find_nearest_any_unit(pos: Vector3, max_r: float) -> Dictionary:
 	var best: Dictionary = {}
 	var best_d2: float = max_r * max_r
 	for u in _units:
-		if not bool(u["alive"]):
+		if not bool(u["alive"]) or int(u["air"]) != AIR_LAND:
 			continue
 		var d2: float = pos.distance_squared_to(u["pos"])
 		if d2 < best_d2:
@@ -1337,12 +1610,28 @@ func _build_hud() -> void:
 		elif btn_id == "switch":
 			_switch_to_living_teammate()
 		elif btn_id == "dash":
-			if not _active_unit.is_empty() and bool(_active_unit["alive"]) and float(_active_unit["dash_cd"]) <= 0.0:
+			if not _active_unit.is_empty() and bool(_active_unit["alive"]) and int(_active_unit["air"]) == AIR_LAND and float(_active_unit["dash_cd"]) <= 0.0:
 				var d := Vector3(sin(float(_active_unit["yaw"])), 0.0, cos(float(_active_unit["yaw"])))
 				_active_unit["pos"] = (_active_unit["pos"] as Vector3) + d * 5.8
 				_active_unit["dash_cd"] = 2.0
 				_play_sfx("switch", 0.5)
 	)
+
+	_jump_btn = Button.new()
+	_jump_btn.text = "LOMPAT  ▼"
+	_jump_btn.focus_mode = Control.FOCUS_NONE
+	_jump_btn.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_jump_btn.offset_left = -120
+	_jump_btn.offset_right = 120
+	_jump_btn.offset_top = -200
+	_jump_btn.offset_bottom = -128
+	_jump_btn.add_theme_font_size_override("font_size", 28)
+	_jump_btn.add_theme_color_override("font_color", Color(1, 1, 1))
+	_jump_btn.add_theme_stylebox_override("normal", _make_box(Color(0.96, 0.46, 0.12), 24, Color(1.0, 0.86, 0.5), 4))
+	_jump_btn.add_theme_stylebox_override("hover", _make_box(Color(1.0, 0.56, 0.20), 24, Color(1.0, 0.9, 0.6), 4))
+	_jump_btn.add_theme_stylebox_override("pressed", _make_box(Color(0.80, 0.34, 0.06), 24, Color(1.0, 0.86, 0.5), 4))
+	_jump_btn.pressed.connect(func(): _player_jump_req = true)
+	root.add_child(_jump_btn)
 
 	var top := HBoxContainer.new()
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
