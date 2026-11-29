@@ -8,8 +8,8 @@ const ModeRegistry = preload("res://scripts/ModeRegistry.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const NEON: Color = Color(0.18, 0.86, 1.0)
-const CARD_W: float = 304.0
-const CARD_H: float = 356.0
+const CARD_W: float = 318.0
+const CARD_H: float = 420.0
 const CARD_GAP: float = 16.0
 
 signal colors_changed(player_idx: int, enemy_idx: int)
@@ -191,8 +191,8 @@ func _open_mode(mode_id: String) -> void:
 # ---------------------------------------------------------------- BERANDA (HERO POSTER CAROUSEL)
 func _build_home() -> Control:
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 12)
-	root.alignment = BoxContainer.ALIGNMENT_CENTER
+	root.add_theme_constant_override("separation", 8)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 	var header := HBoxContainer.new()
@@ -241,23 +241,26 @@ func _build_home() -> Control:
 	sec_row.add_child(_fx_line())
 
 	var car_row := HBoxContainer.new()
-	car_row.add_theme_constant_override("separation", 12)
+	car_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	car_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	car_row.add_theme_constant_override("separation", 10)
 	root.add_child(car_row)
 
-	var prev_btn := _fx_btn("◀", Color(0.05, 0.11, 0.24), 40, Vector2(76, 136), NEON)
+	var prev_btn := _fx_btn("◀", Color(0.05, 0.11, 0.24), 38, Vector2(64, 160), NEON)
 	prev_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	prev_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx - 1))
 	car_row.add_child(prev_btn)
 
 	_carousel_scroll = ScrollContainer.new()
 	_carousel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_carousel_scroll.custom_minimum_size = Vector2(0, CARD_H + 26.0)
+	_carousel_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_carousel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_carousel_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_carousel_scroll.scroll_deadzone = 12
 	car_row.add_child(_carousel_scroll)
 
 	var track := HBoxContainer.new()
+	track.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	track.add_theme_constant_override("separation", int(CARD_GAP))
 	track.alignment = BoxContainer.ALIGNMENT_CENTER
 	_carousel_scroll.add_child(track)
@@ -276,7 +279,7 @@ func _build_home() -> Control:
 	pad_r.custom_minimum_size = Vector2(6, 0)
 	track.add_child(pad_r)
 
-	var next_btn := _fx_btn("▶", Color(0.05, 0.11, 0.24), 40, Vector2(76, 136), NEON)
+	var next_btn := _fx_btn("▶", Color(0.05, 0.11, 0.24), 38, Vector2(64, 160), NEON)
 	next_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	next_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx + 1))
 	car_row.add_child(next_btn)
@@ -307,7 +310,8 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	var is_open: bool = bool(m["open"])
 	var accent: Color = m["accent"]
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(CARD_W, CARD_H)
+	card.custom_minimum_size = Vector2(CARD_W, 0)
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	card.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	card.add_theme_stylebox_override("panel", _neon_box(Color(0.05, 0.08, 0.17), 16, Color(0.22, 0.30, 0.46), 2, 0.0))
 
