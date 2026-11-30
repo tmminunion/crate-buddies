@@ -4,6 +4,7 @@ extends VBoxContainer
 # (`SubWidgets.SquadStage`), dan pemilih arena geser (`SubWidgets.MapCarousel`).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -32,7 +33,7 @@ func _build_ui() -> void:
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(head)
 
-	var back := UiTheme.btn("◀ BACK", Color(0.06, 0.18, 0.40), 17, Vector2(132, 48))
+	var back := LobbyKit.btn("◀ BACK", Color(0.16, 0.46, 0.80), 17, Vector2(132, 48))
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
@@ -43,8 +44,8 @@ func _build_ui() -> void:
 	pills.add_theme_constant_override("separation", 8)
 	pills.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(pills)
-	pills.add_child(UiTheme.pill("OFFLINE · AI", UiTheme.COL_GREEN, Color(1, 1, 1)))
-	pills.add_child(UiTheme.pill("4v4v4v4", Color(0.08, 0.20, 0.44), UiTheme.COL_GOLD))
+	pills.add_child(LobbyKit.pill("OFFLINE · AI", UiTheme.COL_GREEN, Color(1, 1, 1)))
+	pills.add_child(LobbyKit.pill("4v4v4v4", Color(0.08, 0.20, 0.44), UiTheme.COL_GOLD))
 
 	# 2. BODY: Kiri Panggung Skuad 4 Pemain + Warna Tim | Kanan Carousel Arena Geser + Level AI + Start
 	var body := HBoxContainer.new()
@@ -54,26 +55,11 @@ func _build_ui() -> void:
 	add_child(body)
 
 	# KIRI: SQUAD KAMU - 4 PEMAIN
-	var left := PanelContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := LobbyKit.hud_panel("SQUAD KAMU · 4 PEMAIN", LobbyKit.NEON, [LobbyKit.pill("VS 3 TIM AI", UiTheme.COL_ORANGE, Color(1, 1, 1))])
 	left.size_flags_stretch_ratio = 1.05
-	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(left)
-
-	var lcol := VBoxContainer.new()
-	lcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lcol.add_theme_constant_override("separation", 10)
-	left.add_child(lcol)
-
-	var top_bar := HBoxContainer.new()
-	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_bar.add_theme_constant_override("separation", 10)
-	lcol.add_child(top_bar)
-	_team_title = UiTheme.label("SQUAD KAMU · 4 PEMAIN", 19, UiTheme.COL_TEXT, 6)
-	top_bar.add_child(_team_title)
-	top_bar.add_child(UiTheme.pill("VS 3 TIM AI", UiTheme.COL_ORANGE, Color(1, 1, 1)))
+	_team_title = left.title_label
+	var lcol: VBoxContainer = left.body
 
 	_squad_stage = SubWidgets.SquadStage.new()
 	_squad_stage.color_selected.connect(func(idx: int):
@@ -84,24 +70,9 @@ func _build_ui() -> void:
 	lcol.add_child(_squad_stage)
 
 	# KANAN: PILIH ARENA PERTEMPURAN (GESER / CAROUSEL) + LEVEL AI + START
-	var right := PanelContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.size_flags_stretch_ratio = 1.0
-	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
+	var right := LobbyKit.hud_panel("PILIH ARENA PERTEMPURAN", UiTheme.COL_GOLD)
 	body.add_child(right)
-
-	var rcol := VBoxContainer.new()
-	rcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rcol.add_theme_constant_override("separation", 10)
-	right.add_child(rcol)
-
-	var arena_hdr := HBoxContainer.new()
-	arena_hdr.alignment = BoxContainer.ALIGNMENT_CENTER
-	arena_hdr.add_theme_constant_override("separation", 8)
-	rcol.add_child(arena_hdr)
-	arena_hdr.add_child(UiTheme.label("PILIH ARENA PERTEMPURAN", 18, UiTheme.COL_GOLD, 6))
+	var rcol: VBoxContainer = right.body
 
 	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):
@@ -119,7 +90,7 @@ func _build_ui() -> void:
 
 	var seg := PanelContainer.new()
 	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.05, 0.10, 0.22), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
+	seg.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.05, 0.10, 0.22), 16, Color(0.18, 0.88, 1.0, 0.55), 2, 0.2, 4))
 	diff_bar.add_child(seg)
 	var diff_row := HBoxContainer.new()
 	diff_row.add_theme_constant_override("separation", 6)
@@ -139,8 +110,7 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("⚔ START PERTANDINGAN »", UiTheme.COL_GOLD, 28, Vector2(0, 82))
-	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var start := LobbyKit.cta("⚔ START PERTANDINGAN »", UiTheme.COL_GOLD, 78, 28)
 	start.pressed.connect(func(): start_mode_requested.emit("tdm", {}))
 	rcol.add_child(start)
 
@@ -156,4 +126,4 @@ func sync_state(state: Dictionary) -> void:
 		_map_carousel.set_selected(String(_state["map"]))
 	for key in _diff_btns.keys():
 		var on: bool = key == String(_state["diff"])
-		UiTheme.style_segment(_diff_btns[key], on, UiTheme.COL_GOLD)
+		LobbyKit.style_segment(_diff_btns[key], on, UiTheme.COL_GOLD)

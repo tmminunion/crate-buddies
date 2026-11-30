@@ -4,6 +4,7 @@ extends RefCounted
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 
 # ---------------------------------------------------------------- SWIPEABLE FUTURISTIC MAP CAROUSEL
 class MapCarousel extends VBoxContainer:
@@ -30,7 +31,7 @@ class MapCarousel extends VBoxContainer:
 		row.add_theme_constant_override("separation", 8)
 		add_child(row)
 
-		var prev_b := UiTheme.btn("◀", Color(0.06, 0.16, 0.36), 22, Vector2(44, 64))
+		var prev_b := LobbyKit.nav_btn("◀", Vector2(44, 64))
 		prev_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		prev_b.pressed.connect(func(): _step(-1))
 		row.add_child(prev_b)
@@ -57,10 +58,10 @@ class MapCarousel extends VBoxContainer:
 			var card := PanelContainer.new()
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			card.add_theme_stylebox_override("panel", UiTheme.comic_box(
+			card.add_theme_stylebox_override("panel", LobbyKit.neon_box(
 				Color(0.04, 0.10, 0.24, 0.96), 16,
 				UiTheme.COL_GOLD if is_center else Color(0.16, 0.62, 0.95, 0.72),
-				4 if is_center else 2, 8 if is_center else 4, 4
+				4 if is_center else 2, 0.85 if is_center else 0.3, 4
 			))
 			wrap.add_child(card)
 
@@ -124,7 +125,7 @@ class MapCarousel extends VBoxContainer:
 				UiTheme.make_tap(card, func(): _step(delta))
 			_slots.append({"pic": pic, "lbl": nm_lbl})
 
-		var next_b := UiTheme.btn("▶", Color(0.06, 0.16, 0.36), 22, Vector2(44, 64))
+		var next_b := LobbyKit.nav_btn("▶", Vector2(44, 64))
 		next_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		next_b.pressed.connect(func(): _step(1))
 		row.add_child(next_b)
@@ -216,7 +217,7 @@ class SquadStage extends VBoxContainer:
 		stage_row.add_theme_constant_override("separation", 6)
 		add_child(stage_row)
 
-		var prev_c := UiTheme.btn("◀", Color(0.06, 0.16, 0.36), 22, Vector2(40, 60))
+		var prev_c := LobbyKit.nav_btn("◀", Vector2(40, 60))
 		prev_c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		prev_c.pressed.connect(func(): _pick((_pc - 1 + TeamColors.NAMES.size()) % TeamColors.NAMES.size()))
 		stage_row.add_child(prev_c)
@@ -224,7 +225,7 @@ class SquadStage extends VBoxContainer:
 		_stage_panel = PanelContainer.new()
 		_stage_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_stage_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_stage_panel.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.22, 0.94), 18, Color(0.14, 0.84, 1.0, 0.90), 3, 6, 4))
+		_stage_panel.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.22, 0.94), 16, Color(0.14, 0.84, 1.0, 0.90), 3, 0.5, 4))
 		stage_row.add_child(_stage_panel)
 
 		if ResourceLoader.exists("res://assets/squad/squad_0.jpg"):
@@ -257,7 +258,7 @@ class SquadStage extends VBoxContainer:
 				fb.add_child(av)
 				_fallback_avatars.append(av)
 
-		var next_c := UiTheme.btn("▶", Color(0.06, 0.16, 0.36), 22, Vector2(40, 60))
+		var next_c := LobbyKit.nav_btn("▶", Vector2(40, 60))
 		next_c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		next_c.pressed.connect(func(): _pick((_pc + 1) % TeamColors.NAMES.size()))
 		stage_row.add_child(next_c)
@@ -265,7 +266,7 @@ class SquadStage extends VBoxContainer:
 		# Panel pemilih warna tim futuristik
 		var color_box := PanelContainer.new()
 		color_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		color_box.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.04, 0.10, 0.24, 0.92), 18, Color(0.14, 0.78, 1.0, 0.65), 2, 4, 10))
+		color_box.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.04, 0.10, 0.24, 0.92), 16, Color(0.14, 0.78, 1.0, 0.65), 2, 0.25, 10))
 		add_child(color_box)
 
 		var cv := VBoxContainer.new()
@@ -304,8 +305,8 @@ class SquadStage extends VBoxContainer:
 		for av in _fallback_avatars:
 			av.set_team_color_idx(_pc)
 		if _stage_panel != null:
-			_stage_panel.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.22, 0.94), 18, pal["glow"], 3, 6, 4))
+			_stage_panel.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.22, 0.94), 16, pal["glow"], 3, 0.6, 4))
 		for i in _swatches.keys():
 			var ip: Dictionary = TeamColors.palette(int(i))
 			var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()
-			UiTheme.style_swatch(_swatches[i], ip["main"], int(i) == _pc, nm)
+			LobbyKit.style_swatch(_swatches[i], ip["main"], int(i) == _pc, nm)
