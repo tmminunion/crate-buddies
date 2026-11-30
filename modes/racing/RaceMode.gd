@@ -82,6 +82,10 @@ var _time_lbl: Label
 var _speed_lbl: Label
 var _banner_lbl: Label
 var _banner_timer: float = 0.0
+var _lock_lbl: Label                 # R1: peringatan "DIKUNCI MISIL" untuk pemain
+var _lock_timer: float = 0.0
+var _lock_dist: float = 0.0
+var _lock_beep: float = 0.0
 var _cd_lbl: Label
 var _touch_pad: Control
 var _drift_bar: ProgressBar
@@ -485,6 +489,21 @@ func _process(delta: float) -> void:
 		_banner_timer -= delta
 		if _banner_timer <= 0.0 and _banner_lbl != null:
 			_banner_lbl.visible = false
+
+	# R1: peringatan dikunci misil — berkedip, makin dekat makin cepat berbunyi
+	if _lock_lbl != null:
+		if _lock_timer > 0.0 and not _race_over:
+			_lock_timer -= delta
+			var pulse: float = 0.5 + 0.5 * absf(sin(float(Time.get_ticks_msec()) * 0.014))
+			_lock_lbl.visible = true
+			_lock_lbl.text = "DIKUNCI MISIL!  %d m" % int(_lock_dist)
+			_lock_lbl.modulate = Color(1.0, 0.55 + 0.45 * pulse, 0.55 + 0.45 * pulse, 0.55 + 0.45 * pulse)
+			_lock_beep -= delta
+			if _lock_beep <= 0.0:
+				_lock_beep = clampf(_lock_dist / 90.0, 0.16, 0.7)
+				_play_sfx("switch", -2.0)
+		else:
+			_lock_lbl.visible = false
 
 	# Countdown 3 - 2 - 1 - GO!
 	if not _race_active and not _race_over:
@@ -911,6 +930,7 @@ func _spawn_bomb(owner_r: Node3D) -> void:
 
 func _update_projectiles(delta: float) -> void:
 	var keep_m: Array = []
+	var lock_d: float = INF   # jarak misil terdekat yang mengunci pemain
 	for m in _missiles:
 		m["life"] = float(m["life"]) - delta
 		var node: Node3D = m["node"]
@@ -920,6 +940,8 @@ func _update_projectiles(delta: float) -> void:
 			var dir: Vector3 = m["dir"]
 			var tgt: Node3D = m["target"]
 			if tgt != null and is_instance_valid(tgt) and not tgt.finished:
+				if tgt == _player:
+					lock_d = minf(lock_d, Vector2(pos.x - tgt.global_position.x, pos.z - tgt.global_position.z).length())
 				var to_t: Vector3 = tgt.global_position + Vector3(0, 0.8, 0) - pos
 				to_t.y = 0.0
 				if to_t.length_squared() > 0.1:
@@ -943,6 +965,9 @@ func _update_projectiles(delta: float) -> void:
 		else:
 			keep_m.append(m)
 	_missiles = keep_m
+	if lock_d < INF:
+		_lock_timer = 0.3
+		_lock_dist = lock_d
 
 	var keep_b: Array = []
 	for b in _bombs:
@@ -1118,6 +1143,15 @@ func _build_hud() -> void:
 	_banner_lbl.offset_top = 158
 	_banner_lbl.visible = false
 	root.add_child(_banner_lbl)
+
+	_lock_lbl = _hud_lbl("DIKUNCI MISIL!", 30, Color(1.0, 0.25, 0.20))
+	_lock_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_lock_lbl.offset_left = -280
+	_lock_lbl.offset_right = 280
+	_lock_lbl.offset_top = 108
+	_lock_lbl.visible = false
+	_lock_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_lock_lbl)
 
 	_cd_lbl = _hud_lbl("3", 96, Color(1.0, 0.82, 0.14))
 	_cd_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER)

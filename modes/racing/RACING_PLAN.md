@@ -122,6 +122,17 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [ ] **S11 — F6: mode Street Runner** (`StreetRunMode.gd`, chunk ±60 m di-stream, 3 jalur, lalu lintas, rintangan, koin/nitro, nyawa, skor + rekor `user://street_run.json`, pilihan GP/STREET RUNNER di lobi). Bergantung S10.
 - [ ] **S12 — F9: poles** — performa HP (draw call, MultiMesh, partikel), AI di jalan 3D (kecepatan tanjakan), tes 4 map × 2 mode, perbarui `README.md`/`PLAN.md`/`TODO.md`.
 
+### Antrean lanjutan (sesi 1 Des — satu fitur per langkah: implementasi → cek parser → commit → push → lanjut)
+- [x] **R1 — Peringatan dikunci misil** (label "DIKUNCI MISIL! N m" berkedip di atas + bip makin cepat saat misil mendekat; `_lock_*` di `RaceMode.gd`; belum dites di Godot/HP)
+- [ ] **R2 — Misil: jejak asap + ledakan** (partikel di `_spawn_missile`/`_update_projectiles`; sisa S9)
+- [ ] **R3 — Roulette item** (slot item berputar ±1 dtk sebelum item pasti tampil; sisa S9)
+- [ ] **R4 — Senjata laser** (sisa S9)
+- [ ] **R5 — Senjata time slow** (sisa S9)
+- [ ] **R6 — Strip boost magnet** (sisa S7)
+- [ ] **R7 — Efek dinamis per peta + opsi Efek Tinggi/Rendah** (S8)
+- [ ] **R8 — Street Runner** (S11)
+- [ ] **R9 — Poles performa & tes 4 peta × 2 mode** (S12)
+
 ### Utang di luar racing (kecil, boleh disisipkan)
 - [ ] Joystick TDM defleksi rendah (`Unit.gd`: naikkan lantai 0.12 -> ~0.21 atau turunkan ambang `moving`).
 - [ ] Kecepatan `NeutralNpc` ×~0.71.
