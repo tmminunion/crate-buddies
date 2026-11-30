@@ -79,7 +79,7 @@ var _sub_rule: String = "duel20"   # "duel20" | "duel30" | "siege"
 var _slot_avatars: Array = []
 var _team_title: Label = null
 var _swatches: Dictionary = {}
-var _map_cards: Dictionary = {}
+var _map_carousel: UiTheme.MapCarousel = null
 var _diff_btns: Dictionary = {}
 var _rule_btns: Dictionary = {}
 
@@ -94,12 +94,10 @@ func _build_ui() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	add_child(head)
-	var back := UiTheme.btn("◀ Kembali", Color(0.28, 0.34, 0.48), 17, Vector2(142, 48))
+	var back := UiTheme.btn("◀ BACK", Color(0.06, 0.18, 0.40), 17, Vector2(142, 48))
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
-	var title := UiTheme.label("BATTLE TANK · PERANG 16 TANK", 26, Color(0.96, 0.72, 0.20), 9)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
+	head.add_child(UiTheme.make_mode_logo("tank", "BATTLE TANK · 16 TANKS", 28))
 	head.add_child(UiTheme.pill("4v4v4v4 TANK", Color(0.40, 0.48, 0.20), Color(1, 1, 1)))
 	head.add_child(UiTheme.pill("REPAIR & OVERDRIVE", Color(0.84, 0.50, 0.10), Color(1, 1, 1)))
 
@@ -132,21 +130,12 @@ func _build_config_col() -> Control:
 	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rcol.add_child(UiTheme.label("PILIH MEDAN PERANG TANK", 18, UiTheme.COL_GOLD, 6))
 
-	var mgrid := GridContainer.new()
-	mgrid.columns = 2
-	mgrid.add_theme_constant_override("h_separation", 10)
-	mgrid.add_theme_constant_override("v_separation", 10)
-	mgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mgrid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rcol.add_child(mgrid)
-	for key in MapLoader.list_ids():
-		var card := UiTheme.make_map_card(key, func(k: String):
-			_state["map"] = k
-			sync_state(_state)
-			state_changed.emit(_state.duplicate())
-		, 84.0, true)
-		_map_cards[key] = card
-		mgrid.add_child(card)
+	_map_carousel = UiTheme.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel.map_selected.connect(func(k: String):
+		_state["map"] = k
+		state_changed.emit(_state.duplicate())
+	)
+	rcol.add_child(_map_carousel)
 
 	var rbar := HBoxContainer.new()
 	rbar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -303,9 +292,8 @@ func sync_state(st: Dictionary) -> void:
 		var pal: Dictionary = TeamColors.palette(int(i))
 		UiTheme.style_swatch(_swatches[i], pal["main"], int(i) == pc, String(TeamColors.NAMES[int(i)]).to_upper())
 	var cur_map: String = String(_state.get("map", MapLoader.DEFAULT_ID))
-	for k in _map_cards.keys():
-		var on: bool = (String(k) == cur_map)
-		(_map_cards[k] as PanelContainer).add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_CARD_ON if on else UiTheme.COL_CARD, 16, Color(0.92, 0.72, 0.22) if on else UiTheme.COL_OUTLINE, 5 if on else 3, 8 if on else 5, 5))
+	if _map_carousel != null:
+		_map_carousel.set_selected(String(_state["map"]))
 	for k in _diff_btns.keys():
 		UiTheme.style_segment(_diff_btns[k], String(k) == String(_state.get("diff", "normal")), UiTheme.DIFFS[k]["col"])
 	_refresh_rule_btns()

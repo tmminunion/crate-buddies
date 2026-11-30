@@ -29,7 +29,7 @@ var _br_opts: Dictionary = {"zone": "normal", "loot": "normal", "players": "32",
 var _br_preview: ZonePreview
 var _br_preview_note: Label
 var _br_swatches: Dictionary = {}
-var _br_map_cards: Dictionary = {}
+var _map_carousel: UiTheme.MapCarousel = null
 var _br_btns: Dictionary = {}
 
 
@@ -124,12 +124,10 @@ func _build_ui() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	add_child(head)
-	var back := UiTheme.btn("◀ Kembali", Color(0.28, 0.34, 0.48), 17, Vector2(142, 48))
+	var back := UiTheme.btn("◀ BACK", Color(0.06, 0.18, 0.40), 17, Vector2(142, 48))
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
-	var title := UiTheme.label("BATTLE ROYALE · 32 PEMAIN", 30, UiTheme.COL_GOLD, 9)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
+	head.add_child(UiTheme.make_mode_logo("br", "BATTLE ROYALE · 16-100", 28))
 	head.add_child(UiTheme.pill("TANPA MARKAS", UiTheme.COL_ORANGE, Color(1, 1, 1)))
 	head.add_child(UiTheme.pill("SUPPLY DROP + NPC", UiTheme.COL_GREEN, Color(1, 1, 1)))
 
@@ -161,21 +159,12 @@ func _build_ui() -> void:
 	_br_preview_note = UiTheme.label("", 12, UiTheme.COL_MUTED)
 	lv.add_child(_br_preview_note)
 
-	var map_grid := GridContainer.new()
-	map_grid.columns = 2
-	map_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	map_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	map_grid.size_flags_stretch_ratio = 1.15
-	map_grid.add_theme_constant_override("h_separation", 10)
-	map_grid.add_theme_constant_override("v_separation", 10)
-	lv.add_child(map_grid)
-	for key in MapLoader.list_ids():
-		var card := UiTheme.make_map_card(key, func(k: String):
-			_state["map"] = k
-			state_changed.emit(_state.duplicate())
-		, 92.0, true)
-		map_grid.add_child(card)
-		_br_map_cards[key] = card
+	_map_carousel = UiTheme.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel.map_selected.connect(func(k: String):
+		_state["map"] = k
+		state_changed.emit(_state.duplicate())
+	)
+	lv.add_child(_map_carousel)
 
 	# Kanan: Aturan Main + Pemilih Warna Skuad Besar + Tombol Mulai (Full Height)
 	var right := PanelContainer.new()
@@ -282,10 +271,8 @@ func sync_state(state: Dictionary) -> void:
 	var map_id: String = String(_state["map"])
 	var diff_id: String = String(_state["diff"])
 	var pc: int = int(_state["pc"])
-	for k in _br_map_cards.keys():
-		var card: PanelContainer = _br_map_cards[k]
-		var on: bool = k == map_id
-		card.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_CARD_ON if on else UiTheme.COL_CARD, 16, UiTheme.COL_GOLD if on else UiTheme.COL_OUTLINE, 5 if on else 3, 8 if on else 5, 5))
+	if _map_carousel != null:
+		_map_carousel.set_selected(String(_state["map"]))
 	for i in _br_swatches.keys():
 		var pal: Dictionary = TeamColors.palette(int(i))
 		var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()

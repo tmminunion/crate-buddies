@@ -16,7 +16,7 @@ var _avatar: UiTheme.BuddyPortrait
 var _rank_pill: Label
 var _record_lbl: Label
 var _swatches: Dictionary = {}
-var _map_cards: Dictionary = {}
+var _map_carousel: UiTheme.MapCarousel = null
 var _diff_btns: Dictionary = {}
 
 static func rank_for_wave(w: int) -> Dictionary:
@@ -53,12 +53,10 @@ func _build_ui() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	add_child(head)
-	var back := UiTheme.btn("◀ Kembali", Color(0.28, 0.34, 0.48), 17, Vector2(142, 48))
+	var back := UiTheme.btn("◀ BACK", Color(0.06, 0.18, 0.40), 17, Vector2(142, 48))
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
-	var title := UiTheme.label("SURVIVAL WAVE · RANKED", 30, UiTheme.COL_GOLD, 9)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
+	head.add_child(UiTheme.make_mode_logo("survival", "SURVIVAL WAVE · CO-OP", 28))
 	head.add_child(UiTheme.pill("CO-OP 4 SKUAD", UiTheme.COL_ORANGE, Color(1, 1, 1)))
 	head.add_child(UiTheme.pill("BOSS TIAP 3 WAVE", Color(0.76, 0.18, 0.26), Color(1, 1, 1)))
 
@@ -140,20 +138,12 @@ func _build_ui() -> void:
 	right.add_child(rcol)
 
 	rcol.add_child(UiTheme.label("PILIH ARENA BERTAHAN", 18, UiTheme.COL_GOLD, 6))
-	var map_grid := GridContainer.new()
-	map_grid.columns = 2
-	map_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	map_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	map_grid.add_theme_constant_override("h_separation", 12)
-	map_grid.add_theme_constant_override("v_separation", 12)
-	rcol.add_child(map_grid)
-	for key in MapLoader.list_ids():
-		var card := UiTheme.make_map_card(key, func(k: String):
-			_state["map"] = k
-			state_changed.emit(_state.duplicate())
-		, 118.0, true)
-		map_grid.add_child(card)
-		_map_cards[key] = card
+	_map_carousel = UiTheme.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel.map_selected.connect(func(k: String):
+		_state["map"] = k
+		state_changed.emit(_state.duplicate())
+	)
+	rcol.add_child(_map_carousel)
 
 	var diff_bar := HBoxContainer.new()
 	diff_bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -210,9 +200,7 @@ func sync_state(state: Dictionary) -> void:
 		var pal: Dictionary = TeamColors.palette(int(i))
 		var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()
 		UiTheme.style_swatch(_swatches[i], pal["main"], int(i) == pc, nm)
-	for k in _map_cards.keys():
-		var card: PanelContainer = _map_cards[k]
-		var on: bool = k == String(_state["map"])
-		card.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_CARD_ON if on else UiTheme.COL_CARD, 16, UiTheme.COL_GOLD if on else UiTheme.COL_OUTLINE, 5 if on else 3, 8 if on else 5, 5))
+	if _map_carousel != null:
+		_map_carousel.set_selected(String(_state["map"]))
 	for k in _diff_btns.keys():
 		UiTheme.style_segment(_diff_btns[k], k == String(_state["diff"]), UiTheme.DIFFS[k]["col"])
