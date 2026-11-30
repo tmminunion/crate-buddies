@@ -155,4 +155,4 @@ func sync_state(state: Dictionary) -> void:
 		_map_carousel.set_selected(String(_state["map"]))
 	for key in _diff_btns.keys():
 		var on: bool = key == String(_state["diff"])
-		UiTheme.style_seg(_diff_btns[key], UiTheme.COL_GOLD if on else Color(0.14, 0.22, 0.36), on)
+		UiTheme.style_segment(_diff_btns[key], on, UiTheme.COL_GOLD)
