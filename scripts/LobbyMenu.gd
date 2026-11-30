@@ -9,6 +9,7 @@ const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
+const ProfilePageScript = preload("res://scripts/ProfilePage.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
 const CARD_W: float = 310.0   # kartu lebar & datar (poster 2:3 hanya terpotong ~7%)
@@ -69,6 +70,7 @@ var _state: Dictionary = {
 }
 var _mode_id: String = "tdm"
 var _home: Control
+var _profile_page: Control = null
 var _hint: Label
 var _home_color_label: Label
 var _avatar_tex: TextureRect = null
@@ -426,6 +428,20 @@ class ModePosterArt extends Control:
 func _ready() -> void:
 	_home = _build_home()
 	add_child(_home)
+	_profile_page = ProfilePageScript.new()
+	_profile_page.visible = false
+	add_child(_profile_page)
+	_profile_page.back_requested.connect(show_home)
+	_profile_page.profile_updated.connect(func():
+		if _prof_name_l != null:
+			_prof_name_l.text = PlayerProfile.player_name()
+	)
+	_profile_page.color_selected.connect(func(ci: int):
+		_state["pc"] = ci
+		_state["ec"] = TeamColors.enemy_for(ci)
+		_refresh()
+		colors_changed.emit(int(_state["pc"]), int(_state["ec"]))
+	)
 	_build_registered_lobbies()
 	show_home()
 
@@ -571,8 +587,23 @@ func _toggle_settings() -> void:
 	_modes_pill = UiTheme.pill(Loc.f("menu.modes_pill", [ModeRegistry.MODES.size()], "%d MODE"), Color(0.08, 0.16, 0.34), UiTheme.COL_GOLD)
 	row.add_child(_modes_pill)
 
+func show_profile() -> void:
+	_home.visible = false
+	if _settings_layer != null:
+		_settings_layer.visible = false
+	for k in _lobbies.keys():
+		(_lobbies[k] as Control).visible = false
+	if get_tree() != null:
+		get_tree().call_group("menu_backdrop", "set_sub_dim", true)
+	if _profile_page != null:
+		_profile_page.visible = true
+		if _profile_page.has_method("refresh"):
+			_profile_page.refresh(int(_state["pc"]))
+
 func show_home() -> void:
 	_home.visible = true
+	if _profile_page != null:
+		_profile_page.visible = false
 	if _prof_name_l != null:
 		_prof_name_l.text = PlayerProfile.player_name()
 	if _prof_lv_l != null:
@@ -588,6 +619,8 @@ func show_home() -> void:
 
 func show_lobby() -> void:
 	_home.visible = false
+	if _profile_page != null:
+		_profile_page.visible = false
 	if get_tree() != null:
 		get_tree().call_group("menu_backdrop", "set_sub_dim", true)
 	var opened: bool = false
@@ -696,6 +729,8 @@ func _build_home() -> Control:
 	xp_fill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	xp_fill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	xp_bg.add_child(xp_fill)
+	UiTheme.ignore_mouse(prof_chip)
+	UiTheme.make_tap(prof_chip, show_profile)
 
 	# Tengah: jika background res://assets/menu_bg.jpg tersedia (sudah punya logo THE CUP TIP · GAME MODES),
 	# pakai spacer transparan agar logo di background menyatu tanpa bertumpuk; jika tidak, render logo prosedural.
