@@ -220,7 +220,7 @@ jobs:
           track: ${{ inputs.play_track }}
           status: ${{ inputs.play_status }}
 
-      - name: Send APK & AAB Link to Telegram
+      - name: Send APK (file if <= 50 MB) & Link to Telegram
         if: always()
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -249,6 +249,17 @@ jobs:
             --data-urlencode "chat_id=${CHAT_ID}" \
             --data-urlencode "text=${MSG}" \
             --data-urlencode "disable_web_page_preview=true" > /dev/null
+
+          # APK <= 50 MB (batas upload bot Telegram) -> kirim langsung sebagai file; kalau lebih besar cukup link di atas
+          if [ "$JOB_STATUS" = "success" ] && [ -f "$APK_FILE" ]; then
+            APK_BYTES=$(wc -c < "$APK_FILE")
+            if [ "$APK_BYTES" -le 52428800 ]; then
+              curl -s --max-time 600 -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument" \
+                -F "chat_id=${CHAT_ID}" \
+                -F "document=@${APK_FILE}" \
+                --form-string "caption=🎮 ${VERSION_LABEL} — ${FIRST_LINE}" > /dev/null || true
+            fi
+          fi
 
       - name: Cleanup Temporary Files & Workflow Artifacts
         if: always()
