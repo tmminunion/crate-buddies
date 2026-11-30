@@ -62,6 +62,7 @@ func _build_ui() -> void:
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
+	head.add_child(LobbyKit.profile_hud())
 	head.add_child(UiTheme.make_mode_logo("survival", "SURVIVAL WAVE · CO-OP", 28))
 	head.add_child(UiTheme.pill("CO-OP 4 SKUAD", UiTheme.COL_ORANGE, Color(1, 1, 1)))
 	head.add_child(UiTheme.pill("BOSS TIAP 3 WAVE", Color(0.76, 0.18, 0.26), Color(1, 1, 1)))

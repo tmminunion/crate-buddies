@@ -8,6 +8,7 @@ const Loc = preload("res://scripts/Loc.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
+const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
 const CARD_W: float = 310.0   # kartu lebar & datar (poster 2:3 hanya terpotong ~7%)
@@ -84,6 +85,8 @@ var _selected_mode_idx: int = 0
 var _scroll_tween: Tween = null
 var _settings_layer: Control = null
 var _off_pill: Label = null
+var _prof_name_l: Label = null
+var _prof_lv_l: Label = null
 var _lobbies: Dictionary = {}
 
 
@@ -570,6 +573,10 @@ func _toggle_settings() -> void:
 
 func show_home() -> void:
 	_home.visible = true
+	if _prof_name_l != null:
+		_prof_name_l.text = PlayerProfile.player_name()
+	if _prof_lv_l != null:
+		_prof_lv_l.text = "★ LV.%d" % PlayerProfile.level()
 	if get_tree() != null:
 		get_tree().call_group("menu_backdrop", "set_sub_dim", false)
 	if _settings_layer != null:
@@ -654,7 +661,8 @@ func _build_home() -> Control:
 	name_row.add_theme_constant_override("separation", 8)
 	name_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	pv.add_child(name_row)
-	var pn := UiTheme.label("Cup Buddy", 17, Color(1, 1, 1), 5)
+	var pn := UiTheme.label(PlayerProfile.player_name(), 17, Color(1, 1, 1), 5)
+	_prof_name_l = pn
 	pn.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name_row.add_child(pn)
 	_home_color_label = UiTheme.pill("BIRU", Color(0.09, 0.24, 0.58), Color(1, 1, 1))
@@ -666,10 +674,11 @@ func _build_home() -> Control:
 	rank_row.add_theme_constant_override("separation", 6)
 	rank_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	pv.add_child(rank_row)
-	var lv_lbl := UiTheme.label("★ LV.12", 12, Color(1.0, 0.86, 0.26), 4)
+	var lv_lbl := UiTheme.label("★ LV.%d" % PlayerProfile.level(), 12, Color(1.0, 0.86, 0.26), 4)
+	_prof_lv_l = lv_lbl
 	lv_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	rank_row.add_child(lv_lbl)
-	var pl := UiTheme.label("· Rookie Player", 12, Color(0.56, 0.88, 1.0), 3)
+	var pl := UiTheme.label("· " + PlayerProfile.rank_title(), 12, Color(0.56, 0.88, 1.0), 3)
 	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	rank_row.add_child(pl)
 

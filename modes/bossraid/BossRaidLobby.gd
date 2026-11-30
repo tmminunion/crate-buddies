@@ -36,6 +36,7 @@ func _build_ui() -> void:
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
+	head.add_child(LobbyKit.profile_hud())
 
 	head.add_child(UiTheme.make_mode_logo("bossraid", "BOSS RAID · 4v1 MEGA TITAN", 28))
 

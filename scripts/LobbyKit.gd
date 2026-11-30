@@ -7,6 +7,8 @@ extends RefCounted
 #   add_child(LobbyKit.header("TEAM DEATHMATCH", "4v4v4v4 · 4 MARKAS", ACCENT, [pill1, pill2], func(): back_requested.emit()))
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
+const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
 const NAVY: Color = Color(0.03, 0.08, 0.19, 0.92)
@@ -389,3 +391,111 @@ class HudPanel extends VBoxContainer:
 
 static func hud_panel(title_txt: String, accent: Color = NEON, extras: Array = []) -> HudPanel:
 	return HudPanel.new(title_txt, accent, extras)
+
+
+# ------------------------------------------------------------------ HUD profil mini (avatar · nama · level · koin · permata)
+class HudIcon extends Control:
+	var kind: String = "coin"
+
+	func _init(k: String) -> void:
+		kind = k
+		custom_minimum_size = Vector2(20, 20)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c := size * 0.5
+		if kind == "coin":
+			draw_circle(c, 9.0, Color(1.0, 0.78, 0.16))
+			draw_arc(c, 9.0, 0.0, TAU, 24, Color(1.0, 0.95, 0.6), 1.6, true)
+			draw_arc(c, 4.5, 0.0, TAU, 20, Color(0.75, 0.5, 0.05), 1.6, true)
+		else:
+			var pts := PackedVector2Array([c + Vector2(0, -9), c + Vector2(8, -2), c + Vector2(0, 9), c + Vector2(-8, -2)])
+			draw_colored_polygon(pts, Color(0.30, 0.86, 1.0))
+			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.85, 0.98, 1.0), 1.5, true)
+
+class ProfileHud extends PanelContainer:
+	var _name_l: Label
+	var _lv_l: Label
+	var _coin_l: Label
+	var _gem_l: Label
+	var _avatar: TextureRect
+
+	func _init() -> void:
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.03, 0.09, 0.20, 0.92)
+		sb.set_corner_radius_all(16)
+		sb.border_color = Color(0.18, 0.88, 1.0, 0.75)
+		sb.set_border_width_all(2)
+		sb.shadow_color = Color(0.18, 0.88, 1.0, 0.30)
+		sb.shadow_size = 8
+		sb.content_margin_left = 8
+		sb.content_margin_right = 12
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
+		add_theme_stylebox_override("panel", sb)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(row)
+		_avatar = TextureRect.new()
+		_avatar.texture = UiTheme.PORTRAITS[0]
+		_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_avatar.custom_minimum_size = Vector2(36, 36)
+		_avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_avatar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(_avatar)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", -2)
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(v)
+		_name_l = UiTheme.label("", 14, Color(1, 1, 1), 4)
+		_name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		v.add_child(_name_l)
+		_lv_l = UiTheme.label("", 11, Color(1.0, 0.86, 0.26), 3)
+		_lv_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		v.add_child(_lv_l)
+		row.add_child(HudIcon.new("coin"))
+		_coin_l = UiTheme.label("", 13, Color(1, 1, 1), 4)
+		row.add_child(_coin_l)
+		row.add_child(HudIcon.new("gem"))
+		_gem_l = UiTheme.label("", 13, Color(1, 1, 1), 4)
+		row.add_child(_gem_l)
+		refresh()
+		gui_input.connect(_on_gui_input)
+
+	func refresh() -> void:
+		_name_l.text = PlayerProfile.player_name()
+		_lv_l.text = "★ LV.%d" % PlayerProfile.level()
+		_coin_l.text = PlayerWallet.fmt(PlayerWallet.coins())
+		_gem_l.text = PlayerWallet.fmt(PlayerWallet.gems())
+
+	func _on_gui_input(ev: InputEvent) -> void:
+		var mb := ev as InputEventMouseButton
+		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			_edit_name()
+
+	func _edit_name() -> void:
+		var dlg := AcceptDialog.new()
+		dlg.title = "Nama pemain"
+		dlg.ok_button_text = "Simpan"
+		var le := LineEdit.new()
+		le.text = PlayerProfile.player_name()
+		le.max_length = PlayerProfile.MAX_NAME
+		le.custom_minimum_size = Vector2(280, 44)
+		le.select_all_on_focus = true
+		dlg.add_child(le)
+		dlg.confirmed.connect(func():
+			PlayerProfile.set_player_name(le.text)
+			refresh()
+		)
+		dlg.canceled.connect(func(): dlg.queue_free())
+		dlg.confirmed.connect(func(): dlg.queue_free())
+		add_child(dlg)
+		dlg.popup_centered(Vector2i(340, 130))
+		le.grab_focus()
+
+static func profile_hud() -> Control:
+	return ProfileHud.new()

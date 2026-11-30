@@ -43,6 +43,7 @@ func _build_ui() -> void:
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
+	head.add_child(LobbyKit.profile_hud())
 	head.add_child(UiTheme.make_mode_logo("zombie", "ZOMBIE INFECTION · 15v1", 28))
 	head.add_child(UiTheme.pill("15 vs 1 ALPHA", Color(0.14, 0.64, 0.24), Color(1, 1, 1)))
 	head.add_child(UiTheme.pill("BERTAHAN HIDUP", Color(0.78, 0.20, 0.26), Color(1, 1, 1)))

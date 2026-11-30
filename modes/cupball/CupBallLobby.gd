@@ -39,6 +39,7 @@ func _build_ui() -> void:
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
+	head.add_child(LobbyKit.profile_hud())
 	head.add_child(UiTheme.make_mode_logo("cupball", "CUP BALL · 5v5", 28))
 	head.add_child(UiTheme.pill("5 vs 5 STADION", UiTheme.COL_GREEN, Color(1, 1, 1)))
 	head.add_child(UiTheme.pill("2 MENIT", UiTheme.COL_CYAN, Color(1, 1, 1)))
