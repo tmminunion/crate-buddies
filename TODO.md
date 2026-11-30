@@ -134,3 +134,16 @@ Detail desain, kriteria & alur kerja: **`modes/racing/RACING_PLAN.md`** (bagian 
 - [ ] S11 Mode Street Runner (F6)
 - [ ] S12 Poles & performa & dokumentasi (F9)
 - [ ] (kecil) Joystick TDM defleksi rendah (`Unit.gd`) & kecepatan `NeutralNpc` ×~0.71
+
+## Phase 12: Poles Estetika Submenu (lobi mode) — satu gaya dengan lobi utama (SEDANG BERJALAN)
+Acuan: lobi utama `scripts/LobbyMenu.gd` (skor estetika ±9/10) vs submenu TDM (±7/10). Perbaikan dilakukan di komponen bersama
+(`scripts/LobbyKit.gd`, `scripts/SubLobbyWidgets.gd`, `scripts/UiTheme.gd`) agar ke-15 lobi mode ikut membaik. Satu butir = satu commit.
+Semua belum dites di Godot/HP (Godot tidak ada di Termux; verifikasi lewat `tools/check_gd.py` + build CI + tangkapan layar).
+- [ ] 1. Tombol BACK & MABAR: samakan dengan pelat neon START/warna tim (pelat berpinggul, ikon, tinggi seragam); hapus pil "4v4v4v4" yang dobel dengan judul
+- [ ] 2. Teks pada pelat warna tim ("BIRU DONGKER", MERAH, KUNING, HIJAU): pusatkan secara vertikal/horizontal, beri outline, jangan bertabrakan dengan garis bawah
+- [ ] 3. Baris "★ KAMU / BOT AI": jadikan label nama di bawah tiap karakter (sejajar), kontras lebih tinggi, mahkota untuk pemain
+- [ ] 4. Judul panel ("SQUAD KAMU · 4 PEMAIN", "PILIH ARENA PERTEMPURAN"): font tebal miring seperti lobi utama, kontras lebih tinggi
+- [ ] 5. Warna aksen per mode: bingkai, START, dan panah mengikuti warna aksen mode (TDM = cyan lobi utama)
+- [ ] 6. Panah carousel: samakan dengan panah lobi utama (bulat gelap bercahaya)
+- [ ] 7. Karakter skuad ikut warna tim yang dipilih (bukan selalu biru)
+- [ ] (opsional) HUD profil mini/koin di header submenu agar tidak terasa lepas dari lobi utama
