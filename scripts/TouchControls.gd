@@ -1178,41 +1178,52 @@ func _draw_round_action_buttons() -> void:
 		var r: float = b["radius"]
 		var col: Color = b["color"]
 		var is_down: bool = b["pressed"]
-		var dr := r * (0.92 if is_down else 1.0)
+		var base_c := Color(col.r, col.g, col.b, 1.0)
+		var press_off: float = 5.0 if is_down else 0.0
+		var face_c: Vector2 = c + Vector2(0, press_off)
 
-		# Soft drop shadow
-		draw_circle(c + Vector2(0, 5), dr + 2.0, Color(0, 0, 0, 0.36))
-		# Outer glow ring when pressed
+		# Cahaya menyala saat ditekan
 		if is_down:
-			draw_arc(c, dr + 7.0, 0.0, TAU, 36, Color(col.r, col.g, col.b, 0.65), 4.0)
+			draw_circle(c, r * 1.18, Color(base_c.r, base_c.g, base_c.b, 0.24))
+		# Bayangan lembut + sisi tebal (efek extrude kaca 3D seragam dengan BR)
+		draw_circle(c + Vector2(0, 12), r * 0.98, Color(0, 0, 0, 0.18))
+		draw_circle(c + Vector2(0, 2.0 if is_down else 6.0), r, Color(base_c.r * 0.35, base_c.g * 0.35, base_c.b * 0.35, 0.62))
+		# Permukaan kaca transparan + kubah gradasi 3D
+		draw_circle(face_c, r, Color(base_c.r, base_c.g, base_c.b, 0.55 if is_down else 0.34))
+		for k in range(1, 5):
+			var kr: float = r * (1.0 - float(k) * 0.16)
+			draw_circle(face_c + Vector2(0, -float(k) * 1.4), kr, Color(1, 1, 1, 0.035 + float(k) * 0.008))
+		# Bevel 3D: terang di atas, gelap di bawah, & rim luar lembut
+		draw_arc(face_c, r - 1.5, deg_to_rad(190.0), deg_to_rad(350.0), 24, Color(1, 1, 1, 0.80), 3.5, true)
+		draw_arc(face_c, r - 1.5, deg_to_rad(10.0), deg_to_rad(170.0), 24, Color(0, 0, 0, 0.34), 3.5, true)
+		var rim_c := base_c.lightened(0.45)
+		draw_arc(face_c, r, 0.0, TAU, 40, Color(rim_c.r, rim_c.g, rim_c.b, 0.70), 2.0, true)
+		# Kilau kaca (specular highlight)
+		draw_arc(face_c, r * 0.72, deg_to_rad(205.0), deg_to_rad(320.0), 18, Color(1, 1, 1, 0.50), r * 0.10, true)
 
-		# Base circular fill (dark translucent core + vivid colored fill)
-		var fill_col := col.lightened(0.12) if is_down else col
-		fill_col.a = 0.90 if is_down else 0.82
-		draw_circle(c, dr, fill_col)
-
-		# Subtle top glossy highlight arc
-		draw_arc(c, dr - 4.0, -PI * 0.85, -PI * 0.15, 20, Color(1, 1, 1, 0.32), 3.0)
-		# Crisp white rim border
-		draw_arc(c, dr, 0.0, TAU, 40, Color(1, 1, 1, 0.72 if is_down else 0.48), 2.8)
-
-		# Crisp vector icon (no text)
-		var ic := Color(1, 1, 1, 0.98)
+		# Ikon vektor tajam + bayangan lembut
+		var sh := Color(0, 0, 0, 0.30)
+		var ic := Color(1, 1, 1, 0.97)
 		match b["id"]:
 			"fire":
-				_draw_icon_crosshair(c, dr * 0.52, ic)
+				_draw_icon_crosshair(face_c + Vector2(0, 2.5), r * 0.48, sh)
+				_draw_icon_crosshair(face_c, r * 0.48, ic)
 			"crate":
-				_draw_icon_crate(c, dr * 0.48, ic)
+				_draw_icon_crate(face_c + Vector2(0, 2.5), r * 0.44, sh)
+				_draw_icon_crate(face_c, r * 0.44, ic)
 			"build":
-				_draw_icon_build(c, dr * 0.48, ic)
+				_draw_icon_build(face_c + Vector2(0, 2.5), r * 0.44, sh)
+				_draw_icon_build(face_c, r * 0.44, ic)
 			"switch":
-				_draw_icon_switch(c, dr * 0.48, ic)
+				_draw_icon_switch(face_c + Vector2(0, 2.5), r * 0.44, sh)
+				_draw_icon_switch(face_c, r * 0.44, ic)
 			"order":
 				if _ai_order_attack:
-					var pulse_r := dr + 5.0 + sin(_radar_pulse) * 2.5
+					var pulse_r := r + 5.0 + sin(_radar_pulse) * 2.5
 					draw_arc(c, pulse_r, 0.0, TAU, 32, Color(1.0, 0.55, 0.20, 0.55), 2.2)
-				_draw_icon_ai_order(c + Vector2(0, -3.0), dr * 0.44, ic, _ai_order_attack)
-				_draw_order_badge(c + Vector2(0, dr - 2.0), _ai_order_label, col)
+				_draw_icon_ai_order(face_c + Vector2(0, -1.0), r * 0.42, sh, _ai_order_attack)
+				_draw_icon_ai_order(face_c + Vector2(0, -3.0), r * 0.42, ic, _ai_order_attack)
+				_draw_order_badge(face_c + Vector2(0, r - 2.0), _ai_order_label, col)
 
 func _draw_icon_crosshair(c: Vector2, s: float, col: Color) -> void:
 	draw_arc(c, s * 0.72, 0.0, TAU, 32, col, 3.6)
@@ -1304,11 +1315,24 @@ func _draw() -> void:
 		return
 
 	if not _spectating:
-		# 1. Virtual Joystick (Bottom-Left)
-		draw_circle(_joy_center, _joy_radius, Color(0.06, 0.1, 0.18, 0.48))
-		draw_arc(_joy_center, _joy_radius, 0.0, TAU, 36, Color(0.0, 0.9, 1.0, 0.72), 3.0)
-		draw_circle(_joy_knob_pos, 34.0, Color(0.0, 0.9, 1.0, 0.82))
-		draw_circle(_joy_knob_pos, 18.0, Color(1.0, 1.0, 1.0, 0.6))
+		# 1. Virtual Joystick Kaca 3D Transparan (Bottom-Left, seragam dengan BR)
+		var jc: Vector2 = _joy_center
+		var jr: float = _joy_radius
+		draw_circle(jc + Vector2(0, 7), jr, Color(0, 0, 0, 0.16))
+		draw_circle(jc, jr, Color(0.06, 0.10, 0.18, 0.22))
+		draw_arc(jc, jr, 0.0, TAU, 56, Color(0.45, 0.90, 1.0, 0.50), 3.0, true)
+		draw_arc(jc, jr * 0.62, 0.0, TAU, 40, Color(0.45, 0.90, 1.0, 0.18), 2.0, true)
+		draw_arc(jc, jr - 3.0, deg_to_rad(200.0), deg_to_rad(340.0), 20, Color(1, 1, 1, 0.35), 3.0, true)
+		for sgn in [-1.0, 1.0]:
+			var tip: Vector2 = jc + Vector2(float(sgn) * jr * 0.80, 0.0)
+			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-float(sgn) * 12.0, -9.0), tip + Vector2(-float(sgn) * 12.0, 9.0)]), Color(1, 1, 1, 0.30))
+		var kc: Vector2 = _joy_knob_pos
+		draw_circle(kc + Vector2(0, 8), 33.0, Color(0, 0, 0, 0.22))
+		draw_circle(kc + Vector2(0, 5), 33.0, Color(0.05, 0.30, 0.38, 0.55))
+		draw_circle(kc, 33.0, Color(0.22, 0.88, 1.0, 0.34))
+		draw_circle(kc, 24.0, Color(0.50, 0.95, 1.0, 0.16))
+		draw_arc(kc, 33.0, 0.0, TAU, 32, Color(0.75, 0.97, 1.0, 0.85), 3.0, true)
+		draw_arc(kc, 25.0, deg_to_rad(205.0), deg_to_rad(335.0), 16, Color(1, 1, 1, 0.55), 4.0, true)
 
 		# 2. Circular Multi-Touch Action Buttons (Bottom-Right)
 		if _end_center == null or not _end_center.visible:
