@@ -1222,7 +1222,10 @@ func _process(delta: float) -> void:
 		var w_key: String = String(u["weapon"])
 		var has_gun: bool = WEAPON_STATS.has(w_key)
 		var ws: Dictionary = WEAPON_STATS[w_key] if has_gun else {}
-		var nearest_e: Dictionary = _find_nearest_enemy(u, 72.0 if _cur_r < 120.0 else 44.0)
+		var det_r: float = 72.0 if _cur_r < 120.0 else 44.0
+		if int(u["squad"]) == 0:
+			det_r = maxf(det_r, 66.0)   # kawan skuad lebih peka melihat musuh
+		var nearest_e: Dictionary = _find_nearest_enemy(u, det_r)
 
 		if bool(u["is_player"]):
 			var mv := Vector3(move_in.x, 0.0, move_in.y)
@@ -1285,13 +1288,28 @@ func _process(delta: float) -> void:
 				var cp: Vector3 = _find_nearest_cover(pos, nearest_e)
 				if Vector2(pos.x - cp.x, pos.z - cp.z).length() > 2.2:
 					move_dir = _flat_dir(pos, cp)
-				hold_fire = (nearest_e.is_empty() or Vector2(pos.x - (nearest_e["pos"] as Vector3).x, pos.z - (nearest_e["pos"] as Vector3).z).length() > 12.0)
+				hold_fire = false   # sembunyi pun tetap membalas bila ada musuh dalam jangkauan
 			elif is_ally and _squad_order == "follow" and not _active_unit.is_empty() and bool(_active_unit["alive"]):
 				var lp: Vector3 = _active_unit["pos"]
 				var fa_f: float = float(u["flank_ang"])
 				var form_p := Vector3(lp.x + cos(fa_f) * 5.2, 0.0, lp.z + sin(fa_f) * 5.2)
 				if Vector2(pos.x - form_p.x, pos.z - form_p.z).length() > 2.6:
 					move_dir = _flat_dir(pos, form_p)
+
+			# Prioritas 1b: kawan skuad ambil senjata dulu (tanpa senjata -> radius luas; slot kosong/upgrade -> radius dekat)
+			if is_ally and dist_safe <= maxf(5.0, safe_r_ai - 4.0):
+				var loot_r: float = 0.0
+				if not has_gun:
+					loot_r = 30.0 if _squad_order == "zone" else 75.0
+				else:
+					var en_far: bool = nearest_e.is_empty() or Vector2(pos.x - (nearest_e["pos"] as Vector3).x, pos.z - (nearest_e["pos"] as Vector3).z).length() > 22.0
+					if en_far:
+						loot_r = 24.0
+				if loot_r > 0.0:
+					var loot_a: Vector3 = _find_nearest_loot(pos, loot_r, false, not has_gun, u)
+					if loot_a != Vector3.ZERO and Vector2(loot_a.x - safe_c_ai.x, loot_a.z - safe_c_ai.y).length() <= safe_r_ai:
+						if Vector2(pos.x - loot_a.x, pos.z - loot_a.z).length() > 1.2:
+							move_dir = _flat_dir(pos, loot_a)
 
 			# Prioritas 2: Masuk zona aman jika di luar/dekat tepi badai
 			if move_dir == Vector3.ZERO and dist_safe > maxf(5.0, safe_r_ai - 4.0):
@@ -1325,7 +1343,9 @@ func _process(delta: float) -> void:
 				var dir_e: Vector3 = _flat_dir(pos, ep)
 				var d_e: float = Vector2(ep.x - pos.x, ep.z - pos.z).length()
 				var strafe := Vector3(-dir_e.z, 0.0, dir_e.x) * float(u["strafe_sign"])
-				if d_e > 19.0:
+				if d_e > 19.0 and is_ally and (_squad_order == "follow" or _squad_order == "zone"):
+					move_dir = strafe   # tetap dekat formasi, jangan mengejar musuh jauh
+				elif d_e > 19.0:
 					move_dir = (dir_e + strafe * 0.35).normalized()
 				elif d_e < 7.2:
 					move_dir = (-dir_e + strafe * 0.70).normalized()
@@ -1377,7 +1397,10 @@ func _process(delta: float) -> void:
 					u["yaw"] = atan2(td3.x, td3.z)
 				if not hold_fire and d3 < float(ws["range"]) and float(u["fire_cd"]) <= 0.0:
 					_spawn_bullet(pos + Vector3(0, 1.15, 0) + td3 * 1.1, td3, w_key, sq, false)
-					u["fire_cd"] = float(ws["cd"]) * (1.6 if difficulty == "easy" else (1.05 if difficulty == "hard" else 1.3))
+					var cd_mul: float = 1.6 if difficulty == "easy" else (1.05 if difficulty == "hard" else 1.3)
+					if is_ally:
+						cd_mul = 1.0
+					u["fire_cd"] = float(ws["cd"]) * cd_mul
 					_use_ammo(u)
 			elif move_dir.length_squared() > 0.04:
 				u["yaw"] = atan2(move_dir.x, move_dir.z)
