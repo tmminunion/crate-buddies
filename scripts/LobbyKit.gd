@@ -332,7 +332,11 @@ class HudPanel extends VBoxContainer:
 		tab.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		add_child(tab)
 		title_label = UiTheme.label(title_txt, 20, Color(1, 1, 1), 8)
-		slant(title_label)
+		var fv := FontVariation.new()
+		fv.base_font = title_label.get_theme_default_font()
+		fv.variation_embolden = 0.55
+		fv.variation_transform = Transform2D(Vector2(1.0, 0.0), Vector2(-0.22, 1.0), Vector2.ZERO)
+		title_label.add_theme_font_override("font", fv)
 		tab.row().add_child(title_label)
 		for e in extras:
 			tab.row().add_child(e)
