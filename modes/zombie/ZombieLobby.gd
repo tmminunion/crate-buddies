@@ -170,7 +170,7 @@ func _build_squad_col() -> Control:
 	top_bar.add_child(UiTheme.pill("AMUNISI AUTO-ISI", Color(0.14, 0.56, 0.86), Color(1, 1, 1)))
 
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -195,7 +195,7 @@ func _make_slot_card(s: Dictionary) -> PanelContainer:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 4)
 	card.add_child(v)
-	var av := UiTheme.BuddyPortrait.new(108, 140, is_me, is_z)
+	var av := UiTheme.BuddyPortrait.new(92, 172, is_me, is_z)
 	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(av)
 	_slot_avatars.append({"av": av, "zombie": is_z})

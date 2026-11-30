@@ -1,6 +1,6 @@
 extends RefCounted
-# Utilitas UI Vector Cartoon bersama untuk Main Menu dan semua Lobi Mode (modes/*/*Lobby.gd).
-# Menjaga gaya visual seragam tanpa duplikasi kode antar mode.
+# UiTheme.gd — Tema Modern Futuristik Cyberpunk Neon bersama untuk Main Menu dan seluruh 15 Sub-Lobi Mode.
+# Mengubah 1 file ini otomatis memperbarui gaya panel, kartu, tombol, swatch, segmen, dan potret di semua mode.
 
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -19,26 +19,28 @@ const MAP_THUMBS: Dictionary = {
 	"arctic": preload("res://assets/maps/arctic.png"),
 }
 
-const COL_OUTLINE := Color(0.05, 0.08, 0.14, 1.0)
-const COL_PANEL := Color(0.11, 0.17, 0.30, 0.98)
-const COL_CARD := Color(0.15, 0.23, 0.40, 1.0)
-const COL_CARD_ON := Color(0.11, 0.32, 0.56, 1.0)
-const COL_CARD_LOCK := Color(0.10, 0.13, 0.21, 0.94)
-const COL_TEXT := Color(0.99, 0.99, 1.0)
-const COL_MUTED := Color(0.70, 0.80, 0.94)
-const COL_GOLD := Color(1.0, 0.80, 0.14)
-const COL_ORANGE := Color(1.0, 0.50, 0.12)
-const COL_CYAN := Color(0.20, 0.86, 1.0)
-const COL_GREEN := Color(0.14, 0.82, 0.44)
+# Palet Cyberpunk Esports Modern (kaca gelap transparan + neon cyan & emas)
+const COL_OUTLINE := Color(0.14, 0.72, 0.98, 0.78)
+const COL_PANEL := Color(0.03, 0.08, 0.20, 0.88)
+const COL_CARD := Color(0.05, 0.13, 0.29, 0.90)
+const COL_CARD_ON := Color(0.08, 0.26, 0.50, 0.96)
+const COL_CARD_LOCK := Color(0.04, 0.07, 0.14, 0.88)
+const COL_TEXT := Color(0.98, 0.99, 1.0)
+const COL_MUTED := Color(0.62, 0.82, 0.98)
+const COL_GOLD := Color(1.0, 0.80, 0.16)
+const COL_ORANGE := Color(1.0, 0.52, 0.12)
+const COL_CYAN := Color(0.18, 0.88, 1.0)
+const COL_GREEN := Color(0.14, 0.86, 0.46)
 
 const DIFF_KEYS: Array = ["easy", "normal", "hard"]
 const DIFFS: Dictionary = {
-	"easy": {"name": "Easy", "col": Color(0.16, 0.78, 0.44)},
-	"normal": {"name": "Normal", "col": Color(0.98, 0.62, 0.12)},
-	"hard": {"name": "Hard", "col": Color(0.92, 0.24, 0.24)},
+	"easy": {"name": "Easy", "col": Color(0.14, 0.82, 0.46)},
+	"normal": {"name": "Normal", "col": Color(1.0, 0.68, 0.12)},
+	"hard": {"name": "Hard", "col": Color(0.96, 0.24, 0.32)},
 }
 
 
+# Potret karakter dengan platform cincin holografis cyan di bawah kaki & mahkota emas untuk pemimpin (KAMU)
 class BuddyPortrait extends Control:
 	var _tex: TextureRect
 	var _bob: bool = false
@@ -51,6 +53,8 @@ class BuddyPortrait extends Control:
 
 		_tex = TextureRect.new()
 		_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_tex.offset_top = 14.0 if do_bob else 4.0
+		_tex.offset_bottom = -12.0
 		_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		_tex.flip_h = flip_right
@@ -67,21 +71,57 @@ class BuddyPortrait extends Control:
 		if not is_visible_in_tree():
 			return
 		_t += delta
-		_tex.position.y = sin(_t * 2.5) * 4.0
+		_tex.position.y = (14.0 if _bob else 4.0) + sin(_t * 2.6) * 3.5
+		queue_redraw()
+
+	func _draw() -> void:
+		var cx: float = size.x * 0.5
+		var py: float = size.y - 12.0
+		# Platform lingkaran holografis neon cyan di bawah kaki
+		var ring_col := Color(1.0, 0.82, 0.20, 0.85) if _bob else Color(0.18, 0.88, 1.0, 0.72)
+		var ring_fill := Color(1.0, 0.78, 0.16, 0.18) if _bob else Color(0.16, 0.78, 1.0, 0.16)
+		var rx: float = minf(42.0, size.x * 0.42)
+		var ry: float = 9.0
+		var pts := PackedVector2Array()
+		for i in range(24):
+			var a: float = TAU * float(i) / 24.0
+			pts.append(Vector2(cx + cos(a) * rx, py + sin(a) * ry))
+		draw_colored_polygon(pts, ring_fill)
+		var closed := PackedVector2Array(pts)
+		closed.append(pts[0])
+		draw_polyline(closed, ring_col, 2.2, true)
+		# Mahkota emas menyala di atas karakter utama (YOU)
+		if _bob:
+			var cy: float = 11.0 + sin(_t * 3.0) * 1.5
+			var crown := PackedVector2Array([
+				Vector2(cx - 12.0, cy + 7.0),
+				Vector2(cx - 15.0, cy - 3.0),
+				Vector2(cx - 5.0, cy + 2.0),
+				Vector2(cx, cy - 8.0),
+				Vector2(cx + 5.0, cy + 2.0),
+				Vector2(cx + 15.0, cy - 3.0),
+				Vector2(cx + 12.0, cy + 7.0),
+			])
+			draw_colored_polygon(crown, Color(1.0, 0.82, 0.16))
+			draw_polyline(PackedVector2Array([crown[0], crown[1], crown[2], crown[3], crown[4], crown[5], crown[6], crown[0]]), Color(1.0, 0.96, 0.65), 1.4, true)
 
 
-static func comic_box(bg: Color, radius: int, border: Color = COL_OUTLINE, bw: int = 4, bottom_bw: int = 7, margin: int = 0) -> StyleBoxFlat:
+# Panel kaca futuristik neon (menggantikan gaya comic flat di semua 15 lobi sekaligus!)
+static func comic_box(bg: Color, radius: int, border: Color = COL_OUTLINE, bw: int = 3, bottom_bw: int = 4, margin: int = 0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.set_corner_radius_all(radius)
-	sb.border_color = border
-	sb.border_width_left = bw
-	sb.border_width_top = bw
-	sb.border_width_right = bw
-	sb.border_width_bottom = bottom_bw
-	sb.shadow_color = Color(0.02, 0.03, 0.08, 0.42)
-	sb.shadow_size = 8
-	sb.shadow_offset = Vector2(0, 4)
+	var eff_border: Color = border if border.a > 0.1 else COL_OUTLINE
+	sb.border_color = eff_border
+	var b_w: int = clampi(bw, 1, 4)
+	sb.border_width_left = b_w
+	sb.border_width_top = b_w
+	sb.border_width_right = b_w
+	sb.border_width_bottom = clampi(bottom_bw, b_w, 5)
+	# Outer neon glow mengikuti warna bingkai
+	sb.shadow_color = Color(eff_border.r, eff_border.g, eff_border.b, 0.38 if eff_border != COL_OUTLINE else 0.28)
+	sb.shadow_size = 12
+	sb.shadow_offset = Vector2(0, 2)
 	if margin > 0:
 		sb.set_content_margin_all(margin)
 	return sb
@@ -93,7 +133,7 @@ static func label(txt: String, fs: int, col: Color, outline: int = 0) -> Label:
 	l.add_theme_font_size_override("font_size", fs)
 	l.add_theme_color_override("font_color", col)
 	if outline > 0:
-		l.add_theme_color_override("font_outline_color", COL_OUTLINE)
+		l.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10, 0.95))
 		l.add_theme_constant_override("outline_size", outline)
 	return l
 
@@ -106,15 +146,19 @@ static func btn(txt: String, col: Color, fs: int, min_size: Vector2) -> Button:
 	b.add_theme_color_override("font_color", Color(1, 1, 1))
 	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
 	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
-	b.add_theme_color_override("font_outline_color", COL_OUTLINE)
-	b.add_theme_constant_override("outline_size", 6)
+	b.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10, 0.95))
+	b.add_theme_constant_override("outline_size", 5)
 
-	var sb := comic_box(col, 22, COL_OUTLINE, 4, 8)
-	sb.content_margin_bottom = 4
+	var rim: Color = col.lightened(0.42)
+	var sb := comic_box(col, 16, rim, 2, 4)
+	sb.shadow_color = Color(col.r, col.g, col.b, 0.55)
+	sb.shadow_size = 14
+	sb.content_margin_bottom = 3
 	var hov := sb.duplicate() as StyleBoxFlat
-	hov.bg_color = col.lightened(0.10)
-	var prs := comic_box(col.darkened(0.08), 22, COL_OUTLINE, 4, 4)
-	prs.content_margin_top = 4
+	hov.bg_color = col.lightened(0.14)
+	hov.shadow_size = 18
+	var prs := comic_box(col.darkened(0.12), 16, rim, 2, 2)
+	prs.content_margin_top = 3
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", hov)
 	b.add_theme_stylebox_override("pressed", prs)
@@ -127,13 +171,14 @@ static func pill(txt: String, bg: Color, fg: Color) -> Label:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.add_theme_font_size_override("font_size", 13)
 	l.add_theme_color_override("font_color", fg)
-	l.add_theme_color_override("font_outline_color", COL_OUTLINE)
-	l.add_theme_constant_override("outline_size", 4 if fg.v > 0.8 else 0)
-	var sb := comic_box(bg, 14, COL_OUTLINE, 3, 4)
+	l.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10, 0.92))
+	l.add_theme_constant_override("outline_size", 3 if fg.v > 0.7 else 0)
+	var sb := comic_box(bg, 12, bg.lightened(0.38), 2, 2)
+	sb.shadow_size = 6
 	sb.content_margin_left = 12
 	sb.content_margin_right = 12
-	sb.content_margin_top = 5
-	sb.content_margin_bottom = 5
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
 	l.add_theme_stylebox_override("normal", sb)
 	return l
 
@@ -154,14 +199,18 @@ static func ignore_mouse(node: Node) -> void:
 static func style_segment(b: Button, selected: bool, col: Color) -> void:
 	var sb: StyleBoxFlat
 	if selected:
-		sb = comic_box(col, 20, COL_OUTLINE, 3, 5)
+		sb = comic_box(col, 12, col.lightened(0.45), 2, 3)
+		sb.shadow_color = Color(col.r, col.g, col.b, 0.55)
+		sb.shadow_size = 10
 	else:
 		sb = StyleBoxFlat.new()
-		sb.bg_color = Color(1, 1, 1, 0.04)
-		sb.set_corner_radius_all(20)
+		sb.bg_color = Color(0.06, 0.11, 0.22, 0.75)
+		sb.border_color = Color(0.22, 0.42, 0.68, 0.45)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(12)
 	var hov := sb.duplicate() as StyleBoxFlat
 	if not selected:
-		hov.bg_color = Color(1, 1, 1, 0.12)
+		hov.bg_color = Color(0.10, 0.18, 0.34, 0.90)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", hov)
 	b.add_theme_stylebox_override("pressed", hov)
@@ -169,32 +218,32 @@ static func style_segment(b: Button, selected: bool, col: Color) -> void:
 	b.add_theme_color_override("font_color", fc)
 	b.add_theme_color_override("font_hover_color", fc)
 	b.add_theme_color_override("font_pressed_color", fc)
-	b.add_theme_color_override("font_outline_color", COL_OUTLINE)
-	b.add_theme_constant_override("outline_size", 5 if selected else 0)
+	b.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10))
+	b.add_theme_constant_override("outline_size", 4 if selected else 0)
 
 static func style_swatch(b: Button, col: Color, selected: bool, label_txt: String = "") -> void:
-	var border_col := COL_GOLD if selected else COL_OUTLINE
-	var radius: int = 18 if label_txt != "" else 24
-	var sb := comic_box(col, radius, border_col, 4 if selected else 3, 7 if selected else 5)
-	if selected:
-		sb.shadow_color = Color(COL_GOLD.r, COL_GOLD.g, COL_GOLD.b, 0.65)
-		sb.shadow_size = 12
+	var border_col := Color(1.0, 0.94, 0.55) if selected else col.lightened(0.32)
+	var radius: int = 12 if label_txt != "" else 20
+	var sb := comic_box(col, radius, border_col, 3 if selected else 2, 4 if selected else 2)
+	sb.shadow_color = Color(col.r, col.g, col.b, 0.78 if selected else 0.28)
+	sb.shadow_size = 14 if selected else 6
 	var hov := sb.duplicate() as StyleBoxFlat
-	hov.bg_color = col.lightened(0.14)
+	hov.bg_color = col.lightened(0.16)
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", hov)
 	b.add_theme_stylebox_override("pressed", hov)
 	if label_txt != "":
-		b.text = ("★ " + label_txt) if selected else label_txt
-		b.add_theme_font_size_override("font_size", 18 if selected else 16)
+		var short_nm: String = label_txt.split(" ")[0]
+		b.text = ("⚑ " + short_nm) if selected else short_nm
+		b.add_theme_font_size_override("font_size", 15 if selected else 14)
 	else:
-		b.text = "★" if selected else ""
-		b.add_theme_font_size_override("font_size", 24)
+		b.text = "⚑" if selected else ""
+		b.add_theme_font_size_override("font_size", 20)
 	b.add_theme_color_override("font_color", Color(1, 1, 1))
 	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
 	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
-	b.add_theme_color_override("font_outline_color", COL_OUTLINE)
-	b.add_theme_constant_override("outline_size", 6)
+	b.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10))
+	b.add_theme_constant_override("outline_size", 5)
 
 static func make_map_card(key: String, on_select: Callable, thumb_h: float = 84.0, expand_v: bool = false) -> PanelContainer:
 	var def: Dictionary = MapLoader.load_map(key)
@@ -215,7 +264,7 @@ static func make_map_card(key: String, on_select: Callable, thumb_h: float = 84.
 	clip.custom_minimum_size = Vector2(0, thumb_h)
 	var clip_sb := StyleBoxFlat.new()
 	clip_sb.bg_color = Color(1, 1, 1, 1)
-	clip_sb.set_corner_radius_all(11)
+	clip_sb.set_corner_radius_all(12)
 	clip.add_theme_stylebox_override("panel", clip_sb)
 	card.add_child(clip)
 
@@ -242,32 +291,30 @@ static func make_map_card(key: String, on_select: Callable, thumb_h: float = 84.
 		bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		frame.add_child(bg)
 
-	# Pita gelap transparan di bawah foto agar judul & deskripsi tajam terbaca
+	# Pita cyber gelap di bawah foto map agar nama arena tajam terbaca
 	var ribbon := PanelContainer.new()
 	ribbon.anchor_left = 0.0
 	ribbon.anchor_right = 1.0
 	ribbon.anchor_top = 1.0
 	ribbon.anchor_bottom = 1.0
-	ribbon.offset_top = -48.0
+	ribbon.offset_top = -38.0
 	ribbon.offset_bottom = 0.0
 	var rib_sb := StyleBoxFlat.new()
-	rib_sb.bg_color = Color(0.04, 0.07, 0.14, 0.78)
+	rib_sb.bg_color = Color(0.02, 0.05, 0.14, 0.82)
 	rib_sb.content_margin_left = 8
 	rib_sb.content_margin_right = 8
 	rib_sb.content_margin_top = 4
-	rib_sb.content_margin_bottom = 5
+	rib_sb.content_margin_bottom = 4
 	ribbon.add_theme_stylebox_override("panel", rib_sb)
 	frame.add_child(ribbon)
 
 	var tv := VBoxContainer.new()
+	tv.alignment = BoxContainer.ALIGNMENT_CENTER
 	tv.add_theme_constant_override("separation", 0)
 	ribbon.add_child(tv)
 
 	var title_l := label(String(info["name"]), 17 if expand_v else 15, COL_TEXT, 5)
 	tv.add_child(title_l)
-	var d := label(String(info["desc"]), 12 if expand_v else 11, COL_MUTED, 3)
-	d.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	tv.add_child(d)
 
 	ignore_mouse(card)
 	make_tap(card, func(): on_select.call(key))
