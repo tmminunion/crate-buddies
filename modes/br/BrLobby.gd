@@ -12,7 +12,7 @@ signal start_mode_requested(mode_id: String, options: Dictionary)
 const BR_RULES: Array = [
 	{"id": "zone", "label": "Zona menyempit", "opts": [["slow", "Lambat"], ["normal", "Normal"], ["fast", "Cepat"]]},
 	{"id": "loot", "label": "Jumlah peti", "opts": [["low", "Sedikit"], ["normal", "Normal"], ["high", "Banyak"]]},
-	{"id": "players", "label": "Jumlah pemain", "opts": [["16", "16 (4 Skuad)"], ["32", "32 (8 Skuad)"]]},
+	{"id": "players", "label": "Jumlah pemain", "opts": [["16", "16"], ["32", "32"], ["64", "64"], ["100", "100"]]},
 ]
 const BR_COLORS: Dictionary = {
 	"zone": Color(0.92, 0.28, 0.28),
@@ -299,6 +299,9 @@ func sync_state(state: Dictionary) -> void:
 	var phases: int = int(ZONE_PHASES[_br_opts["zone"]])
 	_br_preview.setup(def, phases)
 	var ar: Dictionary = def["arena"]
-	_br_preview_note.text = "%s · arena luas %d×%d · %d fase zona (%s) · 2 pulau tambahan" % [
+	var pcount: int = int(_br_opts["players"])
+	var squads: int = 4 if pcount <= 16 else (8 if pcount <= 32 else (16 if pcount <= 64 else 25))
+	_br_preview_note.text = "%s · arena %d×%d · %d pemain (%d skuad) · %d fase zona (%s)%s" % [
 		String(def["menu"]["name"]), int(MapLoader.BR_HALF * 2.0), int(MapLoader.BR_HALF * 2.0),
-		phases, String(ZONE_NAMES[_br_opts["zone"]])]
+		squads * 4, squads, phases, String(ZONE_NAMES[_br_opts["zone"]]),
+		"\nMode 100 pemain berat: disarankan HP menengah ke atas" if pcount >= 64 else ""]

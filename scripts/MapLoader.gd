@@ -238,7 +238,7 @@ static func scale_for_br(raw_def: Dictionary) -> Dictionary:
 				h2[k] = float(h2[k]) * sc
 			h2[4] = float(h2[4]) * 2.0
 			hills.append(h2)
-	var target: int = mini(260, int(roundf(60.0 * (half / 118.0))))
+	var target: int = mini(80, int(roundf(22.0 * (half / 118.0))))   # hasil simulasi: >80 bukit saling menumpuk jadi tebing >100 m
 	var placed: int = 0
 	tries = 0
 	while placed < target and tries < 5000:

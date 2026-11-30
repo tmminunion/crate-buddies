@@ -30,6 +30,7 @@ var drift_charge: float = 0.0      # 0..3 detik (3 tier mini-turbo)
 var boost_timer: float = 0.0
 var shield_timer: float = 0.0
 var spin_timer: float = 0.0
+var slip_timer: float = 0.0   # S9: licin kena oli
 var hop_y: float = 0.0
 var hop_vy: float = 0.0
 
@@ -547,6 +548,12 @@ func apply_boost(duration: float) -> void:
 	boost_timer = maxf(boost_timer, duration)
 	_susp_vy -= 2.2   # Kompresi suspensi belakang saat turbo aktif!
 
+func apply_slip(duration: float) -> bool:
+	if shield_timer > 0.0:
+		return false
+	slip_timer = maxf(slip_timer, duration)
+	return true
+
 func apply_hit() -> bool:
 	if shield_timer > 0.0:
 		shield_timer = 0.0
@@ -752,10 +759,16 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 					ib_node.visible = false
 				var pool: Array = ["turbo", "missile", "triple_missile", "shield", "bomb", "shockwave"]
 				held_item = String(pool[randi() % pool.size()])
+				if race_mode != null and race_mode.has_method("roll_item"):
+					held_item = String(race_mode.roll_item(self))
 				if is_player and race_mode != null and race_mode.has_method("on_player_got_item"):
 					race_mode.on_player_got_item(held_item)
 				break
 
+	if slip_timer > 0.0:
+		slip_timer = maxf(0.0, slip_timer - delta)
+		yaw += sin(race_time * 17.0) * 1.9 * delta
+		speed *= maxf(0.0, 1.0 - 0.18 * delta)
 	rotation.y = yaw
 	_slope_now = lerpf(_slope_now, float(new_proj["slope"]), minf(1.0, 10.0 * delta))
 	_follow_ground(float(new_proj["height"]), delta)

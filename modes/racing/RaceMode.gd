@@ -23,6 +23,10 @@ const ITEM_LABELS: Dictionary = {
 	"shield": "PERISAI\n🛡",
 	"bomb": "BOM\n💣",
 	"shockwave": "SHOCK\nWAVE 💥",
+	"oil": "OLI\nLICIN",
+	"emp": "EMP\n⚡",
+	"mine": "RANJAU\nMAGNET",
+	"well": "SUMUR\nGRAVITASI",
 }
 const ITEM_COLORS: Dictionary = {
 	"": Color(0.20, 0.24, 0.34, 0.85),
@@ -32,6 +36,10 @@ const ITEM_COLORS: Dictionary = {
 	"shield": Color(0.18, 0.84, 1.0),
 	"bomb": Color(0.98, 0.68, 0.12),
 	"shockwave": Color(0.68, 0.24, 0.98),
+	"oil": Color(0.46, 0.30, 0.70),
+	"emp": Color(0.30, 0.92, 1.0),
+	"mine": Color(0.20, 0.86, 0.80),
+	"well": Color(0.22, 0.38, 1.0),
 }
 
 var track_id: String = "island"
@@ -50,6 +58,8 @@ var _tun_base: Dictionary = {}
 var _tun_omni: OmniLight3D = null
 var _missiles: Array = []
 var _bombs: Array = []
+var _oils: Array = []
+var _wells: Array = []
 
 var _countdown: float = 3.2
 var _last_cd_int: int = 4
@@ -635,7 +645,7 @@ func _update_hud() -> void:
 
 	if _touch_pad != null:
 		var it: String = _player.held_item
-		var icon_map: Dictionary = {"": "empty", "turbo": "turbo", "missile": "missile", "triple_missile": "triple", "shield": "shield", "bomb": "bomb", "shockwave": "shock"}
+		var icon_map: Dictionary = {"": "empty", "turbo": "turbo", "missile": "missile", "triple_missile": "triple", "shield": "shield", "bomb": "bomb", "shockwave": "shock", "oil": "oil", "emp": "emp", "mine": "mine", "well": "well"}
 		_touch_pad.update_button("item", "", ITEM_COLORS.get(it, ITEM_COLORS[""]), String(icon_map.get(it, "empty")))
 		_touch_pad.set_button_glow("item", it != "")   # item terisi -> tombol menyala berdenyut
 		_touch_pad.set_button_glow("drift", _player.is_drifting and _player.drift_charge > 1.25)   # mini-turbo siap
@@ -678,6 +688,144 @@ func use_racer_item(racer: Node3D) -> void:
 			_show_banner("BOM DIJATUHKAN DI BELAKANG!")
 	elif it == "shockwave":
 		_trigger_shockwave(racer)
+	elif it == "oil":
+		_drop_oil(racer)
+		if racer.is_player:
+			_play_sfx("drop")
+			_show_banner("OLI LICIN DITUMPAHKAN!")
+	elif it == "emp":
+		_trigger_emp(racer)
+	elif it == "mine":
+		_spawn_mine(racer)
+		if racer.is_player:
+			_play_sfx("drop", 0.6)
+			_show_banner("RANJAU MAGNET DIPASANG!")
+	elif it == "well":
+		_spawn_well(racer)
+		if racer.is_player:
+			_play_sfx("switch", 0.4)
+			_show_banner("SUMUR GRAVITASI AKTIF!")
+
+# S9: peluang item menurut posisi — juara depan dapat item lemah, yang tertinggal dapat item kuat
+func roll_item(racer: Node3D) -> String:
+	var st: Array = _get_sorted_standings()
+	var rank: int = st.find(racer)
+	var n: int = st.size()
+	var pool: Array
+	if rank <= 1:
+		pool = ["shield", "bomb", "oil", "mine", "turbo", "oil", "shield"]
+	elif rank >= n - 2:
+		pool = ["turbo", "triple_missile", "missile", "shockwave", "emp", "well", "turbo", "triple_missile"]
+	else:
+		pool = ["turbo", "missile", "shield", "oil", "well", "mine", "emp", "bomb", "shockwave"]
+	return String(pool[randi() % pool.size()])
+
+func _flat_disc(col: Color, emit_col: Color, rad: float, emit: float, alpha: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = rad
+	cm.bottom_radius = rad
+	cm.height = 0.05
+	cm.radial_segments = 20
+	mi.mesh = cm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(col.r, col.g, col.b, alpha)
+	mat.roughness = 0.15
+	mat.metallic = 0.6
+	if alpha < 1.0:
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if emit > 0.0:
+		mat.emission_enabled = true
+		mat.emission = emit_col
+		mat.emission_energy_multiplier = emit
+	mi.material_override = mat
+	return mi
+
+func _drop_oil(owner_r: Node3D) -> void:
+	var fwd := Vector3(sin(owner_r.yaw), 0.0, cos(owner_r.yaw))
+	var pos: Vector3 = owner_r.global_position - fwd * 3.2
+	var mi: MeshInstance3D = _flat_disc(Color(0.05, 0.04, 0.08), Color(0.5, 0.2, 0.9), 3.4, 0.35, 0.92)
+	mi.position = Vector3(pos.x, pos.y - 0.08, pos.z)
+	add_child(mi)
+	_oils.append({"node": mi, "owner": owner_r, "pos": pos, "life": 14.0})
+
+func _trigger_emp(owner_r: Node3D) -> void:
+	var origin: Vector3 = owner_r.global_position
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 1.0
+	tor.outer_radius = 1.25
+	ring.mesh = tor
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.3, 0.95, 1.0, 0.9)
+	mat.emission_enabled = true
+	mat.emission = Color(0.3, 0.95, 1.0)
+	mat.emission_energy_multiplier = 2.4
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = mat
+	ring.position = origin + Vector3(0, 0.8, 0)
+	add_child(ring)
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "scale", Vector3(38.0, 1.0, 38.0), 0.6)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.6)
+	tw.tween_callback(ring.queue_free)
+	var hit: int = 0
+	for r in _racers:
+		if r == owner_r:
+			continue
+		if Vector2(origin.x - r.global_position.x, origin.z - r.global_position.z).length() < 45.0:
+			if r.held_item != "" or r.boost_timer > 0.0:
+				r.held_item = ""
+				r.boost_timer = 0.0
+				hit += 1
+				if r.is_player:
+					_play_sfx("explosion", 0.4)
+					_show_banner("ITEM-MU DIHANCURKAN EMP!")
+	if owner_r.is_player:
+		_play_sfx("switch", 1.4)
+		_show_banner("EMP!! (%d LAWAN TERKENA)" % hit if hit > 0 else "EMP DILEPASKAN!")
+
+func _spawn_mine(owner_r: Node3D) -> void:
+	var fwd := Vector3(sin(owner_r.yaw), 0.0, cos(owner_r.yaw))
+	var mi := MeshInstance3D.new()
+	var sph := SphereMesh.new()
+	sph.radius = 0.5
+	sph.height = 1.0
+	mi.mesh = sph
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.08, 0.14, 0.16)
+	mat.emission_enabled = true
+	mat.emission = Color(0.2, 0.95, 0.85)
+	mat.emission_energy_multiplier = 1.6
+	mi.material_override = mat
+	var bpos: Vector3 = owner_r.global_position - fwd * 2.8 + Vector3(0, 0.55, 0)
+	mi.position = bpos
+	add_child(mi)
+	_bombs.append({"node": mi, "owner": owner_r, "pos": bpos, "arm": 1.0, "life": 22.0, "mag": true})
+
+func _spawn_well(owner_r: Node3D) -> void:
+	var fwd := Vector3(sin(owner_r.yaw), 0.0, cos(owner_r.yaw))
+	var pos: Vector3 = owner_r.global_position + fwd * 16.0
+	var root := Node3D.new()
+	root.position = Vector3(pos.x, pos.y + 0.2, pos.z)
+	add_child(root)
+	var disc: MeshInstance3D = _flat_disc(Color(0.1, 0.2, 0.9), Color(0.3, 0.5, 1.0), 12.0, 1.0, 0.28)
+	root.add_child(disc)
+	var core := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.3
+	sm.height = 2.6
+	core.mesh = sm
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.1, 0.2, 1.0, 0.7)
+	cmat.emission_enabled = true
+	cmat.emission = Color(0.3, 0.5, 1.0)
+	cmat.emission_energy_multiplier = 2.4
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	core.material_override = cmat
+	core.position = Vector3(0, 1.2, 0)
+	root.add_child(core)
+	_wells.append({"node": root, "owner": owner_r, "pos": pos, "life": 5.0})
 
 func _trigger_shockwave(owner_r: Node3D) -> void:
 	var origin: Vector3 = owner_r.global_position
@@ -800,6 +948,24 @@ func _update_projectiles(delta: float) -> void:
 		var hit_done: bool = false
 		if float(b["life"]) > 0.0 and is_instance_valid(node) and float(b["arm"]) <= 0.0:
 			var bpos: Vector3 = b["pos"]
+			if b.has("mag"):
+				# ranjau magnet: tertarik ke pembalap terdekat (selain pemasang)
+				var near_r: Node3D = null
+				var near_d: float = 11.0
+				for r in _racers:
+					if r == b["owner"]:
+						continue
+					var dd: float = Vector2(bpos.x - r.global_position.x, bpos.z - r.global_position.z).length()
+					if dd < near_d:
+						near_d = dd
+						near_r = r
+				if near_r != null:
+					var to_r: Vector3 = near_r.global_position + Vector3(0, 0.55, 0) - bpos
+					to_r.y = 0.0
+					if to_r.length_squared() > 0.01:
+						bpos += to_r.normalized() * 15.0 * delta
+						b["pos"] = bpos
+						node.position = bpos
 			for r in _racers:
 				if Vector2(bpos.x - r.global_position.x, bpos.z - r.global_position.z).length() < 2.1:
 					if r.apply_hit() and r.is_player:
@@ -813,6 +979,42 @@ func _update_projectiles(delta: float) -> void:
 		else:
 			keep_b.append(b)
 	_bombs = keep_b
+
+	# S9: genangan oli & sumur gravitasi
+	var keep_o: Array = []
+	for o in _oils:
+		o["life"] = float(o["life"]) - delta
+		var onode: Node3D = o["node"]
+		if float(o["life"]) > 0.0 and is_instance_valid(onode):
+			var opos: Vector3 = o["pos"]
+			for r in _racers:
+				if r == o["owner"]:
+					continue
+				if Vector2(opos.x - r.global_position.x, opos.z - r.global_position.z).length() < 3.4:
+					var was_slip: bool = r.slip_timer > 0.05
+					if r.apply_slip(1.8) and r.is_player and not was_slip:
+						_play_sfx("switch", 0.2)
+						_show_banner("KENA OLI! LICIN!")
+			keep_o.append(o)
+		elif is_instance_valid(onode):
+			onode.queue_free()
+	_oils = keep_o
+	var keep_w: Array = []
+	for w in _wells:
+		w["life"] = float(w["life"]) - delta
+		var wnode: Node3D = w["node"]
+		if float(w["life"]) > 0.0 and is_instance_valid(wnode):
+			wnode.rotation.y += delta * 3.0
+			var wpos: Vector3 = w["pos"]
+			for r in _racers:
+				if r == w["owner"]:
+					continue
+				if Vector2(wpos.x - r.global_position.x, wpos.z - r.global_position.z).length() < 12.0:
+					r.speed *= maxf(0.0, 1.0 - 0.8 * delta)
+			keep_w.append(w)
+		elif is_instance_valid(wnode):
+			wnode.queue_free()
+	_wells = keep_w
 
 func on_player_drift_boost(tier: int) -> void:
 	_play_sfx("switch", 1.2)

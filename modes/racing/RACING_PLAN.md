@@ -117,7 +117,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **S6 — F5a: neon** (selesai: `_build_neon` + `_build_holo_gates` di RaceTrack.gd; belum dites di Godot/HP) — tepi jalan emisif, garis tengah berdenyut, gerbang holografik checkpoint.
 - [x] **S7 — F5b: ramp/jump** (selesai sebagian: ramp nyata di `_build_jump_ramps`; strip boost magnet belum; belum dites) nyata (section `ramp`/`jump` saat ini hanya nama; tambah mesh + fisika `hop_vy`), strip boost magnet.
 - [ ] **S8 — F5c: dinamis per map** (siklus waktu island, badai debu canyon, conveyor/pres factory, aurora/es arctic) + opsi "Efek: Tinggi/Rendah".
-- [ ] **S9 — F7: senjata baru + VFX** (homing missile, EMP, oil slick, ranjau magnet, laser, gravity well, time slow; roulette item; peringatan dikunci; `_roll_item(rank)`). Pecah 2–3 senjata per commit bila besar.
+- [x] **S9 — F7: senjata baru + VFX** (selesai sebagian: oil, emp, mine, well + roll_item; belum: laser, time slow, roulette, peringatan dikunci, VFX asap misil; belum dites) (homing missile, EMP, oil slick, ranjau magnet, laser, gravity well, time slow; roulette item; peringatan dikunci; `_roll_item(rank)`). Pecah 2–3 senjata per commit bila besar.
 - [ ] **S10 — F8: mobil variatif** (6 kelas pengali statistik, bodi per kelas, kartu pilih + bar statistik di `RacingLobby.gd`, AI kelas acak).
 - [ ] **S11 — F6: mode Street Runner** (`StreetRunMode.gd`, chunk ±60 m di-stream, 3 jalur, lalu lintas, rintangan, koin/nitro, nyawa, skor + rekor `user://street_run.json`, pilihan GP/STREET RUNNER di lobi). Bergantung S10.
 - [ ] **S12 — F9: poles** — performa HP (draw call, MultiMesh, partikel), AI di jalan 3D (kecepatan tanjakan), tes 4 map × 2 mode, perbarui `README.md`/`PLAN.md`/`TODO.md`.

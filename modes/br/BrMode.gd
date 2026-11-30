@@ -71,6 +71,19 @@ var _npcs: Array = []        # {node, pos, hp, max_hp, kind, speed, dmg, cd}
 var _obstacles: Array = []
 var _obs_grid: Dictionary = {}   # hash grid rintangan (ratusan objek tanpa membebani loop per-unit)
 const OBS_CELL: float = 40.0
+const UNIT_CELL: float = 36.0           # hash grid unit (pencarian musuh, separasi, peluru) untuk 100 pemain
+const LOOT_CELL: float = 40.0
+const LOD_DETAIL_D2: float = 85.0 * 85.0    # lebih jauh dari 85 m: proxy ringan
+const LOD_HIDE_D2: float = 340.0 * 340.0    # lebih jauh dari 340 m: tidak digambar
+var _ugrid: Dictionary = {}
+var _lgrid: Dictionary = {}
+var _lgrid_t: float = 0.0
+var _lod_t: float = 0.0
+var _lite_body_m: CapsuleMesh = null
+var _lite_head_m: SphereMesh = null
+var _lite_gun_m: BoxMesh = null
+var _lite_gun_mat: StandardMaterial3D = null
+var _bullet_assets: Dictionary = {}
 var _armories: Array = []    # Daftar titik Weapon Center / Armory tetap
 
 # Zona Badai Acak
@@ -233,7 +246,7 @@ func start_mode(cfg: Dictionary) -> void:
 	var z_key: String = String(opts.get("zone", "normal"))
 	loot_level = String(opts.get("loot", "normal"))
 	var p_cnt: int = int(opts.get("players", 32))
-	total_squads = 4 if p_cnt <= 16 else 8
+	total_squads = 4 if p_cnt <= 16 else (8 if p_cnt <= 32 else (16 if p_cnt <= 64 else 25))
 	_sfx_owner = cfg.get("sfx_owner", null)
 
 	_total_phases = int(PHASE_COUNTS.get(z_key, 4))
@@ -644,6 +657,7 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 		"active": true,
 		"fall": 9.0 if sky_h > 60.0 else 7.5,
 	})
+	_lgrid_add(_loots[_loots.size() - 1])
 
 func _build_weapon_center(center_p: Vector2, label_txt: String) -> void:
 	var gy: float = _gh(center_p.x, center_p.y)
@@ -710,10 +724,33 @@ func _spawn_loot_field() -> void:
 		var a: float = (float(i) / 8.0) * TAU + 0.18
 		var ap := Vector2(cos(a) * arm_r, sin(a) * arm_r)
 		_build_weapon_center(ap, String(arm_names[i]))
+	# 100 pemain: tambahan Armory acak di daratan datar (jarak antar armory >= 90 m)
+	if total_squads >= 16:
+		var extra_n: int = 6 if total_squads < 25 else 10
+		var placed_x: int = 0
+		for _j in range(extra_n * 8):
+			if placed_x >= extra_n:
+				break
+			var ea: float = randf() * TAU
+			var er: float = randf_range(arm_r * 0.25, arm_r * 1.25)
+			var ep := Vector2(cos(ea) * er, sin(ea) * er)
+			var eh: float = _terrain.height_at(ep.x, ep.y)
+			var es: float = _terrain._slope_at(ep.x, ep.y)
+			if eh < float(_terrain.water_y) + 1.5 or es > 0.35 or _hits_obstacle(ep, 8.0):
+				continue
+			var too_close: bool = false
+			for ap2 in _armories:
+				if ep.distance_to(ap2) < 90.0:
+					too_close = true
+					break
+			if too_close:
+				continue
+			placed_x += 1
+			_build_weapon_center(ep, "ARMORY %d" % (9 + placed_x))
 
 	# 2. Senjata, Medkit, Shield, Ammo & Jebakan Ranjau tersebar melimpah di seluruh pulau
 	var cnt: int = 70 if loot_level == "low" else (120 if loot_level == "high" else 95)
-	cnt = mini(220, int(roundf(float(cnt) * _size_k())))
+	cnt = mini(480, int(roundf(float(cnt) * _size_k() * _pop_k())))
 	var kinds: Array = [
 		"smg", "ar", "shotgun", "lmg", "arctic",
 		"medkit", "medkit", "medkit", "shield", "shield",
@@ -748,9 +785,9 @@ func _ensure_landing_loot(land_p: Vector2) -> void:
 		_spawn_loot_item(sp, kind, false)
 
 func _spawn_sky_supply_drops(is_opening: bool = false) -> void:
-	var drop_cnt: int = (12 if loot_level == "low" else (20 if loot_level == "high" else 16)) if is_opening else 4
+	var drop_cnt: int = (12 if loot_level == "low" else (20 if loot_level == "high" else 16)) if is_opening else (4 if total_squads <= 8 else 4 + int(total_squads / 6))
 	if is_opening:
-		drop_cnt = mini(28, int(roundf(float(drop_cnt) * _size_k())))
+		drop_cnt = mini(28 if total_squads <= 8 else 56, int(roundf(float(drop_cnt) * _size_k() * (1.0 if total_squads <= 8 else 1.6))))
 	var kinds: Array = ["smg", "ar", "lmg", "shotgun", "arctic", "bazooka", "heavy"] if is_opening else ["arctic", "lmg", "bazooka", "heavy"]
 	for i in range(drop_cnt):
 		var ang: float = (float(i) / float(drop_cnt)) * TAU + randf_range(-0.22, 0.22)
@@ -773,6 +810,11 @@ func _spawn_neutral_npcs() -> void:
 		{"kind": "raider", "pos": Vector2(-24.0, -26.0),"hp": 130.0, "spd": 7.6, "dmg": 14.0, "sc": 1.0, "col": Color(0.68, 0.22, 0.96)},
 		{"kind": "raider", "pos": Vector2(32.0, 22.0),  "hp": 130.0, "spd": 7.6, "dmg": 14.0, "sc": 1.0, "col": Color(0.68, 0.22, 0.96)},
 	]
+	if total_squads > 8:
+		specs.append({"kind": "cargo",  "pos": Vector2(-52.0, -10.0), "hp": 160.0, "spd": 6.4, "dmg": 0.0,  "sc": 1.3, "col": Color(0.18, 0.74, 1.0)})
+		specs.append({"kind": "cargo",  "pos": Vector2(50.0, 12.0),   "hp": 160.0, "spd": 6.4, "dmg": 0.0,  "sc": 1.3, "col": Color(0.18, 0.74, 1.0)})
+		specs.append({"kind": "raider", "pos": Vector2(14.0, -52.0),  "hp": 130.0, "spd": 7.6, "dmg": 14.0, "sc": 1.0, "col": Color(0.68, 0.22, 0.96)})
+		specs.append({"kind": "raider", "pos": Vector2(-16.0, 50.0),  "hp": 130.0, "spd": 7.6, "dmg": 14.0, "sc": 1.0, "col": Color(0.68, 0.22, 0.96)})
 	for sp in specs:
 		var p2: Vector2 = (sp["pos"] as Vector2) * _size_k()
 		var gy: float = _gh(p2.x, p2.y)
@@ -818,10 +860,8 @@ func _spawn_squads() -> void:
 	for sq in range(total_squads):
 		var base_ang: float = float(sq) / float(total_squads) * TAU + randf_range(-0.12, 0.12)
 		var drop_c := Vector2(cos(base_ang) * spawn_r, sin(base_ang) * spawn_r)
-		var col_idx: int = player_color_idx if sq == 0 else ((player_color_idx + sq) % SQUAD_COLORS.size())
-		var main_col: Color = SQUAD_COLORS[col_idx]
-		var glow_col: Color = main_col.lightened(0.35)
-		var plate_col: Color = main_col.darkened(0.25)
+		var main_col: Color = _squad_color(sq)
+		var mats: Dictionary = _squad_mats(main_col)
 
 		for m in range(SQUAD_SIZE):
 			var sp_ang: float = float(m) * (PI * 0.5)
@@ -837,11 +877,12 @@ func _spawn_squads() -> void:
 			var root := Node3D.new()
 			root.position = Vector3(up.x, gy, up.y)
 			add_child(root)
-			if BuddyModel != null:
-				var b := BuddyModel.instantiate()
-				b.rotation.y = PI   # Hadap +Z agar sesuai dengan atan2(vx, vz) -> SELALU HADAP DEPAN!
-				_apply_team_mats(b, main_col, plate_col, glow_col)
-				root.add_child(b)
+			# model detail (55 mesh) hanya langsung dibuat untuk skuad pemain / match kecil; sisanya on-demand via LOD
+			var detail: Node3D = null
+			if BuddyModel != null and (sq == 0 or total_squads <= 8):
+				detail = _make_detail(root, mats)
+			var lite: Node3D = _make_lite(root, mats)
+			lite.visible = false
 			var gun_nodes: Dictionary = _attach_br_weapons(root)
 			var is_p: bool = (sq == 0 and m == 0)
 			var chute_n := MeshInstance3D.new()
@@ -905,36 +946,188 @@ func _spawn_squads() -> void:
 				"land": Vector3.ZERO,
 				"drift": Vector3.ZERO,
 				"chute": chute_n,
+				"detail": detail,
+				"lite": lite,
+				"lod": -1,
+				"mats": mats,
 			}
 			_units.append(u)
 			if is_p:
 				_active_unit = u
 
-func _apply_team_mats(node: Node, tcol: Color, pcol: Color, gcol: Color) -> void:
+# warna skuad: 8 pertama dari palet tetap (sq 0 = warna pilihan pemain), selebihnya hue emas-rasio agar 25 skuad tetap beda
+func _squad_color(sq: int) -> Color:
+	if sq < SQUAD_COLORS.size():
+		var idx: int = player_color_idx if sq == 0 else ((player_color_idx + sq) % SQUAD_COLORS.size())
+		return SQUAD_COLORS[idx]
+	var hue: float = fposmod(float(sq) * 0.3819 + 0.07, 1.0)
+	return Color.from_hsv(hue, 0.78 if sq % 2 == 0 else 0.55, 0.96 if sq % 3 != 0 else 0.78)
+
+# material dibagi 1x per skuad (bukan per unit) -> hemat memori & state change
+func _squad_mats(main_col: Color) -> Dictionary:
+	var d1 := StandardMaterial3D.new()
+	d1.albedo_color = main_col
+	var d2 := StandardMaterial3D.new()
+	d2.albedo_color = main_col.darkened(0.25)
+	var glow_col: Color = main_col.lightened(0.35)
+	var d3 := StandardMaterial3D.new()
+	d3.albedo_color = glow_col
+	d3.emission_enabled = true
+	d3.emission = glow_col
+	d3.emission_energy_multiplier = 1.4
+	var lb := StandardMaterial3D.new()
+	lb.albedo_color = main_col
+	lb.roughness = 0.7
+	var lh := StandardMaterial3D.new()
+	lh.albedo_color = Color(0.96, 0.82, 0.68)
+	lh.roughness = 0.8
+	return {"team": d1, "plate": d2, "glow": d3, "lite_body": lb, "lite_head": lh}
+
+func _apply_team_mats(node: Node, mats: Dictionary) -> void:
 	if node is MeshInstance3D:
 		var mi := node as MeshInstance3D
 		if mi.mesh != null:
-			for s in range(mi.mesh.get_surface_count()):
-				var m := mi.mesh.surface_get_material(s)
+			for s_i in range(mi.mesh.get_surface_count()):
+				var m := mi.mesh.surface_get_material(s_i)
 				if m == null:
 					continue
 				if m.resource_name.contains("TeamColor"):
-					var d1 := StandardMaterial3D.new()
-					d1.albedo_color = tcol
-					mi.set_surface_override_material(s, d1)
+					mi.set_surface_override_material(s_i, mats["team"])
 				elif m.resource_name.contains("Plate"):
-					var d2 := StandardMaterial3D.new()
-					d2.albedo_color = pcol
-					mi.set_surface_override_material(s, d2)
+					mi.set_surface_override_material(s_i, mats["plate"])
 				elif m.resource_name.contains("Glow"):
-					var d3 := StandardMaterial3D.new()
-					d3.albedo_color = gcol
-					d3.emission_enabled = true
-					d3.emission = gcol
-					d3.emission_energy_multiplier = 1.4
-					mi.set_surface_override_material(s, d3)
+					mi.set_surface_override_material(s_i, mats["glow"])
 	for ch in node.get_children():
-		_apply_team_mats(ch, tcol, pcol, gcol)
+		_apply_team_mats(ch, mats)
+
+func _make_detail(root: Node3D, mats: Dictionary) -> Node3D:
+	var b: Node3D = BuddyModel.instantiate()
+	b.rotation.y = PI   # Hadap +Z agar sesuai dengan atan2(vx, vz) -> SELALU HADAP DEPAN!
+	_apply_team_mats(b, mats)
+	root.add_child(b)
+	return b
+
+# proxy ringan (3 mesh, mesh & material dibagi) untuk unit jauh
+func _make_lite(root: Node3D, mats: Dictionary) -> Node3D:
+	if _lite_body_m == null:
+		_lite_body_m = CapsuleMesh.new()
+		_lite_body_m.radius = 0.42
+		_lite_body_m.height = 1.6
+		_lite_body_m.radial_segments = 8
+		_lite_body_m.rings = 2
+		_lite_head_m = SphereMesh.new()
+		_lite_head_m.radius = 0.3
+		_lite_head_m.height = 0.6
+		_lite_head_m.radial_segments = 8
+		_lite_head_m.rings = 4
+		_lite_gun_m = BoxMesh.new()
+		_lite_gun_m.size = Vector3(0.16, 0.16, 0.9)
+		_lite_gun_mat = _mk_gun_mat(Color(0.14, 0.16, 0.22))
+	var lite := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = _lite_body_m
+	body.material_override = mats["lite_body"]
+	body.position = Vector3(0, 0.85, 0)
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lite.add_child(body)
+	var head := MeshInstance3D.new()
+	head.mesh = _lite_head_m
+	head.material_override = mats["lite_head"]
+	head.position = Vector3(0, 1.82, 0)
+	head.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lite.add_child(head)
+	var gun := MeshInstance3D.new()
+	gun.mesh = _lite_gun_m
+	gun.material_override = _lite_gun_mat
+	gun.position = Vector3(0.5, 1.05, 0.45)
+	gun.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lite.add_child(gun)
+	root.add_child(lite)
+	return lite
+
+# LOD tiap 0.2 dtk: detail (<85 m) / proxy ringan (<340 m) / disembunyikan; model detail dibuat on-demand (maks 3 per putaran)
+func _update_lod() -> void:
+	if _cam == null or not is_instance_valid(_cam):
+		return
+	var cp: Vector3 = _cam.global_position
+	var built: int = 0
+	for u in _units:
+		if not bool(u["alive"]) or int(u["air"]) == AIR_PLANE:
+			continue
+		var d2: float = cp.distance_squared_to(u["pos"])
+		var want: int = 0
+		if not bool(u["is_player"]):
+			if d2 > LOD_HIDE_D2:
+				want = 2
+			elif d2 > LOD_DETAIL_D2:
+				want = 1
+		if want == 0 and u["detail"] == null:
+			if BuddyModel == null or built >= 3:
+				want = 1
+			else:
+				u["detail"] = _make_detail(u["node"], u["mats"])
+				built += 1
+		if want == int(u["lod"]):
+			continue
+		u["lod"] = want
+		if u["detail"] != null:
+			(u["detail"] as Node3D).visible = (want == 0)
+		(u["lite"] as Node3D).visible = (want == 1)
+		var g: Dictionary = u["guns"]
+		if g.has("_holder"):
+			(g["_holder"] as Node3D).visible = (want == 0)
+
+# ---------- hash grid unit & loot
+func _rebuild_unit_grid() -> void:
+	_ugrid.clear()
+	for u in _units:
+		if not bool(u["alive"]) or int(u["air"]) != AIR_LAND:
+			continue
+		var p: Vector3 = u["pos"]
+		var key := Vector2i(int(floorf(p.x / UNIT_CELL)), int(floorf(p.z / UNIT_CELL)))
+		if not _ugrid.has(key):
+			_ugrid[key] = []
+		(_ugrid[key] as Array).append(u)
+
+func _units_near(p: Vector3) -> Array:
+	var out: Array = []
+	var cx: int = int(floorf(p.x / UNIT_CELL))
+	var cz: int = int(floorf(p.z / UNIT_CELL))
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var key := Vector2i(cx + dx, cz + dz)
+			if _ugrid.has(key):
+				out.append_array(_ugrid[key])
+	return out
+
+func _lgrid_add(lt: Dictionary) -> void:
+	var p: Vector3 = lt["pos"]
+	var key := Vector2i(int(floorf(p.x / LOOT_CELL)), int(floorf(p.z / LOOT_CELL)))
+	if not _lgrid.has(key):
+		_lgrid[key] = []
+	(_lgrid[key] as Array).append(lt)
+
+func _rebuild_loot_grid() -> void:
+	_lgrid.clear()
+	for lt in _loots:
+		if bool(lt["active"]):
+			_lgrid_add(lt)
+
+func _loots_in_radius(p: Vector3, r: float) -> Array:
+	var out: Array = []
+	var rc: int = int(ceilf(r / LOOT_CELL))
+	var cx: int = int(floorf(p.x / LOOT_CELL))
+	var cz: int = int(floorf(p.z / LOOT_CELL))
+	for dz in range(-rc, rc + 1):
+		for dx in range(-rc, rc + 1):
+			var key := Vector2i(cx + dx, cz + dz)
+			if _lgrid.has(key):
+				out.append_array(_lgrid[key])
+	return out
+
+# faktor populasi untuk jumlah loot/armory/NPC (100 pemain butuh jauh lebih banyak senjata)
+func _pop_k() -> float:
+	return 1.0 if total_squads <= 8 else pow(float(total_squads) / 8.0, 0.8)
 
 func _mk_gun_mat(col: Color, emit_e: float = 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -944,60 +1137,84 @@ func _mk_gun_mat(col: Color, emit_e: float = 0.0) -> StandardMaterial3D:
 	return m
 
 func _attach_br_weapons(root: Node3D) -> Dictionary:
-	# 7 Model Senjata 3D terlihat jelas di tangan karakter (SMG, AR, LMG, Shotgun, Arctic .50, Bazooka, Heavy)!
+	# senjata dibuat on-demand per jenis (hemat node untuk 100 pemain); holder = pegangan tangan
 	var holder := Node3D.new()
 	holder.position = Vector3(0.56, 1.05, 0.38)
 	root.add_child(holder)
+	return {"_holder": holder}
+
+func _make_gun(k: String) -> Node3D:
+	# 7 Model Senjata 3D (SMG, AR, LMG, Shotgun, Arctic .50, Bazooka, Heavy)
 	var dark := _mk_gun_mat(Color(0.14, 0.16, 0.22))
-	var guns: Dictionary = {}
 
-	# 1. SMG (pendek, lincah, aksen cyan)
-	var n_smg := Node3D.new()
-	var m1 := MeshInstance3D.new(); var b1 := BoxMesh.new(); b1.size = Vector3(0.18, 0.22, 0.78); m1.mesh = b1; m1.position = Vector3(0, 0, 0.20); m1.material_override = dark; n_smg.add_child(m1)
-	var m1g := MeshInstance3D.new(); var b1g := BoxMesh.new(); b1g.size = Vector3(0.20, 0.08, 0.42); m1g.mesh = b1g; m1g.position = Vector3(0, 0.08, 0.24); m1g.material_override = _mk_gun_mat(Color(0.22, 0.88, 1.0), 1.8); n_smg.add_child(m1g)
-	n_smg.visible = false; holder.add_child(n_smg); guns["smg"] = n_smg
+	if k == "smg":
+		# 1. SMG (pendek, lincah, aksen cyan)
+		var n_smg := Node3D.new()
+		var m1 := MeshInstance3D.new(); var b1 := BoxMesh.new(); b1.size = Vector3(0.18, 0.22, 0.78); m1.mesh = b1; m1.position = Vector3(0, 0, 0.20); m1.material_override = dark; n_smg.add_child(m1)
+		var m1g := MeshInstance3D.new(); var b1g := BoxMesh.new(); b1g.size = Vector3(0.20, 0.08, 0.42); m1g.mesh = b1g; m1g.position = Vector3(0, 0.08, 0.24); m1g.material_override = _mk_gun_mat(Color(0.22, 0.88, 1.0), 1.8); n_smg.add_child(m1g)
+		n_smg.visible = false
+		return n_smg
 
-	# 2. AR (laras menengah, aksen hijau)
-	var n_ar := Node3D.new()
-	var m2 := MeshInstance3D.new(); var b2 := BoxMesh.new(); b2.size = Vector3(0.18, 0.24, 1.18); m2.mesh = b2; m2.position = Vector3(0, 0, 0.34); m2.material_override = dark; n_ar.add_child(m2)
-	var m2g := MeshInstance3D.new(); var b2g := BoxMesh.new(); b2g.size = Vector3(0.21, 0.09, 0.68); m2g.mesh = b2g; m2g.position = Vector3(0, 0.09, 0.42); m2g.material_override = _mk_gun_mat(Color(0.18, 0.96, 0.50), 1.8); n_ar.add_child(m2g)
-	n_ar.visible = false; holder.add_child(n_ar); guns["ar"] = n_ar
+	if k == "ar":
+		# 2. AR (laras menengah, aksen hijau)
+		var n_ar := Node3D.new()
+		var m2 := MeshInstance3D.new(); var b2 := BoxMesh.new(); b2.size = Vector3(0.18, 0.24, 1.18); m2.mesh = b2; m2.position = Vector3(0, 0, 0.34); m2.material_override = dark; n_ar.add_child(m2)
+		var m2g := MeshInstance3D.new(); var b2g := BoxMesh.new(); b2g.size = Vector3(0.21, 0.09, 0.68); m2g.mesh = b2g; m2g.position = Vector3(0, 0.09, 0.42); m2g.material_override = _mk_gun_mat(Color(0.18, 0.96, 0.50), 1.8); n_ar.add_child(m2g)
+		n_ar.visible = false
+		return n_ar
 
-	# 3. LMG (bodi tebal + drum magazine amber!)
-	var n_lmg := Node3D.new()
-	var m3 := MeshInstance3D.new(); var b3 := BoxMesh.new(); b3.size = Vector3(0.28, 0.30, 1.32); m3.mesh = b3; m3.position = Vector3(0, 0, 0.38); m3.material_override = dark; n_lmg.add_child(m3)
-	var m3d := MeshInstance3D.new(); var c3 := CylinderMesh.new(); c3.top_radius = 0.24; c3.bottom_radius = 0.24; c3.height = 0.26; m3d.mesh = c3; m3d.position = Vector3(0, -0.20, 0.32); m3d.material_override = _mk_gun_mat(Color(1.0, 0.68, 0.14), 1.6); n_lmg.add_child(m3d)
-	n_lmg.visible = false; holder.add_child(n_lmg); guns["lmg"] = n_lmg
+	if k == "lmg":
+		# 3. LMG (bodi tebal + drum magazine amber!)
+		var n_lmg := Node3D.new()
+		var m3 := MeshInstance3D.new(); var b3 := BoxMesh.new(); b3.size = Vector3(0.28, 0.30, 1.32); m3.mesh = b3; m3.position = Vector3(0, 0, 0.38); m3.material_override = dark; n_lmg.add_child(m3)
+		var m3d := MeshInstance3D.new(); var c3 := CylinderMesh.new(); c3.top_radius = 0.24; c3.bottom_radius = 0.24; c3.height = 0.26; m3d.mesh = c3; m3d.position = Vector3(0, -0.20, 0.32); m3d.material_override = _mk_gun_mat(Color(1.0, 0.68, 0.14), 1.6); n_lmg.add_child(m3d)
+		n_lmg.visible = false
+		return n_lmg
 
-	# 4. SHOTGUN (laras lebar ganda merah)
-	var n_sg := Node3D.new()
-	var m4 := MeshInstance3D.new(); var b4 := BoxMesh.new(); b4.size = Vector3(0.24, 0.24, 1.05); m4.mesh = b4; m4.position = Vector3(0, 0, 0.28); m4.material_override = dark; n_sg.add_child(m4)
-	var m4g := MeshInstance3D.new(); var b4g := BoxMesh.new(); b4g.size = Vector3(0.28, 0.14, 0.42); m4g.mesh = b4g; m4g.position = Vector3(0, -0.02, 0.48); m4g.material_override = _mk_gun_mat(Color(0.96, 0.26, 0.32), 1.8); n_sg.add_child(m4g)
-	n_sg.visible = false; holder.add_child(n_sg); guns["shotgun"] = n_sg
+	if k == "shotgun":
+		# 4. SHOTGUN (laras lebar ganda merah)
+		var n_sg := Node3D.new()
+		var m4 := MeshInstance3D.new(); var b4 := BoxMesh.new(); b4.size = Vector3(0.24, 0.24, 1.05); m4.mesh = b4; m4.position = Vector3(0, 0, 0.28); m4.material_override = dark; n_sg.add_child(m4)
+		var m4g := MeshInstance3D.new(); var b4g := BoxMesh.new(); b4g.size = Vector3(0.28, 0.14, 0.42); m4g.mesh = b4g; m4g.position = Vector3(0, -0.02, 0.48); m4g.material_override = _mk_gun_mat(Color(0.96, 0.26, 0.32), 1.8); n_sg.add_child(m4g)
+		n_sg.visible = false
+		return n_sg
 
-	# 5. ARCTIC .50 SNIPER (laras super panjang + scope es biru!)
-	var n_arc := Node3D.new()
-	var m5 := MeshInstance3D.new(); var b5 := BoxMesh.new(); b5.size = Vector3(0.16, 0.20, 1.85); m5.mesh = b5; m5.position = Vector3(0, 0.02, 0.62); m5.material_override = dark; n_arc.add_child(m5)
-	var m5s := MeshInstance3D.new(); var c5 := CylinderMesh.new(); c5.top_radius = 0.10; c5.bottom_radius = 0.10; c5.height = 0.65; m5s.mesh = c5; m5s.rotation.x = PI * 0.5; m5s.position = Vector3(0, 0.22, 0.35); m5s.material_override = _mk_gun_mat(Color(0.58, 0.94, 1.0), 2.0); n_arc.add_child(m5s)
-	n_arc.visible = false; holder.add_child(n_arc); guns["arctic"] = n_arc
+	if k == "arctic":
+		# 5. ARCTIC .50 SNIPER (laras super panjang + scope es biru!)
+		var n_arc := Node3D.new()
+		var m5 := MeshInstance3D.new(); var b5 := BoxMesh.new(); b5.size = Vector3(0.16, 0.20, 1.85); m5.mesh = b5; m5.position = Vector3(0, 0.02, 0.62); m5.material_override = dark; n_arc.add_child(m5)
+		var m5s := MeshInstance3D.new(); var c5 := CylinderMesh.new(); c5.top_radius = 0.10; c5.bottom_radius = 0.10; c5.height = 0.65; m5s.mesh = c5; m5s.rotation.x = PI * 0.5; m5s.position = Vector3(0, 0.22, 0.35); m5s.material_override = _mk_gun_mat(Color(0.58, 0.94, 1.0), 2.0); n_arc.add_child(m5s)
+		n_arc.visible = false
+		return n_arc
 
-	# 6. BAZOOKA (tabung roket besar di bahu)
-	var n_baz := Node3D.new()
-	var m6 := MeshInstance3D.new(); var c6 := CylinderMesh.new(); c6.top_radius = 0.20; c6.bottom_radius = 0.22; c6.height = 1.55; m6.mesh = c6; m6.rotation.x = PI * 0.5; m6.position = Vector3(0.06, 0.22, 0.30); m6.material_override = dark; n_baz.add_child(m6)
-	var m6t := MeshInstance3D.new(); var c6t := CylinderMesh.new(); c6t.top_radius = 0.25; c6t.bottom_radius = 0.25; c6t.height = 0.26; m6t.mesh = c6t; m6t.rotation.x = PI * 0.5; m6t.position = Vector3(0.06, 0.22, 1.02); m6t.material_override = _mk_gun_mat(Color(1.0, 0.44, 0.12), 2.0); n_baz.add_child(m6t)
-	n_baz.visible = false; holder.add_child(n_baz); guns["bazooka"] = n_baz
+	if k == "bazooka":
+		# 6. BAZOOKA (tabung roket besar di bahu)
+		var n_baz := Node3D.new()
+		var m6 := MeshInstance3D.new(); var c6 := CylinderMesh.new(); c6.top_radius = 0.20; c6.bottom_radius = 0.22; c6.height = 1.55; m6.mesh = c6; m6.rotation.x = PI * 0.5; m6.position = Vector3(0.06, 0.22, 0.30); m6.material_override = dark; n_baz.add_child(m6)
+		var m6t := MeshInstance3D.new(); var c6t := CylinderMesh.new(); c6t.top_radius = 0.25; c6t.bottom_radius = 0.25; c6t.height = 0.26; m6t.mesh = c6t; m6t.rotation.x = PI * 0.5; m6t.position = Vector3(0.06, 0.22, 1.02); m6t.material_override = _mk_gun_mat(Color(1.0, 0.44, 0.12), 2.0); n_baz.add_child(m6t)
+		n_baz.visible = false
+		return n_baz
 
-	# 7. HEAVY MINIGUN (tabung gatling emas)
-	var n_hvy := Node3D.new()
-	var m7 := MeshInstance3D.new(); var c7 := CylinderMesh.new(); c7.top_radius = 0.22; c7.bottom_radius = 0.24; c7.height = 1.35; m7.mesh = c7; m7.rotation.x = PI * 0.5; m7.position = Vector3(0.04, -0.02, 0.42); m7.material_override = _mk_gun_mat(Color(1.0, 0.86, 0.18), 1.5); n_hvy.add_child(m7)
-	n_hvy.visible = false; holder.add_child(n_hvy); guns["heavy"] = n_hvy
+	if k == "heavy":
+		# 7. HEAVY MINIGUN (tabung gatling emas)
+		var n_hvy := Node3D.new()
+		var m7 := MeshInstance3D.new(); var c7 := CylinderMesh.new(); c7.top_radius = 0.22; c7.bottom_radius = 0.24; c7.height = 1.35; m7.mesh = c7; m7.rotation.x = PI * 0.5; m7.position = Vector3(0.04, -0.02, 0.42); m7.material_override = _mk_gun_mat(Color(1.0, 0.86, 0.18), 1.5); n_hvy.add_child(m7)
+		n_hvy.visible = false
+		return n_hvy
 
-	return guns
+	return null
 
 func _sync_unit_gun(u: Dictionary) -> void:
 	var guns: Dictionary = u.get("guns", {})
 	var cur: String = String(u.get("weapon", "none"))
+	if cur != "none" and not guns.has(cur) and guns.has("_holder"):
+		var made: Node3D = _make_gun(cur)
+		if made != null:
+			(guns["_holder"] as Node3D).add_child(made)
+			guns[cur] = made
 	for k in guns.keys():
+		if String(k) == "_holder":
+			continue
 		var gn: Node3D = guns[k]
 		if gn != null and is_instance_valid(gn):
 			gn.visible = (String(k) == cur)
@@ -1009,6 +1226,24 @@ func _setup_camera() -> void:
 	add_child(_cam)
 	_cam.current = true
 
+func _bullet_asset(w_key: String) -> Dictionary:
+	if _bullet_assets.has(w_key):
+		return _bullet_assets[w_key]
+	var ws: Dictionary = WEAPON_STATS[w_key]
+	var sph := SphereMesh.new()
+	sph.radius = 0.36 if w_key == "bazooka" else (0.18 if w_key == "smg" or w_key == "shotgun" else 0.25)
+	sph.height = sph.radius * 2.0
+	sph.radial_segments = 8
+	sph.rings = 4
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = ws["col"]
+	mat.emission_enabled = true
+	mat.emission = ws["col"]
+	mat.emission_energy_multiplier = 2.2
+	var a: Dictionary = {"mesh": sph, "mat": mat}
+	_bullet_assets[w_key] = a
+	return a
+
 func _spawn_bullet(pos: Vector3, dir: Vector3, w_key: String, owner_sq: int, from_player: bool) -> void:
 	var ws: Dictionary = WEAPON_STATS[w_key]
 	var pellets: int = int(ws.get("pellets", 1))
@@ -1019,16 +1254,9 @@ func _spawn_bullet(pos: Vector3, dir: Vector3, w_key: String, owner_sq: int, fro
 			var ang: float = (float(pi) - float(pellets - 1) * 0.5) * 0.13
 			sdir = base_dir.rotated(Vector3.UP, ang)
 		var mi := MeshInstance3D.new()
-		var sph := SphereMesh.new()
-		sph.radius = 0.36 if w_key == "bazooka" else (0.18 if w_key == "smg" or w_key == "shotgun" else 0.25)
-		sph.height = sph.radius * 2.0
-		mi.mesh = sph
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = ws["col"]
-		mat.emission_enabled = true
-		mat.emission = ws["col"]
-		mat.emission_energy_multiplier = 2.2
-		mi.material_override = mat
+		var asset: Dictionary = _bullet_asset(w_key)
+		mi.mesh = asset["mesh"]
+		mi.material_override = asset["mat"]
 		mi.position = pos
 		add_child(mi)
 		_bullets.append({
@@ -1208,6 +1436,16 @@ func _process(delta: float) -> void:
 	var alive_count: int = 0
 	var alive_sq_map: Dictionary = {}
 	var radar_dots: Array = []
+
+	_rebuild_unit_grid()
+	_lod_t -= delta
+	if _lod_t <= 0.0:
+		_lod_t = 0.2
+		_update_lod()
+	_lgrid_t -= delta
+	if _lgrid_t <= 0.0:
+		_lgrid_t = 0.5
+		_rebuild_loot_grid()
 
 	for u in _units:
 		if not bool(u["alive"]):
@@ -1400,7 +1638,7 @@ func _process(delta: float) -> void:
 				u["last_pos"] = pos
 
 			# Soft separation agar antar unit tidak bertumpuk di titik sama
-			for other in _units:
+			for other in _units_near(pos):
 				if other == u or not bool(other["alive"]) or int(other["air"]) != AIR_LAND:
 					continue
 				var op3: Vector3 = other["pos"]
@@ -1440,7 +1678,7 @@ func _process(delta: float) -> void:
 		pos.y = _gh(pos.x, pos.z)
 
 		# Ambil loot senjata / airdrop langsung
-		for lt in _loots:
+		for lt in _loots_in_radius(pos, 3.0):
 			if not bool(lt["active"]) or bool(lt["falling"]):
 				continue
 			var lp: Vector3 = lt["pos"]
@@ -1545,7 +1783,7 @@ func _process(delta: float) -> void:
 						hit = true
 						break
 				if not hit:
-					for u in _units:
+					for u in _units_near(bpos):
 						if not bool(u["alive"]) or int(u["squad"]) == int(b["squad"]) or int(u["air"]) != AIR_LAND:
 							continue
 						if Vector2(bpos.x - (u["pos"] as Vector3).x, bpos.z - (u["pos"] as Vector3).z).length() < 1.30:
@@ -1844,13 +2082,21 @@ func _find_nearest_enemy(me: Dictionary, max_r: float) -> Dictionary:
 	var mp: Vector3 = me["pos"]
 	var best: Dictionary = {}
 	var best_d2: float = max_r * max_r
-	for u in _units:
-		if not bool(u["alive"]) or int(u["squad"]) == my_sq or int(u["air"]) != AIR_LAND:
-			continue
-		var d2: float = mp.distance_squared_to(u["pos"])
-		if d2 < best_d2:
-			best_d2 = d2
-			best = u
+	var rc: int = int(ceilf(max_r / UNIT_CELL))
+	var cx: int = int(floorf(mp.x / UNIT_CELL))
+	var cz: int = int(floorf(mp.z / UNIT_CELL))
+	for dz in range(-rc, rc + 1):
+		for dx in range(-rc, rc + 1):
+			var key := Vector2i(cx + dx, cz + dz)
+			if not _ugrid.has(key):
+				continue
+			for u in (_ugrid[key] as Array):
+				if not bool(u["alive"]) or int(u["squad"]) == my_sq or int(u["air"]) != AIR_LAND:
+					continue
+				var d2: float = mp.distance_squared_to(u["pos"])
+				if d2 < best_d2:
+					best_d2 = d2
+					best = u
 	return best
 
 func _find_nearest_any_unit(pos: Vector3, max_r: float) -> Dictionary:
@@ -1906,7 +2152,7 @@ func _find_nearest_cover(pos: Vector3, enemy: Dictionary) -> Vector3:
 func _find_nearest_loot(pos: Vector3, max_r: float, drops_only: bool = false, include_falling: bool = false, who: Dictionary = {}, want_ammo: bool = false) -> Vector3:
 	var best := Vector3.ZERO
 	var best_d2: float = max_r * max_r
-	for lt in _loots:
+	for lt in _loots_in_radius(pos, max_r):
 		if not bool(lt["active"]) or (not include_falling and bool(lt["falling"])):
 			continue
 		if drops_only and not bool(lt["is_drop"]):

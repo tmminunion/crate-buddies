@@ -243,6 +243,27 @@ func _draw_icon(kind: String, c: Vector2, s: float, w: Color = Color(1, 1, 1, 0.
 		draw_circle(c, s * 0.22, w)
 		draw_arc(c, s * 0.52, 0.0, TAU, 24, w, 3.0, true)
 		draw_arc(c, s * 0.92, 0.0, TAU, 32, Color(w.r, w.g, w.b, w.a * 0.7), 3.0, true)
+	elif kind == "oil":
+		# tetes oli + gelombang licin
+		draw_circle(c + Vector2(0, s * 0.22), s * 0.52, w)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -s * 0.85), c + Vector2(-s * 0.42, s * 0.05), c + Vector2(s * 0.42, s * 0.05)]), w)
+		draw_arc(c + Vector2(0, s * 0.78), s * 0.62, 0.15, PI - 0.15, 14, Color(w.r, w.g, w.b, w.a * 0.7), 2.5, true)
+	elif kind == "emp":
+		# petir di dalam lingkaran gelombang
+		draw_arc(c, s * 0.86, 0.0, TAU, 28, Color(w.r, w.g, w.b, w.a * 0.75), 3.0, true)
+		draw_polyline(PackedVector2Array([c + Vector2(s * 0.14, -s * 0.62), c + Vector2(-s * 0.24, s * 0.06), c + Vector2(s * 0.08, s * 0.06), c + Vector2(-s * 0.16, s * 0.62)]), w, 4.0)
+	elif kind == "mine":
+		# ranjau: bola berduri
+		draw_circle(c, s * 0.52, w)
+		for k in range(8):
+			var a: float = float(k) * TAU / 8.0
+			var d := Vector2(cos(a), sin(a))
+			draw_line(c + d * s * 0.52, c + d * s * 0.92, w, 3.0)
+	elif kind == "well":
+		# sumur gravitasi: lingkaran menyempit + titik pusat
+		draw_circle(c, s * 0.16, w)
+		draw_arc(c, s * 0.46, 0.0, TAU, 20, w, 3.0, true)
+		draw_arc(c, s * 0.80, 0.4, TAU - 0.4, 26, Color(w.r, w.g, w.b, w.a * 0.7), 3.0, true)
 	elif kind == "empty":
 		for i in range(6):
 			var a0: float = float(i) * TAU / 6.0
