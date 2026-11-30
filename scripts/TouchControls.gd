@@ -88,7 +88,7 @@ var _settings_open: bool = false
 var _mute_btn: Button
 var _bgm_btn: Button
 var _menu_btn: Button
-var _end_center: CenterContainer
+var _end_center: Control
 var _end_panel: PanelContainer
 var _end_title: Label
 var _setup_center: Control
@@ -339,60 +339,78 @@ func _build_hud() -> void:
 	_end_dim.visible = false
 	add_child(_end_dim)
 
-	_end_center = CenterContainer.new()
+	_end_center = Control.new()
 	_end_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_end_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_end_center.visible = false
 	add_child(_end_center)
 
+	# Header judul kemenangan melayang bersih di atas (tengah layar 100% bebas untuk pose & SS!)
 	_end_panel = PanelContainer.new()
-	_end_panel.custom_minimum_size = Vector2(560, 0)
-	_end_panel.add_theme_stylebox_override("panel", _glass_style(COL_GOLD))
+	_end_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_end_panel.offset_left = -330
+	_end_panel.offset_right = 330
+	_end_panel.offset_top = 18
+	_end_panel.offset_bottom = 114
+	_end_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var clear_sb := StyleBoxFlat.new()
+	clear_sb.bg_color = Color(0.03, 0.06, 0.12, 0.42)
+	clear_sb.set_corner_radius_all(20)
+	clear_sb.border_color = Color(1.0, 0.82, 0.22, 0.72)
+	clear_sb.set_border_width_all(2)
+	clear_sb.content_margin_left = 20; clear_sb.content_margin_right = 20
+	clear_sb.content_margin_top = 8; clear_sb.content_margin_bottom = 10
+	_end_panel.add_theme_stylebox_override("panel", clear_sb)
 	_end_center.add_child(_end_panel)
 
 	var vbox := VBoxContainer.new()
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	vbox.add_theme_constant_override("separation", 10)
+	vbox.add_theme_constant_override("separation", 2)
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_end_panel.add_child(vbox)
 
 	_end_kicker = Label.new()
 	_end_kicker.text = "Pertandingan selesai"
 	_end_kicker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_kicker.add_theme_font_size_override("font_size", 16)
-	_end_kicker.add_theme_color_override("font_color", COL_MUTED)
+	_end_kicker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_kicker.add_theme_font_size_override("font_size", 14)
+	_end_kicker.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0, 0.92))
 	vbox.add_child(_end_kicker)
 
 	_end_title = Label.new()
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_end_title.add_theme_font_size_override("font_size", 40)
+	_end_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_title.add_theme_font_size_override("font_size", 36)
 	_end_title.add_theme_color_override("font_color", COL_GOLD)
-	_end_title.add_theme_color_override("font_outline_color", Color(0.05, 0.07, 0.13))
+	_end_title.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.12))
 	_end_title.add_theme_constant_override("outline_size", 10)
 	vbox.add_child(_end_title)
 
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 8)
-	vbox.add_child(gap)
-
+	# Tombol aksi rapi di pojok kanan bawah agar layar pose kemenangan bersih untuk screenshot
 	var end_btns := HBoxContainer.new()
-	end_btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	end_btns.add_theme_constant_override("separation", 14)
-	vbox.add_child(end_btns)
+	end_btns.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	end_btns.offset_left = -560
+	end_btns.offset_right = -22
+	end_btns.offset_top = -76
+	end_btns.offset_bottom = -20
+	end_btns.alignment = BoxContainer.ALIGNMENT_END
+	end_btns.add_theme_constant_override("separation", 10)
+	_end_center.add_child(end_btns)
 
-	_spectate_btn = _make_action_btn("Tonton Game", Color(0.08, 0.64, 0.84), 20)
-	_spectate_btn.custom_minimum_size = Vector2(195, 58)
+	_spectate_btn = _make_action_btn("Tonton", Color(0.08, 0.64, 0.84), 17)
+	_spectate_btn.custom_minimum_size = Vector2(126, 52)
 	_spectate_btn.visible = false
 	_spectate_btn.pressed.connect(func(): spectate_pressed.emit())
 	end_btns.add_child(_spectate_btn)
 
-	var restart_btn := _make_action_btn("Main lagi", COL_GREEN, 20)
+	var restart_btn := _make_action_btn("Main lagi", COL_GREEN, 18)
 	_restart_btn = restart_btn
-	restart_btn.custom_minimum_size = Vector2(175, 58)
+	restart_btn.custom_minimum_size = Vector2(148, 52)
 	restart_btn.pressed.connect(func(): _run_with_loading("Menyiapkan ronde baru", func(): restart_pressed.emit()))
 	end_btns.add_child(restart_btn)
 
-	var back_menu_btn := _make_action_btn("Kembali ke lobi", Color(0.24, 0.44, 0.92), 19)
-	back_menu_btn.custom_minimum_size = Vector2(205, 58)
+	var back_menu_btn := _make_action_btn("Lobi", Color(0.24, 0.44, 0.92), 18)
+	back_menu_btn.custom_minimum_size = Vector2(126, 52)
 	back_menu_btn.pressed.connect(func(): menu_requested.emit())
 	end_btns.add_child(back_menu_btn)
 
@@ -1271,7 +1289,7 @@ func _draw_order_badge(pos: Vector2, label_txt: String, accent: Color) -> void:
 	draw_string(font, Vector2(pos.x - tsz.x * 0.5, pos.y + tsz.y * 0.26), label_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 1, 1))
 
 func _draw() -> void:
-	if _menu_open:
+	if _menu_open or (_end_center != null and _end_center.visible):
 		return
 
 	if not _spectating:
@@ -1390,10 +1408,24 @@ func show_match_result(title: String, can_spectate: bool = false, subtitle: Stri
 	var lost := title.contains("KALAH") or can_spectate
 	var accent := COL_RED if lost else COL_GOLD
 	_end_title.add_theme_color_override("font_color", accent)
-	_end_panel.add_theme_stylebox_override("panel", _glass_style(accent))
+	var esb := StyleBoxFlat.new()
+	esb.bg_color = Color(0.03, 0.06, 0.12, 0.42)
+	esb.set_corner_radius_all(20)
+	esb.border_color = Color(accent.r, accent.g, accent.b, 0.78)
+	esb.set_border_width_all(2)
+	esb.content_margin_left = 20; esb.content_margin_right = 20
+	esb.content_margin_top = 8; esb.content_margin_bottom = 10
+	_end_panel.add_theme_stylebox_override("panel", esb)
 	if _spectate_btn != null:
 		_spectate_btn.visible = can_spectate
-	_end_dim.visible = true
+	# Bersihkan seluruh HUD pertandingan agar pose kemenangan 3D terang & bersih untuk screenshot!
+	_team_grid.visible = false
+	if _squad_box != null:
+		_squad_box.visible = false
+	_weapon_label.visible = false
+	_settings_btn.visible = false
+	_banner_label.visible = false
+	_end_dim.visible = false
 	_end_center.visible = true
 	_pop_in(_end_panel)
 	queue_redraw()

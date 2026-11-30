@@ -2109,5 +2109,10 @@ func _finish_match(title: String, player_won: bool) -> void:
 	if _sfx != null and _sfx.has_method("set_bgm_active"):
 		_sfx.set_bgm_active(false)
 	play_sfx("victory" if player_won else "defeat", 1.0)
+	for ctrl in [_bomb_ctrl, _flags_ctrl, _kill_ctrl, _fortress_ctrl, _extra_ctrl]:
+		if ctrl != null and is_instance_valid(ctrl):
+			for ch in ctrl.get_children():
+				if ch is CanvasLayer:
+					(ch as CanvasLayer).visible = false
 	if _hud != null:
 		_hud.show_match_result(title, false)
