@@ -318,9 +318,9 @@ func _on_packet(pkt: Dictionary) -> void:
 					if nid == _my_nid:
 						# Unit milikku: Host menentukan mati/hidup. Mati di Host -> matikan lokal; hidup lagi -> bangkitkan.
 						if not alive:
-							_awaiting_death_ack = false
 							if valid:
-								u.take_damage(99999.0)
+								u.take_damage(99999.0)   # memicu on_unit_died (menyalakan flag tunggu) -> reset sesudahnya
+							_awaiting_death_ack = false
 						elif not valid and not _awaiting_death_ack:
 							_guest_spawn_unit(nid, ux, uz, true)
 						continue
