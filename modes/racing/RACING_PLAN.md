@@ -1,7 +1,7 @@
 # RACING_PLAN — Car Racing Futuristik, Panjang & Variatif
 
 > Dokumen serah-terima untuk AI/dev lain. Kerjakan **satu fitur → tes → commit → push → centang di sini & di `TODO.md` (Phase 11)**, lalu lanjut fitur berikutnya.
-> Terakhir diperbarui: 2026-11-29. Status awal: semua fitur di bawah **belum dikerjakan** (kecuali yang bertanda [x]).
+> Terakhir diperbarui: 2026-11-30. Status: F1, F3, F4 selesai (dites Godot cloud headless saja); polesan visual/HUD/kart/scenery sudah ada (belum dites di HP, Godot tak ada di Termux). **Kerjakan langkah di bagian 4 BERURUTAN, mulai dari yang pertama belum dicentang.** Jika token habis, AI berikutnya lanjut dari langkah itu.
 
 ## 0. Tujuan (permintaan Baim)
 1. Trek **lebih panjang & variatif** (naik-turun, hairpin, chicane) untuk semua map.
@@ -15,10 +15,10 @@
 | File | Peran | Catatan penting |
 |---|---|---|
 | `modes/racing/tracks/<map>.json` | Data trek: `name, ground, road, curb_a, curb_b, prop_a, prop_b, pts:[[x,z],...]` | 4 map: `island, canyon, factory, arctic`. Titik kontrol **2D** (x,z). Fallback ke `TRACK_THEMES` di `RaceTrack.gd` |
-| `RaceTrack.gd` | Bangun spline tertutup (Catmull-Rom + 4x smoothing), jalan (SurfaceTool), ground, start arch, boost pad, item box, scenery | `SAMPLES = 220` **konstan**; `ROAD_HALF_WIDTH = 8.4`, `OFFROAD_LIMIT = 10.1` **konstan**; `pt.y = 0.0` dipaksa di `_sample_closed_spline`; ground = `PlaneMesh 680x680` di y=-0.06; `project_position()` cari segmen terdekat (2D, jendela ±22 dari `hint_seg`) |
-| `KartRacer.gd` (802 baris) | Fisika arcade + visual kart + drift/boost + AI | `global_position.y = 0.14 + hop_y` (**datar**); konstanta `MAX_SPEED 34, ACCEL 28, TURN_RATE 1.78`; batas off-road via `track.OFFROAD_LIMIT` |
-| `RaceMode.gd` | Game loop, kamera, HUD, item (`turbo, missile, triple_missile, shield, bomb, shockwave`), podium | `ITEM_LABELS/ITEM_COLORS`; `use_racer_item()` |
-| `TrackScenery.gd` | Dekor MultiMesh (tribun, bendera, lampu, papan, awan, blimp, dekor per tema) | Terima `points/tangents/rights` — harus ikut diubah bila trek jadi 3D |
+| `RaceTrack.gd` | Bangun spline tertutup (Catmull-Rom + 4x smoothing), jalan (SurfaceTool), ground, start arch, boost pad, item box, scenery | `SAMPLES` kini **variabel adaptif** (`MIN_SAMPLES` 220, ±2.5 m/sampel); ada `heights[]`, `widths[]`, `section_kind[]`, `offroad_limit(seg)`; `project_position()` mengembalikan juga tinggi & kemiringan dan menolak segmen beda lantai >3.5 m. Jembatan (F3) & terowongan (F4) sudah dibangun dari `sections`, tetapi **belum ada di trek asli** (hanya `tracks/examples/hill_loop.json`, tak bisa dipilih di lobi) |
+| `KartRacer.gd` (802 baris) | Fisika arcade + visual kart + drift/boost + AI | kart mengikuti kemiringan jalan (`_follow_ground`, `_slope_now`); bodi di `_build_kart_visual` + efek (`_make_fx/_update_fx`); konstanta `MAX_SPEED 34, ACCEL 28, TURN_RATE 1.78`; batas off-road via `track.OFFROAD_LIMIT` |
+| `RaceMode.gd` | Game loop, kamera, HUD (kelas dalam `RaceHud`, `GlassBack`), item (`turbo, missile, triple_missile, shield, bomb, shockwave`), podium | `ITEM_LABELS/ITEM_COLORS`; `use_racer_item()` |
+| `TrackScenery.gd` | Dekor MultiMesh (tribun, bendera, lampu, papan, awan, blimp, dekor per tema) | **Belum sadar 3D**: `HALF_W = 8.4` tetap, posisi y=0, tribun start pakai `pts[0]` + offset sampel tetap. Langkah S0 memperbaikinya |
 | `RacingLobby.gd` | Lobi: pilih map, lap, kesulitan, warna | Tambah pemilih **mode (GP / Street Runner)** & **kelas mobil** di sini |
 | `scripts/ModeRegistry.gd` | Registrasi mode (`lobby_script`, `game_script`) | Street Runner bisa jadi entri baru atau sub-mode racing |
 | `modes/README.md` | **Kontrak** lobi/mode (sinyal `exit_requested`, `restart_requested`, `start_mode(cfg)`) | Jangan melanggar; jangan sentuh `Main.gd` kecuali terpaksa |
@@ -91,19 +91,37 @@ Aturan kerja bersama: tab (bukan spasi) di GDScript; Godot 4.3 GL Compatibility 
 ### F9 — Poles
 - Pass performa (draw call, MultiMesh, batas partikel), AI di jalan 3D (kecepatan di tanjakan/jembatan), tes semua 4 map × GP/Street Runner, update `README.md`/`PLAN.md`/`TODO.md`.
 
-## 4. Checklist progres (ubah `[ ]` → `[x]` + catatan saat selesai)
+## 4. Checklist progres — KERJAKAN BERURUTAN (satu langkah = satu commit = satu push)
+Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah selesai. Sinkronkan dengan `TODO.md` Phase 11.
+
+### Sudah selesai
 - [x] F1 Fondasi trek 3D (format v2, SAMPLES adaptif, tinggi/lebar per sampel, kart ikut kemiringan)
-  - Dites di Godot (cloud, headless) saja, belum di HP: contoh `tracks/examples/hill_loop.json` (345 sampel, tinggi 0..12 m), island tetap 220 sampel & datar. Section `bridge`/`tunnel` baru berupa data; visual di F3/F4.
-- [ ] F2 Trek panjang & variatif (4 trek redesign + `tools/validate_tracks.py`)
-- [x] F3 Jembatan (+ overpass)
-  - Dites di Godot cloud (headless): dek + pagar + pilar + lampu + air animasi (warna per map: island/canyon/factory/arctic) dibangun dari section `bridge`; `project_position` kini menolak segmen beda lantai >3.5 m (overpass). Sisi jurang/pagar fisik belum ada (kart dibatasi `offroad_limit`). Belum dites di HP.
-- [x] F4 Terowongan (+ pencahayaan & kamera)
-  - Dites di Godot cloud (headless): cangkang setengah-elips, strip lampu langit-langit, aksen neon, portal bercahaya; saat pemain di dalam, matahari/ambient meredup (x0.22) + OmniLight di atas kart, kamera turun (4.9 -> 3.3 m). Cahaya dikembalikan saat keluar mode (`_exit_tree`). Belum dites di HP; strip neon dinding masih tipis (bisa ditebalkan di F9).
-- [ ] F5 Futuristik + dinamis semua map (neon, gerbang holo, ramp, siklus waktu/cuaca/hazard)
-- [ ] F6 Mode Street Runner
-- [ ] F7 Senjata baru + VFX
-- [ ] F8 Mobil variatif (kelas + bodi + lobi)
-- [ ] F9 Poles, performa, dokumentasi
+  - Dites di Godot (cloud, headless) saja: `tracks/examples/hill_loop.json` (345 sampel, tinggi 0..12 m); island tetap 220 sampel & datar.
+- [x] F3 Jembatan (+ overpass): dek, pagar, pilar, lampu, air animasi per map; `project_position` menolak segmen beda lantai >3.5 m. Sisi jurang/pagar fisik belum ada. Belum dites di HP.
+- [x] F4 Terowongan: cangkang, lampu, portal, redup + OmniLight, kamera turun. Dikembalikan di `_exit_tree`. Strip neon dinding masih tipis. Belum dites di HP.
+- [x] Polesan visual (belum dites di HP): `TrackScenery.gd` (bukit, awan, blimp, tribun, bendera, lampu, papan sponsor, dekor per tema, partikel), kart baru + efek, HUD speedometer + tombol kaca 3D tanpa teks, ikon item dinamis, toast perintah AI.
+
+### Antrean (urutan wajib)
+- [ ] **S0 — TrackScenery sadar 3D** (kecil, paling dulu)
+  - Pakai `track.heights[i]` / `widths[i]` untuk posisi y dan jarak samping semua dekor (ganti `HALF_W` tetap dengan `widths[i]`); lewati dekor di sampel `section_kind` bridge/tunnel (jangan tembus dek/atap).
+  - Tribun/gerbang start: skala offset sampel dengan `SAMPLES` adaptif (jangan angka tetap), posisi y = `heights[0]`.
+  - Uji: `tracks/examples/hill_loop.json` + 4 map lama tampil sama; tak ada dekor melayang/terbenam.
+- [ ] **S1 — F2a: `tools/validate_tracks.py`** (Python murni, tanpa Godot): cek titik terlalu rapat, radius tikungan >= lebar jalan, trek tertutup, tidak berpotongan di tinggi sama (kecuali overpass), panjang 1,8–3 km. Jalankan pada semua `tracks/*.json`.
+- [ ] **S2 — F2b: desain ulang `island`** (1,8–3 km, hairpin, chicane, naik-turun, >=1 jembatan & >=1 terowongan di `sections`). Lolos validator; dites lewat lobi.
+- [ ] **S3 — F2c: `canyon`** (aturan sama; fokus tanjakan & jurang).
+- [ ] **S4 — F2d: `factory`** (aturan sama; fokus terowongan/overpass).
+- [ ] **S5 — F2e: `arctic`** (aturan sama; fokus bukit & jembatan es). Lalu perbarui thumbnail lobi bila perlu.
+- [ ] **S6 — F5a: neon** — tepi jalan emisif, garis tengah berdenyut, gerbang holografik checkpoint.
+- [ ] **S7 — F5b: ramp/jump** nyata (section `ramp`/`jump` saat ini hanya nama; tambah mesh + fisika `hop_vy`), strip boost magnet.
+- [ ] **S8 — F5c: dinamis per map** (siklus waktu island, badai debu canyon, conveyor/pres factory, aurora/es arctic) + opsi "Efek: Tinggi/Rendah".
+- [ ] **S9 — F7: senjata baru + VFX** (homing missile, EMP, oil slick, ranjau magnet, laser, gravity well, time slow; roulette item; peringatan dikunci; `_roll_item(rank)`). Pecah 2–3 senjata per commit bila besar.
+- [ ] **S10 — F8: mobil variatif** (6 kelas pengali statistik, bodi per kelas, kartu pilih + bar statistik di `RacingLobby.gd`, AI kelas acak).
+- [ ] **S11 — F6: mode Street Runner** (`StreetRunMode.gd`, chunk ±60 m di-stream, 3 jalur, lalu lintas, rintangan, koin/nitro, nyawa, skor + rekor `user://street_run.json`, pilihan GP/STREET RUNNER di lobi). Bergantung S10.
+- [ ] **S12 — F9: poles** — performa HP (draw call, MultiMesh, partikel), AI di jalan 3D (kecepatan tanjakan), tes 4 map × 2 mode, perbarui `README.md`/`PLAN.md`/`TODO.md`.
+
+### Utang di luar racing (kecil, boleh disisipkan)
+- [ ] Joystick TDM defleksi rendah (`Unit.gd`: naikkan lantai 0.12 -> ~0.21 atau turunkan ambang `moving`).
+- [ ] Kecepatan `NeutralNpc` ×~0.71.
 
 ## 5. Risiko yang sudah diketahui
 - Mengubah `SAMPLES` dari const → variabel memengaruhi **semua** pemakai; cari dengan `grep -rn "SAMPLES" modes/racing`.

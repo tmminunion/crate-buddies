@@ -113,16 +113,23 @@
 - [ ] Model 3D pesawat & parasut dari Blender (saat ini bentuk dasar sederhana)
 - [ ] Opsional: per-arena mood pencahayaan (golden hour / sunset / malam)
 
-## Phase 11: Car Racing Futuristik, Panjang & Variatif (RENCANA — belum dikerjakan)
-Detail desain, file terkait, kriteria selesai & alur kerja: **`modes/racing/RACING_PLAN.md`**. Aturan: satu fitur = satu commit = satu push, lalu centang di sini & di plan.
-- [x] F1 Fondasi trek 3D: JSON v2 (`pts` [x,z,y,w] + `sections`), `SAMPLES` adaptif, tinggi/lebar per sampel, kart mengikuti kemiringan (`RaceTrack.gd`, `KartRacer.gd`)
-- [ ] F2 Trek lebih panjang (1,8–3 km) & variatif untuk 4 map (+ `tools/validate_tracks.py`)
-- [x] F3 Jembatan (dek, pagar, pilar, air/jurang di bawah) + overpass
-- [x] F4 Terowongan (cangkang, lampu, portal, pencahayaan redup, kamera aman)
-- [ ] F5 Futuristik (neon, gerbang holografik, ramp) + trek dinamis tiap map (siang-senja-malam, badai debu, conveyor/pres, aurora/es)
-- [ ] F6 Mode **Street Runner** (`StreetRunMode.gd`, jalan tak berujung per-chunk, lalu lintas, nitro, skor & rekor lokal)
-- [ ] F7 Senjata baru + VFX (homing missile, EMP, oil slick, ranjau magnet, laser, gravity well, time slow; roulette & peringatan kunci)
-- [ ] F8 Mobil variatif (6 kelas: Speedster/Drifter/Heavy/Hover/Buggy/Muscle, bodi berbeda, kartu pilih di lobi)
-- [ ] F9 Poles: performa HP, AI di jalan 3D, tes 4 map × 2 mode, update dokumentasi
-
-- [x] HUD racing: speedometer bulat di atas (jarum, tick, warna sesuai kecepatan, glow turbo) + panel POS/LAP/WAKTU kaca transparan + 3 segmen muatan drift; tombol kontrol tanpa teks, transparan bergaya 3D (`UnifiedTouchPad` style `glass3d`), ikon item dinamis (belum diuji di Godot/HP)
+## Phase 11: Car Racing Futuristik, Panjang & Variatif (SEDANG BERJALAN)
+Detail desain, kriteria & alur kerja: **`modes/racing/RACING_PLAN.md`** (bagian 4 = antrean resmi). Aturan: kerjakan **berurutan**, satu langkah = satu commit = satu push, lalu centang di sini & di plan. AI baru: mulai dari item `[ ]` paling atas.
+- [x] F1 Fondasi trek 3D (JSON v2, SAMPLES adaptif) — dites Godot cloud
+- [x] F3 Jembatan + overpass — dites Godot cloud
+- [x] F4 Terowongan + pencahayaan + kamera — dites Godot cloud
+- [x] Polesan: scenery, kart baru + efek, HUD speedometer + tombol kaca 3D tanpa teks, toast perintah AI (belum dites di HP)
+- [ ] S0 TrackScenery sadar 3D (heights/widths, lewati bridge/tunnel, tribun start adaptif)
+- [ ] S1 `tools/validate_tracks.py`
+- [ ] S2 Redesain trek `island` (panjang, jembatan+terowongan di sections)
+- [ ] S3 Redesain `canyon`
+- [ ] S4 Redesain `factory`
+- [ ] S5 Redesain `arctic` (+ thumbnail lobi)
+- [ ] S6 Neon: tepi emisif, garis tengah berdenyut, gerbang holo
+- [ ] S7 Ramp/jump nyata + strip boost magnet
+- [ ] S8 Dinamis per map (waktu, badai debu, conveyor/pres, aurora/es) + opsi efek
+- [ ] S9 Senjata baru + VFX (F7)
+- [ ] S10 Mobil variatif 6 kelas + pilih di lobi (F8)
+- [ ] S11 Mode Street Runner (F6)
+- [ ] S12 Poles & performa & dokumentasi (F9)
+- [ ] (kecil) Joystick TDM defleksi rendah (`Unit.gd`) & kecepatan `NeutralNpc` ×~0.71
