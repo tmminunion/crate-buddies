@@ -2,6 +2,7 @@ extends VBoxContainer
 # Lobi terisolasi untuk mode BATTLE ROYALE (32 / 16 Pemain · Zona Acak · Full-Screen).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 
@@ -29,7 +30,7 @@ var _br_opts: Dictionary = {"zone": "normal", "loot": "normal", "players": "32",
 var _br_preview: ZonePreview
 var _br_preview_note: Label
 var _br_swatches: Dictionary = {}
-var _map_carousel: UiTheme.MapCarousel = null
+var _map_carousel: SubWidgets.MapCarousel = null
 var _br_btns: Dictionary = {}
 
 
@@ -159,7 +160,7 @@ func _build_ui() -> void:
 	_br_preview_note = UiTheme.label("", 12, UiTheme.COL_MUTED)
 	lv.add_child(_br_preview_note)
 
-	_map_carousel = UiTheme.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())

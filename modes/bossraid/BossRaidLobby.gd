@@ -2,6 +2,7 @@ extends VBoxContainer
 # Lobi futuristik BOSS RAID (4v1 Mega Titan — 3 Fase).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 
@@ -11,8 +12,8 @@ signal start_mode_requested(mode_id: String, options: Dictionary)
 
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
 var _team_title: Label = null
-var _squad_stage: UiTheme.SquadStage = null
-var _map_carousel: UiTheme.MapCarousel = null
+var _squad_stage: SubWidgets.SquadStage = null
+var _map_carousel: SubWidgets.MapCarousel = null
 var _diff_btns: Dictionary = {}
 
 func _ready() -> void:
@@ -69,7 +70,7 @@ func _build_ui() -> void:
 	top_bar.add_child(_team_title)
 	top_bar.add_child(UiTheme.pill("VS MEGA TITAN", Color(0.88, 0.18, 0.28), Color(1, 1, 1)))
 
-	_squad_stage = UiTheme.SquadStage.new()
+	_squad_stage = SubWidgets.SquadStage.new()
 	_squad_stage.color_selected.connect(func(idx: int):
 		_state["pc"] = idx
 		_state["ec"] = TeamColors.enemy_for(idx)
@@ -95,7 +96,7 @@ func _build_ui() -> void:
 	rcol.add_child(arena_hdr)
 	arena_hdr.add_child(UiTheme.label("PILIH ARENA PERTEMPURAN", 18, UiTheme.COL_GOLD, 6))
 
-	_map_carousel = UiTheme.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())

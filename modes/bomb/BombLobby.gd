@@ -1,9 +1,10 @@
 extends VBoxContainer
 # Lobi futuristik BOMB MODE (4v4v4v4 — 4 Markas, 10s Fuse).
-# Memakai logo esports (`assets/sub/logo_bomb.png`), panggung skuad (`UiTheme.SquadStage`),
-# dan pemilih arena geser (`UiTheme.MapCarousel`).
+# Memakai logo esports (`assets/sub/logo_bomb.png`), panggung skuad (`SubWidgets.SquadStage`),
+# dan pemilih arena geser (`SubWidgets.MapCarousel`).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 
@@ -14,8 +15,8 @@ signal start_mode_requested(mode_id: String, options: Dictionary)
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
 var _fuse_sec: int = 10
 var _team_title: Label = null
-var _squad_stage: UiTheme.SquadStage = null
-var _map_carousel: UiTheme.MapCarousel = null
+var _squad_stage: SubWidgets.SquadStage = null
+var _map_carousel: SubWidgets.MapCarousel = null
 var _fuse_btns: Dictionary = {}
 var _diff_btns: Dictionary = {}
 
@@ -73,7 +74,7 @@ func _build_ui() -> void:
 	top_bar.add_child(_team_title)
 	top_bar.add_child(UiTheme.pill("TANAM & JINAKKAN BOM", Color(0.92, 0.36, 0.14), Color(1, 1, 1)))
 
-	_squad_stage = UiTheme.SquadStage.new()
+	_squad_stage = SubWidgets.SquadStage.new()
 	_squad_stage.color_selected.connect(func(idx: int):
 		_state["pc"] = idx
 		_state["ec"] = TeamColors.enemy_for(idx)
@@ -99,7 +100,7 @@ func _build_ui() -> void:
 	rcol.add_child(arena_hdr)
 	arena_hdr.add_child(UiTheme.label("PILIH ARENA PERTEMPURAN", 17, UiTheme.COL_GOLD, 6))
 
-	_map_carousel = UiTheme.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())

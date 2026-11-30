@@ -2,6 +2,7 @@ extends VBoxContainer
 # Lobi terisolasi untuk mode SURVIVAL WAVE (Co-op Defense + Sistem Rank Permanen · Full-Screen).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 
@@ -16,7 +17,7 @@ var _avatar: UiTheme.BuddyPortrait
 var _rank_pill: Label
 var _record_lbl: Label
 var _swatches: Dictionary = {}
-var _map_carousel: UiTheme.MapCarousel = null
+var _map_carousel: SubWidgets.MapCarousel = null
 var _diff_btns: Dictionary = {}
 
 static func rank_for_wave(w: int) -> Dictionary:
@@ -138,7 +139,7 @@ func _build_ui() -> void:
 	right.add_child(rcol)
 
 	rcol.add_child(UiTheme.label("PILIH ARENA BERTAHAN", 18, UiTheme.COL_GOLD, 6))
-	_map_carousel = UiTheme.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())

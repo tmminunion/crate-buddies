@@ -2,6 +2,7 @@ extends VBoxContainer
 # Lobi terisolasi untuk mode CUP RACING (CTR Arcade · 6 Pembalap · Full-Screen).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 
@@ -23,7 +24,7 @@ var _trk_btns: Dictionary = {}
 var _trk_map_built: String = ""
 var _race_avatar: UiTheme.BuddyPortrait
 var _race_swatches: Dictionary = {}
-var _map_carousel: UiTheme.MapCarousel = null
+var _map_carousel: SubWidgets.MapCarousel = null
 var _race_lap_btns: Dictionary = {}
 var _race_diff_btns: Dictionary = {}
 
@@ -133,7 +134,7 @@ func _build_ui() -> void:
 	right.add_child(rcol)
 
 	rcol.add_child(UiTheme.label("PILIH SIRKUIT BALAP", 18, UiTheme.COL_GOLD, 6))
-	_map_carousel = UiTheme.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())

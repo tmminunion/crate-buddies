@@ -2,6 +2,7 @@ extends VBoxContainer
 # ZombieLobby.gd — Sub-lobi premium untuk mode ZOMBIE INFECTION (15 Survivor vs 1 Alpha Zombie).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 
@@ -19,7 +20,7 @@ var _slots: Array = [
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
 var _duration_sec: int = 120
 var _slot_avatars: Array = []
-var _map_carousel: UiTheme.MapCarousel = null
+var _map_carousel: SubWidgets.MapCarousel = null
 var _diff_btns: Dictionary = {}
 var _dur_btns: Dictionary = {}
 
@@ -70,7 +71,7 @@ func _build_config_col() -> Control:
 	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rcol.add_child(UiTheme.label("PILIH ARENA KARANTINA", 18, Color(0.45, 1.0, 0.50), 6))
 
-	_map_carousel = UiTheme.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())

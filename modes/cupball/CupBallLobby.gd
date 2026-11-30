@@ -2,6 +2,7 @@ extends VBoxContainer
 # Lobi terisolasi untuk mode CUP BALL 5v5 (Futsal Stadion + Turnamen 3 Babak · Full-Screen).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
@@ -15,7 +16,7 @@ var _format: String = "cup"       # "quick" (1 match) | "cup" (Turnamen 3 Babak)
 var _avatar: UiTheme.BuddyPortrait
 var _trophy_lbl: Label
 var _swatches: Dictionary = {}
-var _map_carousel: UiTheme.MapCarousel = null
+var _map_carousel: SubWidgets.MapCarousel = null
 var _fmt_btns: Dictionary = {}
 var _diff_btns: Dictionary = {}
 
@@ -126,7 +127,7 @@ func _build_ui() -> void:
 	right.add_child(rcol)
 
 	rcol.add_child(UiTheme.label("PILIH STADION FUTSAL", 18, UiTheme.COL_GOLD, 6))
-	_map_carousel = UiTheme.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())

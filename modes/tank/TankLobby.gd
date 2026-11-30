@@ -3,6 +3,7 @@ extends VBoxContainer
 # Menampilkan ilustrasi Mini Tank dinamis yang warnanya mengikuti warna divisi pilihan pemain.
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 
@@ -79,7 +80,7 @@ var _sub_rule: String = "duel20"   # "duel20" | "duel30" | "siege"
 var _slot_avatars: Array = []
 var _team_title: Label = null
 var _swatches: Dictionary = {}
-var _map_carousel: UiTheme.MapCarousel = null
+var _map_carousel: SubWidgets.MapCarousel = null
 var _diff_btns: Dictionary = {}
 var _rule_btns: Dictionary = {}
 
@@ -130,7 +131,7 @@ func _build_config_col() -> Control:
 	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rcol.add_child(UiTheme.label("PILIH MEDAN PERANG TANK", 18, UiTheme.COL_GOLD, 6))
 
-	_map_carousel = UiTheme.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())
