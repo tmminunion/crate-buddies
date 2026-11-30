@@ -536,13 +536,15 @@ func _animate_limbs(moving: bool, delta: float) -> void:
 		if _arm_r != null:
 			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, arm_swing, 10.0 * delta)
 
-func apply_remote_state(pos: Vector3, yaw: float, hp_val: float, alive: bool = true) -> void:
+func apply_remote_state(pos: Vector3, yaw: float, hp_val: float, alive: bool = true, w_kind: String = "") -> void:
 	_remote_target_pos = pos
 	_remote_target_yaw = yaw
 	_has_remote_pose = true
 	visible = alive
 	if alive:
 		hp = clampf(hp_val, 1.0, max_hp)
+	if w_kind != "" and w_kind != weapon:
+		equip_weapon(w_kind)
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -577,9 +579,15 @@ func _physics_process(delta: float) -> void:
 		_knockback = Vector3.ZERO
 
 	if is_remote_player:
+		var moving_r: bool = false
 		if _has_remote_pose:
+			var prev_p: Vector3 = global_position
 			global_position = global_position.lerp(_remote_target_pos, minf(1.0, 14.0 * delta))
 			rotation.y = lerp_angle(rotation.y, _remote_target_yaw, minf(1.0, 16.0 * delta))
+			var step_v: Vector3 = (global_position - prev_p) / maxf(delta, 0.001)
+			_vel_smooth = Vector3(step_v.x, 0.0, step_v.z)
+			moving_r = _vel_smooth.length() > 0.6
+		_animate_limbs(moving_r, delta)
 		return
 
 	var move_dir := Vector3.ZERO

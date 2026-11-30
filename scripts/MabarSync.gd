@@ -1,0 +1,221 @@
+extends Node
+# MabarSync.gd — Modul sinkronisasi Online Mabar terisolasi untuk Main.gd (Host-Authoritative).
+# Seluruh jalur OFFLINE tidak tersentuh: saat MabarNet.is_online() == false, modul ini pasif 100%.
+# Menyinkronkan: 16 Unit + Respawn + Senjata + Tembakan + Base HP/Pad + Kotak Jatuh/Airdrop + NPC Netral.
+
+var _main: Node = null
+var _mabar_peers: Dictionary = {}   # peer_id -> Unit
+var _net_units: Dictionary = {}     # net_id (team*10+slot) -> Unit
+var _sync_acc: float = 0.0
+var _world_acc: float = 0.0
+
+func setup(main_node: Node) -> void:
+	_main = main_node
+	if not MabarNet.packet_received.is_connected(_on_packet):
+		MabarNet.packet_received.connect(_on_packet)
+	if not MabarNet.roster_updated.is_connected(_on_roster_live):
+		MabarNet.roster_updated.connect(_on_roster_live)
+
+func reset() -> void:
+	_mabar_peers.clear()
+	_net_units.clear()
+	_sync_acc = 0.0
+	_world_acc = 0.0
+
+func is_active() -> bool:
+	return _main != null and _main.match_started and MabarNet.is_online()
+
+func is_guest() -> bool:
+	return MabarNet.is_online() and (not MabarNet.is_host or MabarNet.is_spectator)
+
+func get_local_slot(squad_size: int) -> int:
+	if not MabarNet.is_online():
+		return 0
+	if MabarNet.is_spectator:
+		return -1
+	return clampi(MabarNet.peer_id - 1, 0, squad_size - 1)
+
+func get_remote_slots(squad_size: int) -> Dictionary:
+	var out: Dictionary = {}
+	if not MabarNet.is_online():
+		return out
+	for p in MabarNet.peers:
+		if p is Dictionary:
+			var pid: int = int(p.get("peerId", 0))
+			if pid > 0 and pid != MabarNet.peer_id:
+				out[clampi(pid - 1, 0, squad_size - 1)] = pid
+	return out
+
+func register_unit(u: Node3D, team_id: int, slot: int, is_local_player: bool, remote_slots: Dictionary) -> void:
+	var nid: int = team_id * 10 + slot
+	u.net_id = nid
+	_net_units[nid] = u
+	if not MabarNet.is_online():
+		return
+	if is_local_player:
+		return
+	if team_id == 0 and remote_slots.has(slot):
+		var rpid: int = int(remote_slots[slot])
+		u.is_remote_player = true
+		u.remote_peer_id = rpid
+		_mabar_peers[rpid] = u
+	elif is_guest():
+		u.is_remote_player = true
+
+func on_unit_respawned(team_id: int, nu: Node3D, squad_size: int) -> void:
+	if not MabarNet.is_online():
+		return
+	# Cari slot net_id yang mati/kosong di tim ini agar unit respawn otomatis lanjut tersinkron
+	for slot in range(squad_size):
+		var nid: int = team_id * 10 + slot
+		var prev: Node3D = _net_units.get(nid, null)
+		if prev == null or not is_instance_valid(prev) or prev.is_dead:
+			nu.net_id = nid
+			_net_units[nid] = nu
+			if is_guest() and not nu.is_player_controlled:
+				nu.is_remote_player = true
+			return
+
+func on_local_action(act: String) -> void:
+	if not is_active() or MabarNet.is_spectator:
+		return
+	var ap: Node3D = _main.get_active_player()
+	var nid: int = ap.net_id if (ap != null and is_instance_valid(ap)) else -1
+	if act == "fire":
+		MabarNet.send_packet({"t": "ufire", "nid": nid})
+	else:
+		MabarNet.send_packet({"t": "act", "a": act})
+
+func notify_crate_spawned(pos_xz: Vector2, ctype: String) -> void:
+	if is_active() and MabarNet.is_host:
+		MabarNet.send_packet({"t": "crate", "x": snappedf(pos_xz.x, 0.1), "z": snappedf(pos_xz.y, 0.1), "c": ctype})
+
+func tick(delta: float) -> void:
+	if not is_active():
+		return
+	var ap: Node3D = _main.get_active_player()
+	if not MabarNet.is_spectator and ap != null and is_instance_valid(ap) and not ap.is_dead:
+		_sync_acc += delta
+		if _sync_acc >= 0.05:
+			_sync_acc = 0.0
+			MabarNet.send_packet({
+				"t": "state",
+				"nid": ap.net_id,
+				"x": snappedf(ap.global_position.x, 0.05),
+				"y": snappedf(ap.global_position.y, 0.05),
+				"z": snappedf(ap.global_position.z, 0.05),
+				"r": snappedf(ap.rotation.y, 0.05),
+				"hp": int(ap.hp),
+				"w": String(ap.weapon),
+			})
+
+	# Host mengirim snapshot dunia tunggal (~11 Hz): 16 unit + senjata + 4 Base HP + NPC Netral
+	if MabarNet.is_host:
+		_world_acc += delta
+		if _world_acc >= 0.09:
+			_world_acc = 0.0
+			var u_arr: Array = []
+			for nid in _net_units.keys():
+				var u: Node3D = _net_units[nid]
+				if u == null or not is_instance_valid(u):
+					continue
+				var p: Vector3 = u.global_position
+				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.rotation.y, 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon)])
+			var b_arr: Array = [int(_main.base_hp[0]), int(_main.base_hp[1]), int(_main.base_hp[2]), int(_main.base_hp[3])]
+			var n_arr: Array = []
+			var npcs: Array = _main.get_tree().get_nodes_in_group("neutral_npcs")
+			for i in range(npcs.size()):
+				var npc: Node3D = npcs[i]
+				if is_instance_valid(npc):
+					n_arr.append([i, snappedf(npc.global_position.x, 0.1), snappedf(npc.global_position.z, 0.1), snappedf(npc.rotation.y, 0.1)])
+			MabarNet.send_packet({"t": "world", "u": u_arr, "b": b_arr, "n": n_arr})
+
+func _on_roster_live(peers_arr: Array, _specs: int) -> void:
+	if not is_active():
+		return
+	for p in peers_arr:
+		if p is Dictionary:
+			var pid: int = int(p.get("peerId", 0))
+			if pid > 0 and pid != MabarNet.peer_id and not _mabar_peers.has(pid):
+				var nid: int = clampi(pid - 1, 0, 3)
+				if _net_units.has(nid):
+					var u: Node3D = _net_units[nid]
+					if u != null and is_instance_valid(u):
+						u.is_remote_player = true
+						u.remote_peer_id = pid
+						_mabar_peers[pid] = u
+
+func _on_packet(pkt: Dictionary) -> void:
+	if not is_active():
+		return
+	var t: String = String(pkt.get("t", ""))
+
+	# 1. Snapshot dunia tunggal dari Host (hanya diterapkan oleh Tamu & Spectator)
+	if t == "world" and is_guest():
+		var ap: Node3D = _main.get_active_player()
+		var my_nid: int = ap.net_id if (ap != null and is_instance_valid(ap)) else -1
+		var ulist: Variant = pkt.get("u", [])
+		if ulist is Array:
+			for item in ulist:
+				if item is Array and item.size() >= 6:
+					var nid: int = int(item[0])
+					if nid == my_nid or not _net_units.has(nid):
+						continue
+					var u: Node3D = _net_units[nid]
+					if u != null and is_instance_valid(u):
+						var ux: float = float(item[1])
+						var uz: float = float(item[2])
+						var w_str: String = String(item[6]) if item.size() >= 7 else ""
+						u.apply_remote_state(Vector3(ux, _main.get_ground_height(ux, uz), uz), float(item[3]), float(item[4]), int(item[5]) == 1, w_str)
+		var blist: Variant = pkt.get("b", [])
+		if blist is Array and blist.size() >= 4:
+			for i in range(4):
+				_main.base_hp[i] = float(blist[i])
+		var nlist: Variant = pkt.get("n", [])
+		if nlist is Array:
+			var npcs: Array = _main.get_tree().get_nodes_in_group("neutral_npcs")
+			for nitem in nlist:
+				if nitem is Array and nitem.size() >= 4:
+					var ni: int = int(nitem[0])
+					if ni >= 0 and ni < npcs.size() and is_instance_valid(npcs[ni]):
+						var nx: float = float(nitem[1])
+						var nz: float = float(nitem[2])
+						var npc: Node3D = npcs[ni]
+						npc.global_position = npc.global_position.lerp(Vector3(nx, _main.get_ground_height(nx, nz), nz), 0.35)
+						npc.rotation.y = lerp_angle(npc.rotation.y, float(nitem[3]), 0.35)
+		return
+
+	# 2. Event kotak jatuh / airdrop dari Host -> Tamu langsung jatuhkan di koordinat identik
+	if t == "crate" and is_guest():
+		_main.spawn_synced_crate(Vector2(float(pkt.get("x", 0.0)), float(pkt.get("z", 0.0))), String(pkt.get("c", "normal")))
+		return
+
+	# 3. Event tembakan unit (manusia maupun AI)
+	if t == "ufire":
+		var nid: int = int(pkt.get("nid", -1))
+		var target_u: Node3D = _net_units.get(nid, null)
+		if target_u != null and is_instance_valid(target_u) and not target_u.is_dead:
+			target_u.action_fire()
+		return
+
+	# 4. State / Aksi spesifik dari peer manusia lain
+	var from_id: int = int(pkt.get("from", 0))
+	if from_id <= 0 or not _mabar_peers.has(from_id):
+		return
+	var ru: Node3D = _mabar_peers[from_id]
+	if ru == null or not is_instance_valid(ru) or ru.is_dead:
+		return
+	if t == "state":
+		ru.apply_remote_state(
+			Vector3(float(pkt.get("x", 0.0)), float(pkt.get("y", 0.0)), float(pkt.get("z", 0.0))),
+			float(pkt.get("r", 0.0)),
+			float(pkt.get("hp", 100.0)),
+			true,
+			String(pkt.get("w", ""))
+		)
+	elif t == "act":
+		var a: String = String(pkt.get("a", ""))
+		if a == "crate":
+			ru.action_crate()
+		elif a == "build":
+			ru.action_build()
