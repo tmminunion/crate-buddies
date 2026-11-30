@@ -11,7 +11,7 @@ const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
 const CARD_W: float = 310.0   # kartu lebar & datar (poster 2:3 hanya terpotong ~7%)
-const CARD_H: float = 430.0
+const CARD_H: float = 408.0
 const CARD_PAD: float = 14.0  # ruang glow di sekeliling kartu (dalam SubViewport)
 const CARD_GAP: float = 6.0
 # Kartu DATAR: tanpa kemiringan / perspektif. Shader di bawah dipertahankan sebagai pemetaan identitas (tilt = 0).
@@ -650,7 +650,7 @@ func _build_home() -> Control:
 	if ResourceLoader.exists("res://assets/menu_bg.jpg"):
 		var logo_spacer := Control.new()
 		logo_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		logo_spacer.custom_minimum_size = Vector2(260, 104)
+		logo_spacer.custom_minimum_size = Vector2(260, 174)
 		logo_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		header.add_child(logo_spacer)
 	else:
@@ -730,39 +730,9 @@ func _build_home() -> Control:
 	next_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx + 1))
 	car_row.add_child(next_btn)
 
-	# 2b. PANEL HUD FUTURISTIK: bacaan data mode yang dipilih
-	var hud := PanelContainer.new()
-	var hud_sb: StyleBoxFlat = _neon_box(Color(0.02, 0.06, 0.15, 0.80), 6, Color(NEON.r, NEON.g, NEON.b, 0.35), 1, 0.15)
-	hud_sb.content_margin_left = 16; hud_sb.content_margin_right = 16
-	hud_sb.content_margin_top = 6; hud_sb.content_margin_bottom = 8
-	hud.add_theme_stylebox_override("panel", hud_sb)
-	hud.custom_minimum_size = Vector2(0, 58)
-	root.add_child(hud)
-	hud.add_child(HudFrame.new())
-	var hud_row := HBoxContainer.new()
-	hud_row.add_theme_constant_override("separation", 18)
-	hud_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	hud.add_child(hud_row)
-	_hud_title = UiTheme.label("MODE", 18, UiTheme.COL_GOLD, 5)
-	_hud_title.custom_minimum_size = Vector2(190, 0)
-	_hud_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_hud_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hud_row.add_child(_hud_title)
+	# Panel keterangan mode bawah dihapus agar kartu turun rapi & pita GAME MODES terlihat penuh
+	_hud_title = null
 	_hud_cells.clear()
-	for _k in range(4):
-		var cell := VBoxContainer.new()
-		cell.add_theme_constant_override("separation", 2)
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hud_row.add_child(cell)
-		var kl := UiTheme.label("-", 11, Color(0.46, 0.88, 1.0), 3)
-		kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		cell.add_child(kl)
-		var vl := UiTheme.label("-", 16, Color(1, 1, 1), 5)
-		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		cell.add_child(vl)
-		var bar := HudBar.new()
-		cell.add_child(bar)
-		_hud_cells.append({"k": kl, "v": vl, "bar": bar})
 
 	# 3. BOTTOM CYBER DOCK BAR
 	var dock := PanelContainer.new()
