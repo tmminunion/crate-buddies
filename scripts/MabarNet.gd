@@ -1,28 +1,57 @@
 extends Node
 # MabarNet.gd — Klien WebSocket Mabar Room (Android + HTML5 Cross-Play) ke Cloudflare Workers Durable Objects.
-# Mengelola koneksi room (Buat Room / Gabung Kode Room), daftar 4 pemain (roster), sinyal mulai match,
-# dan relay paket posisi/tembakan secara ringan.
+# Mendukung: Daftar Room Terbuka (GET /rooms), Buat Room, Gabung Main (termasuk mid-match),
+# Mode Spectator (tonton live), & sinkronisasi nama/warna/map real-time.
 
 signal status_changed(status_text: String, is_connected: bool)
-signal room_joined(room_code: String, peer_id: int, is_host: bool)
-signal roster_updated(peers: Array)
+signal room_joined(room_code: String, peer_id: int, is_host: bool, is_spectator: bool)
+signal roster_updated(peers: Array, spectators: int)
+signal room_config_updated(meta: Dictionary)
+signal open_rooms_loaded(rooms: Array)
 signal match_started(options: Dictionary)
 signal packet_received(packet: Dictionary)
 
-# Ganti URL ini setelah `wrangler deploy` (mis. wss://mabar.nufat.id atau wss://thecuptip-mabar.<akun>.workers.dev)
 const DEFAULT_SERVER_URL: String = "wss://thecuptip-mabar.nufat17.workers.dev"
 
 var server_url: String = DEFAULT_SERVER_URL
+var player_name: String = "Cup Buddy"
 var room_code: String = ""
 var peer_id: int = 0
 var is_host: bool = false
+var is_spectator: bool = false
 var peers: Array = []
+var spectator_count: int = 0
 
 var _ws: WebSocketPeer = null
 var _was_open: bool = false
+var _http: HTTPRequest = null
 
 func _ready() -> void:
 	set_process(false)
+	_http = HTTPRequest.new()
+	add_child(_http)
+	_http.request_completed.connect(_on_rooms_http_done)
+
+func _http_base() -> String:
+	return server_url.replace("wss://", "https://").replace("ws://", "http://").trim_suffix("/")
+
+func fetch_open_rooms() -> void:
+	if _http == null:
+		return
+	_http.cancel_request()
+	var err: int = _http.request(_http_base() + "/rooms")
+	if err != OK:
+		open_rooms_loaded.emit([])
+
+func _on_rooms_http_done(_result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if code != 200:
+		open_rooms_loaded.emit([])
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if parsed is Dictionary and parsed.get("rooms") is Array:
+		open_rooms_loaded.emit(parsed["rooms"] as Array)
+	else:
+		open_rooms_loaded.emit([])
 
 func generate_room_code() -> String:
 	var chars: String = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -34,21 +63,28 @@ func generate_room_code() -> String:
 func is_online() -> bool:
 	return _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN
 
-func connect_room(code: String, player_name: String = "Cup Buddy", color_idx: int = 0) -> void:
+func connect_room(code: String, pname: String = "", color_idx: int = 0, as_spectator: bool = false, map_id: String = "island", diff_id: String = "normal") -> void:
 	disconnect_room()
 	var clean_code: String = code.strip_edges().to_upper()
 	if clean_code.length() < 4:
 		status_changed.emit("Kode room minimal 4 karakter", false)
 		return
+	if pname.strip_edges() != "":
+		player_name = pname.strip_edges().substr(0, 18)
 	room_code = clean_code
 	peer_id = 0
 	is_host = false
+	is_spectator = as_spectator
 	peers.clear()
+	spectator_count = 0
 	_was_open = false
 
 	_ws = WebSocketPeer.new()
 	var q_name: String = player_name.uri_encode()
-	var full_url: String = "%s/room/%s?name=%s&color=%d" % [server_url.trim_suffix("/"), clean_code, q_name, color_idx]
+	var spec_q: String = "1" if as_spectator else "0"
+	var full_url: String = "%s/room/%s?name=%s&color=%d&spectator=%s&map=%s&diff=%s" % [
+		server_url.trim_suffix("/"), clean_code, q_name, color_idx, spec_q, map_id.uri_encode(), diff_id.uri_encode()
+	]
 	var err: int = _ws.connect_to_url(full_url)
 	if err != OK:
 		_ws = null
@@ -65,24 +101,29 @@ func disconnect_room() -> void:
 	room_code = ""
 	peer_id = 0
 	is_host = false
+	is_spectator = false
 	peers.clear()
+	spectator_count = 0
 	set_process(false)
 	status_changed.emit("Offline · AI", false)
-	roster_updated.emit([])
+	roster_updated.emit([], 0)
 
 func send_packet(payload: Dictionary) -> void:
 	if not is_online():
 		return
 	_ws.send_text(JSON.stringify(payload))
 
-func send_profile(player_name: String, color_idx: int) -> void:
-	send_packet({"t": "profile", "name": player_name, "color": color_idx})
+func send_room_config(map_id: String, diff_id: String, color_idx: int) -> void:
+	if is_online() and is_host:
+		send_packet({"t": "room_config", "map": map_id, "diff": diff_id, "pc": color_idx, "hostName": player_name})
 
 func send_start(options: Dictionary) -> void:
 	if is_host:
 		send_packet({"t": "start", "options": options})
 
 func send_state(pos: Vector3, yaw: float, hp: float) -> void:
+	if is_spectator:
+		return
 	send_packet({"t": "state", "x": snappedf(pos.x, 0.05), "y": snappedf(pos.y, 0.05), "z": snappedf(pos.z, 0.05), "r": snappedf(yaw, 0.05), "hp": int(hp)})
 
 func _process(_delta: float) -> void:
@@ -106,25 +147,36 @@ func _process(_delta: float) -> void:
 		_was_open = false
 		set_process(false)
 		peers.clear()
-		roster_updated.emit([])
-		status_changed.emit("Terputus dari Room" if was_c else "Server Mabar belum aktif / gagal konek", false)
+		spectator_count = 0
+		roster_updated.emit([], 0)
+		status_changed.emit("Terputus dari Room" if was_c else "Room penuh / gagal terhubung", false)
 
 func _handle_packet(pkt: Dictionary) -> void:
 	var t: String = String(pkt.get("t", ""))
 	if t == "welcome":
-		peer_id = int(pkt.get("peerId", 1))
+		peer_id = int(pkt.get("peerId", 0))
 		is_host = bool(pkt.get("isHost", false))
+		is_spectator = bool(pkt.get("isSpectator", is_spectator))
 		room_code = String(pkt.get("room", room_code))
-		room_joined.emit(room_code, peer_id, is_host)
-		status_changed.emit("Room %s · %s" % [room_code, "HOST" if is_host else "TAMU"], true)
+		room_joined.emit(room_code, peer_id, is_host, is_spectator)
+		var role_txt: String = "SPECTATOR" if is_spectator else ("HOST" if is_host else "PEMAIN #%d" % peer_id)
+		status_changed.emit("Room %s · %s" % [room_code, role_txt], true)
+		var meta: Variant = pkt.get("meta", {})
+		if meta is Dictionary and not (meta as Dictionary).is_empty():
+			room_config_updated.emit(meta as Dictionary)
 	elif t == "roster":
 		var arr: Variant = pkt.get("peers", [])
+		spectator_count = int(pkt.get("spectators", 0))
 		if arr is Array:
 			peers = arr
 			for m in peers:
-				if m is Dictionary and int(m.get("peerId", -1)) == peer_id:
+				if m is Dictionary and int(m.get("peerId", -1)) == peer_id and peer_id > 0:
 					is_host = bool(m.get("isHost", is_host))
-			roster_updated.emit(peers)
+			roster_updated.emit(peers, spectator_count)
+	elif t == "room_config":
+		var meta2: Variant = pkt.get("meta", {})
+		if meta2 is Dictionary:
+			room_config_updated.emit(meta2 as Dictionary)
 	elif t == "start":
 		var opts: Variant = pkt.get("options", {})
 		match_started.emit(opts if opts is Dictionary else {})

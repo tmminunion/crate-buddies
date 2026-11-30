@@ -747,6 +747,7 @@ func _setup_hud() -> void:
 
 	_hud.fire_pressed.connect(_on_fire_pressed)
 	MabarNet.packet_received.connect(_on_mabar_packet)
+	MabarNet.roster_updated.connect(_on_mabar_roster_live)
 	_hud.crate_pressed.connect(_on_crate_pressed)
 	_hud.build_pressed.connect(_on_build_pressed)
 	_hud.switch_pressed.connect(_on_switch_pressed)
@@ -1008,8 +1009,11 @@ func _spawn_initial_teams() -> void:
 	_mabar_peers.clear()
 	_net_units.clear()
 	var mabar_on: bool = MabarNet.is_online()
-	var is_guest: bool = (mabar_on and not MabarNet.is_host)
-	var local_slot: int = clampi(MabarNet.peer_id - 1, 0, TEAM_SQUAD_SIZE - 1) if mabar_on else 0
+	var is_spec: bool = (mabar_on and MabarNet.is_spectator)
+	var is_guest: bool = (mabar_on and (not MabarNet.is_host or is_spec))
+	var local_slot: int = -1 if is_spec else (clampi(MabarNet.peer_id - 1, 0, TEAM_SQUAD_SIZE - 1) if mabar_on else 0)
+	if is_spec:
+		is_spectating = true
 	var remote_slots: Dictionary = {}
 	if mabar_on:
 		for p in MabarNet.peers:
@@ -2093,6 +2097,22 @@ func _update_mabar_sync(delta: float) -> void:
 				arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.rotation.y, 0.1), int(u.hp), 0 if u.is_dead else 1])
 			var b_arr: Array = [int(base_hp[0]), int(base_hp[1]), int(base_hp[2]), int(base_hp[3])]
 			MabarNet.send_packet({"t": "world", "u": arr, "b": b_arr})
+
+func _on_mabar_roster_live(peers_arr: Array, _specs: int) -> void:
+	if not match_started or not MabarNet.is_online():
+		return
+	# Jika pemain baru gabung di tengah pertandingan (mid-match join), serahkan slot AI ke peer tersebut
+	for p in peers_arr:
+		if p is Dictionary:
+			var pid: int = int(p.get("peerId", 0))
+			if pid > 0 and pid != MabarNet.peer_id and not _mabar_peers.has(pid):
+				var nid: int = clampi(pid - 1, 0, TEAM_SQUAD_SIZE - 1)
+				if _net_units.has(nid):
+					var u: Node3D = _net_units[nid]
+					if u != null and is_instance_valid(u):
+						u.is_remote_player = true
+						u.remote_peer_id = pid
+						_mabar_peers[pid] = u
 
 func _on_mabar_packet(pkt: Dictionary) -> void:
 	if not match_started:

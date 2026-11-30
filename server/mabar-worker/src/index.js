@@ -2,48 +2,144 @@ import { DurableObject } from "cloudflare:workers";
 
 const MAX_PLAYERS = 4;
 
+// Registry global ringan untuk menampilkan daftar Room Terbuka (GET /rooms)
+export class RoomRegistry extends DurableObject {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const cors = { "content-type": "application/json", "access-control-allow-origin": "*" };
+    const now = Date.now();
+
+    if (request.method === "POST" && url.pathname === "/upsert") {
+      const info = await request.json();
+      if (info && info.code) {
+        const rooms = (await this.ctx.storage.get("rooms")) || {};
+        rooms[info.code] = { ...info, updatedAt: now };
+        await this.ctx.storage.put("rooms", rooms);
+      }
+      return new Response(JSON.stringify({ ok: true }), { headers: cors });
+    }
+
+    if (request.method === "POST" && url.pathname === "/remove") {
+      const { code } = await request.json();
+      if (code) {
+        const rooms = (await this.ctx.storage.get("rooms")) || {};
+        delete rooms[code];
+        await this.ctx.storage.put("rooms", rooms);
+      }
+      return new Response(JSON.stringify({ ok: true }), { headers: cors });
+    }
+
+    // GET /list — kembalikan room aktif (bersihkan yang idle > 15 menit)
+    const rooms = (await this.ctx.storage.get("rooms")) || {};
+    const list = [];
+    let dirty = false;
+    for (const [code, r] of Object.entries(rooms)) {
+      if (!r || now - (r.updatedAt || 0) > 15 * 60 * 1000 || (r.players || 0) <= 0) {
+        delete rooms[code];
+        dirty = true;
+      } else {
+        list.push(r);
+      }
+    }
+    if (dirty) await this.ctx.storage.put("rooms", rooms);
+    list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    return new Response(JSON.stringify({ ok: true, rooms: list }), { headers: cors });
+  }
+}
+
 export class GameRoom extends DurableObject {
   async fetch(request) {
+    const url = new URL(request.url);
+    const code = url.pathname.split("/").pop().toUpperCase();
+
     if (request.headers.get("Upgrade") !== "websocket") {
-      return new Response(JSON.stringify({ ok: true, players: this.ctx.getWebSockets().length }), {
+      const counts = this._countSockets();
+      return new Response(JSON.stringify({ ok: true, code, ...counts }), {
         headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
       });
     }
 
-    const active = this.ctx.getWebSockets();
-    if (active.length >= MAX_PLAYERS) {
-      return new Response("Room penuh (maks 4 pemain)", { status: 409 });
-    }
-
-    const url = new URL(request.url);
+    const isSpectator = url.searchParams.get("spectator") === "1";
     const name = (url.searchParams.get("name") || "Cup Buddy").slice(0, 18);
     const color = Math.max(0, Math.min(3, parseInt(url.searchParams.get("color") || "0", 10) || 0));
+    const reqMap = (url.searchParams.get("map") || "island").slice(0, 16);
+    const reqDiff = (url.searchParams.get("diff") || "normal").slice(0, 12);
 
-    // Cari peerId kosong (1..4) dan cek apakah sudah ada Host
+    const active = this.ctx.getWebSockets();
     const usedIds = new Set();
     let hasHost = false;
     for (const sock of active) {
-      const meta = sock.deserializeAttachment() || {};
-      if (meta.peerId) usedIds.add(meta.peerId);
-      if (meta.isHost) hasHost = true;
+      const m = sock.deserializeAttachment() || {};
+      if (!m.isSpectator && m.peerId) usedIds.add(m.peerId);
+      if (m.isHost) hasHost = true;
     }
-    let peerId = 1;
-    while (usedIds.has(peerId) && peerId <= MAX_PLAYERS) peerId++;
-    const isHost = !hasHost;
+
+    let peerId = 0;
+    let isHost = false;
+    if (!isSpectator) {
+      if (usedIds.size >= MAX_PLAYERS) {
+        return new Response("Room penuh (maks 4 pemain) — bisa masuk sebagai Spectator!", { status: 409 });
+      }
+      peerId = 1;
+      while (usedIds.has(peerId) && peerId <= MAX_PLAYERS) peerId++;
+      isHost = !hasHost;
+    }
+
+    // Simpan metadata room (map, diff, warna, inMatch)
+    let roomMeta = (await this.ctx.storage.get("meta")) || {
+      code,
+      mode: "tdm",
+      map: reqMap,
+      diff: reqDiff,
+      pc: color,
+      inMatch: false,
+      hostName: name,
+    };
+    if (isHost) {
+      roomMeta.hostName = name;
+      roomMeta.map = reqMap;
+      roomMeta.diff = reqDiff;
+      roomMeta.pc = color;
+      await this.ctx.storage.put("meta", roomMeta);
+    }
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ peerId, name, color, isHost });
+    server.serializeAttachment({ peerId, name, color, isHost, isSpectator, code });
 
-    // Kirim paket welcome ke pemain baru & broadcast roster ke semua anggota room
-    server.send(JSON.stringify({ t: "welcome", peerId, isHost, room: url.pathname.split("/").pop().toUpperCase() }));
-    this._broadcastRoster();
+    server.send(JSON.stringify({
+      t: "welcome",
+      peerId,
+      isHost,
+      isSpectator,
+      room: code,
+      meta: roomMeta,
+    }));
+
+    // Jika pertandingan sudah berjalan, langsung tarik pemain baru / spectator masuk ke arena 3D!
+    if (roomMeta.inMatch) {
+      server.send(JSON.stringify({
+        t: "start",
+        from: 1,
+        options: {
+          mabar_room: code,
+          mabar_host: false,
+          mabar_spectator: isSpectator,
+          map: roomMeta.map,
+          diff: roomMeta.diff,
+          pc: roomMeta.pc,
+        },
+      }));
+    }
+
+    await this._broadcastRoster();
+    await this._syncRegistry(code, roomMeta);
 
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  webSocketMessage(ws, message) {
+  async webSocketMessage(ws, message) {
     const meta = ws.deserializeAttachment() || {};
     let data = null;
     try {
@@ -65,36 +161,77 @@ export class GameRoom extends DurableObject {
         color: Math.max(0, Math.min(3, parseInt(data.color ?? meta.color ?? 0, 10) || 0)),
       };
       ws.serializeAttachment(next);
-      this._broadcastRoster();
+      await this._broadcastRoster();
+      return;
+    }
+
+    if (data.t === "room_config" && meta.isHost) {
+      const roomMeta = (await this.ctx.storage.get("meta")) || { code: meta.code || "ROOM" };
+      if (data.map) roomMeta.map = String(data.map).slice(0, 16);
+      if (data.diff) roomMeta.diff = String(data.diff).slice(0, 12);
+      if (data.pc !== undefined) roomMeta.pc = Math.max(0, Math.min(3, parseInt(data.pc, 10) || 0));
+      if (data.hostName) roomMeta.hostName = String(data.hostName).slice(0, 18);
+      await this.ctx.storage.put("meta", roomMeta);
+      this._broadcast({ t: "room_config", meta: roomMeta }, ws);
+      await this._syncRegistry(meta.code, roomMeta);
       return;
     }
 
     if (data.t === "start" && meta.isHost) {
-      this._broadcast({ t: "start", from: meta.peerId, options: data.options || {} }, null);
+      const roomMeta = (await this.ctx.storage.get("meta")) || { code: meta.code || "ROOM" };
+      const opts = data.options || {};
+      if (opts.map) roomMeta.map = String(opts.map);
+      if (opts.diff) roomMeta.diff = String(opts.diff);
+      if (opts.pc !== undefined) roomMeta.pc = parseInt(opts.pc, 10) || 0;
+      roomMeta.inMatch = true;
+      await this.ctx.storage.put("meta", roomMeta);
+      this._broadcast({ t: "start", from: meta.peerId, options: opts }, null);
+      await this._syncRegistry(meta.code, roomMeta);
       return;
     }
 
-    // Relay cepat untuk paket gameplay (state, fire, hit, score, chat)
+    // Spectator tidak mengirim paket posisi/tembakan
+    if (meta.isSpectator) return;
+
     data.from = meta.peerId;
     this._broadcast(data, ws);
   }
 
-  webSocketClose(ws) {
+  async webSocketClose(ws) {
     const meta = ws.deserializeAttachment() || {};
     try { ws.close(); } catch {}
-    // Migrasi Host otomatis jika Host keluar
-    if (meta.isHost) {
-      const remaining = this.ctx.getWebSockets().filter((s) => s !== ws);
-      if (remaining.length > 0) {
-        const nextMeta = remaining[0].deserializeAttachment() || {};
-        remaining[0].serializeAttachment({ ...nextMeta, isHost: true });
-      }
+    const remaining = this.ctx.getWebSockets().filter((s) => s !== ws);
+    const remainingPlayers = remaining.filter((s) => !(s.deserializeAttachment() || {}).isSpectator);
+
+    if (meta.isHost && remainingPlayers.length > 0) {
+      const nextMeta = remainingPlayers[0].deserializeAttachment() || {};
+      remainingPlayers[0].serializeAttachment({ ...nextMeta, isHost: true });
     }
-    this._broadcastRoster(ws);
+
+    await this._broadcastRoster(ws);
+    if (remainingPlayers.length === 0) {
+      await this.ctx.storage.delete("meta");
+      await this._removeFromRegistry(meta.code);
+    } else {
+      const roomMeta = (await this.ctx.storage.get("meta")) || { code: meta.code };
+      await this._syncRegistry(meta.code, roomMeta, ws);
+    }
   }
 
   webSocketError(ws) {
     this.webSocketClose(ws);
+  }
+
+  _countSockets(excludeWs = null) {
+    let players = 0;
+    let spectators = 0;
+    for (const s of this.ctx.getWebSockets()) {
+      if (s === excludeWs) continue;
+      const m = s.deserializeAttachment() || {};
+      if (m.isSpectator) spectators++;
+      else players++;
+    }
+    return { players, spectators };
   }
 
   _broadcast(payload, excludeWs) {
@@ -106,30 +243,67 @@ export class GameRoom extends DurableObject {
     }
   }
 
-  _broadcastRoster(excludeWs = null) {
+  async _broadcastRoster(excludeWs = null) {
     const peers = [];
+    let spectators = 0;
     for (const sock of this.ctx.getWebSockets()) {
       if (sock === excludeWs) continue;
       const m = sock.deserializeAttachment() || {};
-      peers.push({ peerId: m.peerId || 0, name: m.name || "Cup Buddy", color: m.color || 0, isHost: !!m.isHost });
+      if (m.isSpectator) {
+        spectators++;
+      } else {
+        peers.push({ peerId: m.peerId || 0, name: m.name || "Cup Buddy", color: m.color || 0, isHost: !!m.isHost });
+      }
     }
     peers.sort((a, b) => a.peerId - b.peerId);
-    this._broadcast({ t: "roster", peers }, excludeWs);
+    this._broadcast({ t: "roster", peers, spectators }, excludeWs);
+  }
+
+  async _syncRegistry(code, roomMeta, excludeWs = null) {
+    if (!code || !this.env.ROOM_REGISTRY) return;
+    const { players, spectators } = this._countSockets(excludeWs);
+    const reg = this.env.ROOM_REGISTRY.get(this.env.ROOM_REGISTRY.idFromName("GLOBAL"));
+    if (players <= 0) {
+      await reg.fetch("https://reg/remove", { method: "POST", body: JSON.stringify({ code }) });
+    } else {
+      await reg.fetch("https://reg/upsert", {
+        method: "POST",
+        body: JSON.stringify({
+          code,
+          hostName: roomMeta.hostName || "Cup Buddy",
+          mode: roomMeta.mode || "tdm",
+          map: roomMeta.map || "island",
+          diff: roomMeta.diff || "normal",
+          pc: roomMeta.pc || 0,
+          players,
+          maxPlayers: MAX_PLAYERS,
+          spectators,
+          inMatch: !!roomMeta.inMatch,
+        }),
+      });
+    }
+  }
+
+  async _removeFromRegistry(code) {
+    if (!code || !this.env.ROOM_REGISTRY) return;
+    const reg = this.env.ROOM_REGISTRY.get(this.env.ROOM_REGISTRY.idFromName("GLOBAL"));
+    await reg.fetch("https://reg/remove", { method: "POST", body: JSON.stringify({ code }) });
   }
 }
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const cors = { "content-type": "application/json", "access-control-allow-origin": "*" };
     if (url.pathname === "/" || url.pathname === "/health") {
-      return new Response(JSON.stringify({ ok: true, service: "thecuptip-mabar", maxPlayers: MAX_PLAYERS }), {
-        headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
-      });
+      return new Response(JSON.stringify({ ok: true, service: "thecuptip-mabar", maxPlayers: MAX_PLAYERS, openRooms: true }), { headers: cors });
+    }
+    if (url.pathname === "/rooms") {
+      const reg = env.ROOM_REGISTRY.get(env.ROOM_REGISTRY.idFromName("GLOBAL"));
+      return reg.fetch("https://reg/list");
     }
     const match = url.pathname.match(/^\/room\/([A-Z0-9-]{4,12})$/i);
-    if (!match) {
-      return new Response("Not Found", { status: 404 });
-    }
+    if (!match) return new Response("Not Found", { status: 404 });
     const code = match[1].toUpperCase();
     const id = env.GAME_ROOM.idFromName(code);
     return env.GAME_ROOM.get(id).fetch(request);

@@ -223,6 +223,7 @@ class SquadStage extends VBoxContainer:
 	var _fallback_avatars: Array = []
 	var _swatches: Dictionary = {}
 	var _stage_panel: PanelContainer = null
+	var _slot_labels: Array = []
 
 	func _init() -> void:
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -283,6 +284,29 @@ class SquadStage extends VBoxContainer:
 		next_c.pressed.connect(func(): _pick((_pc + 1) % TeamColors.NAMES.size()))
 		stage_row.add_child(next_c)
 
+		# 4 label nama pemain / BOT AI di bawah karakter skuad
+		var name_row := HBoxContainer.new()
+		name_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_row.add_theme_constant_override("separation", 6)
+		add_child(name_row)
+		_slot_labels.clear()
+		for si in range(4):
+			var np := PanelContainer.new()
+			np.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var nsb := StyleBoxFlat.new()
+			nsb.bg_color = Color(0.03, 0.08, 0.20, 0.85)
+			nsb.border_color = UiTheme.COL_GOLD if si == 0 else Color(0.16, 0.72, 0.96, 0.55)
+			nsb.set_border_width_all(2 if si == 0 else 1)
+			nsb.set_corner_radius_all(8)
+			nsb.content_margin_left = 4; nsb.content_margin_right = 4
+			nsb.content_margin_top = 3; nsb.content_margin_bottom = 3
+			np.add_theme_stylebox_override("panel", nsb)
+			var nl := UiTheme.label("★ KAMU" if si == 0 else "🤖 BOT AI", 12, UiTheme.COL_GOLD if si == 0 else Color(0.68, 0.86, 0.98), 3)
+			nl.clip_text = true
+			np.add_child(nl)
+			name_row.add_child(np)
+			_slot_labels.append({"panel": np, "lbl": nl})
+
 		# Panel pemilih warna tim futuristik
 		var color_box := PanelContainer.new()
 		color_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -330,3 +354,22 @@ class SquadStage extends VBoxContainer:
 			var ip: Dictionary = TeamColors.palette(int(i))
 			var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()
 			LobbyKit.style_swatch(_swatches[i], ip["main"], int(i) == _pc, nm)
+
+	func set_slot_labels(entries: Array) -> void:
+		for i in range(mini(4, _slot_labels.size())):
+			var info: Dictionary = entries[i] if i < entries.size() else {"text": "🤖 BOT AI", "kind": "bot"}
+			var kind: String = String(info.get("kind", "bot"))
+			var txt: String = String(info.get("text", "🤖 BOT AI"))
+			var lbl: Label = _slot_labels[i]["lbl"]
+			var pnl: PanelContainer = _slot_labels[i]["panel"]
+			lbl.text = txt
+			var col: Color = UiTheme.COL_GOLD if kind == "you" else (Color(0.24, 0.96, 0.56) if kind == "human" else Color(0.66, 0.84, 0.98))
+			lbl.add_theme_color_override("font_color", col)
+			var nsb := StyleBoxFlat.new()
+			nsb.bg_color = Color(0.03, 0.08, 0.20, 0.85)
+			nsb.border_color = col if kind != "bot" else Color(0.16, 0.72, 0.96, 0.45)
+			nsb.set_border_width_all(2 if kind != "bot" else 1)
+			nsb.set_corner_radius_all(8)
+			nsb.content_margin_left = 4; nsb.content_margin_right = 4
+			nsb.content_margin_top = 3; nsb.content_margin_bottom = 3
+			pnl.add_theme_stylebox_override("panel", nsb)

@@ -5,3 +5,5 @@ build/
 *.keystore
 *.jks
 gdtoolkit/
+
+node_modules/

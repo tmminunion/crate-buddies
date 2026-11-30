@@ -1,7 +1,8 @@
 extends VBoxContainer
 # Lobi futuristik TEAM DEATHMATCH (4v4v4v4 — 4 Markas).
 # Memakai logo gambar esports (`assets/sub/logo_tdm.png`), panggung 4 skuad berwarna futuristik
-# (`SubWidgets.SquadStage`), dan pemilih arena geser (`SubWidgets.MapCarousel`).
+# (`SubWidgets.SquadStage` + label nama Player/BOT), pemilih arena geser (`SubWidgets.MapCarousel`),
+# dan Menu Browser Mabar Room Terbuka + Spectator via Cloudflare Workers (`MabarNet`).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
@@ -21,7 +22,9 @@ var _diff_btns: Dictionary = {}
 var _mabar_btn: Button = null
 var _mabar_modal: Control = null
 var _mabar_status: Label = null
+var _mabar_name_in: LineEdit = null
 var _mabar_code_in: LineEdit = null
+var _mabar_rooms_box: VBoxContainer = null
 var _mabar_roster: Label = null
 
 func _ready() -> void:
@@ -30,25 +33,13 @@ func _ready() -> void:
 	add_theme_constant_override("separation", 10)
 	MabarNet.status_changed.connect(_on_mabar_status)
 	MabarNet.roster_updated.connect(_on_mabar_roster)
-	MabarNet.match_started.connect(func(opts: Dictionary):
-		if _mabar_modal != null:
-			_mabar_modal.visible = false
-		if opts.has("map"):
-			_state["map"] = String(opts["map"])
-		if opts.has("diff"):
-			_state["diff"] = String(opts["diff"])
-		if opts.has("pc"):
-			_state["pc"] = int(opts["pc"])
-			_state["ec"] = TeamColors.enemy_for(int(_state["pc"]))
-		sync_state(_state)
-		state_changed.emit(_state.duplicate())
-		start_mode_requested.emit("tdm", opts)
-	)
+	MabarNet.room_config_updated.connect(_on_mabar_room_config)
+	MabarNet.open_rooms_loaded.connect(_on_open_rooms_loaded)
+	MabarNet.match_started.connect(_on_mabar_match_started)
 	_build_ui()
 	sync_state(_state)
 
 func _build_ui() -> void:
-	# 1. HEADER: BACK Kiri · Logo Gambar TEAM DEATHMATCH Tengah · Pill Status Kanan
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -65,20 +56,19 @@ func _build_ui() -> void:
 	pills.add_theme_constant_override("separation", 8)
 	pills.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(pills)
-	_mabar_btn = LobbyKit.btn("🌐 MABAR", Color(0.10, 0.56, 0.88), 15, Vector2(124, 40))
+	_mabar_btn = LobbyKit.btn("🌐 MABAR", Color(0.10, 0.56, 0.88), 15, Vector2(128, 42))
 	_mabar_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_mabar_btn.pressed.connect(_toggle_mabar_modal)
 	pills.add_child(_mabar_btn)
 	pills.add_child(LobbyKit.pill("4v4v4v4", Color(0.08, 0.20, 0.44), UiTheme.COL_GOLD))
 
-	# 2. BODY: Kiri Panggung Skuad 4 Pemain + Warna Tim | Kanan Carousel Arena Geser + Level AI + Start
 	var body := HBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 14)
 	add_child(body)
 
-	# KIRI: SQUAD KAMU - 4 PEMAIN
+	# KIRI: SQUAD KAMU - 4 PEMAIN (dengan label nama Player / BOT AI)
 	var left := LobbyKit.hud_panel("SQUAD KAMU · 4 PEMAIN", LobbyKit.NEON, [LobbyKit.pill("VS 3 TIM AI", UiTheme.COL_ORANGE, Color(1, 1, 1))])
 	left.size_flags_stretch_ratio = 1.05
 	body.add_child(left)
@@ -90,11 +80,13 @@ func _build_ui() -> void:
 		_state["pc"] = idx
 		_state["ec"] = TeamColors.enemy_for(idx)
 		state_changed.emit(_state.duplicate())
+		MabarNet.send_room_config(String(_state["map"]), String(_state["diff"]), idx)
 	)
 	lcol.add_child(_squad_stage)
 
-	# KANAN: PILIH ARENA PERTEMPURAN (GESER / CAROUSEL) + LEVEL AI + START
-	var right := LobbyKit.hud_panel("PILIH ARENA PERTEMPURAN", UiTheme.COL_GOLD)
+	# KANAN: PILIH ARENA PERTEMPURAN + AI LEVEL + START
+	var right := LobbyKit.hud_panel("PILIH ARENA PERTEMPURAN", LobbyKit.GOLD)
+	right.size_flags_stretch_ratio = 1.0
 	body.add_child(right)
 	var rcol: VBoxContainer = right.body
 
@@ -102,10 +94,10 @@ func _build_ui() -> void:
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())
+		MabarNet.send_room_config(k, String(_state["diff"]), int(_state["pc"]))
 	)
 	rcol.add_child(_map_carousel)
 
-	# Baris Level AI
 	var diff_bar := HBoxContainer.new()
 	diff_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	diff_bar.add_theme_constant_override("separation", 10)
@@ -114,7 +106,7 @@ func _build_ui() -> void:
 
 	var seg := PanelContainer.new()
 	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seg.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.05, 0.10, 0.22), 16, Color(0.18, 0.88, 1.0, 0.55), 2, 0.2, 4))
+	seg.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.19, 0.72), 14, Color(LobbyKit.NEON.r, LobbyKit.NEON.g, LobbyKit.NEON.b, 0.45), 2, 0.0, 4))
 	diff_bar.add_child(seg)
 	var diff_row := HBoxContainer.new()
 	diff_row.add_theme_constant_override("separation", 6)
@@ -130,13 +122,22 @@ func _build_ui() -> void:
 		b.pressed.connect(func():
 			_state["diff"] = k_cap
 			state_changed.emit(_state.duplicate())
+			MabarNet.send_room_config(String(_state["map"]), k_cap, int(_state["pc"]))
 		)
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := LobbyKit.cta("⚔ START PERTANDINGAN »", UiTheme.COL_GOLD, 78, 28)
+	var start := LobbyKit.cta("⚔ START PERTANDINGAN »", LobbyKit.GOLD, 78.0, 26)
 	start.pressed.connect(func():
-		var opts: Dictionary = {"mabar_room": MabarNet.room_code, "mabar_host": MabarNet.is_host, "map": _state["map"], "diff": _state["diff"], "pc": _state["pc"], "ec": _state["ec"]} if MabarNet.is_online() else {}
+		var opts: Dictionary = {
+			"mabar_room": MabarNet.room_code,
+			"mabar_host": MabarNet.is_host,
+			"mabar_spectator": MabarNet.is_spectator,
+			"map": _state["map"],
+			"diff": _state["diff"],
+			"pc": _state["pc"],
+			"ec": _state["ec"],
+		} if MabarNet.is_online() else {}
 		if MabarNet.is_online() and MabarNet.is_host:
 			MabarNet.send_start(opts)
 		start_mode_requested.emit("tdm", opts)
@@ -155,12 +156,15 @@ func sync_state(state: Dictionary) -> void:
 		_map_carousel.set_selected(String(_state["map"]))
 	for key in _diff_btns.keys():
 		var on: bool = key == String(_state["diff"])
-		LobbyKit.style_segment(_diff_btns[key], on, UiTheme.COL_GOLD)
+		LobbyKit.style_segment(_diff_btns[key], on, LobbyKit.GOLD)
 
 func _toggle_mabar_modal() -> void:
 	if _mabar_modal != null:
 		_mabar_modal.visible = not _mabar_modal.visible
+		if _mabar_modal.visible:
+			MabarNet.fetch_open_rooms()
 		return
+
 	_mabar_modal = Control.new()
 	_mabar_modal.top_level = true
 	_mabar_modal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -168,81 +172,217 @@ func _toggle_mabar_modal() -> void:
 	add_child(_mabar_modal)
 
 	var dim := ColorRect.new()
-	dim.color = Color(0.01, 0.03, 0.09, 0.72)
+	dim.color = Color(0.01, 0.03, 0.09, 0.80)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_mabar_modal.add_child(dim)
 
-	var cc := CenterContainer.new()
-	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_mabar_modal.add_child(cc)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 44)
+	margin.add_theme_constant_override("margin_right", 44)
+	margin.add_theme_constant_override("margin_top", 26)
+	margin.add_theme_constant_override("margin_bottom", 26)
+	_mabar_modal.add_child(margin)
 
-	var card := LobbyKit.hud_panel("🌐 MABAR ROOM · CLOUDFLARE", LobbyKit.NEON)
-	card.custom_minimum_size = Vector2(540, 360)
-	cc.add_child(card)
+	var card := LobbyKit.hud_panel("🌐 MENU MABAR · ROOM TERBUKA & SPECTATOR", LobbyKit.NEON)
+	margin.add_child(card)
 	var vb: VBoxContainer = card.body
 
-	_mabar_status = UiTheme.label("Status: Offline · AI (siap buat/gabung room)", 15, UiTheme.COL_CYAN, 4)
-	vb.add_child(_mabar_status)
+	# Baris 1: Nama Player + Buat Room Terbuka + Refresh + Tutup
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 8)
+	vb.add_child(top)
+	top.add_child(UiTheme.label("NAMA:", 14, UiTheme.COL_GOLD, 3))
+	_mabar_name_in = LineEdit.new()
+	_mabar_name_in.text = MabarNet.player_name
+	_mabar_name_in.max_length = 16
+	_mabar_name_in.custom_minimum_size = Vector2(180, 42)
+	_mabar_name_in.add_theme_font_size_override("font_size", 16)
+	top.add_child(_mabar_name_in)
 
-	var row1 := HBoxContainer.new()
-	row1.add_theme_constant_override("separation", 10)
-	vb.add_child(row1)
-	var create_b := LobbyKit.btn("+ BUAT ROOM", Color(0.14, 0.76, 0.42), 16, Vector2(0, 48))
+	var create_b := LobbyKit.btn("+ BUAT ROOM TERBUKA", Color(0.14, 0.76, 0.42), 15, Vector2(0, 44))
 	create_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	create_b.pressed.connect(func():
 		var code: String = MabarNet.generate_room_code()
 		_mabar_code_in.text = code
 		DisplayServer.clipboard_set(code)
-		MabarNet.connect_room(code, "Cup Buddy", int(_state.get("pc", 0)))
+		MabarNet.connect_room(code, _mabar_name_in.text, int(_state["pc"]), false, String(_state["map"]), String(_state["diff"]))
+		get_tree().create_timer(0.8).timeout.connect(func(): MabarNet.fetch_open_rooms())
 	)
-	row1.add_child(create_b)
+	top.add_child(create_b)
 
-	var leave_b := LobbyKit.btn("PUTUSKAN", Color(0.76, 0.22, 0.26), 15, Vector2(130, 48))
-	leave_b.pressed.connect(func(): MabarNet.disconnect_room())
-	row1.add_child(leave_b)
+	var ref_b := LobbyKit.btn("🔄 REFRESH", Color(0.12, 0.48, 0.82), 15, Vector2(126, 44))
+	ref_b.pressed.connect(func(): MabarNet.fetch_open_rooms())
+	top.add_child(ref_b)
 
-	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 10)
-	vb.add_child(row2)
+	var close_b := LobbyKit.btn("✕ TUTUP", Color(0.32, 0.36, 0.48), 15, Vector2(106, 44))
+	close_b.pressed.connect(func(): _mabar_modal.visible = false)
+	top.add_child(close_b)
+
+	_mabar_status = UiTheme.label("Status: Offline · AI — Pilih room terbuka di bawah atau buat room baru", 14, UiTheme.COL_CYAN, 3)
+	vb.add_child(_mabar_status)
+
+	# Daftar Room Terbuka (Scrollable)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(scroll)
+	_mabar_rooms_box = VBoxContainer.new()
+	_mabar_rooms_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mabar_rooms_box.add_theme_constant_override("separation", 8)
+	scroll.add_child(_mabar_rooms_box)
+
+	# Baris bawah: Gabung Kode Manual + Spectator + Putuskan + Info Roster Aktif
+	var bot := HBoxContainer.new()
+	bot.add_theme_constant_override("separation", 8)
+	vb.add_child(bot)
 	_mabar_code_in = LineEdit.new()
-	_mabar_code_in.placeholder_text = "Masukkan Kode Room (mis. C482A)"
+	_mabar_code_in.placeholder_text = "Kode Room (mis. C482A)"
 	_mabar_code_in.max_length = 10
 	_mabar_code_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_mabar_code_in.custom_minimum_size = Vector2(0, 46)
-	_mabar_code_in.add_theme_font_size_override("font_size", 18)
-	row2.add_child(_mabar_code_in)
+	_mabar_code_in.custom_minimum_size = Vector2(0, 44)
+	_mabar_code_in.add_theme_font_size_override("font_size", 16)
+	bot.add_child(_mabar_code_in)
 
-	var join_b := LobbyKit.btn("GABUNG", Color(0.12, 0.56, 0.92), 16, Vector2(130, 46))
+	var join_b := LobbyKit.btn("GABUNG MAIN", Color(0.12, 0.56, 0.92), 15, Vector2(142, 44))
 	join_b.pressed.connect(func():
-		MabarNet.connect_room(_mabar_code_in.text, "Cup Buddy", int(_state.get("pc", 0)))
+		MabarNet.connect_room(_mabar_code_in.text, _mabar_name_in.text, int(_state["pc"]), false)
 	)
-	row2.add_child(join_b)
+	bot.add_child(join_b)
 
-	_mabar_roster = UiTheme.label("Pemain di Room (0/4): belum terhubung", 14, UiTheme.COL_TEXT, 3)
-	_mabar_roster.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var spec_b := LobbyKit.btn("👁 SPECTATOR", Color(0.54, 0.30, 0.88), 15, Vector2(138, 44))
+	spec_b.pressed.connect(func():
+		MabarNet.connect_room(_mabar_code_in.text, _mabar_name_in.text, int(_state["pc"]), true)
+	)
+	bot.add_child(spec_b)
+
+	var leave_b := LobbyKit.btn("KELUAR ROOM", Color(0.76, 0.22, 0.26), 14, Vector2(126, 44))
+	leave_b.pressed.connect(func():
+		MabarNet.disconnect_room()
+		MabarNet.fetch_open_rooms()
+	)
+	bot.add_child(leave_b)
+
+	_mabar_roster = UiTheme.label("Skuad Aktif: belum terhubung ke room", 13, UiTheme.COL_TEXT, 3)
 	vb.add_child(_mabar_roster)
 
-	var close_b := LobbyKit.btn("TUTUP", Color(0.22, 0.30, 0.46), 15, Vector2(0, 44))
-	close_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	close_b.pressed.connect(func(): _mabar_modal.visible = false)
-	vb.add_child(close_b)
+	MabarNet.fetch_open_rooms()
+
+func _on_open_rooms_loaded(rooms: Array) -> void:
+	if _mabar_rooms_box == null:
+		return
+	for c in _mabar_rooms_box.get_children():
+		c.queue_free()
+	if rooms.is_empty():
+		_mabar_rooms_box.add_child(UiTheme.label("Belum ada room terbuka saat ini. Klik '+ BUAT ROOM TERBUKA' untuk memulai!", 15, UiTheme.COL_MUTED, 3))
+		return
+	for r in rooms:
+		if not (r is Dictionary):
+			continue
+		var code: String = String(r.get("code", "ROOM"))
+		var host_nm: String = String(r.get("hostName", "Host"))
+		var map_nm: String = String(r.get("map", "island")).to_upper()
+		var cnt: int = int(r.get("players", 1))
+		var max_p: int = int(r.get("maxPlayers", 4))
+		var specs: int = int(r.get("spectators", 0))
+		var in_m: bool = bool(r.get("inMatch", false))
+
+		var row_p := PanelContainer.new()
+		row_p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row_p.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.09, 0.22, 0.90), 12, Color(0.18, 0.88, 1.0, 0.55), 2, 0.20, 10))
+		_mabar_rooms_box.add_child(row_p)
+
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		row_p.add_child(hb)
+
+		var st_pill := LobbyKit.pill("SEDANG MAIN" if in_m else "LOBI", Color(0.92, 0.44, 0.14) if in_m else UiTheme.COL_GREEN, Color(1, 1, 1))
+		hb.add_child(st_pill)
+
+		var info := UiTheme.label("[%s]  %s  ·  Arena: %s  ·  Pemain: %d/%d  ·  👁 %d" % [code, host_nm, map_nm, cnt, max_p, specs], 15, Color(1, 1, 1), 3)
+		info.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_child(info)
+
+		var code_cap: String = code
+		if cnt < max_p:
+			var jb := LobbyKit.btn("GABUNG", Color(0.14, 0.74, 0.42), 14, Vector2(104, 38))
+			jb.pressed.connect(func():
+				_mabar_code_in.text = code_cap
+				MabarNet.connect_room(code_cap, _mabar_name_in.text, int(_state["pc"]), false)
+			)
+			hb.add_child(jb)
+		var sb := LobbyKit.btn("👁 TONTON", Color(0.54, 0.30, 0.88), 14, Vector2(114, 38))
+		sb.pressed.connect(func():
+			_mabar_code_in.text = code_cap
+			MabarNet.connect_room(code_cap, _mabar_name_in.text, int(_state["pc"]), true)
+		)
+		hb.add_child(sb)
 
 func _on_mabar_status(txt: String, connected: bool) -> void:
 	if _mabar_status != null:
 		_mabar_status.text = "Status: " + txt
 	if _mabar_btn != null:
-		_mabar_btn.text = ("🌐 " + MabarNet.room_code) if (connected and MabarNet.room_code != "") else "🌐 MABAR"
+		if connected and MabarNet.room_code != "":
+			_mabar_btn.text = ("👁 " if MabarNet.is_spectator else "🌐 ") + MabarNet.room_code
+		else:
+			_mabar_btn.text = "🌐 MABAR"
 
-func _on_mabar_roster(peers: Array) -> void:
-	if _mabar_roster == null:
+func _on_mabar_room_config(meta: Dictionary) -> void:
+	if MabarNet.is_host:
 		return
-	if peers.is_empty():
-		_mabar_roster.text = "Pemain di Room (0/4): belum terhubung"
-		return
-	var lines: Array = ["Pemain di Room (%d/4):" % peers.size()]
+	var changed: bool = false
+	if meta.has("map") and String(meta["map"]) != String(_state["map"]):
+		_state["map"] = String(meta["map"])
+		changed = true
+	if meta.has("diff") and String(meta["diff"]) != String(_state["diff"]):
+		_state["diff"] = String(meta["diff"])
+		changed = true
+	if meta.has("pc") and int(meta["pc"]) != int(_state["pc"]):
+		_state["pc"] = int(meta["pc"])
+		_state["ec"] = TeamColors.enemy_for(int(_state["pc"]))
+		changed = true
+	if changed:
+		sync_state(_state)
+		state_changed.emit(_state.duplicate())
+
+func _on_mabar_roster(peers: Array, specs: int) -> void:
+	# Perbarui 4 label nama di atas SquadStage (Player asli vs BOT AI)
+	var slots: Array = []
+	for i in range(4):
+		slots.append({"text": "★ KAMU" if (i == 0 and not MabarNet.is_online()) else "🤖 BOT AI", "kind": "you" if (i == 0 and not MabarNet.is_online()) else "bot"})
+	var summary: Array = []
 	for p in peers:
 		if p is Dictionary:
-			var tag: String = " [HOST]" if bool(p.get("isHost", false)) else ""
-			lines.append("• #%d %s%s" % [int(p.get("peerId", 0)), String(p.get("name", "Player")), tag])
-	_mabar_roster.text = "\n".join(lines)
+			var pid: int = int(p.get("peerId", 0))
+			var nm: String = String(p.get("name", "Player"))
+			var host_tag: bool = bool(p.get("isHost", false))
+			var s_idx: int = clampi(pid - 1, 0, 3)
+			var is_me: bool = (pid == MabarNet.peer_id and not MabarNet.is_spectator)
+			slots[s_idx] = {
+				"text": ("★ " + nm) if (is_me or host_tag) else ("● " + nm),
+				"kind": "you" if is_me else "human",
+			}
+			summary.append("%s%s" % [nm, " [HOST]" if host_tag else ""])
+	if _squad_stage != null:
+		_squad_stage.set_slot_labels(slots)
+	if _mabar_roster != null:
+		if summary.is_empty():
+			_mabar_roster.text = "Skuad Aktif: belum terhubung ke room"
+		else:
+			_mabar_roster.text = "Skuad Room %s (%d/4): %s  |  👁 Spectator: %d" % [MabarNet.room_code, peers.size(), ", ".join(summary), specs]
 
+func _on_mabar_match_started(opts: Dictionary) -> void:
+	if _mabar_modal != null:
+		_mabar_modal.visible = false
+	if opts.has("map"):
+		_state["map"] = String(opts["map"])
+	if opts.has("diff"):
+		_state["diff"] = String(opts["diff"])
+	if opts.has("pc"):
+		_state["pc"] = int(opts["pc"])
+		_state["ec"] = TeamColors.enemy_for(int(_state["pc"]))
+	sync_state(_state)
+	state_changed.emit(_state.duplicate())
+	start_mode_requested.emit("tdm", opts)
