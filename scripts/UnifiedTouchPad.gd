@@ -19,6 +19,18 @@ var _joy_touch_id: int = -1
 
 # Daftar tombol bulat kanan bawah: {id, icon, label, col, r, pos, touch_id, pressed}
 var _buttons: Array = []
+var _glow_ids: Dictionary = {}   # id tombol yang menyala berdenyut (mis. item siap pakai)
+var _glow_t: float = 0.0
+
+# Nyalakan / matikan denyut cahaya pada tombol (aditif: mode lain tidak terpengaruh)
+func set_button_glow(btn_id: String, on: bool) -> void:
+	if on == _glow_ids.has(btn_id):
+		return
+	if on:
+		_glow_ids[btn_id] = true
+	else:
+		_glow_ids.erase(btn_id)
+	queue_redraw()
 
 func setup_buttons(btn_specs: Array, enable_joystick: bool = true) -> void:
 	show_joystick = enable_joystick
@@ -58,6 +70,9 @@ func _show_toast(txt: String, col: Color) -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
+	if not _glow_ids.is_empty():
+		_glow_t += delta
+		queue_redraw()
 	if _toast_t > 0.0:
 		_toast_t = maxf(0.0, _toast_t - delta)
 		queue_redraw()
@@ -292,6 +307,12 @@ func _draw() -> void:
 		var base_c := Color(col.r, col.g, col.b, 1.0)
 		var press_off: float = 5.0 if prs else 0.0
 		var face_c: Vector2 = c + Vector2(0, press_off)
+		# tombol berdenyut (item siap pakai / muatan drift penuh): halo + cincin berputar
+		if _glow_ids.has(String(b["id"])):
+			var pulse: float = 0.5 + 0.5 * sin(_glow_t * 6.0)
+			draw_circle(c, r + 14.0 + 6.0 * pulse, Color(base_c.r, base_c.g, base_c.b, 0.12 + 0.16 * pulse))
+			draw_arc(c, r + 8.0, _glow_t * 2.2, _glow_t * 2.2 + TAU * 0.70, 40, base_c.lightened(0.5), 4.5, true)
+			draw_arc(c, r + 8.0, _glow_t * 2.2 + TAU * 0.78, _glow_t * 2.2 + TAU * 0.93, 16, base_c.lightened(0.5), 4.5, true)
 		# cahaya menyala saat ditekan
 		if prs:
 			draw_circle(c, r * 1.18, Color(base_c.r, base_c.g, base_c.b, 0.22))

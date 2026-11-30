@@ -75,6 +75,7 @@ var _cd_lbl: Label
 var _touch_pad: Control
 var _drift_bar: ProgressBar
 var _race_hud: RaceHud = null
+var _radar: Control = null
 var _finish_overlay: Control
 var _finish_title: Label
 var _finish_list: Label
@@ -288,6 +289,79 @@ class RaceHud extends Control:
 				draw_rect(Rect2(seg.position, Vector2(seg.size.x * f, seg.size.y)), cc, true)
 			draw_rect(seg, Color(1, 1, 1, 0.35), false, 1.2)
 
+
+# Radar bulat (berputar mengikuti arah kart): jalan sekitar, jembatan/terowongan berwarna, kotak item, lawan
+class RadarView extends Control:
+	const RANGE_M: float = 125.0
+	var track: Node3D = null
+	var racers: Array = []
+	var player: Node3D = null
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _process(_d: float) -> void:
+		if visible:
+			queue_redraw()
+
+	func _map(p: Vector3, pp: Vector3, fwd: Vector3, rgt: Vector3, sc: float, c: Vector2) -> Vector2:
+		var rel: Vector3 = p - pp
+		return c + Vector2(rel.dot(rgt), -rel.dot(fwd)) * sc
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var R: float = minf(size.x, size.y) * 0.5 - 3.0
+		draw_circle(c + Vector2(0, 5), R, Color(0, 0, 0, 0.18))
+		draw_circle(c, R, Color(0.04, 0.07, 0.14, 0.58))
+		if track == null or player == null or track.points.size() < 3:
+			draw_arc(c, R, 0.0, TAU, 48, Color(0.30, 0.90, 1.0, 0.8), 3.0, true)
+			return
+		var yaw: float = float(player.yaw)
+		var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
+		var rgt := Vector3(-cos(yaw), 0.0, sin(yaw))
+		var sc: float = R / RANGE_M
+		var pp: Vector3 = player.global_position
+		var pts: PackedVector3Array = track.points
+		var n: int = pts.size()
+		var segs: Array = []
+		var prev: Vector2 = _map(pts[0], pp, fwd, rgt, sc, c)
+		var first: Vector2 = prev
+		for i in range(1, n + 1):
+			var cur: Vector2 = first if i == n else _map(pts[i], pp, fwd, rgt, sc, c)
+			if (prev - c).length() <= R * 0.99 and (cur - c).length() <= R * 0.99:
+				var kind: String = String(track.section_kind[i - 1]) if (i - 1) < track.section_kind.size() else ""
+				segs.append([prev, cur, kind])
+			prev = cur
+		for sg in segs:
+			draw_line(sg[0], sg[1], Color(0.02, 0.04, 0.09, 0.95), 10.0, true)
+		for sg in segs:
+			var col := Color(0.62, 0.70, 0.84)
+			if sg[2] == "bridge":
+				col = Color(0.30, 0.86, 1.0)
+			elif sg[2] == "tunnel":
+				col = Color(0.74, 0.46, 1.0)
+			draw_line(sg[0], sg[1], col, 5.5, true)
+		for e in track.item_boxes:
+			if float(e["cooldown"]) > 0.0:
+				continue
+			var q: Vector2 = _map(e["pos"], pp, fwd, rgt, sc, c)
+			if (q - c).length() <= R - 4.0:
+				draw_rect(Rect2(q - Vector2(3, 3), Vector2(6, 6)), Color(1.0, 0.86, 0.20), true)
+		for r in racers:
+			if r == player or not is_instance_valid(r):
+				continue
+			var q2: Vector2 = _map(r.global_position, pp, fwd, rgt, sc, c)
+			var ahead: bool = float(r.race_progress) > float(player.race_progress)
+			var rc: Color = Color(1.0, 0.36, 0.30) if ahead else Color(0.55, 0.78, 1.0)
+			if (q2 - c).length() <= R - 5.0:
+				draw_circle(q2, 5.0, Color(0.02, 0.04, 0.09))
+				draw_circle(q2, 3.6, rc)
+			else:
+				var e2: Vector2 = c + (q2 - c).normalized() * (R - 5.0)
+				draw_circle(e2, 3.2, Color(rc.r, rc.g, rc.b, 0.55))
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -9), c + Vector2(-6.5, 7), c + Vector2(6.5, 7)]), Color(1.0, 1.0, 1.0))
+		draw_arc(c, R, 0.0, TAU, 56, Color(0.78, 0.92, 1.0, 0.55), 2.5, true)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -R - 1), c + Vector2(-6, -R + 9), c + Vector2(6, -R + 9)]), Color(1.0, 0.80, 0.14))
 
 # Tombol kaca bulat tanpa teks (panah kembali ke lobi)
 class GlassBack extends Control:
@@ -563,6 +637,12 @@ func _update_hud() -> void:
 		var it: String = _player.held_item
 		var icon_map: Dictionary = {"": "empty", "turbo": "turbo", "missile": "missile", "triple_missile": "triple", "shield": "shield", "bomb": "bomb", "shockwave": "shock"}
 		_touch_pad.update_button("item", "", ITEM_COLORS.get(it, ITEM_COLORS[""]), String(icon_map.get(it, "empty")))
+		_touch_pad.set_button_glow("item", it != "")   # item terisi -> tombol menyala berdenyut
+		_touch_pad.set_button_glow("drift", _player.is_drifting and _player.drift_charge > 1.25)   # mini-turbo siap
+	if _radar != null and (_radar as RadarView).track == null:
+		(_radar as RadarView).track = _track
+		(_radar as RadarView).racers = _racers
+		(_radar as RadarView).player = _player
 
 # ---------------------------------------------------------------- 6 Senjata & Item CTR
 func use_racer_item(racer: Node3D) -> void:
@@ -816,6 +896,15 @@ func _build_hud() -> void:
 	back_btn.pressed.connect(func(): exit_requested.emit())
 	root.add_child(back_btn)
 
+	# Radar di bawah tombol kembali (kanan atas)
+	_radar = RadarView.new()
+	_radar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_radar.offset_left = -200
+	_radar.offset_right = -20
+	_radar.offset_top = 86
+	_radar.offset_bottom = 266
+	root.add_child(_radar)
+
 	_banner_lbl = _hud_lbl("", 24, Color(1.0, 0.86, 0.18))
 	_banner_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_banner_lbl.offset_left = -280
@@ -836,10 +925,10 @@ func _build_hud() -> void:
 	_touch_pad = UnifiedTouchPad.new()
 	root.add_child(_touch_pad)
 	_touch_pad.setup_buttons([
-		{"id": "gas",   "icon": "gas",   "label": "", "col": Color(0.14, 0.82, 0.44), "r": 60.0, "off": Vector2(-112.0, -118.0)},
-		{"id": "brake", "icon": "brake", "label": "", "col": Color(0.92, 0.24, 0.24), "r": 48.0, "off": Vector2(-246.0, -104.0)},
-		{"id": "drift", "icon": "drift", "label": "", "col": Color(1.0, 0.56, 0.14),  "r": 50.0, "off": Vector2(-104.0, -252.0)},
-		{"id": "item",  "icon": "empty", "label": "", "col": ITEM_COLORS[""],         "r": 46.0, "off": Vector2(-238.0, -238.0)},
+		{"id": "gas",   "icon": "gas",   "label": "", "col": Color(0.14, 0.82, 0.44), "r": 78.0, "off": Vector2(-120.0, -130.0)},
+		{"id": "brake", "icon": "brake", "label": "", "col": Color(0.92, 0.24, 0.24), "r": 62.0, "off": Vector2(-290.0, -110.0)},
+		{"id": "drift", "icon": "drift", "label": "", "col": Color(1.0, 0.56, 0.14),  "r": 66.0, "off": Vector2(-110.0, -290.0)},
+		{"id": "item",  "icon": "empty", "label": "", "col": ITEM_COLORS[""],         "r": 68.0, "off": Vector2(-285.0, -265.0)},
 	], true)
 	_touch_pad.button_pressed.connect(func(btn_id: String):
 		if btn_id == "item":
