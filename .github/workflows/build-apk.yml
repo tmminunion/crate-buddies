@@ -41,8 +41,8 @@ permissions:
   actions: write
 
 env:
-  GODOT_VERSION: 4.3-stable
-  GODOT_TEMPLATE_DIR: 4.3.stable
+  GODOT_VERSION: 4.5.2-stable
+  GODOT_TEMPLATE_DIR: 4.5.2.stable
 
 jobs:
   build-apk:
