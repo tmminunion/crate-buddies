@@ -104,7 +104,7 @@ func tick(delta: float) -> void:
 				"x": snappedf(ap.global_position.x, 0.05),
 				"y": snappedf(ap.global_position.y, 0.05),
 				"z": snappedf(ap.global_position.z, 0.05),
-				"r": snappedf(ap.rotation.y, 0.05),
+				"r": snappedf(ap.get_facing_yaw(), 0.05),
 				"hp": int(ap.hp),
 				"w": String(ap.weapon),
 			})
@@ -120,7 +120,7 @@ func tick(delta: float) -> void:
 				if u == null or not is_instance_valid(u):
 					continue
 				var p: Vector3 = u.global_position
-				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.rotation.y, 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon)])
+				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.get_facing_yaw(), 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon)])
 			var b_arr: Array = [int(_main.base_hp[0]), int(_main.base_hp[1]), int(_main.base_hp[2]), int(_main.base_hp[3])]
 			var n_arr: Array = []
 			var npcs: Array = _main.get_tree().get_nodes_in_group("neutral_npcs")
