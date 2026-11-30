@@ -20,6 +20,7 @@ var _squad_stage: SubWidgets.SquadStage = null
 var _map_carousel: SubWidgets.MapCarousel = null
 var _diff_btns: Dictionary = {}
 var _mabar_btn: Button = null
+var _start_btn: Button = null
 var _mabar_modal: Control = null
 var _mabar_status: Label = null
 var _mabar_name_in: LineEdit = null
@@ -127,7 +128,8 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := LobbyKit.cta("⚔ START PERTANDINGAN »", LobbyKit.GOLD, 78.0, 26)
+	_start_btn = LobbyKit.cta("⚔ START PERTANDINGAN »", LobbyKit.GOLD, 78.0, 26)
+	var start: Button = _start_btn
 	start.pressed.connect(func():
 		var opts: Dictionary = {
 			"mabar_room": MabarNet.room_code,
@@ -320,14 +322,40 @@ func _on_open_rooms_loaded(rooms: Array) -> void:
 		)
 		hb.add_child(sb)
 
-func _on_mabar_status(txt: String, connected: bool) -> void:
+func _refresh_mabar_controls() -> void:
+	var online: bool = MabarNet.is_online() and MabarNet.room_code != ""
+	if _mabar_btn != null:
+		if not online:
+			_mabar_btn.text = "🌐 MABAR"
+			LobbyKit.restyle_btn(_mabar_btn, Color(0.10, 0.56, 0.88))
+		elif MabarNet.is_spectator:
+			_mabar_btn.text = "👁 " + MabarNet.room_code
+			LobbyKit.restyle_btn(_mabar_btn, Color(0.54, 0.30, 0.88))
+		elif MabarNet.is_host:
+			_mabar_btn.text = "🟢 " + MabarNet.room_code + " · HOST"
+			LobbyKit.restyle_btn(_mabar_btn, Color(0.12, 0.74, 0.40))
+		else:
+			_mabar_btn.text = "🟢 " + MabarNet.room_code
+			LobbyKit.restyle_btn(_mabar_btn, Color(0.12, 0.74, 0.40))
+	if _start_btn != null:
+		if not online:
+			_start_btn.text = "⚔ START PERTANDINGAN »"
+			_start_btn.disabled = false
+		elif MabarNet.is_spectator:
+			_start_btn.text = "👁 MENUNGGU PERTANDINGAN..."
+			_start_btn.disabled = true
+		elif MabarNet.is_host:
+			var cnt: int = maxi(1, MabarNet.peers.size())
+			_start_btn.text = "⚔ START MABAR (%d/4) »" % cnt
+			_start_btn.disabled = false
+		else:
+			_start_btn.text = "⏳ MENUNGGU HOST MULAI..."
+			_start_btn.disabled = true
+
+func _on_mabar_status(txt: String, _connected: bool) -> void:
 	if _mabar_status != null:
 		_mabar_status.text = "Status: " + txt
-	if _mabar_btn != null:
-		if connected and MabarNet.room_code != "":
-			_mabar_btn.text = ("👁 " if MabarNet.is_spectator else "🌐 ") + MabarNet.room_code
-		else:
-			_mabar_btn.text = "🌐 MABAR"
+	_refresh_mabar_controls()
 
 func _on_mabar_room_config(meta: Dictionary) -> void:
 	if MabarNet.is_host:
@@ -372,6 +400,7 @@ func _on_mabar_roster(peers: Array, specs: int) -> void:
 			_mabar_roster.text = "Skuad Aktif: belum terhubung ke room"
 		else:
 			_mabar_roster.text = "Skuad Room %s (%d/4): %s  |  👁 Spectator: %d" % [MabarNet.room_code, peers.size(), ", ".join(summary), specs]
+	_refresh_mabar_controls()
 
 func _on_mabar_match_started(opts: Dictionary) -> void:
 	if _mabar_modal != null:
