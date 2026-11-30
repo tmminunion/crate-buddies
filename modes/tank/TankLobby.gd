@@ -4,6 +4,7 @@ extends VBoxContainer
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
+const ACCENT: Color = Color(0.96, 0.74, 0.2)   # sama dengan accent di ModeRegistry
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -86,6 +87,7 @@ var _diff_btns: Dictionary = {}
 var _rule_btns: Dictionary = {}
 
 func _ready() -> void:
+	LobbyKit.mode_accent = ACCENT
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 12)
@@ -111,12 +113,12 @@ func _build_ui() -> void:
 	body.add_theme_constant_override("separation", 16)
 	add_child(body)
 
-	var left := LobbyKit.hud_panel("DIVISI TANK · 4 MINI TANK", Color(1.0, 0.80, 0.22))
+	var left := LobbyKit.hud_panel("DIVISI TANK · 4 MINI TANK", ACCENT)
 	left.size_flags_stretch_ratio = 1.06
 	body.add_child(left)
 	left.body.add_child(_build_squad_col())
 
-	var right := LobbyKit.hud_panel("MEDAN PERANG TANK", LobbyKit.GOLD)
+	var right := LobbyKit.hud_panel("MEDAN PERANG TANK", ACCENT)
 	right.size_flags_stretch_ratio = 1.18
 	body.add_child(right)
 	right.body.add_child(_build_config_col())

@@ -3,6 +3,7 @@ extends VBoxContainer
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
+const ACCENT: Color = Color(1.0, 0.46, 0.18)   # sama dengan accent di ModeRegistry
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -116,6 +117,7 @@ class ZonePreview extends Control:
 
 
 func _ready() -> void:
+	LobbyKit.mode_accent = ACCENT
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 12)
@@ -142,7 +144,7 @@ func _build_ui() -> void:
 	add_child(body)
 
 	# Kiri: Preview Zona + 2x2 Grid Foto Arena Estetik (Full Height)
-	var left := LobbyKit.hud_panel("ZONA & ARENA ROYALE", LobbyKit.NEON)
+	var left := LobbyKit.hud_panel("ZONA & ARENA ROYALE", ACCENT)
 	left.size_flags_stretch_ratio = 1.05
 	body.add_child(left)
 
@@ -168,7 +170,7 @@ func _build_ui() -> void:
 	lv.add_child(_map_carousel)
 
 	# Kanan: Aturan Main + Pemilih Warna Skuad Besar + Tombol Mulai (Full Height)
-	var right := LobbyKit.hud_panel("PENGATURAN BATTLE ROYALE", LobbyKit.GOLD)
+	var right := LobbyKit.hud_panel("PENGATURAN BATTLE ROYALE", ACCENT)
 	right.size_flags_stretch_ratio = 1.0
 	body.add_child(right)
 

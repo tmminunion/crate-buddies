@@ -5,6 +5,7 @@ extends VBoxContainer
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
+const ACCENT: Color = Color(1.0, 0.84, 0.18)   # sama dengan accent di ModeRegistry
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -22,6 +23,7 @@ var _tgt_btns: Dictionary = {}
 var _diff_btns: Dictionary = {}
 
 func _ready() -> void:
+	LobbyKit.mode_accent = ACCENT
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 10)
@@ -54,7 +56,7 @@ func _build_ui() -> void:
 	body.add_theme_constant_override("separation", 14)
 	add_child(body)
 
-	var left := LobbyKit.hud_panel("SQUAD KAMU · 4 PEMAIN", LobbyKit.NEON, [LobbyKit.pill("REBUT BENDERA LAWAN", Color(0.18, 0.56, 0.96), Color(1, 1, 1))])
+	var left := LobbyKit.hud_panel("SQUAD KAMU · 4 PEMAIN", ACCENT, [LobbyKit.pill("REBUT BENDERA LAWAN", Color(0.18, 0.56, 0.96), Color(1, 1, 1))])
 	left.size_flags_stretch_ratio = 1.05
 	body.add_child(left)
 	_team_title = left.title_label
@@ -68,7 +70,7 @@ func _build_ui() -> void:
 	)
 	lcol.add_child(_squad_stage)
 
-	var right := LobbyKit.hud_panel("PILIH ARENA PERTEMPURAN", UiTheme.COL_GOLD)
+	var right := LobbyKit.hud_panel("PILIH ARENA PERTEMPURAN", ACCENT)
 	right.size_flags_stretch_ratio = 1.0
 	body.add_child(right)
 	var rcol: VBoxContainer = right.body

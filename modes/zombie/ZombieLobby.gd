@@ -3,6 +3,7 @@ extends VBoxContainer
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
+const ACCENT: Color = Color(0.32, 1.0, 0.38)   # sama dengan accent di ModeRegistry
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -26,6 +27,7 @@ var _diff_btns: Dictionary = {}
 var _dur_btns: Dictionary = {}
 
 func _ready() -> void:
+	LobbyKit.mode_accent = ACCENT
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 12)
@@ -51,12 +53,12 @@ func _build_ui() -> void:
 	body.add_theme_constant_override("separation", 16)
 	add_child(body)
 
-	var left := LobbyKit.hud_panel("TIM SURVIVOR · 15v1", Color(0.24, 0.96, 0.48))
+	var left := LobbyKit.hud_panel("TIM SURVIVOR · 15v1", ACCENT)
 	left.size_flags_stretch_ratio = 1.06
 	body.add_child(left)
 	left.body.add_child(_build_squad_col())
 
-	var right := LobbyKit.hud_panel("PILIH ARENA ZOMBIE", LobbyKit.GOLD)
+	var right := LobbyKit.hud_panel("PILIH ARENA ZOMBIE", ACCENT)
 	right.size_flags_stretch_ratio = 1.18
 	body.add_child(right)
 	right.body.add_child(_build_config_col())

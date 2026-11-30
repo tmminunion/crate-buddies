@@ -18,6 +18,17 @@ const MUTED: Color = Color(0.62, 0.74, 0.90)
 const GOLD: Color = Color(1.0, 0.80, 0.14)
 const GREEN: Color = Color(0.14, 0.82, 0.44)
 
+# Warna aksen mode yang sedang dibuka (diisi tiap lobi di _ready) — dipakai panah & komponen bersama
+static var mode_accent: Color = Color(0.18, 0.88, 1.0)
+
+# Buang emoji di luar BMP (tampil kotak kosong di font Godot)
+static func clean_text(t: String) -> String:
+	var out: String = ""
+	for i in range(t.length()):
+		if t.unicode_at(i) <= 0xFFFF:
+			out += t[i]
+	return out.strip_edges()
+
 
 # ------------------------------------------------------------------ kotak neon
 static func neon_box(bg: Color, radius: int, border: Color, bw: int, glow: float = 0.0, margin: int = 0) -> StyleBoxFlat:
@@ -75,7 +86,7 @@ static func restyle_btn(b: Button, col: Color) -> void:
 
 # Tombol aksi utama (MULAI / MAIN) berpendar sesuai warna aksen mode
 static func cta(txt: String, accent: Color, min_h: float = 78.0, fs: int = 26) -> Button:
-	var b := btn(txt, accent, fs, Vector2(0, min_h))
+	var b := btn(clean_text(txt), accent, fs, Vector2(0, min_h))
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if ResourceLoader.exists("res://assets/ui/btn_start.png"):
 		var sbt := StyleBoxTexture.new()
@@ -122,9 +133,10 @@ static func nav_btn(txt: String, min_size: Vector2 = Vector2(44, 64)) -> Button:
 	b.add_theme_color_override("font_color", Color(1, 1, 1))
 	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
 	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
-	b.add_theme_stylebox_override("normal", neon_box(Color(0.04, 0.11, 0.26), 16, NEON, 2, 0.5))
-	b.add_theme_stylebox_override("hover", neon_box(Color(0.07, 0.18, 0.38), 16, NEON.lightened(0.4), 3, 0.85))
-	b.add_theme_stylebox_override("pressed", neon_box(Color(0.03, 0.08, 0.18), 16, NEON, 2, 0.3))
+	var ac: Color = mode_accent
+	b.add_theme_stylebox_override("normal", neon_box(Color(0.04, 0.11, 0.26), 16, ac, 2, 0.5))
+	b.add_theme_stylebox_override("hover", neon_box(Color(0.07, 0.18, 0.38), 16, ac.lightened(0.4), 3, 0.85))
+	b.add_theme_stylebox_override("pressed", neon_box(Color(0.03, 0.08, 0.18), 16, ac, 2, 0.3))
 	return b
 
 static func pill(txt: String, bg: Color, fg: Color) -> Label:

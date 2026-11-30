@@ -3,6 +3,7 @@ extends VBoxContainer
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
+const ACCENT: Color = Color(1.0, 0.78, 0.18)   # sama dengan accent di ModeRegistry
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -45,6 +46,7 @@ static func load_progress() -> Dictionary:
 	return {"best_wave": 0, "best_score": 0, "cup_trophies": 0}
 
 func _ready() -> void:
+	LobbyKit.mode_accent = ACCENT
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 12)
@@ -71,7 +73,7 @@ func _build_ui() -> void:
 	add_child(body)
 
 	# Kiri: Profil Rank + Karakter + Pemilih Warna Besar (Full Height)
-	var left := LobbyKit.hud_panel("SURVIVOR & RANK", LobbyKit.NEON)
+	var left := LobbyKit.hud_panel("SURVIVOR & RANK", ACCENT)
 	left.size_flags_stretch_ratio = 0.95
 	body.add_child(left)
 	var lv := VBoxContainer.new()
@@ -125,7 +127,7 @@ func _build_ui() -> void:
 	lv.add_child(UiTheme.label("Capai Wave 3/6/9/12 untuk naik Silver → Gold → Diamond → Cup Master!", 12, UiTheme.COL_MUTED))
 
 	# Kanan: 2x2 Grid Foto Arena + Level AI + Mulai (Full Height)
-	var right := LobbyKit.hud_panel("PILIH ARENA BERTAHAN", LobbyKit.GOLD)
+	var right := LobbyKit.hud_panel("PILIH ARENA BERTAHAN", ACCENT)
 	right.size_flags_stretch_ratio = 1.05
 	body.add_child(right)
 

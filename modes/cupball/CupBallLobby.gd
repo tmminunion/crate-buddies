@@ -3,6 +3,7 @@ extends VBoxContainer
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
+const ACCENT: Color = Color(0.16, 0.94, 0.56)   # sama dengan accent di ModeRegistry
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -22,6 +23,7 @@ var _fmt_btns: Dictionary = {}
 var _diff_btns: Dictionary = {}
 
 func _ready() -> void:
+	LobbyKit.mode_accent = ACCENT
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 12)
@@ -48,7 +50,7 @@ func _build_ui() -> void:
 	add_child(body)
 
 	# Kiri: Profil Piala + Karakter + Warna Tim Besar + Format (Full Height)
-	var left := LobbyKit.hud_panel("TIM FUTSAL 5v5", LobbyKit.NEON)
+	var left := LobbyKit.hud_panel("TIM FUTSAL 5v5", ACCENT)
 	left.size_flags_stretch_ratio = 0.95
 	body.add_child(left)
 	var lv := VBoxContainer.new()
@@ -113,7 +115,7 @@ func _build_ui() -> void:
 	lv.add_child(UiTheme.label("Tendang Bola Energi ke gawang kanan! Menang 3 babak untuk Piala Emas.", 12, UiTheme.COL_MUTED))
 
 	# Kanan: 2x2 Grid Foto Stadion + Level AI + Mulai (Full Height)
-	var right := LobbyKit.hud_panel("PILIH STADION FUTSAL", LobbyKit.GOLD)
+	var right := LobbyKit.hud_panel("PILIH STADION FUTSAL", ACCENT)
 	right.size_flags_stretch_ratio = 1.05
 	body.add_child(right)
 

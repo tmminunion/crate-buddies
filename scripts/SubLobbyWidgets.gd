@@ -80,7 +80,7 @@ class MapCarousel extends VBoxContainer:
 			card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			card.add_theme_stylebox_override("panel", LobbyKit.neon_box(
 				Color(0.04, 0.10, 0.24, 0.96), 16,
-				UiTheme.COL_GOLD if is_center else Color(0.16, 0.62, 0.95, 0.72),
+				UiTheme.COL_GOLD if is_center else Color(LobbyKit.mode_accent.r, LobbyKit.mode_accent.g, LobbyKit.mode_accent.b, 0.72),
 				4 if is_center else 2, 0.85 if is_center else 0.3, 4
 			))
 			wrap.add_child(card)
