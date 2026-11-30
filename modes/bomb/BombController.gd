@@ -125,8 +125,8 @@ func _build_bomb_hud() -> void:
 	_status_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_status_panel.offset_left = -220
 	_status_panel.offset_right = 220
-	_status_panel.offset_top = 66
-	_status_panel.offset_bottom = 114
+	_status_panel.offset_top = 12
+	_status_panel.offset_bottom = 66
 	_sb_panel = StyleBoxFlat.new()
 	_sb_panel.bg_color = Color(0.06, 0.09, 0.18, 0.90)
 	_sb_panel.set_corner_radius_all(14)
