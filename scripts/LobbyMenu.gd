@@ -143,6 +143,25 @@ class ModePosterArt extends Control:
 				var fw: float = sin(_t * 3.5 + float(fi)) * 4.0
 				draw_line(Vector2(fx, sz.y * 0.36), Vector2(fx, sz.y * 0.14), Color(1, 0.92, 0.65, 0.36), 2.5, true)
 				draw_line(Vector2(fx, sz.y * 0.17), Vector2(fx + 22.0, sz.y * 0.19 + fw), Color(accent.r, accent.g, accent.b, 0.45), 6.0, true)
+		elif theme_id == "koth":
+			draw_arc(ctr, sz.x * (0.24 + sin(_t * 2.5) * 0.03), 0.0, TAU, 48, Color(accent.r, accent.g, accent.b, 0.40), 3.0, true)
+			draw_arc(ctr, sz.x * 0.14, 0.0, TAU, 36, Color(1, 0.92, 0.5, 0.28), 2.0, true)
+		elif theme_id == "zombie":
+			for zi in range(3):
+				var zr: float = sz.x * (0.12 + float(zi) * 0.11 + fmod(_t * 0.08, 0.08))
+				draw_arc(ctr, zr, 0.0, TAU, 36, Color(accent.r, accent.g, accent.b, 0.24), 2.2, true)
+		elif theme_id == "payload":
+			var px: float = sz.x * (0.30 + (sin(_t * 1.6) * 0.5 + 0.5) * 0.40)
+			draw_line(Vector2(sz.x * 0.10, sz.y * 0.42), Vector2(sz.x * 0.90, sz.y * 0.42), Color(1, 1, 1, 0.22), 3.0, true)
+			draw_rect(Rect2(px - 22.0, sz.y * 0.26, 44.0, 26.0), Color(accent.r, accent.g, accent.b, 0.36))
+		elif theme_id == "bossraid":
+			var ang: float = _t * 1.4
+			draw_arc(ctr, sz.x * 0.24, 0.0, TAU, 40, Color(accent.r, accent.g, accent.b, 0.36), 3.0, true)
+			draw_line(ctr, ctr + Vector2(cos(ang), sin(ang)) * sz.x * 0.42, Color(1.0, 0.2, 0.3, 0.45), 4.0, true)
+		elif theme_id == "sumo":
+			var sr: float = sz.x * (0.34 - fmod(_t * 0.07, 0.18))
+			draw_arc(ctr, sr, 0.0, TAU, 48, Color(0.98, 0.24, 0.68, 0.42), 3.5, true)
+			draw_arc(ctr, sz.x * 0.14, 0.0, TAU, 32, Color(accent.r, accent.g, accent.b, 0.32), 2.0, true)
 
 		for i in range(6):
 			var yf: float = 0.54 + float(i) * 0.078
