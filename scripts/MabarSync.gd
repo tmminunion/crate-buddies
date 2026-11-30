@@ -261,7 +261,7 @@ func _on_packet(pkt: Dictionary) -> void:
 						var ux: float = float(item[1])
 						var uz: float = float(item[2])
 						var w_str: String = String(item[6]) if item.size() >= 7 else ""
-					u.apply_remote_state(Vector3(ux, _main.get_ground_height(ux, uz), uz), float(item[3]), float(item[4]), int(item[5]) == 1, w_str)
+						u.apply_remote_state(Vector3(ux, _main.get_ground_height(ux, uz), uz), float(item[3]), float(item[4]), int(item[5]) == 1, w_str)
 		var blist: Variant = pkt.get("b", [])
 		if blist is Array and blist.size() >= 4:
 			for i in range(4):

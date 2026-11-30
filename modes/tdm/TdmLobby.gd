@@ -420,6 +420,7 @@ func _on_mabar_roster(peers: Array, specs: int) -> void:
 				"text": ("★ " + nm) if (is_me or host_tag) else ("● " + nm),
 				"kind": "you" if is_me else "human",
 			}
+			var pcol: int = int(p.get("color", p.get("colorIdx", int(_state["pc"]))))
 			var role_tag: String = " [HOST]" if host_tag else (" [MUSUH]" if (_mabar_role == "enemy" and pcol != int(_state["pc"])) else " [CO-OP]")
 			summary.append("%s%s" % [nm, role_tag])
 	if _squad_stage != null:
