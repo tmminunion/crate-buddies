@@ -126,7 +126,7 @@ Detail desain, kriteria & alur kerja: **`modes/racing/RACING_PLAN.md`** (bagian 
 - [x] S3 Redesain `canyon` (2,5 km, tanjakan 0..12 m, jembatan, terowongan, hairpin, chicane; lolos validator; belum dites di Godot/HP)
 - [x] S4 Redesain `factory` (2,35 km, 2 terowongan + jembatan, hairpin, chicane; lolos validator; belum dites di Godot/HP)
 - [x] S5 Redesain `arctic` (2,6 km, bukit 0..10 m, jembatan es panjang, terowongan; lolos validator; thumbnail lobi belum dicek; belum dites di Godot/HP)
-- [ ] S6 Neon: tepi emisif, garis tengah berdenyut, gerbang holo
+- [x] S6 Neon: strip tepi + garis tengah bergelombang (shader), gerbang holografik ±tiap 420 m, lewati jembatan/terowongan (`RaceTrack._build_neon`; lolos parser, belum dites di Godot/HP)
 - [ ] S7 Ramp/jump nyata + strip boost magnet
 - [ ] S8 Dinamis per map (waktu, badai debu, conveyor/pres, aurora/es) + opsi efek
 - [ ] S9 Senjata baru + VFX (F7)

@@ -183,6 +183,7 @@ func build_track(key: String, theme_key: String = "") -> void:
 	_build_ground(cfg["ground"])
 	_build_road_mesh(cfg["road"], cfg["curb_a"], cfg["curb_b"])
 	_build_bridges(theme_key, cfg["curb_a"])
+	_build_neon(cfg["curb_a"])
 	_build_start_arch()
 	_build_boost_pads()
 	_build_item_boxes()
@@ -762,6 +763,119 @@ func _build_start_arch() -> void:
 	lbl.outline_size = 10
 	lbl.modulate = Color(1, 1, 1)
 	arch.add_child(lbl)
+
+# ================= S6: NEON & GERBANG HOLOGRAFIK =================
+# Strip neon tepi jalan + garis tengah bergelombang (satu mesh, satu shader, hemat draw call)
+# dan gerbang holografik tembus pandang di sepanjang trek (hanya visual, tidak menghalangi kart).
+const NEON_SHADER: String = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform float speed = 3.5;
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float w = 0.5 + 0.5 * sin((wpos.x + wpos.z) * 0.07 - TIME * speed + wpos.y * 0.12);
+	ALBEDO = COLOR.rgb * (0.55 + 0.45 * w);
+}
+"""
+const HOLO_SHADER: String = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
+uniform vec4 col : source_color = vec4(0.2, 0.9, 1.0, 1.0);
+void fragment() {
+	float scan = 0.5 + 0.5 * sin(UV.y * 70.0 - TIME * 5.0);
+	float edge = pow(abs(UV.x * 2.0 - 1.0), 4.0);
+	float rim = pow(1.0 - UV.y, 6.0);
+	float a = (0.07 + 0.20 * scan + 0.6 * edge + 0.5 * rim) * (1.0 - UV.y * 0.55);
+	ALBEDO = col.rgb;
+	ALPHA = clamp(a, 0.0, 1.0);
+}
+"""
+
+func _build_neon(accent: Color) -> void:
+	var neon_col: Color = accent.lightened(0.25)
+	var cl_col: Color = Color(0.55, 0.95, 1.0)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var edge_in: float = 0.55
+	var edge_out: float = 0.12
+	for i in range(SAMPLES):
+		var ni: int = (i + 1) % SAMPLES
+		var p0: Vector3 = points[i]
+		var p1: Vector3 = points[ni]
+		var r0: Vector3 = rights[i]
+		var r1: Vector3 = rights[ni]
+		var w0: float = widths[i]
+		var w1: float = widths[ni]
+		var up := Vector3(0, 0.10, 0)
+		for side in [-1.0, 1.0]:
+			var sd: float = float(side)
+			_add_quad(st, p0 + r0 * (sd * (w0 - edge_in)) + up, p0 + r0 * (sd * (w0 - edge_out)) + up,
+				p1 + r1 * (sd * (w1 - edge_out)) + up, p1 + r1 * (sd * (w1 - edge_in)) + up, neon_col)
+		# garis tengah menyala (putus-putus)
+		if i % 3 != 2:
+			var upc := Vector3(0, 0.11, 0)
+			_add_quad(st, p0 - r0 * 0.16 + upc, p0 + r0 * 0.16 + upc, p1 + r1 * 0.16 + upc, p1 - r1 * 0.16 + upc, cl_col)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var sh := Shader.new()
+	sh.code = NEON_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	_build_holo_gates(accent)
+
+func _build_holo_gates(accent: Color) -> void:
+	var gate_every_m: float = 420.0
+	var step_m: float = maxf(1.0, track_length / float(maxi(1, SAMPLES)))
+	var every: int = maxi(20, int(gate_every_m / step_m))
+	var sh := Shader.new()
+	sh.code = HOLO_SHADER
+	var post_mat := _std_mat(accent.lightened(0.3), 0.4, 2.2)
+	var k: int = 0
+	for i in range(every, SAMPLES - int(every * 0.5), every):
+		if is_tunnel(i) or (i < section_kind.size() and section_kind[i] == "bridge"):
+			continue
+		var p: Vector3 = points[i]
+		var r: Vector3 = rights[i]
+		var hw: float = widths[i] + 0.9
+		var yaw: float = atan2(tangents[i].x, tangents[i].z)
+		var gate := Node3D.new()
+		gate.position = p
+		gate.rotation.y = yaw
+		add_child(gate)
+		var qm := QuadMesh.new()
+		qm.size = Vector2(hw * 2.0, 6.4)
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		var gcol: Color = accent.lightened(0.35) if (k % 2 == 0) else Color(0.25, 0.92, 1.0)
+		mat.set_shader_parameter("col", gcol)
+		var panel := MeshInstance3D.new()
+		panel.mesh = qm
+		panel.material_override = mat
+		panel.position = Vector3(0, 3.4, 0)
+		panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gate.add_child(panel)
+		for sd in [-1.0, 1.0]:
+			var post := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.35, 6.6, 0.35)
+			post.mesh = bm
+			post.material_override = post_mat
+			post.position = Vector3(float(sd) * hw, 3.3, 0)
+			gate.add_child(post)
+		var bar := MeshInstance3D.new()
+		var bbm := BoxMesh.new()
+		bbm.size = Vector3(hw * 2.0 + 0.35, 0.3, 0.35)
+		bar.mesh = bbm
+		bar.material_override = post_mat
+		bar.position = Vector3(0, 6.6, 0)
+		gate.add_child(bar)
+		k += 1
 
 func _build_boost_pads() -> void:
 	boost_pads.clear()
