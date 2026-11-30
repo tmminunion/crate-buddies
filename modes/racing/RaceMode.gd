@@ -839,7 +839,7 @@ func _build_hud() -> void:
 		{"id": "brake", "icon": "brake", "label": "", "col": Color(0.92, 0.24, 0.24), "r": 48.0, "off": Vector2(-246.0, -104.0)},
 		{"id": "drift", "icon": "drift", "label": "", "col": Color(1.0, 0.56, 0.14),  "r": 50.0, "off": Vector2(-104.0, -252.0)},
 		{"id": "item",  "icon": "empty", "label": "", "col": ITEM_COLORS[""],         "r": 46.0, "off": Vector2(-238.0, -238.0)},
-	], true, "glass3d")
+	], true)
 	_touch_pad.button_pressed.connect(func(btn_id: String):
 		if btn_id == "item":
 			use_racer_item(_player)

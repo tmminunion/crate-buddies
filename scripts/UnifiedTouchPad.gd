@@ -8,7 +8,6 @@ signal button_released(btn_id: String)
 
 var joystick_vector: Vector2 = Vector2.ZERO
 var show_joystick: bool = true
-var style: String = "flat"      # "flat" (bawaan) | "glass3d" (transparan, tanpa teks, tampak 3D)
 
 var _joy_center: Vector2 = Vector2(155.0, 560.0)
 var _joy_radius: float = 82.0
@@ -18,9 +17,8 @@ var _joy_touch_id: int = -1
 # Daftar tombol bulat kanan bawah: {id, icon, label, col, r, pos, touch_id, pressed}
 var _buttons: Array = []
 
-func setup_buttons(btn_specs: Array, enable_joystick: bool = true, btn_style: String = "flat") -> void:
+func setup_buttons(btn_specs: Array, enable_joystick: bool = true) -> void:
 	show_joystick = enable_joystick
-	style = btn_style
 	_buttons.clear()
 	for sp in btn_specs:
 		_buttons.append({
@@ -138,39 +136,6 @@ func _update_joy(pos: Vector2) -> void:
 	joystick_vector = clamped / _joy_radius
 	queue_redraw()
 
-func _draw() -> void:
-	if style == "glass3d":
-		_draw_glass()
-		return
-	# 1. Joystick Virtual (gaya futuristik Deathmatch)
-	if show_joystick:
-		draw_circle(_joy_center, _joy_radius, Color(0.05, 0.09, 0.17, 0.50))
-		draw_arc(_joy_center, _joy_radius, 0.0, TAU, 48, Color(0.22, 0.88, 1.0, 0.72), 3.0, true)
-		draw_circle(_joy_knob_pos, 32.0, Color(0.22, 0.88, 1.0, 0.88))
-		draw_arc(_joy_knob_pos, 32.0, 0.0, TAU, 32, Color(1, 1, 1, 0.92), 3.0, true)
-
-	# 2. Tombol Bulat Berikon Vektor (seragam di semua mode)
-	var font := ThemeDB.fallback_font
-	for b in _buttons:
-		var c: Vector2 = b["pos"]
-		var r: float = float(b["r"])
-		var col: Color = b["col"]
-		var prs: bool = bool(b["pressed"])
-		var draw_r: float = r * (0.93 if prs else 1.0)
-		var bg := col.lightened(0.18) if prs else Color(col.r, col.g, col.b, 0.88)
-		draw_circle(c + Vector2(0, 4), draw_r, Color(0.02, 0.04, 0.09, 0.55))
-		draw_circle(c, draw_r, bg)
-		draw_arc(c, draw_r, 0.0, TAU, 40, Color(1, 1, 1, 0.92), 4.0 if prs else 3.0, true)
-		_draw_icon(String(b["icon"]), c, draw_r * 0.44)
-		var lbl: String = String(b["label"])
-		if lbl != "":
-			var bw: float = maxf(draw_r * 1.65, float(lbl.length()) * 7.8 + 14.0)
-			var bh: float = 20.0
-			var br := Rect2(c.x - bw * 0.5, c.y + draw_r - 9.0, bw, bh)
-			draw_rect(br, Color(0.04, 0.07, 0.14, 0.90), true)
-			draw_rect(br, col.lightened(0.25), false, 1.8)
-			draw_string(font, Vector2(br.position.x, br.position.y + 15.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, bw, 12, Color(1, 1, 1))
-
 func _draw_icon(kind: String, c: Vector2, s: float, w: Color = Color(1, 1, 1, 0.96)) -> void:
 	if kind == "fire":
 		# Crosshair bidik ala Deathmatch
@@ -250,8 +215,8 @@ func _draw_icon(kind: String, c: Vector2, s: float, w: Color = Color(1, 1, 1, 0.
 			var a0: float = float(i) * TAU / 6.0
 			draw_arc(c, s * 0.72, a0, a0 + 0.55, 6, Color(w.r, w.g, w.b, w.a * 0.45), 3.0, true)
 
-# ---------------------------------------------------------------- gaya kaca transparan 3D (tanpa teks)
-func _draw_glass() -> void:
+# ---------------------------------------------------------------- tampilan standar semua mode: kaca transparan 3D tanpa teks
+func _draw() -> void:
 	if show_joystick:
 		var jc: Vector2 = _joy_center
 		var jr: float = _joy_radius
