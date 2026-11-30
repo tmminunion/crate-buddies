@@ -81,6 +81,7 @@ func on_unit_spawned(unit: Node3D) -> void:
 	_streak_auras.erase(uid)
 	if unit.has_method("equip_weapon") and String(unit.weapon) == "none":
 		unit.equip_weapon("pistol")
+		unit.ammo = maxi(int(unit.ammo), 28)
 
 func get_unit_streak(unit: Node3D) -> int:
 	if unit == null or not is_instance_valid(unit):
@@ -123,6 +124,10 @@ func on_unit_died(victim: Node3D) -> void:
 		new_streak = int(_unit_streaks.get(kid, 0)) + 1
 		_unit_streaks[kid] = new_streak
 		_update_streak_aura(killer_unit, new_streak)
+		# Isi ulang amunisi +10 tiap kill agar baku tembak jarak jauh tetap lancar tanpa tangan kosong
+		if String(killer_unit.weapon) == "none" and killer_unit.has_method("equip_weapon"):
+			killer_unit.equip_weapon("pistol")
+		killer_unit.ammo = int(killer_unit.ammo) + 10
 
 	# Umpan balik banner & XP
 	var kname: String = TeamColors.short_name(int(main_node.team_color_idx[killer_team])).to_upper()
