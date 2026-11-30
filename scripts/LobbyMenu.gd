@@ -10,9 +10,50 @@ const MapLoader = preload("res://scripts/MapLoader.gd")
 const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
-const CARD_W: float = 266.0
-const CARD_H: float = 420.0
-const CARD_GAP: float = 14.0
+const CARD_W: float = 236.0   # proporsi kartu remi 5:7
+const CARD_H: float = 330.0
+const CARD_PAD: float = 14.0  # ruang glow di sekeliling kartu (dalam SubViewport)
+const CARD_GAP: float = 0.0
+const TILT_SEL: float = 0.30
+const TILT_SIDE: float = 0.52
+
+# Kartu dirender ke SubViewport lalu ditampilkan lewat shader ini: miring ke belakang (rotasi sumbu-X + perspektif).
+const TILT_SHADER: String = """
+shader_type canvas_item;
+uniform float tilt = 0.3;
+uniform float persp = 0.45;
+uniform float dim = 1.0;
+void fragment() {
+	float s = sin(tilt);
+	float c = cos(tilt);
+	float fit = 1.0 - s * persp;
+	vec2 o = (UV * 2.0 - 1.0) / fit;
+	float den = c + o.y * s * persp;
+	if (den <= 0.02) {
+		discard;
+	}
+	float sy = o.y / den;
+	float sc = 1.0 / (1.0 - sy * s * persp);
+	float sx = o.x / sc;
+	vec2 src = vec2(sx, sy) * 0.5 + 0.5;
+	float m = min(min(src.x, 1.0 - src.x), min(src.y, 1.0 - src.y));
+	float mask = smoothstep(0.0, 0.01, m);
+	vec4 t = texture(TEXTURE, clamp(src, vec2(0.0), vec2(1.0)));
+	COLOR = vec4(t.rgb * dim, t.a * mask);
+}
+"""
+
+# data bacaan HUD per mode: [label, nilai, isi_bar (-1 = tanpa bar)]
+const HUD_ROWS: Dictionary = {
+	"tdm": [["FORMAT", "4v4v4v4", -1.0], ["PEMAIN", "16", -1.0], ["AKSI", "TINGGI", 0.85], ["STRATEGI", "SEDANG", 0.55]],
+	"bomb": [["FORMAT", "4 TIM", -1.0], ["TIMER BOM", "15 DTK", -1.0], ["AKSI", "TINGGI", 0.8], ["STRATEGI", "TINGGI", 0.85]],
+	"flags": [["FORMAT", "4v4v4v4", -1.0], ["TUJUAN", "RAMPAS BENDERA", -1.0], ["AKSI", "SEDANG", 0.65], ["STRATEGI", "TINGGI", 0.8]],
+	"kill": [["FORMAT", "4v4v4v4", -1.0], ["RESPAWN", "3 DTK", -1.0], ["AKSI", "MAKSIMAL", 1.0], ["STRATEGI", "RENDAH", 0.35]],
+	"br": [["PEMAIN", "16-100", -1.0], ["ZONA", "BADAI 3D", -1.0], ["AKSI", "TINGGI", 0.8], ["STRATEGI", "TINGGI", 0.9]],
+	"racing": [["PEMBALAP", "6", -1.0], ["FITUR", "DRIFT + ITEM", -1.0], ["AKSI", "MAKSIMAL", 0.95], ["STRATEGI", "SEDANG", 0.5]],
+	"survival": [["FORMAT", "CO-OP 4 SKUAD", -1.0], ["BOSS", "TIAP 3 WAVE", -1.0], ["AKSI", "TINGGI", 0.85], ["STRATEGI", "SEDANG", 0.6]],
+	"cupball": [["FORMAT", "5v5", -1.0], ["DURASI", "2 MENIT", -1.0], ["AKSI", "TINGGI", 0.8], ["STRATEGI", "SEDANG", 0.55]],
+}
 
 signal colors_changed(player_idx: int, enemy_idx: int)
 signal start_requested(map_key: String, difficulty: String, player_idx: int, enemy_idx: int)
@@ -35,6 +76,9 @@ var _sec_lbl: Label = null
 var _carousel_scroll: ScrollContainer
 var _mode_cards: Array = []
 var _mode_dots: Array = []
+var _hud_cells: Array = []
+var _hud_title: Label = null
+var _tilt_tween: Tween = null
 var _selected_mode_idx: int = 0
 var _scroll_tween: Tween = null
 var _settings_layer: Control = null
@@ -174,6 +218,42 @@ class WingedLogoArt extends Control:
 
 
 # ---------------------------------------------------------------- Latar Poster Mode (Cyberpunk Chamfered Card)
+# Bar HUD bersegmen
+class HudBar extends Control:
+	var fill: float = 0.5
+	var col: Color = Color(0.18, 0.88, 1.0)
+	func _init() -> void:
+		custom_minimum_size = Vector2(0, 8)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	func _draw() -> void:
+		var n: int = 12
+		var gap: float = 3.0
+		var w: float = (size.x - gap * float(n - 1)) / float(n)
+		for i in range(n):
+			var on: bool = float(i + 1) / float(n) <= fill + 0.001
+			var c: Color = col if on else Color(col.r, col.g, col.b, 0.16)
+			var x: float = float(i) * (w + gap)
+			draw_rect(Rect2(x, 0.0, w, size.y), c)
+
+# Pojok-pojok siku HUD futuristik
+class HudFrame extends Control:
+	var col: Color = Color(0.18, 0.88, 1.0)
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	func _draw() -> void:
+		var L: float = 16.0
+		var w: float = 2.0
+		var r := Rect2(Vector2(1, 1), size - Vector2(2, 2))
+		var a: Vector2 = r.position
+		var b: Vector2 = r.position + Vector2(r.size.x, 0)
+		var c: Vector2 = r.position + r.size
+		var d: Vector2 = r.position + Vector2(0, r.size.y)
+		draw_polyline(PackedVector2Array([a + Vector2(0, L), a, a + Vector2(L, 0)]), col, w)
+		draw_polyline(PackedVector2Array([b + Vector2(-L, 0), b, b + Vector2(0, L)]), col, w)
+		draw_polyline(PackedVector2Array([c + Vector2(0, -L), c, c + Vector2(-L, 0)]), col, w)
+		draw_polyline(PackedVector2Array([d + Vector2(L, 0), d, d + Vector2(0, -L)]), col, w)
+
 class ModePosterArt extends Control:
 	var top_col: Color
 	var bot_col: Color
@@ -387,6 +467,8 @@ func _apply_language() -> void:
 		var cta: Button = entry.get("cta_btn", null)
 		if cta != null:
 			cta.text = Loc.t("menu.play", "PLAY ▶") if is_open else Loc.t("menu.soon", "SEGERA HADIR")
+	_rerender_cards()
+	_update_hud()
 	for k in _lobbies.keys():
 		Loc.translate_tree(_lobbies[k])
 
@@ -614,12 +696,46 @@ func _build_home() -> Control:
 	for i in range(ModeRegistry.MODES.size()):
 		var entry: Dictionary = _make_poster_card(ModeRegistry.MODES[i], i)
 		_mode_cards.append(entry)
-		track.add_child(entry["card"])
+		track.add_child(entry["holder"])
 
 	var next_btn := _fx_btn("▶", Color(0.04, 0.11, 0.26), 34, Vector2(54, 132), NEON)
 	next_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	next_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx + 1))
 	car_row.add_child(next_btn)
+
+	# 2b. PANEL HUD FUTURISTIK: bacaan data mode yang dipilih
+	var hud := PanelContainer.new()
+	var hud_sb: StyleBoxFlat = _neon_box(Color(0.02, 0.06, 0.15, 0.80), 6, Color(NEON.r, NEON.g, NEON.b, 0.35), 1, 0.15)
+	hud_sb.content_margin_left = 16; hud_sb.content_margin_right = 16
+	hud_sb.content_margin_top = 6; hud_sb.content_margin_bottom = 8
+	hud.add_theme_stylebox_override("panel", hud_sb)
+	hud.custom_minimum_size = Vector2(0, 58)
+	root.add_child(hud)
+	hud.add_child(HudFrame.new())
+	var hud_row := HBoxContainer.new()
+	hud_row.add_theme_constant_override("separation", 18)
+	hud_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	hud.add_child(hud_row)
+	_hud_title = UiTheme.label("MODE", 18, UiTheme.COL_GOLD, 5)
+	_hud_title.custom_minimum_size = Vector2(190, 0)
+	_hud_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_hud_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hud_row.add_child(_hud_title)
+	_hud_cells.clear()
+	for _k in range(4):
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hud_row.add_child(cell)
+		var kl := UiTheme.label("-", 11, Color(0.46, 0.88, 1.0), 3)
+		kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		cell.add_child(kl)
+		var vl := UiTheme.label("-", 16, Color(1, 1, 1), 5)
+		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		cell.add_child(vl)
+		var bar := HudBar.new()
+		cell.add_child(bar)
+		_hud_cells.append({"k": kl, "v": vl, "bar": bar})
 
 	# 3. BOTTOM CYBER DOCK BAR
 	var dock := PanelContainer.new()
@@ -669,7 +785,8 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(CARD_W, CARD_H)
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.position = Vector2(CARD_PAD, CARD_PAD)
+	card.size = Vector2(CARD_W, CARD_H)
 	card.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	card.add_theme_stylebox_override("panel", _neon_box(Color(0.03, 0.06, 0.14), 18, Color(accent.r, accent.g, accent.b, 0.6), 2, 0.25))
 
@@ -691,10 +808,10 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	var rival_idx: int = int(m.get("rival_portrait", -1))
 	if rival_idx >= 0:
 		hero_tex.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		hero_tex.offset_left = -126.0
-		hero_tex.offset_right = 20.0
-		hero_tex.offset_top = -132.0
-		hero_tex.offset_bottom = 54.0
+		hero_tex.offset_left = -102.0
+		hero_tex.offset_right = 16.0
+		hero_tex.offset_top = -118.0
+		hero_tex.offset_bottom = 34.0
 		layer.add_child(hero_tex)
 
 		rival_tex = TextureRect.new()
@@ -704,17 +821,17 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 		rival_tex.flip_h = true
 		rival_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		rival_tex.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		rival_tex.offset_left = -20.0
-		rival_tex.offset_right = 126.0
-		rival_tex.offset_top = -128.0
-		rival_tex.offset_bottom = 54.0
+		rival_tex.offset_left = -16.0
+		rival_tex.offset_right = 102.0
+		rival_tex.offset_top = -114.0
+		rival_tex.offset_bottom = 34.0
 		layer.add_child(rival_tex)
 	else:
 		hero_tex.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		hero_tex.offset_left = -88.0
-		hero_tex.offset_right = 88.0
-		hero_tex.offset_top = -134.0
-		hero_tex.offset_bottom = 54.0
+		hero_tex.offset_left = -74.0
+		hero_tex.offset_right = 74.0
+		hero_tex.offset_top = -120.0
+		hero_tex.offset_bottom = 34.0
 		layer.add_child(hero_tex)
 
 	var margin := MarginContainer.new()
@@ -742,15 +859,15 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(spacer)
 
-	var title_l := UiTheme.label(String(m["name"]), 27, Color(1, 1, 1), 8)
+	var title_l := UiTheme.label(String(m["name"]), 24, Color(1, 1, 1), 8)
 	title_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.82))
 	title_l.add_theme_constant_override("shadow_offset_y", 3)
 	title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(title_l)
 
-	var sub_l := UiTheme.label(String(m["sub"]), 12, Color(0.90, 0.95, 1.0), 4)
+	var sub_l := UiTheme.label(String(m["sub"]), 11, Color(0.90, 0.95, 1.0), 4)
 	sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub_l.custom_minimum_size = Vector2(0, 32)
+	sub_l.custom_minimum_size = Vector2(0, 30)
 	sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(sub_l)
 
@@ -759,9 +876,9 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	var mode_clean_name: String = String(m["name"]).replace("\n", " ")
 	var cta_btn: Button
 	if is_open:
-		cta_btn = _fx_btn(Loc.t("menu.play", "PLAY ▶"), accent.darkened(0.18), 21, Vector2(212, 52), accent.lightened(0.45))
+		cta_btn = _fx_btn(Loc.t("menu.play", "PLAY ▶"), accent.darkened(0.18), 19, Vector2(180, 42), accent.lightened(0.45))
 	else:
-		cta_btn = _fx_btn(Loc.t("menu.soon", "SEGERA HADIR"), Color(0.12, 0.15, 0.24), 16, Vector2(212, 48), Color(0.40, 0.46, 0.60))
+		cta_btn = _fx_btn(Loc.t("menu.soon", "SEGERA HADIR"), Color(0.12, 0.15, 0.24), 14, Vector2(180, 40), Color(0.40, 0.46, 0.60))
 	cta_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cta_btn.pressed.connect(func():
 		_select_mode_card(idx)
@@ -772,17 +889,45 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	)
 	ov.add_child(cta_btn)
 
-	layer.gui_input.connect(func(ev: InputEvent):
+	# Render kartu ke SubViewport (2x supaya tajam), tampilkan miring ke belakang lewat shader
+	var vp_w: float = CARD_W + CARD_PAD * 2.0
+	var vp_h: float = CARD_H + CARD_PAD * 2.0
+	var vp := SubViewport.new()
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.gui_disable_input = true
+	vp.size = Vector2i(int(vp_w * 2.0), int(vp_h * 2.0))
+	vp.size_2d_override = Vector2i(int(vp_w), int(vp_h))
+	vp.size_2d_override_stretch = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	vp.add_child(card)
+	var holder := TextureRect.new()
+	holder.texture = vp.get_texture()
+	holder.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	holder.stretch_mode = TextureRect.STRETCH_SCALE
+	holder.custom_minimum_size = Vector2(vp_w, vp_h)
+	holder.pivot_offset = Vector2(vp_w * 0.5, vp_h)
+	holder.mouse_filter = Control.MOUSE_FILTER_STOP
+	var sh := Shader.new()
+	sh.code = TILT_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	mat.set_shader_parameter("tilt", TILT_SIDE)
+	holder.material = mat
+	holder.add_child(vp)
+	var mode_id2: String = mode_id
+	var open2: bool = is_open
+	holder.gui_input.connect(func(ev: InputEvent):
 		var mb := ev as InputEventMouseButton
 		if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
 			if _selected_mode_idx == idx:
-				if is_open:
-					_open_mode(mode_id)
+				if open2:
+					_open_mode(mode_id2)
 			else:
 				_select_mode_card(idx)
 	)
 
-	return {"card": card, "art": art, "mode": m, "hero_tex": hero_tex, "rival_tex": rival_tex, "cta_btn": cta_btn, "badge_l": top_badge, "title_l": title_l, "sub_l": sub_l}
+	return {"card": card, "holder": holder, "vp": vp, "mat": mat, "tilt": TILT_SIDE, "art": art, "mode": m, "hero_tex": hero_tex, "rival_tex": rival_tex, "cta_btn": cta_btn, "badge_l": top_badge, "title_l": title_l, "sub_l": sub_l}
 
 func _select_mode_card(idx: int) -> void:
 	if _mode_cards.is_empty():
@@ -791,7 +936,7 @@ func _select_mode_card(idx: int) -> void:
 	_refresh_carousel()
 	if _carousel_scroll != null:
 		var vis_w: float = _carousel_scroll.size.x if _carousel_scroll.size.x > 100.0 else 1080.0
-		var target_x: float = maxf(0.0, 6.0 + float(_selected_mode_idx) * (CARD_W + CARD_GAP) + CARD_W * 0.5 - vis_w * 0.5)
+		var target_x: float = maxf(0.0, 6.0 + float(_selected_mode_idx) * (CARD_W + CARD_PAD * 2.0 + CARD_GAP) + (CARD_W + CARD_PAD * 2.0) * 0.5 - vis_w * 0.5)
 		if _scroll_tween != null and _scroll_tween.is_valid():
 			_scroll_tween.kill()
 		_scroll_tween = create_tween()
@@ -809,6 +954,7 @@ func _refresh_carousel() -> void:
 		var is_open: bool = bool(m["open"])
 		var acc: Color = m["accent"]
 		art.is_selected = sel
+		art.set_process(sel)
 		art.queue_redraw()
 		var sb: StyleBoxFlat = _neon_box(Color(0.03, 0.06, 0.14), 18, acc.lightened(0.35) if sel else Color(acc.r, acc.g, acc.b, 0.55), 3 if sel else 2, 0.85 if sel else 0.25)
 		if sel:
@@ -821,6 +967,8 @@ func _refresh_carousel() -> void:
 			(entry["hero_tex"] as TextureRect).texture = UiTheme.PORTRAITS[pc]
 			if entry["rival_tex"] != null:
 				(entry["rival_tex"] as TextureRect).texture = UiTheme.PORTRAITS[ec]
+	_apply_card_tilt()
+	_update_hud()
 	for i in range(_mode_dots.size()):
 		var dot: Button = _mode_dots[i]
 		var sel: bool = (i == _selected_mode_idx)
@@ -831,6 +979,51 @@ func _refresh_carousel() -> void:
 		dot.add_theme_stylebox_override("normal", dsb)
 		dot.add_theme_stylebox_override("hover", dsb)
 		dot.add_theme_stylebox_override("pressed", dsb)
+
+# Kartu terpilih tegak-condong ringan & terang, kartu lain miring lebih jauh ke belakang, mengecil, redup.
+func _apply_card_tilt() -> void:
+	if _tilt_tween != null and _tilt_tween.is_valid():
+		_tilt_tween.kill()
+	_tilt_tween = create_tween().set_parallel(true)
+	for i in range(_mode_cards.size()):
+		var entry: Dictionary = _mode_cards[i]
+		var sel: bool = (i == _selected_mode_idx)
+		var vp: SubViewport = entry["vp"]
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if sel else SubViewport.UPDATE_ONCE
+		var mat: ShaderMaterial = entry["mat"]
+		var holder: Control = entry["holder"]
+		var from_t: float = float(entry["tilt"])
+		var to_t: float = TILT_SEL if sel else TILT_SIDE
+		entry["tilt"] = to_t
+		_tilt_tween.tween_method(func(v: float): mat.set_shader_parameter("tilt", v), from_t, to_t, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_tilt_tween.tween_method(func(v: float): mat.set_shader_parameter("dim", v), float(mat.get_shader_parameter("dim") if mat.get_shader_parameter("dim") != null else 1.0), 1.0 if sel else 0.62, 0.28)
+		_tilt_tween.tween_property(holder, "scale", Vector2.ONE * (1.0 if sel else 0.88), 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+func _update_hud() -> void:
+	if _hud_title == null or _mode_cards.is_empty():
+		return
+	var m: Dictionary = (_mode_cards[_selected_mode_idx] as Dictionary)["mode"]
+	var acc: Color = m["accent"]
+	var mid: String = String(m["id"])
+	_hud_title.text = String(m["name"]).replace("\n", " ")
+	_hud_title.add_theme_color_override("font_color", acc.lightened(0.45))
+	var rows: Array = HUD_ROWS.get(mid, [["MODE", mid.to_upper(), -1.0], ["STATUS", "AKTIF", -1.0], ["AKSI", "-", 0.5], ["STRATEGI", "-", 0.5]])
+	for i in range(_hud_cells.size()):
+		var cell: Dictionary = _hud_cells[i]
+		var row: Array = rows[i] if i < rows.size() else ["-", "-", -1.0]
+		(cell["k"] as Label).text = String(row[0])
+		(cell["v"] as Label).text = String(row[1])
+		var bar: HudBar = cell["bar"]
+		var f: float = float(row[2])
+		bar.visible = f >= 0.0
+		bar.fill = maxf(f, 0.0)
+		bar.col = acc.lightened(0.2)
+		bar.queue_redraw()
+
+func _rerender_cards() -> void:
+	for i in range(_mode_cards.size()):
+		var vp: SubViewport = (_mode_cards[i] as Dictionary)["vp"]
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if i == _selected_mode_idx else SubViewport.UPDATE_ONCE
 
 func _refresh() -> void:
 	if _home_color_label == null:
