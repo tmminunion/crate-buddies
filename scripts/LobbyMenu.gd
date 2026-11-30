@@ -7,6 +7,7 @@ const ModeRegistry = preload("res://scripts/ModeRegistry.gd")
 const Loc = preload("res://scripts/Loc.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
+const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
 const CARD_W: float = 266.0
@@ -36,8 +37,92 @@ var _mode_cards: Array = []
 var _mode_dots: Array = []
 var _selected_mode_idx: int = 0
 var _scroll_tween: Tween = null
+var _settings_layer: Control = null
+var _off_pill: Label = null
 var _lobbies: Dictionary = {}
 
+
+# ---------------------------------------------------------------- Tombol pengaturan heksagon (roda gigi)
+class GearButton extends Control:
+	signal pressed
+	var _down: bool = false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(56, 56)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			_down = (ev as InputEventMouseButton).pressed
+			if not _down:
+				pressed.emit()
+			queue_redraw()
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var R: float = minf(size.x, size.y) * 0.5 - 3.0
+		var hex := PackedVector2Array()
+		for i in range(6):
+			var a: float = deg_to_rad(60.0 * float(i) + 30.0)
+			hex.append(c + Vector2(cos(a), sin(a)) * R)
+		draw_colored_polygon(hex, Color(0.05, 0.13, 0.30, 0.95) if not _down else Color(0.10, 0.24, 0.50, 0.98))
+		var loop := hex.duplicate()
+		loop.append(hex[0])
+		draw_polyline(loop, Color(0.30, 0.90, 1.0, 0.95), 3.0, true)
+		# roda gigi
+		var teeth: int = 8
+		for i in range(teeth):
+			var a2: float = TAU * float(i) / float(teeth)
+			var d := Vector2(cos(a2), sin(a2))
+			draw_line(c + d * (R * 0.50), c + d * (R * 0.66), Color(1, 1, 1), 5.0, true)
+		draw_arc(c, R * 0.46, 0.0, TAU, 28, Color(1, 1, 1), 5.0, true)
+		draw_circle(c, R * 0.18, Color(0.05, 0.13, 0.30))
+
+# ---------------------------------------------------------------- Ikon koin / permata
+class CurrencyIcon extends Control:
+	var kind: String = "coin"
+
+	func _init(k: String = "coin") -> void:
+		kind = k
+		custom_minimum_size = Vector2(34, 34)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var R: float = minf(size.x, size.y) * 0.5 - 1.0
+		if kind == "gem":
+			var pts := PackedVector2Array([c + Vector2(0, -R), c + Vector2(R * 0.92, -R * 0.15), c + Vector2(0, R), c + Vector2(-R * 0.92, -R * 0.15)])
+			draw_colored_polygon(pts, Color(0.22, 0.82, 1.0))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -R), c + Vector2(R * 0.92, -R * 0.15), c + Vector2(0, -R * 0.15)]), Color(0.70, 0.96, 1.0))
+			draw_colored_polygon(PackedVector2Array([c + Vector2(0, -R * 0.15), c + Vector2(0, R), c + Vector2(-R * 0.92, -R * 0.15)]), Color(0.10, 0.52, 0.86))
+			var loop := pts.duplicate()
+			loop.append(pts[0])
+			draw_polyline(loop, Color(1, 1, 1, 0.9), 1.8, true)
+		else:
+			draw_circle(c, R, Color(0.72, 0.40, 0.04))
+			draw_circle(c, R - 1.5, Color(1.0, 0.78, 0.14))
+			draw_arc(c, R * 0.66, 0.0, TAU, 28, Color(0.80, 0.50, 0.06), 2.2, true)
+			draw_arc(c, R * 0.82, deg_to_rad(200.0), deg_to_rad(300.0), 10, Color(1, 1, 1, 0.7), 2.0, true)
+
+# ---------------------------------------------------------------- Pita heksagon "GAME MODES"
+class HexBanner extends Control:
+	func _init() -> void:
+		custom_minimum_size = Vector2(260, 36)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		var ch: float = h * 0.5
+		var outer := PackedVector2Array([Vector2(0, h * 0.5), Vector2(ch, 0), Vector2(w - ch, 0), Vector2(w, h * 0.5), Vector2(w - ch, h), Vector2(ch, h)])
+		draw_colored_polygon(outer, Color(0.03, 0.12, 0.30, 0.94))
+		var l1 := outer.duplicate()
+		l1.append(outer[0])
+		draw_polyline(l1, Color(0.30, 0.90, 1.0, 0.95), 3.0, true)
+		var inner := PackedVector2Array([Vector2(8, h * 0.5), Vector2(ch + 2, 5), Vector2(w - ch - 2, 5), Vector2(w - 8, h * 0.5), Vector2(w - ch - 2, h - 5), Vector2(ch + 2, h - 5)])
+		var l2 := inner.duplicate()
+		l2.append(inner[0])
+		draw_polyline(l2, Color(0.30, 0.90, 1.0, 0.30), 1.5, true)
 
 # ---------------------------------------------------------------- Logo THE CUP TIP bersayap emas & mahkota
 class WingedLogoArt extends Control:
@@ -305,8 +390,84 @@ func _apply_language() -> void:
 	for k in _lobbies.keys():
 		Loc.translate_tree(_lobbies[k])
 
+# Pil mata uang: ikon + angka + tombol "+" (toko belum tersedia)
+func _currency_pill(kind: String, amount: int) -> Control:
+	var pn := PanelContainer.new()
+	var sb: StyleBoxFlat = _neon_box(Color(0.03, 0.08, 0.18, 0.92), 22, Color(NEON.r, NEON.g, NEON.b, 0.80), 2, 0.35)
+	sb.content_margin_left = 6; sb.content_margin_right = 6
+	sb.content_margin_top = 4; sb.content_margin_bottom = 4
+	pn.add_theme_stylebox_override("panel", sb)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 6)
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	pn.add_child(hb)
+	hb.add_child(CurrencyIcon.new(kind))
+	var lbl := UiTheme.label(PlayerWallet.fmt(amount), 16, Color(1, 1, 1), 4)
+	lbl.custom_minimum_size = Vector2(66, 0)
+	hb.add_child(lbl)
+	var plus := Button.new()
+	plus.text = "+"
+	plus.focus_mode = Control.FOCUS_NONE
+	plus.custom_minimum_size = Vector2(30, 30)
+	plus.add_theme_font_size_override("font_size", 20)
+	plus.add_theme_color_override("font_color", Color(1, 1, 1))
+	for st in ["normal", "hover", "pressed"]:
+		plus.add_theme_stylebox_override(st, _neon_box(Color(0.10, 0.62, 0.92) if st != "pressed" else Color(0.06, 0.42, 0.70), 15, Color(0.75, 0.96, 1.0), 2, 0.0))
+	plus.pressed.connect(func():
+		if _hint != null:
+			_hint.text = "TOKO · SEGERA HADIR"
+			get_tree().create_timer(1.8).timeout.connect(func(): _apply_language())
+	)
+	hb.add_child(plus)
+	return pn
+
+# Panel pengaturan (di bawah tombol roda gigi): bahasa + status mode
+func _toggle_settings() -> void:
+	if _settings_layer != null:
+		_settings_layer.visible = not _settings_layer.visible
+		return
+	_settings_layer = Control.new()
+	_settings_layer.top_level = true
+	_settings_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_settings_layer.mouse_filter = Control.MOUSE_FILTER_STOP
+	_settings_layer.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+			_settings_layer.visible = false
+	)
+	add_child(_settings_layer)
+	var pn := PanelContainer.new()
+	pn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pn.offset_left = -330
+	pn.offset_right = -14
+	pn.offset_top = 82
+	var sb: StyleBoxFlat = _neon_box(Color(0.03, 0.08, 0.18, 0.97), 18, NEON, 3, 0.55)
+	sb.content_margin_left = 16; sb.content_margin_right = 16
+	sb.content_margin_top = 12; sb.content_margin_bottom = 14
+	pn.add_theme_stylebox_override("panel", sb)
+	_settings_layer.add_child(pn)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	pn.add_child(vb)
+	vb.add_child(UiTheme.label(Loc.t("menu.settings", "SETTINGS"), 20, Color(1.0, 0.90, 0.24), 5))
+	_lang_btn = _fx_btn(Loc.lang_label(), Color(0.06, 0.16, 0.34), 16, Vector2(0, 46), NEON)
+	_lang_btn.pressed.connect(func():
+		Loc.cycle_lang()
+		_apply_language()
+	)
+	vb.add_child(_lang_btn)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(row)
+	_off_pill = UiTheme.pill("OFFLINE · AI", Color(0.08, 0.44, 0.30), Color(0.85, 1.0, 0.92))
+	row.add_child(_off_pill)
+	_modes_pill = UiTheme.pill(Loc.f("menu.modes_pill", [ModeRegistry.MODES.size()], "%d MODE"), Color(0.08, 0.16, 0.34), UiTheme.COL_GOLD)
+	row.add_child(_modes_pill)
+
 func show_home() -> void:
 	_home.visible = true
+	if _settings_layer != null:
+		_settings_layer.visible = false
 	for k in _lobbies.keys():
 		(_lobbies[k] as Control).visible = false
 	_apply_language()
@@ -361,14 +522,14 @@ func _build_home() -> Control:
 
 	# Avatar lingkaran menyala
 	var av_ring := PanelContainer.new()
-	av_ring.custom_minimum_size = Vector2(46, 46)
-	av_ring.add_theme_stylebox_override("panel", _neon_box(Color(0.06, 0.18, 0.42), 23, NEON, 2, 0.6))
+	av_ring.custom_minimum_size = Vector2(56, 56)
+	av_ring.add_theme_stylebox_override("panel", _neon_box(Color(0.06, 0.18, 0.42), 28, NEON, 3, 0.6))
 	ph.add_child(av_ring)
 	_avatar_tex = TextureRect.new()
 	_avatar_tex.texture = UiTheme.PORTRAITS[0]
 	_avatar_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_avatar_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_avatar_tex.custom_minimum_size = Vector2(40, 40)
+	_avatar_tex.custom_minimum_size = Vector2(48, 48)
 	av_ring.add_child(_avatar_tex)
 
 	var pv := VBoxContainer.new()
@@ -377,7 +538,7 @@ func _build_home() -> Control:
 	var pn := UiTheme.label("Cup Buddy", 17, Color(1, 1, 1), 5)
 	pn.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	pv.add_child(pn)
-	var pl := UiTheme.label("Lv. 12 · Squad Leader", 11, Color(0.54, 0.86, 1.0))
+	var pl := UiTheme.label("Lv. 12 · Rookie Player", 12, Color(0.54, 0.86, 1.0))
 	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	pv.add_child(pl)
 	_home_color_label = UiTheme.pill("BIRU", Color(0.09, 0.24, 0.58), Color(1, 1, 1))
@@ -404,30 +565,24 @@ func _build_home() -> Control:
 	title.add_theme_constant_override("shadow_offset_y", 4)
 	logo_box.add_child(title)
 
-	var ribbon := PanelContainer.new()
+	var ribbon := HexBanner.new()
 	ribbon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var r_sb: StyleBoxFlat = _neon_box(Color(0.04, 0.14, 0.34, 0.92), 10, NEON, 2, 0.65)
-	r_sb.content_margin_left = 26; r_sb.content_margin_right = 26
-	r_sb.content_margin_top = 2; r_sb.content_margin_bottom = 2
-	ribbon.add_theme_stylebox_override("panel", r_sb)
 	logo_stack.add_child(ribbon)
-	_sec_lbl = UiTheme.label(Loc.t("menu.modes_header", "GAME MODES"), 18, Color(0.95, 0.99, 1.0), 5)
+	_sec_lbl = UiTheme.label(Loc.t("menu.modes_header", "GAME MODES"), 19, Color(0.95, 0.99, 1.0), 5)
+	_sec_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sec_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	ribbon.add_child(_sec_lbl)
 
-	# Kanan: Switcher bahasa + status Offline AI + 15 MODE
+	# Kanan: pengaturan (heksagon) + koin + permata. Bahasa & status mode ada di panel pengaturan.
 	var right_pills := HBoxContainer.new()
 	right_pills.add_theme_constant_override("separation", 8)
+	right_pills.alignment = BoxContainer.ALIGNMENT_END
 	header.add_child(right_pills)
-	_lang_btn = _fx_btn(Loc.lang_label(), Color(0.06, 0.16, 0.34), 15, Vector2(92, 40), NEON)
-	_lang_btn.pressed.connect(func():
-		Loc.cycle_lang()
-		_apply_language()
-	)
-	right_pills.add_child(_lang_btn)
-	var off_p := UiTheme.pill("OFFLINE · AI", Color(0.08, 0.44, 0.30), Color(0.85, 1.0, 0.92))
-	right_pills.add_child(off_p)
-	_modes_pill = UiTheme.pill(Loc.f("menu.modes_pill", [ModeRegistry.MODES.size()], "%d MODE"), Color(0.08, 0.16, 0.34), UiTheme.COL_GOLD)
-	right_pills.add_child(_modes_pill)
+	var gear_btn := GearButton.new()
+	gear_btn.pressed.connect(func(): _toggle_settings())
+	right_pills.add_child(gear_btn)
+	right_pills.add_child(_currency_pill("coin", PlayerWallet.coins()))
+	right_pills.add_child(_currency_pill("gem", PlayerWallet.gems()))
 
 	# 2. CAROUSEL 4-KARTU CYBERPUNK
 	var car_row := HBoxContainer.new()
