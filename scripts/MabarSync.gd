@@ -194,6 +194,10 @@ func _collect_pads_snapshot() -> Array:
 		if p == null or not is_instance_valid(p):
 			out.append([t, 0, 0, 0, 0.0, 5.0, ""])
 		else:
+			var gold_n: int = 0
+			for pc in p.crates:
+				if is_instance_valid(pc) and pc.get("is_golden") == true:
+					gold_n += 1
 			out.append([
 				t,
 				p.crates.size(),
@@ -202,6 +206,9 @@ func _collect_pads_snapshot() -> Array:
 				snappedf(p.build_left, 0.1),
 				snappedf(p.build_total, 0.1),
 				String(p.ready_item),
+				snappedf(p.global_position.x, 0.1),
+				snappedf(p.global_position.z, 0.1),
+				gold_n,
 			])
 	return out
 
@@ -345,7 +352,14 @@ func _on_packet(pkt: Dictionary) -> void:
 					if ti >= 0 and ti < _main._pads.size():
 						var pad_n: Node3D = _main._pads[ti]
 						if pad_n != null and is_instance_valid(pad_n) and pad_n.has_method("apply_net_state"):
-							pad_n.apply_net_state(int(pitem[1]), int(pitem[2]) == 1, int(pitem[3]), float(pitem[4]), float(pitem[5]), String(pitem[6]))
+							pad_n.net_slave = true
+							if pitem.size() >= 9:
+								var px: float = float(pitem[7])
+								var pz: float = float(pitem[8])
+								if absf(pad_n.global_position.x - px) > 0.3 or absf(pad_n.global_position.z - pz) > 0.3:
+									pad_n.global_position = Vector3(px, _main.get_ground_height(px, pz), pz)
+							var g_cnt: int = int(pitem[9]) if pitem.size() >= 10 else 0
+							pad_n.apply_net_state(int(pitem[1]), int(pitem[2]) == 1, int(pitem[3]), float(pitem[4]), float(pitem[5]), String(pitem[6]), g_cnt)
 		var nlist: Variant = pkt.get("n", [])
 		if nlist is Array:
 			var npcs: Array = _main.get_tree().get_nodes_in_group("neutral_npcs")

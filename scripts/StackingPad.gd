@@ -30,6 +30,7 @@ var build_power: int = 0
 var build_total: float = 0.0
 var build_left: float = 0.0
 var ready_item: String = "" # "", "pistol", "bazooka", "heavy", "tank"
+var net_slave: bool = false  # Mabar Tamu: pad hanya cermin dari Host (tidak merakit/menyelesaikan sendiri)
 
 var _label: Label3D
 var _prog_bg: MeshInstance3D
@@ -168,7 +169,7 @@ func _physics_process(delta: float) -> void:
 		var rec: Dictionary = RECIPES[clampi(build_power, 1, 4)]
 		_label.text = "MERAKIT %s... %.1fs" % [String(rec["name"]), build_left]
 		_label.modulate = rec["col"]
-		if build_left <= 0.0:
+		if build_left <= 0.0 and not net_slave:
 			_finish_build()
 		return
 
@@ -189,6 +190,8 @@ func _physics_process(delta: float) -> void:
 		for u in get_tree().get_nodes_in_group("units"):
 			if not is_instance_valid(u) or u.is_dead or u.team != team:
 				continue
+			if net_slave and (not u.is_player_controlled or u.is_remote_player):
+				continue   # Tamu: hanya unit milik sendiri yang boleh mengambil secara lokal
 			if u.is_tank or u.carried_crate != null:
 				continue
 			var upos: Vector3 = u.global_position
@@ -197,7 +200,7 @@ func _physics_process(delta: float) -> void:
 				claim_ready_item(u)
 				return
 
-func apply_net_state(crate_cnt: int, building: bool, b_power: int, b_left: float, b_total: float, r_item: String) -> void:
+func apply_net_state(crate_cnt: int, building: bool, b_power: int, b_left: float, b_total: float, r_item: String, gold_cnt: int = 0) -> void:
 	var prev_ready: String = ready_item
 	is_building = building
 	build_power = clampi(b_power, 0, 4)
@@ -222,6 +225,29 @@ func apply_net_state(crate_cnt: int, building: bool, b_power: int, b_left: float
 		_prog_fill.visible = false
 		_scan_ring.visible = false
 
+	# Samakan jumlah blok peti di pad dengan Host (juga saat merakit / setelah selesai -> 0)
+	_prune_invalid()
+	var want_cnt: int = clampi(crate_cnt, 0, MAX_CRATES)
+	while crates.size() > want_cnt:
+		var extra: Variant = crates.pop_back()
+		if extra is Node3D and is_instance_valid(extra):
+			extra.queue_free()
+	while crates.size() < want_cnt:
+		var idx: int = crates.size()
+		var dummy := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.95, 0.95, 0.95)
+		dummy.mesh = bm
+		var dmat := StandardMaterial3D.new()
+		dummy.material_override = dmat
+		add_child(dummy)
+		dummy.position = SLOT_OFFSETS[idx]
+		crates.append(dummy)
+	for ci in range(crates.size()):
+		var dm: Variant = crates[ci]
+		if dm is MeshInstance3D and is_instance_valid(dm) and dm.material_override is StandardMaterial3D:
+			(dm.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.84, 0.2) if ci < gold_cnt else Color(0.92, 0.68, 0.22)
+
 	if ready_item != "":
 		if ready_item != prev_ready:
 			_spawn_ready_visual(ready_item)
@@ -230,24 +256,6 @@ func apply_net_state(crate_cnt: int, building: bool, b_power: int, b_left: float
 		if prev_ready != "":
 			_clear_ready_visual()
 		if not is_building:
-			# Sync visual crate blocks on pad when not building/ready
-			var want_cnt: int = clampi(crate_cnt, 0, MAX_CRATES)
-			while crates.size() > want_cnt:
-				var extra: Variant = crates.pop_back()
-				if extra is Node3D and is_instance_valid(extra):
-					extra.queue_free()
-			while crates.size() < want_cnt:
-				var idx: int = crates.size()
-				var dummy := MeshInstance3D.new()
-				var bm := BoxMesh.new()
-				bm.size = Vector3(0.95, 0.95, 0.95)
-				dummy.mesh = bm
-				var dmat := StandardMaterial3D.new()
-				dmat.albedo_color = Color(0.92, 0.68, 0.22)
-				dummy.material_override = dmat
-				add_child(dummy)
-				dummy.position = SLOT_OFFSETS[idx]
-				crates.append(dummy)
 			_update_label()
 
 func get_effective_power() -> int:
@@ -266,12 +274,21 @@ func is_busy() -> bool:
 func has_space() -> bool:
 	if ready_item != "":
 		return false
+	if net_slave:
+		return crates.size() < MAX_CRATES
 	_prune_invalid()
 	return crates.size() < MAX_CRATES and get_effective_power() < MAX_CRATES
 
 func add_crate(crate: Node3D) -> bool:
 	if ready_item != "":
 		return false
+	if net_slave:
+		# Tamu: peti yang dibawa langsung "dimakan" pad; Host yang menentukan jumlah sebenarnya lewat snapshot
+		if crates.size() >= MAX_CRATES:
+			return false
+		if is_instance_valid(crate):
+			crate.queue_free()
+		return true
 	_prune_invalid()
 	if crates.size() >= MAX_CRATES or get_effective_power() >= MAX_CRATES:
 		return false
@@ -354,6 +371,11 @@ func try_build(builder: Node3D) -> String:
 	# If finished item is already waiting on pad, claim it immediately
 	if ready_item != "":
 		return claim_ready_item(builder)
+	if net_slave:
+		# Tamu: perintah build diteruskan ke Host (paket act); di sini hanya umpan balik
+		if is_building:
+			return "MERAKIT..."
+		return "MULAI RAKIT..." if crates.size() > 0 else ""
 
 	if is_building:
 		var rec_b: Dictionary = RECIPES[clampi(build_power, 1, 4)]
@@ -424,9 +446,10 @@ func claim_ready_item(unit: Node3D) -> String:
 	if unit.is_tank:
 		return ""
 	var kind := ready_item
-	ready_item = ""
-	_clear_ready_visual()
-	_update_label()
+	if not net_slave:
+		ready_item = ""   # Tamu: biarkan Host yang mengosongkan (snapshot berikutnya)
+		_clear_ready_visual()
+		_update_label()
 
 	unit.equip_weapon(kind)
 	var main_node := get_tree().current_scene
