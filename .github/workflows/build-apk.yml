@@ -81,6 +81,16 @@ jobs:
             ~/.local/share/godot/export_templates
           key: godot-${{ env.GODOT_VERSION }}-android-templates-v1
 
+      - name: Cache Gradle Dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-godot-${{ env.GODOT_VERSION }}-${{ hashFiles('android/build/build.gradle', 'export_presets.cfg') }}
+          restore-keys: |
+            gradle-godot-${{ env.GODOT_VERSION }}-
+
       - name: Download Godot 4 Headless & Android Export Templates
         if: steps.godot-cache.outputs.cache-hit != 'true'
         run: |
