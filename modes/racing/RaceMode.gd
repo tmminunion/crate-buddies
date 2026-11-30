@@ -74,6 +74,7 @@ var _banner_timer: float = 0.0
 var _cd_lbl: Label
 var _touch_pad: Control
 var _drift_bar: ProgressBar
+var _race_hud: RaceHud = null
 var _finish_overlay: Control
 var _finish_title: Label
 var _finish_list: Label
@@ -153,6 +154,175 @@ class SteeringWheel extends Control:
 		# Pusat stir (klakson / emblem emas)
 		draw_circle(ctr, 24.0, Color(0.08, 0.12, 0.22))
 		draw_arc(ctr, 24.0, 0.0, TAU, 28, Color(1.0, 0.82, 0.16), 3.5, true)
+
+
+# ---------------------------------------------------------------- HUD atas: speedometer + posisi/lap/waktu (kaca transparan 3D)
+class RaceHud extends Control:
+	var speed_kmh: float = 0.0
+	var max_kmh: float = 190.0
+	var pos: int = 6
+	var total: int = 6
+	var lap: int = 1
+	var laps: int = 3
+	var time_txt: String = "00:00.0"
+	var drift: float = 0.0      # detik muatan drift (0..3)
+	var boost: bool = false
+	var _t: float = 0.0
+	var _shown: float = 0.0
+	var _sb_side: StyleBoxFlat = null
+	var _sb_gold: StyleBoxFlat = null
+	var _sb_cyan: StyleBoxFlat = null
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_sb_side = _mk_box(Color(0.02, 0.04, 0.09, 0.38), Color(0, 0, 0, 0), 0)
+		_sb_gold = _mk_box(Color(0.07, 0.12, 0.22, 0.30), Color(1.0, 0.80, 0.14, 0.60), 2)
+		_sb_cyan = _mk_box(Color(0.07, 0.12, 0.22, 0.30), Color(0.30, 0.88, 1.0, 0.60), 2)
+
+	func _mk_box(bg: Color, border: Color, bw: int) -> StyleBoxFlat:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = bg
+		sb.set_corner_radius_all(18)
+		sb.set_border_width_all(bw)
+		sb.border_color = border
+		return sb
+
+	func _process(delta: float) -> void:
+		_t += delta
+		_shown = lerpf(_shown, speed_kmh, minf(1.0, 10.0 * delta))
+		queue_redraw()
+
+	func _panel(rect: Rect2, face: StyleBoxFlat) -> void:
+		draw_style_box(_sb_side, Rect2(rect.position + Vector2(0, 5), rect.size))
+		draw_style_box(face, rect)
+		draw_line(rect.position + Vector2(18, 3), rect.position + Vector2(rect.size.x - 18, 3), Color(1, 1, 1, 0.30), 2.0)
+
+	func _speed_col(ratio: float) -> Color:
+		if boost:
+			return Color(0.95, 0.30, 1.0)
+		if ratio < 0.55:
+			return Color(0.18, 0.94, 0.50)
+		if ratio < 0.80:
+			return Color(1.0, 0.84, 0.16)
+		return Color(1.0, 0.42, 0.18)
+
+	func _draw() -> void:
+		var font: Font = ThemeDB.fallback_font
+		var cx: float = size.x * 0.5
+		var cy: float = 72.0
+		var R: float = 54.0
+		var c := Vector2(cx, cy)
+		var muted := Color(0.78, 0.86, 0.96, 0.85)
+		var gold := Color(1.0, 0.84, 0.16)
+		var cyan := Color(0.30, 0.90, 1.0)
+
+		# panel kiri: POS besar + LAP
+		var lp := Rect2(cx - R - 14.0 - 196.0, 18.0, 196.0, 72.0)
+		_panel(lp, _sb_gold)
+		draw_string(font, lp.position + Vector2(16, 22), "POS", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, muted)
+		var ps: String = str(pos)
+		draw_string_outline(font, lp.position + Vector2(16, 62), ps, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, 6, Color(0.03, 0.05, 0.10, 0.9))
+		draw_string(font, lp.position + Vector2(16, 62), ps, HORIZONTAL_ALIGNMENT_LEFT, -1, 46, gold)
+		var pw: float = font.get_string_size(ps, HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x
+		draw_string(font, lp.position + Vector2(20 + pw, 62), "/%d" % total, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, muted)
+		draw_line(lp.position + Vector2(112, 14), lp.position + Vector2(112, 58), Color(1, 1, 1, 0.18), 2.0)
+		draw_string(font, lp.position + Vector2(126, 22), "LAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, muted)
+		var lap_s: String = "%d/%d" % [mini(lap, laps), laps]
+		draw_string_outline(font, lp.position + Vector2(124, 58), lap_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 5, Color(0.03, 0.05, 0.10, 0.9))
+		draw_string(font, lp.position + Vector2(124, 58), lap_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, cyan)
+
+		# panel kanan: waktu
+		var rp := Rect2(cx + R + 14.0, 18.0, 196.0, 72.0)
+		_panel(rp, _sb_cyan)
+		draw_string(font, rp.position + Vector2(0, 22), "WAKTU", HORIZONTAL_ALIGNMENT_CENTER, rp.size.x, 12, muted)
+		draw_string_outline(font, rp.position + Vector2(0, 58), time_txt, HORIZONTAL_ALIGNMENT_CENTER, rp.size.x, 34, 6, Color(0.03, 0.05, 0.10, 0.9))
+		draw_string(font, rp.position + Vector2(0, 58), time_txt, HORIZONTAL_ALIGNMENT_CENTER, rp.size.x, 34, Color(0.96, 0.98, 1.0))
+
+		# speedometer bundar di tengah
+		var a0: float = deg_to_rad(135.0)
+		var sweep: float = deg_to_rad(270.0)
+		var ratio: float = clampf(_shown / max_kmh, 0.0, 1.0)
+		var col: Color = _speed_col(ratio)
+		draw_circle(c + Vector2(0, 7), R + 6.0, Color(0, 0, 0, 0.18))
+		draw_circle(c, R + 6.0, Color(0.04, 0.07, 0.14, 0.42))
+		draw_circle(c, R - 8.0, Color(0.08, 0.14, 0.26, 0.30))
+		draw_arc(c, R + 5.0, 0.0, TAU, 56, Color(0.78, 0.92, 1.0, 0.50), 2.5, true)
+		draw_arc(c, R + 5.0, deg_to_rad(200.0), deg_to_rad(330.0), 20, Color(1, 1, 1, 0.45), 2.0, true)
+		if boost:
+			draw_arc(c, R + 10.0, 0.0, TAU, 56, Color(0.95, 0.30, 1.0, 0.35 + 0.25 * sin(_t * 18.0)), 4.0, true)
+		draw_arc(c, R - 3.0, a0, a0 + sweep, 48, Color(1, 1, 1, 0.12), 7.0, true)
+		if ratio > 0.01:
+			draw_arc(c, R - 3.0, a0, a0 + sweep * ratio, 48, col, 7.0, true)
+		for i in range(0, 21):
+			var ta: float = a0 + sweep * float(i) / 20.0
+			var td := Vector2(cos(ta), sin(ta))
+			var major: bool = (i % 2 == 0)
+			var r_out: float = R - 11.0
+			var r_in: float = R - (21.0 if major else 17.0)
+			var tcol := Color(1, 1, 1, 0.65 if major else 0.30)
+			if float(i) / 20.0 <= ratio:
+				tcol = Color(col.r, col.g, col.b, 0.95)
+			draw_line(c + td * r_in, c + td * r_out, tcol, 2.0 if major else 1.4, true)
+		# jarum + poros
+		var na: float = a0 + sweep * ratio
+		var nd := Vector2(cos(na), sin(na))
+		draw_line(c + nd * 4.0, c + nd * (R - 16.0), Color(1.0, 0.30, 0.24), 3.0, true)
+		draw_circle(c, 6.0, Color(0.82, 0.88, 0.96))
+		draw_circle(c, 3.0, Color(0.20, 0.26, 0.36))
+		# angka kecepatan di celah bawah
+		var sp_s: String = str(int(roundf(_shown)))
+		draw_string_outline(font, Vector2(cx - 40.0, cy + 32.0), sp_s, HORIZONTAL_ALIGNMENT_CENTER, 80.0, 30, 6, Color(0.03, 0.05, 0.10, 0.9))
+		draw_string(font, Vector2(cx - 40.0, cy + 32.0), sp_s, HORIZONTAL_ALIGNMENT_CENTER, 80.0, 30, Color(1, 1, 1))
+		draw_string(font, Vector2(cx - 40.0, cy + 45.0), "KM/H", HORIZONTAL_ALIGNMENT_CENTER, 80.0, 10, muted)
+
+		# 3 segmen muatan drift (biru -> oranye -> ungu) di bawah speedometer
+		var lows: Array = [0.0, 1.25, 2.10]
+		var highs: Array = [1.25, 2.10, 3.0]
+		var cols: Array = [Color(0.20, 0.94, 1.0), Color(1.0, 0.56, 0.12), Color(0.95, 0.28, 1.0)]
+		for k in range(3):
+			var seg := Rect2(cx - 48.0 + float(k) * 33.0, cy + R + 12.0, 30.0, 7.0)
+			draw_rect(seg, Color(0, 0, 0, 0.35), true)
+			var f: float = clampf((drift - float(lows[k])) / (float(highs[k]) - float(lows[k])), 0.0, 1.0)
+			if f > 0.0:
+				var cc: Color = cols[k]
+				draw_rect(Rect2(seg.position, Vector2(seg.size.x * f, seg.size.y)), cc, true)
+			draw_rect(seg, Color(1, 1, 1, 0.35), false, 1.2)
+
+
+# Tombol kaca bulat tanpa teks (panah kembali ke lobi)
+class GlassBack extends Control:
+	signal pressed
+	var _down: bool = false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(56, 56)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton:
+			var mb := ev as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					_down = true
+				elif _down:
+					_down = false
+					pressed.emit()
+				queue_redraw()
+				accept_event()
+
+	func _draw() -> void:
+		var c := size * 0.5
+		var r: float = minf(size.x, size.y) * 0.46
+		var off: float = 4.0 if _down else 0.0
+		var fc := c + Vector2(0, off)
+		draw_circle(c + Vector2(0, 9), r, Color(0, 0, 0, 0.18))
+		draw_circle(c + Vector2(0, 5.0 - off), r, Color(0.02, 0.04, 0.09, 0.50))
+		draw_circle(fc, r, Color(0.30, 0.38, 0.55, 0.40 if not _down else 0.62))
+		draw_arc(fc, r - 1.5, deg_to_rad(190.0), deg_to_rad(350.0), 20, Color(1, 1, 1, 0.75), 3.0, true)
+		draw_arc(fc, r - 1.5, deg_to_rad(10.0), deg_to_rad(170.0), 20, Color(0, 0, 0, 0.30), 3.0, true)
+		draw_arc(fc, r, 0.0, TAU, 32, Color(0.85, 0.92, 1.0, 0.65), 2.0, true)
+		var w := Color(1, 1, 1, 0.95)
+		draw_polyline(PackedVector2Array([fc + Vector2(5, -12), fc + Vector2(-7, 0), fc + Vector2(5, 12)]), w, 4.0, true)
 
 
 func start_mode(cfg: Dictionary) -> void:
@@ -376,20 +546,22 @@ func _update_hud() -> void:
 		return
 	var standings: Array = _get_sorted_standings()
 	var rank: int = standings.find(_player) + 1
-	_pos_lbl.text = "POS %d/6" % rank
-	_lap_lbl.text = "LAP %d/%d" % [mini(_player.lap, total_laps), total_laps]
-	var mins: int = int(_race_time) / 60
-	var secs: float = fmod(_race_time, 60.0)
-	_time_lbl.text = "%02d:%04.1f" % [mins, secs]
-	_speed_lbl.text = "%d KM/H" % int(roundf(absf(_player.speed) * 3.8))
-
-	if _drift_bar != null:
-		_drift_bar.value = clampf(_player.drift_charge / 2.2 * 100.0, 0.0, 100.0)
+	if _race_hud != null:
+		var mins: int = int(_race_time) / 60
+		var secs: float = fmod(_race_time, 60.0)
+		_race_hud.pos = rank
+		_race_hud.total = _racers.size()
+		_race_hud.lap = _player.lap
+		_race_hud.laps = total_laps
+		_race_hud.time_txt = "%02d:%04.1f" % [mins, secs]
+		_race_hud.speed_kmh = absf(_player.speed) * 3.8
+		_race_hud.drift = _player.drift_charge if _player.is_drifting else 0.0
+		_race_hud.boost = _player.boost_timer > 0.0
 
 	if _touch_pad != null:
 		var it: String = _player.held_item
-		var short_lbl: String = String(ITEM_LABELS.get(it, "")).split("\n")[0] if it != "" else ""
-		_touch_pad.update_button("item", short_lbl, ITEM_COLORS.get(it, ITEM_COLORS[""]))
+		var icon_map: Dictionary = {"": "empty", "turbo": "turbo", "missile": "missile", "triple_missile": "triple", "shield": "shield", "bomb": "bomb", "shockwave": "shock"}
+		_touch_pad.update_button("item", "", ITEM_COLORS.get(it, ITEM_COLORS[""]), String(icon_map.get(it, "empty")))
 
 # ---------------------------------------------------------------- 6 Senjata & Item CTR
 func use_racer_item(racer: Node3D) -> void:
@@ -627,48 +799,27 @@ func _build_hud() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_PASS
 	_canvas.add_child(root)
 
-	# Bar Atas: POS | LAP | WAKTU | SPEED | KELUAR
-	var top_bar := HBoxContainer.new()
-	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_left = 18
-	top_bar.offset_right = -18
-	top_bar.offset_top = 14
-	top_bar.offset_bottom = 68
-	top_bar.add_theme_constant_override("separation", 12)
-	root.add_child(top_bar)
+	# HUD atas: speedometer bulat + panel POS/LAP/WAKTU (kaca transparan) + tombol kembali tanpa teks
+	_race_hud = RaceHud.new()
+	_race_hud.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_race_hud.offset_top = 0
+	_race_hud.offset_bottom = 150
+	root.add_child(_race_hud)
 
-	var info_panel := PanelContainer.new()
-	info_panel.add_theme_stylebox_override("panel", _make_box(Color(0.07, 0.11, 0.22, 0.88), 18, Color(1.0, 0.80, 0.14), 3))
-	top_bar.add_child(info_panel)
-	var ih := HBoxContainer.new()
-	ih.add_theme_constant_override("separation", 20)
-	info_panel.add_child(ih)
-	_pos_lbl = _hud_lbl("POS 6/6", 24, Color(1.0, 0.84, 0.16))
-	_lap_lbl = _hud_lbl("LAP 1/3", 22, Color(0.22, 0.90, 1.0))
-	_time_lbl = _hud_lbl("00:00.0", 20, Color(0.95, 0.97, 1.0))
-	_speed_lbl = _hud_lbl("0 KM/H", 20, Color(0.18, 0.94, 0.50))
-	for lb in [_pos_lbl, _lap_lbl, _time_lbl, _speed_lbl]:
-		lb.custom_minimum_size = Vector2(115, 0)
-		ih.add_child(lb)
-
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_bar.add_child(sp)
-
-	var exit_btn := Button.new()
-	exit_btn.text = "◀ Lobi"
-	exit_btn.focus_mode = Control.FOCUS_NONE
-	exit_btn.custom_minimum_size = Vector2(116, 48)
-	exit_btn.add_theme_font_size_override("font_size", 18)
-	exit_btn.add_theme_stylebox_override("normal", _make_box(Color(0.24, 0.30, 0.44, 0.92), 18))
-	exit_btn.pressed.connect(func(): exit_requested.emit())
-	top_bar.add_child(exit_btn)
+	var back_btn := GlassBack.new()
+	back_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	back_btn.offset_left = -76
+	back_btn.offset_right = -20
+	back_btn.offset_top = 18
+	back_btn.offset_bottom = 74
+	back_btn.pressed.connect(func(): exit_requested.emit())
+	root.add_child(back_btn)
 
 	_banner_lbl = _hud_lbl("", 24, Color(1.0, 0.86, 0.18))
 	_banner_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_banner_lbl.offset_left = -280
 	_banner_lbl.offset_right = 280
-	_banner_lbl.offset_top = 80
+	_banner_lbl.offset_top = 158
 	_banner_lbl.visible = false
 	root.add_child(_banner_lbl)
 
@@ -684,24 +835,15 @@ func _build_hud() -> void:
 	_touch_pad = UnifiedTouchPad.new()
 	root.add_child(_touch_pad)
 	_touch_pad.setup_buttons([
-		{"id": "gas",   "icon": "gas",   "label": "GAS",   "col": Color(0.14, 0.82, 0.44), "r": 58.0, "off": Vector2(-112.0, -118.0)},
-		{"id": "brake", "icon": "brake", "label": "REM",   "col": Color(0.88, 0.22, 0.22), "r": 46.0, "off": Vector2(-244.0, -104.0)},
-		{"id": "drift", "icon": "drift", "label": "DRIFT", "col": Color(1.0, 0.52, 0.12),  "r": 48.0, "off": Vector2(-104.0, -248.0)},
-		{"id": "item",  "icon": "item",  "label": "",      "col": ITEM_COLORS[""],         "r": 44.0, "off": Vector2(-236.0, -234.0)},
-	], true)
+		{"id": "gas",   "icon": "gas",   "label": "", "col": Color(0.14, 0.82, 0.44), "r": 60.0, "off": Vector2(-112.0, -118.0)},
+		{"id": "brake", "icon": "brake", "label": "", "col": Color(0.92, 0.24, 0.24), "r": 48.0, "off": Vector2(-246.0, -104.0)},
+		{"id": "drift", "icon": "drift", "label": "", "col": Color(1.0, 0.56, 0.14),  "r": 50.0, "off": Vector2(-104.0, -252.0)},
+		{"id": "item",  "icon": "empty", "label": "", "col": ITEM_COLORS[""],         "r": 46.0, "off": Vector2(-238.0, -238.0)},
+	], true, "glass3d")
 	_touch_pad.button_pressed.connect(func(btn_id: String):
 		if btn_id == "item":
 			use_racer_item(_player)
 	)
-
-	_drift_bar = ProgressBar.new()
-	_drift_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_drift_bar.offset_right = -44
-	_drift_bar.offset_left = -286
-	_drift_bar.offset_bottom = -306
-	_drift_bar.offset_top = -320
-	_drift_bar.show_percentage = false
-	root.add_child(_drift_bar)
 
 	# Overlay Podium Finis
 	_finish_overlay = CenterContainer.new()

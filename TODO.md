@@ -125,3 +125,4 @@ Detail desain, file terkait, kriteria selesai & alur kerja: **`modes/racing/RACI
 - [ ] F8 Mobil variatif (6 kelas: Speedster/Drifter/Heavy/Hover/Buggy/Muscle, bodi berbeda, kartu pilih di lobi)
 - [ ] F9 Poles: performa HP, AI di jalan 3D, tes 4 map × 2 mode, update dokumentasi
 
+- [x] HUD racing: speedometer bulat di atas (jarum, tick, warna sesuai kecepatan, glow turbo) + panel POS/LAP/WAKTU kaca transparan + 3 segmen muatan drift; tombol kontrol tanpa teks, transparan bergaya 3D (`UnifiedTouchPad` style `glass3d`), ikon item dinamis (belum diuji di Godot/HP)

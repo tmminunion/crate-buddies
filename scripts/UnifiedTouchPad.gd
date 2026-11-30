@@ -8,6 +8,7 @@ signal button_released(btn_id: String)
 
 var joystick_vector: Vector2 = Vector2.ZERO
 var show_joystick: bool = true
+var style: String = "flat"      # "flat" (bawaan) | "glass3d" (transparan, tanpa teks, tampak 3D)
 
 var _joy_center: Vector2 = Vector2(155.0, 560.0)
 var _joy_radius: float = 82.0
@@ -17,8 +18,9 @@ var _joy_touch_id: int = -1
 # Daftar tombol bulat kanan bawah: {id, icon, label, col, r, pos, touch_id, pressed}
 var _buttons: Array = []
 
-func setup_buttons(btn_specs: Array, enable_joystick: bool = true) -> void:
+func setup_buttons(btn_specs: Array, enable_joystick: bool = true, btn_style: String = "flat") -> void:
 	show_joystick = enable_joystick
+	style = btn_style
 	_buttons.clear()
 	for sp in btn_specs:
 		_buttons.append({
@@ -34,11 +36,13 @@ func setup_buttons(btn_specs: Array, enable_joystick: bool = true) -> void:
 		})
 	_reposition()
 
-func update_button(btn_id: String, new_label: String, new_col: Color) -> void:
+func update_button(btn_id: String, new_label: String, new_col: Color, new_icon: String = "") -> void:
 	for b in _buttons:
 		if String(b["id"]) == btn_id:
 			b["label"] = new_label
 			b["col"] = new_col
+			if new_icon != "":
+				b["icon"] = new_icon
 			queue_redraw()
 			return
 
@@ -135,6 +139,9 @@ func _update_joy(pos: Vector2) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	if style == "glass3d":
+		_draw_glass()
+		return
 	# 1. Joystick Virtual (gaya futuristik Deathmatch)
 	if show_joystick:
 		draw_circle(_joy_center, _joy_radius, Color(0.05, 0.09, 0.17, 0.50))
@@ -164,8 +171,7 @@ func _draw() -> void:
 			draw_rect(br, col.lightened(0.25), false, 1.8)
 			draw_string(font, Vector2(br.position.x, br.position.y + 15.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, bw, 12, Color(1, 1, 1))
 
-func _draw_icon(kind: String, c: Vector2, s: float) -> void:
-	var w := Color(1, 1, 1, 0.96)
+func _draw_icon(kind: String, c: Vector2, s: float, w: Color = Color(1, 1, 1, 0.96)) -> void:
 	if kind == "fire":
 		# Crosshair bidik ala Deathmatch
 		draw_arc(c, s * 0.72, 0.0, TAU, 28, w, 3.2, true)
@@ -215,3 +221,94 @@ func _draw_icon(kind: String, c: Vector2, s: float) -> void:
 			c + Vector2(-s * 0.48, 0.08),
 		])
 		draw_colored_polygon(fpts, w)
+	elif kind == "turbo":
+		_draw_icon("drift", c, s, w)
+	elif kind == "missile":
+		_draw_rocket(c, s, w)
+	elif kind == "triple":
+		for dx in [-0.78, 0.0, 0.78]:
+			_draw_rocket(c + Vector2(s * float(dx), 0.0), s * 0.58, w)
+	elif kind == "shield":
+		var sp := PackedVector2Array([c + Vector2(-s * 0.8, -s * 0.7), c + Vector2(s * 0.8, -s * 0.7), c + Vector2(s * 0.8, s * 0.1), c + Vector2(0, s * 0.98), c + Vector2(-s * 0.8, s * 0.1)])
+		draw_colored_polygon(sp, Color(w.r, w.g, w.b, w.a * 0.35))
+		var sp2 := sp.duplicate()
+		sp2.append(sp[0])
+		draw_polyline(sp2, w, 3.4, true)
+	elif kind == "bomb":
+		draw_circle(c + Vector2(-s * 0.08, s * 0.2), s * 0.66, w)
+		draw_line(c + Vector2(s * 0.30, -s * 0.30), c + Vector2(s * 0.60, -s * 0.68), w, 3.0)
+		draw_line(c + Vector2(s * 0.60, -s * 0.68), c + Vector2(s * 0.92, -s * 0.52), w, 3.0)
+		for ang in [0.0, 1.3, 2.6, 3.9, 5.2]:
+			var d := Vector2(cos(float(ang)), sin(float(ang)))
+			draw_line(c + Vector2(s * 0.92, -s * 0.52) + d * s * 0.10, c + Vector2(s * 0.92, -s * 0.52) + d * s * 0.28, w, 2.0)
+	elif kind == "shock":
+		draw_circle(c, s * 0.22, w)
+		draw_arc(c, s * 0.52, 0.0, TAU, 24, w, 3.0, true)
+		draw_arc(c, s * 0.92, 0.0, TAU, 32, Color(w.r, w.g, w.b, w.a * 0.7), 3.0, true)
+	elif kind == "empty":
+		for i in range(6):
+			var a0: float = float(i) * TAU / 6.0
+			draw_arc(c, s * 0.72, a0, a0 + 0.55, 6, Color(w.r, w.g, w.b, w.a * 0.45), 3.0, true)
+
+# ---------------------------------------------------------------- gaya kaca transparan 3D (tanpa teks)
+func _draw_glass() -> void:
+	if show_joystick:
+		var jc: Vector2 = _joy_center
+		var jr: float = _joy_radius
+		# piringan joystick: bayangan, kaca gelap tembus pandang, cincin dalam & luar
+		draw_circle(jc + Vector2(0, 7), jr, Color(0, 0, 0, 0.16))
+		draw_circle(jc, jr, Color(0.06, 0.10, 0.18, 0.22))
+		draw_arc(jc, jr, 0.0, TAU, 56, Color(0.45, 0.90, 1.0, 0.50), 3.0, true)
+		draw_arc(jc, jr * 0.62, 0.0, TAU, 40, Color(0.45, 0.90, 1.0, 0.18), 2.0, true)
+		draw_arc(jc, jr - 3.0, deg_to_rad(200.0), deg_to_rad(340.0), 20, Color(1, 1, 1, 0.35), 3.0, true)
+		# panah arah kiri / kanan
+		for sgn in [-1.0, 1.0]:
+			var tip: Vector2 = jc + Vector2(float(sgn) * jr * 0.80, 0.0)
+			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-float(sgn) * 12.0, -9.0), tip + Vector2(-float(sgn) * 12.0, 9.0)]), Color(1, 1, 1, 0.30))
+		# tombol bola kaca 3D
+		var kc: Vector2 = _joy_knob_pos
+		draw_circle(kc + Vector2(0, 8), 33.0, Color(0, 0, 0, 0.22))
+		draw_circle(kc + Vector2(0, 5), 33.0, Color(0.05, 0.30, 0.38, 0.55))
+		draw_circle(kc, 33.0, Color(0.22, 0.88, 1.0, 0.34))
+		draw_circle(kc, 24.0, Color(0.50, 0.95, 1.0, 0.16))
+		draw_arc(kc, 33.0, 0.0, TAU, 32, Color(0.75, 0.97, 1.0, 0.85), 3.0, true)
+		draw_arc(kc, 25.0, deg_to_rad(205.0), deg_to_rad(335.0), 16, Color(1, 1, 1, 0.55), 4.0, true)
+
+	for b in _buttons:
+		var c: Vector2 = b["pos"]
+		var r: float = float(b["r"])
+		var col: Color = b["col"]
+		var prs: bool = bool(b["pressed"])
+		var base_c := Color(col.r, col.g, col.b, 1.0)
+		var press_off: float = 5.0 if prs else 0.0
+		var face_c: Vector2 = c + Vector2(0, press_off)
+		# cahaya menyala saat ditekan
+		if prs:
+			draw_circle(c, r * 1.18, Color(base_c.r, base_c.g, base_c.b, 0.22))
+		# bayangan di jalan + sisi tebal (efek extrude 3D)
+		draw_circle(c + Vector2(0, 12), r * 0.98, Color(0, 0, 0, 0.18))
+		if not prs:
+			draw_circle(c + Vector2(0, 6), r, Color(base_c.r * 0.35, base_c.g * 0.35, base_c.b * 0.35, 0.62))
+		else:
+			draw_circle(c + Vector2(0, 2), r, Color(base_c.r * 0.35, base_c.g * 0.35, base_c.b * 0.35, 0.62))
+		# permukaan kaca tembus pandang + kubah gradasi
+		draw_circle(face_c, r, Color(base_c.r, base_c.g, base_c.b, 0.55 if prs else 0.34))
+		for k in range(1, 5):
+			var kr: float = r * (1.0 - float(k) * 0.16)
+			draw_circle(face_c + Vector2(0, -float(k) * 1.4), kr, Color(1, 1, 1, 0.035 + float(k) * 0.008))
+		# bevel: terang di atas, gelap di bawah
+		draw_arc(face_c, r - 1.5, deg_to_rad(190.0), deg_to_rad(350.0), 24, Color(1, 1, 1, 0.80), 3.5, true)
+		draw_arc(face_c, r - 1.5, deg_to_rad(10.0), deg_to_rad(170.0), 24, Color(0, 0, 0, 0.34), 3.5, true)
+		draw_arc(face_c, r, 0.0, TAU, 40, Color(base_c.lightened(0.45).r, base_c.lightened(0.45).g, base_c.lightened(0.45).b, 0.70), 2.0, true)
+		# kilau kaca (highlight)
+		draw_arc(face_c, r * 0.72, deg_to_rad(205.0), deg_to_rad(320.0), 18, Color(1, 1, 1, 0.50), r * 0.10, true)
+		# ikon (dengan bayangan lembut), tanpa teks
+		var isz: float = r * 0.46
+		_draw_icon(String(b["icon"]), face_c + Vector2(0, 2.5), isz, Color(0, 0, 0, 0.30))
+		_draw_icon(String(b["icon"]), face_c, isz, Color(1, 1, 1, 0.97))
+
+func _draw_rocket(c: Vector2, s: float, w: Color) -> void:
+	draw_rect(Rect2(c + Vector2(-s * 0.26, -s * 0.40), Vector2(s * 0.52, s * 0.95)), w, true)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.26, -s * 0.40), c + Vector2(0, -s * 1.0), c + Vector2(s * 0.26, -s * 0.40)]), w)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.26, s * 0.15), c + Vector2(-s * 0.62, s * 0.80), c + Vector2(-s * 0.26, s * 0.55)]), w)
+	draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.26, s * 0.15), c + Vector2(s * 0.62, s * 0.80), c + Vector2(s * 0.26, s * 0.55)]), w)
