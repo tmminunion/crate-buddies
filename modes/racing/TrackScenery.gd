@@ -226,19 +226,43 @@ func _build_hills() -> void:
 	elif theme == "arctic":
 		mesh = _cyl(0.04, 1.0, 2.0, 8)
 		base_col = Color(0.88, 0.94, 1.0)
+	# Hitung pusat & radius terluar lintasan agar bukit latar belakang TIDAK PERNAH menimpa jalan!
+	var ctr := Vector2.ZERO
+	var max_r: float = 160.0
+	if pts.size() > 0:
+		for p in pts:
+			ctr += Vector2(p.x, p.z)
+		ctr /= float(pts.size())
+		for p in pts:
+			max_r = maxf(max_r, Vector2(p.x - ctr.x, p.z - ctr.y).length())
 	var xfs: Array = []
 	var cols: Array = []
-	var n: int = 26
+	var n: int = 28
 	for i in range(n):
-		var a: float = TAU * float(i) / float(n) + _rng.randf() * 0.18
-		var r: float = _rng.randf_range(250.0, 300.0)
-		var sx: float = _rng.randf_range(34.0, 64.0)
+		var a: float = TAU * float(i) / float(n) + _rng.randf() * 0.14
+		var sx: float = _rng.randf_range(34.0, 62.0)
 		var sy: float = _rng.randf_range(14.0, 38.0)
 		if theme == "factory":
 			sy = _rng.randf_range(10.0, 26.0)
-		xfs.append(Transform3D(Basis(Vector3.UP, a).scaled(Vector3(sx, sy, sx)), Vector3(cos(a) * r, ground_h - 1.5, sin(a) * r)))
+		var r: float = max_r + sx + _rng.randf_range(48.0, 108.0)
+		var hx: float = ctr.x + cos(a) * r
+		var hz: float = ctr.y + sin(a) * r
+		# Verifikasi jarak aman ke setiap titik lintasan (>= sx + 36m)
+		var min_clear: float = sx + 36.0
+		var min_c2: float = min_clear * min_clear
+		var clear_ok: bool = true
+		for k in range(0, pts.size(), 2):
+			var dx: float = hx - pts[k].x
+			var dz: float = hz - pts[k].z
+			if dx * dx + dz * dz < min_c2:
+				clear_ok = false
+				break
+		if not clear_ok:
+			continue
+		xfs.append(Transform3D(Basis(Vector3.UP, a).scaled(Vector3(sx, sy, sx)), Vector3(hx, ground_h - 1.5, hz)))
 		cols.append(base_col.lerp(Color(1, 1, 1), _rng.randf() * 0.18))
-	_mm(mesh, _mat(Color(1, 1, 1), 0.95, 0.0, true), xfs, cols)
+	if not xfs.is_empty():
+		_mm(mesh, _mat(Color(1, 1, 1), 0.95, 0.0, true), xfs, cols)
 
 func _build_clouds() -> void:
 	var xfs: Array = []
@@ -483,22 +507,27 @@ func _build_sponsor_boards() -> void:
 		k += 1
 
 func _build_barriers() -> void:
+	# Pagar pembatas penuh kiri & kanan ala lintasan Tamiya di sepanjang sirkuit (kecuali di dalam terowongan)
 	var n: int = pts.size()
 	var xfs: Array = []
 	var cols: Array = []
 	for i in range(n):
-		if _blocked(i):
+		if i < kinds.size() and kinds[i] == "tunnel":
 			continue
-		var j: int = (i + 6) % n
-		var inward: float = (tans[j] - tans[i]).dot(rgts[i])
-		if absf(inward) < 0.16:
-			continue
-		var side: float = -signf(inward)
-		var base: Vector3 = pts[i] + rgts[i] * (side * (_hw(i) + 3.0))
-		var yaw: float = atan2(tans[i].x, tans[i].z)
-		xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(base.x, base.y + 0.5, base.z)))
-		cols.append(Color(0.96, 0.96, 0.98) if (i / 2) % 2 == 0 else accent)
-	_mm(_box(Vector3(0.5, 1.0, 3.6)), _mat(Color(1, 1, 1), 0.6, 0.0, true), xfs, cols)
+		var nxt: int = (i + 1) % n
+		var seg_vec: Vector3 = pts[nxt] - pts[i]
+		var seg_len: float = maxf(1.2, seg_vec.length() + 0.35)
+		var mid_p: Vector3 = (pts[i] + pts[nxt]) * 0.5
+		var yaw: float = atan2(seg_vec.x, seg_vec.z)
+		var pitch: float = -atan2(seg_vec.y, maxf(0.01, Vector2(seg_vec.x, seg_vec.z).length()))
+		var rot_b: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+		var wall_off: float = _hw(i) + 1.65
+		for side in [-1.0, 1.0]:
+			var base: Vector3 = mid_p + rgts[i] * (side * wall_off)
+			xfs.append(Transform3D(rot_b.scaled(Vector3(0.42, 1.15, seg_len)), Vector3(base.x, base.y + 0.58, base.z)))
+			cols.append(Color(0.96, 0.96, 0.98) if (i / 2) % 2 == 0 else accent)
+	if not xfs.is_empty():
+		_mm(_box(Vector3(1.0, 1.0, 1.0)), _mat(Color(1, 1, 1), 0.45, 0.0, true), xfs, cols)
 
 # ------------------------------------------------------------------ dekor per tema
 func _props_island() -> void:
