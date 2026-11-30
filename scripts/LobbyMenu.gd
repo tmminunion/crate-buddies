@@ -27,6 +27,9 @@ var _mode_id: String = "tdm"
 var _home: Control
 var _hint: Label
 var _home_color_label: Label
+var _lang_btn: Button = null
+var _modes_pill: Label = null
+var _sec_lbl: Label = null
 var _carousel_scroll: ScrollContainer
 var _mode_cards: Array = []
 var _mode_dots: Array = []
