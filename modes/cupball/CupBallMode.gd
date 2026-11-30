@@ -24,7 +24,7 @@ signal restart_requested
 const HALF_X: float = 32.0
 const HALF_Z: float = 19.5
 const GOAL_HALF_Z: float = 5.6
-const BALL_RADIUS: float = 1.40
+const BALL_RADIUS: float = 0.78
 const BALL_GRAVITY: float = 28.0
 const MATCH_SECONDS: float = 120.0
 const SAVE_PATH: String = "user://cup_progress.json"
@@ -58,13 +58,15 @@ var _ball_pos: Vector3 = Vector3(0, BALL_RADIUS, 0)
 var _ball_vel: Vector3 = Vector3.ZERO
 var _players: Array = []     # {node, home, pos, vel, yaw, team, role, is_player, dash_cd, kick_cd, touch_cd, phase}
 var _active_player_idx: int = 0
-var _last_switched_idx: int = -1
+var _switch_visited: Array = []
 var _switch_cycle_t: float = 0.0
 var _auto_switch_cd: float = 0.0
 var _cam_focus: Vector3 = Vector3.ZERO
 var _switch_key_held: bool = false
 var _active_ring: MeshInstance3D = null
 var _active_arrow: MeshInstance3D = null
+var _aim_chev: MeshInstance3D = null
+var _aim_dir: Vector2 = Vector2(1.0, 0.0)
 
 var _crowd_mmi: MultiMeshInstance3D = null
 var _crowd_base: Array = []  # Array of {pos: Vector3, phase: float, yaw: float}
@@ -152,6 +154,10 @@ func _set_active_player(new_idx: int, announce: bool = true) -> void:
 func _switch_to_best_teammate() -> void:
 	if _players.is_empty():
 		return
+	if _switch_cycle_t <= 0.0:
+		_switch_visited.clear()
+	if not _switch_visited.has(_active_player_idx):
+		_switch_visited.append(_active_player_idx)
 	var b_xz := Vector3(_ball_pos.x, 0.0, _ball_pos.z)
 	var candidates: Array = []
 	for i in range(_players.size()):
@@ -159,21 +165,26 @@ func _switch_to_best_teammate() -> void:
 		if int(p["team"]) != 0 or i == _active_player_idx:
 			continue
 		var d: float = (p["pos"] as Vector3).distance_to(b_xz)
-		# Beri sedikit penalti jarak ke Kiper kecuali bola benar-benar di area sendiri
 		if String(p["role"]) == "gk" and _ball_pos.x > -14.0:
-			d += 14.0
+			d += 18.0
 		candidates.append({"idx": i, "d": d})
 	if candidates.is_empty():
 		return
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["d"]) < float(b["d"]))
 
-	# Jika user menekan GANTI berturut-turut dengan cepat, lewati pemain sebelumnya agar bisa siklus ke rekan lain
-	var pick_idx: int = int(candidates[0]["idx"])
-	if _switch_cycle_t > 0.0 and pick_idx == _last_switched_idx and candidates.size() > 1:
-		pick_idx = int(candidates[1]["idx"])
-	_last_switched_idx = _active_player_idx
-	_switch_cycle_t = 1.4
-	_auto_switch_cd = 1.5
+	var pick_idx: int = -1
+	for c in candidates:
+		var cid: int = int(c["idx"])
+		if not _switch_visited.has(cid):
+			pick_idx = cid
+			break
+	if pick_idx == -1:
+		_switch_visited.clear()
+		_switch_visited.append(_active_player_idx)
+		pick_idx = int(candidates[0]["idx"])
+	_switch_visited.append(pick_idx)
+	_switch_cycle_t = 2.8
+	_auto_switch_cd = 6.5
 	_set_active_player(pick_idx, true)
 
 
@@ -185,11 +196,10 @@ func _auto_switch_closest_to_ball() -> void:
 		return
 	var b_xz := Vector3(_ball_pos.x, 0.0, _ball_pos.z)
 	var act_d: float = (act["pos"] as Vector3).distance_to(b_xz)
-	# Jangan pindahkan kontrol jika pemain aktif sudah dekat/menggiring bola
-	if act_d <= 3.0:
+	if act_d <= 14.0:
 		return
 	var best_idx: int = _active_player_idx
-	var best_d: float = act_d
+	var best_d: float = 3.0
 	for i in range(_players.size()):
 		var p: Dictionary = _players[i]
 		if int(p["team"]) != 0 or i == _active_player_idx:
@@ -200,8 +210,8 @@ func _auto_switch_closest_to_ball() -> void:
 		if d < best_d:
 			best_d = d
 			best_idx = i
-	if best_idx != _active_player_idx and best_d + 2.4 < act_d:
-		_auto_switch_cd = 0.45
+	if best_idx != _active_player_idx:
+		_auto_switch_cd = 2.0
 		_set_active_player(best_idx, false)
 
 
@@ -514,6 +524,19 @@ func _build_active_markers() -> void:
 	_active_arrow.material_override = rm
 	add_child(_active_arrow)
 
+	var am := StandardMaterial3D.new()
+	am.albedo_color = Color(0.20, 0.94, 1.0)
+	am.emission_enabled = true
+	am.emission = Color(0.20, 0.94, 1.0)
+	am.emission_energy_multiplier = 1.8
+	_aim_chev = MeshInstance3D.new()
+	var acm := PrismMesh.new()
+	acm.size = Vector3(0.55, 0.72, 0.14)
+	_aim_chev.mesh = acm
+	_aim_chev.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	_aim_chev.material_override = am
+	add_child(_aim_chev)
+
 func _spawn_teams() -> void:
 	_players.clear()
 	var pal_a: Dictionary = TeamColors.palette(player_color_idx)
@@ -618,15 +641,17 @@ func _launch_ball(dir2: Vector2, power: float, loft_y: float = 3.0) -> void:
 func _kick_ball_from(p: Dictionary, power: float, aim_override: Vector2 = Vector2.ZERO) -> void:
 	var b2 := Vector2(_ball_pos.x, _ball_pos.z)
 	var p2 := Vector2((p["pos"] as Vector3).x, (p["pos"] as Vector3).z)
-	if b2.distance_to(p2) < BALL_RADIUS + 2.75:
+	if b2.distance_to(p2) < BALL_RADIUS + 2.45:
 		var dir2: Vector2 = aim_override
+		if dir2.length_squared() < 0.04:
+			dir2 = _aim_dir
 		if dir2.length_squared() < 0.04:
 			dir2 = Vector2(sin(float(p["yaw"])), cos(float(p["yaw"])))
 		if dir2.length_squared() < 0.01:
 			dir2 = (b2 - p2).normalized()
 		dir2 = dir2.normalized()
 		# Pisahkan bola sedikit dari kaki agar langsung meluncur bebas
-		var min_sep: float = BALL_RADIUS + 1.25
+		var min_sep: float = BALL_RADIUS + 0.95
 		if b2.distance_to(p2) < min_sep:
 			_ball_pos.x = p2.x + dir2.x * min_sep
 			_ball_pos.z = p2.y + dir2.y * min_sep
@@ -702,29 +727,43 @@ func _compute_ai_touch_kick(p: Dictionary) -> void:
 			return
 
 	var dist_to_goal: float = absf(enemy_goal_x - b_xz.x)
-	if dist_to_goal < 25.5:
-		# Bidik sudut gawang yang menjauh dari posisi kiper lawan
+	var nearest_opp_d: float = 99.0
+	var lane_blocked: bool = false
+	var to_goal_dir: Vector3 = (Vector3(enemy_goal_x, 0.0, 0.0) - b_xz).normalized()
+	for opp in _players:
+		if int(opp["team"]) == team:
+			continue
+		var op: Vector3 = opp["pos"]
+		nearest_opp_d = minf(nearest_opp_d, op.distance_to(b_xz))
+		var rel: Vector3 = op - b_xz
+		if String(opp["role"]) != "gk" and rel.length() < 9.5 and rel.normalized().dot(to_goal_dir) > 0.86:
+			lane_blocked = true
+
+	if dist_to_goal < 26.0 and (not lane_blocked or dist_to_goal < 14.5):
 		var opp_gk_z: float = _get_team_gk_z(1 - team)
-		var aim_z: float = (-GOAL_HALF_Z + 1.45) if opp_gk_z > 0.2 else (GOAL_HALF_Z - 1.45)
-		aim_z += randf_range(-0.7, 0.7)
+		var aim_z: float = (-GOAL_HALF_Z + 1.25) if opp_gk_z > 0.2 else (GOAL_HALF_Z - 1.25)
+		aim_z += randf_range(-0.55, 0.55)
 		var shot_d: Vector3 = (Vector3(enemy_goal_x, 0.0, aim_z) - b_xz).normalized()
-		var shot_pwr: float = 28.5 + float(cup_round) * 1.4
-		_launch_ball(Vector2(shot_d.x, shot_d.z), shot_pwr, 4.4)
+		var shot_pwr: float = 29.5 + float(cup_round) * 1.4
+		_launch_ball(Vector2(shot_d.x, shot_d.z), shot_pwr, 4.2)
 		_play_sfx("build", -1.5)
 		return
 
-	var mate: Dictionary = _find_open_teammate(p, false)
-	if not mate.is_empty() and randf() < 0.78:
-		var lead_m: Vector3 = (mate["pos"] as Vector3) + (mate["vel"] as Vector3) * 0.35 + Vector3(atk_dir * 3.2, 0.0, 0.0)
+	var mate: Dictionary = _find_open_teammate(p, lane_blocked or nearest_opp_d < 5.5)
+	if not mate.is_empty() and (lane_blocked or nearest_opp_d < 6.0 or randf() < 0.72):
+		var lead_m: Vector3 = (mate["pos"] as Vector3) + (mate["vel"] as Vector3) * 0.38 + Vector3(atk_dir * 3.0, 0.0, 0.0)
 		var pass_d: Vector3 = (lead_m - b_xz).normalized()
-		_launch_ball(Vector2(pass_d.x, pass_d.z), 24.5, 2.6)
+		var pass_pwr: float = clampf(b_xz.distance_to(lead_m) * 1.28, 17.5, 26.5)
+		_launch_ball(Vector2(pass_d.x, pass_d.z), pass_pwr, 2.2)
 		_play_sfx("switch", -3.0)
 		return
 
-	# Tendangan dorong/sapuan diagonal ke depan menuju ruang kosong
-	var side_bias: float = -0.35 if _ball_pos.z > 2.5 else (0.35 if _ball_pos.z < -2.5 else randf_range(-0.35, 0.35))
+	# Jika ditekan di area sendiri, sapu jauh ke ruang kosong; jika bebas, dribble terkontrol ke depan
+	var in_own_def: bool = (b_xz.x - (-HALF_X * atk_dir)) * atk_dir < 15.0
+	var side_bias: float = -0.32 if _ball_pos.z > 2.5 else (0.32 if _ball_pos.z < -2.5 else randf_range(-0.28, 0.28))
 	var drive_d := Vector3(atk_dir, 0.0, side_bias).normalized()
-	_launch_ball(Vector2(drive_d.x, drive_d.z), 23.5, 2.8)
+	var drive_pwr: float = 25.0 if (in_own_def and nearest_opp_d < 6.0) else 15.0
+	_launch_ball(Vector2(drive_d.x, drive_d.z), drive_pwr, 2.2 if drive_pwr > 20.0 else 0.8)
 	_play_sfx("switch", -3.5)
 
 func _pick_team_pressers(team_id: int, pred_ball: Vector3) -> Array:
@@ -877,6 +916,22 @@ func _process(delta: float) -> void:
 	if move_in.length() > 1.0:
 		move_in = move_in.normalized()
 	_last_move_in = move_in
+	if move_in.length() > 0.12:
+		_aim_dir = move_in.normalized()
+	elif _cam != null and get_viewport() != null:
+		var act_p: Dictionary = _get_active_player()
+		if not act_p.is_empty():
+			var mpos: Vector2 = get_viewport().get_mouse_position()
+			var ro: Vector3 = _cam.project_ray_origin(mpos)
+			var rd: Vector3 = _cam.project_ray_normal(mpos)
+			if absf(rd.y) > 0.001:
+				var t_hit: float = -ro.y / rd.y
+				if t_hit > 0.0:
+					var hit_p: Vector3 = ro + rd * t_hit
+					var ap: Vector3 = act_p["pos"]
+					var cv := Vector2(hit_p.x - ap.x, hit_p.z - ap.z)
+					if cv.length_squared() > 0.25:
+						_aim_dir = cv.normalized()
 
 	_auto_switch_cd = maxf(0.0, _auto_switch_cd - delta)
 	_auto_switch_closest_to_ball()
@@ -918,7 +973,7 @@ func _process(delta: float) -> void:
 			desired_vel = Vector3(move_in.x, 0.0, move_in.y) * 11.6
 			if Input.is_key_pressed(KEY_SPACE) and float(p["kick_cd"]) <= 0.0:
 				p["kick_cd"] = 0.42
-				_kick_ball_from(p, 33.5, move_in)
+				_kick_ball_from(p, 33.5, _aim_dir)
 		else:
 			var role: String = String(p["role"])
 			var spd: float = ally_spd if team == 0 else enemy_spd
@@ -1050,21 +1105,21 @@ func _process(delta: float) -> void:
 
 		var diff_b := Vector2(_ball_pos.x - pos.x, _ball_pos.z - pos.z)
 		var d_b: float = diff_b.length()
-		var min_d: float = BALL_RADIUS + 0.98
+		var min_d: float = BALL_RADIUS + 0.78
 		if d_b > 0.001 and d_b < min_d:
 			var n2: Vector2 = diff_b / d_b
 			if float(p["touch_cd"]) <= 0.0:
 				p["touch_cd"] = 0.28 if bool(p["is_player"]) else 0.34
 				if bool(p["is_player"]):
-					# User bisa menendang ke arah mana saja sesuai joystick/gerak saat menyentuh bola!
-					var kick_dir: Vector2 = _last_move_in.normalized() if _last_move_in.length() > 0.12 else Vector2(sin(float(p["yaw"])), cos(float(p["yaw"])))
+					# User menendang sesuai arah cursor / bidikan aktif!
+					var kick_dir: Vector2 = _aim_dir if _aim_dir.length_squared() > 0.01 else Vector2(sin(float(p["yaw"])), cos(float(p["yaw"])))
 					if kick_dir.length_squared() < 0.01:
 						kick_dir = n2
 					var p_spd: float = (p["vel"] as Vector3).length()
 					var kick_pwr: float = 22.0 + clampf(p_spd * 0.45, 0.0, 5.5)
-					_ball_pos.x = pos.x + kick_dir.x * (min_d + 0.28)
-					_ball_pos.z = pos.z + kick_dir.y * (min_d + 0.28)
-					_launch_ball(kick_dir, kick_pwr, 3.2)
+					_ball_pos.x = pos.x + kick_dir.x * (min_d + 0.24)
+					_ball_pos.z = pos.z + kick_dir.y * (min_d + 0.24)
+					_launch_ball(kick_dir, kick_pwr, 2.8)
 					_play_sfx("switch", -3.0)
 				else:
 					_ball_pos.x = pos.x + n2.x * (min_d + 0.24)
@@ -1128,6 +1183,9 @@ func _process(delta: float) -> void:
 	if _active_arrow != null:
 		_active_arrow.position = Vector3(active_pos.x, 3.25 + sin(_match_t * 6.0) * 0.22, active_pos.z)
 		_active_arrow.rotation.y += delta * 2.8
+	if _aim_chev != null and _aim_dir.length_squared() > 0.01:
+		_aim_chev.position = Vector3(active_pos.x + _aim_dir.x * 1.45, 0.14, active_pos.z + _aim_dir.y * 1.45)
+		_aim_chev.rotation.y = atan2(_aim_dir.x, _aim_dir.y)
 
 	# Kamera stadion siaran TV: melacak BOLA saja secara halus (tidak ikut melompat saat auto-switch pemain!)
 	var target_focus := Vector3(
@@ -1316,7 +1374,7 @@ func _build_hud() -> void:
 			return
 		if btn_id == "kick" and float(p["kick_cd"]) <= 0.0:
 			p["kick_cd"] = 0.42
-			_kick_ball_from(p, 33.5, _last_move_in)
+			_kick_ball_from(p, 33.5, _aim_dir)
 		elif btn_id == "dash" and float(p["dash_cd"]) <= 0.0:
 			var dash_dir := Vector3(_last_move_in.x, 0.0, _last_move_in.y)
 			if dash_dir.length_squared() < 0.04:
