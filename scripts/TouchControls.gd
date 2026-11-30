@@ -322,11 +322,12 @@ func _build_hud() -> void:
 	_style_settings_btn(false)
 
 	_banner_label = _make_pill_label("", Color(0.05, 0.45, 0.4, 0.94))
-	_banner_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_banner_label.offset_left = -255
-	_banner_label.offset_right = 255
-	_banner_label.offset_top = 124
-	_banner_label.offset_bottom = 162
+	_banner_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_banner_label.offset_left = -260
+	_banner_label.offset_right = 260
+	_banner_label.offset_top = -64
+	_banner_label.offset_bottom = -22
+	_banner_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner_label.visible = false
 	add_child(_banner_label)
 
