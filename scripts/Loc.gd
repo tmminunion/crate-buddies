@@ -1,23 +1,28 @@
 extends RefCounted
-# Loc.gd — Helper lokalisasi multi-bahasa modular (JSON-based, zero external dependency).
-# Penggunaan:
-#   Loc.t("menu.play", "MAIN ▶")
-#   Loc.f("hud.respawn", [role, sec], "⏳ RESPAWN %s · %ds")
-#   Loc.set_lang("en") / Loc.cycle_lang()
+# Loc.gd — Sistem lokalisasi multi-bahasa modular (8 bahasa global: ID, EN, MS, ES, PT, FR, DE, VI).
+# Mendukung:
+#   - Loc.t(key, fallback) / Loc.f(key, args, fallback) : terjemahan berbasis key JSON
+#   - Loc.tr_text(raw)                                  : terjemahan otomatis frasa/banner/judul dinamis
+#   - Loc.translate_tree(root)                          : terjemahan live seluruh UI Control (reversibel via meta _loc_src)
+#   - Auto-deteksi OS.get_locale_language() + simpan permanen di user://settings.cfg
 
-const SUPPORTED: Array = ["id", "en", "ms", "es", "pt"]
+const SUPPORTED: Array = ["id", "en", "ms", "es", "pt", "fr", "de", "vi"]
 const LABELS: Dictionary = {
 	"id": "🌐 ID",
 	"en": "🌐 EN",
 	"ms": "🌐 MS",
 	"es": "🌐 ES",
 	"pt": "🌐 PT",
+	"fr": "🌐 FR",
+	"de": "🌐 DE",
+	"vi": "🌐 VI",
 }
 const CFG_PATH: String = "user://settings.cfg"
 
 static var _initialized: bool = false
 static var _lang: String = "id"
-static var _dicts: Dictionary = {}   # lang_code -> Dictionary
+static var _dicts: Dictionary = {}      # lang_code -> Dictionary (keys)
+static var _phrases: Dictionary = {}    # lang_code -> Dictionary (id_text -> translated_text)
 
 static func ensure_init() -> void:
 	if _initialized:
@@ -76,16 +81,68 @@ static func f(key: String, args: Array, fallback: String = "") -> String:
 		return tmpl
 	return tmpl % args
 
+# Terjemahkan teks mentah (judul lobi, tombol, banner in-game) berdasarkan kamus frasa + substitusi kata kunci.
+static func tr_text(raw: String) -> String:
+	ensure_init()
+	if raw == "" or _lang == "id":
+		return raw
+	var pmap: Dictionary = _phrases.get(_lang, {})
+	if pmap.has(raw):
+		return String(pmap[raw])
+	var p_en: Dictionary = _phrases.get("en", {})
+	if p_en.has(raw) and _lang == "en":
+		return String(p_en[raw])
+	# Substitusi kata kunci terstruktur untuk teks dinamis (judul kemenangan, banner aksi, tombol MULAI ...)
+	var out: String = raw
+	var tokens: Array = _dicts.get(_lang, {}).get("_tokens", [])
+	if tokens.is_empty():
+		tokens = _dicts.get("en", {}).get("_tokens", [])
+	for pair in tokens:
+		if pair is Array and pair.size() == 2:
+			var src: String = String(pair[0])
+			var dst: String = String(pair[1])
+			if src != "" and out.contains(src):
+				out = out.replace(src, dst)
+	return out
+
+# Terjemahkan seluruh pohon Control (Label & Button) secara live & reversibel.
+static func translate_tree(root: Node) -> void:
+	ensure_init()
+	if root == null or not is_instance_valid(root):
+		return
+	if root is Label:
+		var lb: Label = root
+		var src: String = String(lb.get_meta("_loc_src")) if lb.has_meta("_loc_src") else lb.text
+		if not lb.has_meta("_loc_src"):
+			lb.set_meta("_loc_src", src)
+		if src != "":
+			lb.text = tr_text(src)
+	elif root is Button:
+		var bt: Button = root
+		var src_b: String = String(bt.get_meta("_loc_src")) if bt.has_meta("_loc_src") else bt.text
+		if not bt.has_meta("_loc_src"):
+			bt.set_meta("_loc_src", src_b)
+		if src_b != "":
+			bt.text = tr_text(src_b)
+	for ch in root.get_children():
+		translate_tree(ch)
+
 static func _ensure_dict(code: String) -> void:
 	if _dicts.has(code):
 		return
 	var path: String = "res://locales/%s.json" % code
 	if not FileAccess.file_exists(path):
 		_dicts[code] = {}
+		_phrases[code] = {}
 		return
 	var txt: String = FileAccess.get_file_as_string(path)
 	var parsed = JSON.parse_string(txt)
-	_dicts[code] = parsed if (parsed is Dictionary) else {}
+	if parsed is Dictionary:
+		_dicts[code] = parsed
+		_phrases[code] = parsed.get("_phrases", {}) if (parsed.get("_phrases", {}) is Dictionary) else {}
+	else:
+		_dicts[code] = {}
+		_phrases[code] = {}
 
 static func _load_saved_lang() -> String:
 	var cfg := ConfigFile.new()

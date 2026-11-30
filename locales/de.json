@@ -1,0 +1,128 @@
+{
+  "menu.modes_header": "SPIELMODI",
+  "menu.modes_pill": "%d MODI",
+  "menu.play": "SPIELEN ▶",
+  "menu.soon": "BALD VERFÜGBAR",
+  "menu.hint": "Wische oder tippe auf einen Modus zum Starten!",
+  "menu.back": "◀ Zurück",
+  "hud.match_done": "Match beendet",
+  "hud.base_lost": "Deine Basis wurde zerstört",
+  "hud.play_again": "Nochmal",
+  "hud.lobby": "Lobby",
+  "hud.spectate": "Zusehen",
+  "hud.preparing": "Neue Runde wird vorbereitet",
+  "hud.destroyed": "%s: ZERSTÖRT",
+  "hud.unarmed": "UNBEWAFFNET",
+  "load.stage0": "Arena wird vorbereitet",
+  "load.stage1": "Kisten werden gebaut",
+  "load.stage2": "Bazooka wird geladen",
+  "load.stage3": "Bereit zum Kampf",
+  "load.tip0": "Stapele 4 Kisten für einen Mini-Panzer.",
+  "load.tip1": "Goldene Kisten zählen 2x und heilen 30 TP.",
+  "load.tip2": "Die Bazooka macht Flächenschaden: ziele auf Gruppen.",
+  "load.tip3": "Kisten können getragen, platziert und geworfen werden.",
+  "mode.tdm.name": "TEAM\nDEATHMATCH",
+  "mode.tdm.badge": "4v4v4v4 · 4 BASEN",
+  "mode.tdm.sub": "4er-Trupp · Offline gegen KI",
+  "mode.bomb.name": "BOMBEN-\nMODUS",
+  "mode.bomb.badge": "4 TEAMS · 10s",
+  "mode.bomb.sub": "Schnapp die Bombe & spreng feindliche Basen",
+  "mode.flags.name": "FLAGGEN-\nKAMPF",
+  "mode.flags.badge": "4 TEAMS · CTF",
+  "mode.flags.sub": "Stiehl feindliche Flaggen & bring sie heim",
+  "mode.kill.name": "KILL-\nMODUS",
+  "mode.kill.badge": "4 TEAMS · ELIMINIERUNG",
+  "mode.kill.sub": "3s Respawn · Serien & 2× Gold-Hotspot",
+  "mode.fortress.name": "FESTUNGS-\nEROBERUNG",
+  "mode.fortress.badge": "4 TEAMS · 3 BANNER",
+  "mode.fortress.sub": "Pflanze 3 Banner in feindlichen Festungen",
+  "mode.koth.name": "KING OF\nTHE HILL",
+  "mode.koth.badge": "4 TEAMS · KRONE",
+  "mode.koth.sub": "Halte die wandernde Gold-Zone bis 100 %",
+  "mode.zombie.name": "ZOMBIE-\nINFEKTION",
+  "mode.zombie.badge": "15 vs 1 · AUSBRUCH",
+  "mode.zombie.sub": "Überlebe 2 Min — Gefallene werden zu Zombies!",
+  "mode.payload.name": "FRACHT-\nESKORTE",
+  "mode.payload.badge": "4 TEAMS · GOLDWAGEN",
+  "mode.payload.sub": "Ziehe den Goldwagen in deine Basis",
+  "mode.bossraid.name": "BOSS-\nRAID 4v1",
+  "mode.bossraid.badge": "CO-OP · 3 PHASEN",
+  "mode.bossraid.sub": "4 gegen 1 Mega-Titan — hol dir ★★★",
+  "mode.sumo.name": "SUMO-\nSTOSS",
+  "mode.sumo.badge": "OHNE TP · RING OUT",
+  "mode.sumo.sub": "Schrumpfender 60s-Ring — wirf Gegner raus!",
+  "mode.tank.name": "PANZER-\nSCHLACHT",
+  "mode.tank.badge": "16 PANZER · KANONEN",
+  "mode.tank.sub": "Alle im Mini-Panzer! Zerstörbar + Overdrive",
+  "mode.br.name": "BATTLE\nROYALE",
+  "mode.br.badge": "16-100 SPIELER",
+  "mode.br.sub": "Bis zu 25 Trupps · Sturmzone · Sofort-Loot",
+  "mode.racing.name": "CUP\nRACING",
+  "mode.racing.badge": "6 FAHRER · DRIFT",
+  "mode.racing.sub": "Arcade-Kartrennen mit Drift & Item-Boxen",
+  "mode.survival.name": "SURVIVAL-\nWELLEN",
+  "mode.survival.badge": "RANKED · CO-OP",
+  "mode.survival.sub": "Halte Roboterwellen stand & steig im Rang auf",
+  "mode.cupball.name": "CUP BALL\n5v5",
+  "mode.cupball.badge": "TURNIER · POKAL",
+  "mode.cupball.sub": "5v5 Straßen-Futsal · 3-Runden-Pokal",
+  "_phrases": {
+    "◀ Kembali": "◀ Zurück",
+    "LEVEL AI:": "KI-STUFE:",
+    "PILIH WARNA TIM KAMU": "WÄHLE DEINE TEAMFARBE",
+    "PILIH WARNA DIVISI TANK": "WÄHLE PANZER-FARBE",
+    "PILIH WARNA SKUAD RAID": "WÄHLE RAID-FARBE",
+    "TARGET KILL:": "KILL-ZIEL:",
+    "TARGET BENDERA:": "FLAGGEN:",
+    "TIMER BOM:": "BOMBEN-TIMER:",
+    "DURASI:": "DAUER:",
+    "ROTASI ZONA:": "ROTATION:",
+    "MODE MENANG:": "MODUS:",
+    "TIER BOSS:": "BOSS-STUFE:",
+    "Main lagi": "Nochmal",
+    "Lobi": "Lobby",
+    "Tonton": "Zusehen",
+    "KAMU": "DU",
+    "REKAN 1": "PARTNER 1",
+    "REKAN 2": "PARTNER 2",
+    "REKAN 3": "PARTNER 3"
+  },
+  "_tokens": [
+    [
+      "MULAI ",
+      "START "
+    ],
+    [
+      "PILIH ARENA",
+      "ARENA WÄHLEN"
+    ],
+    [
+      "KEMENANGAN TIM",
+      "SIEG TEAM"
+    ],
+    [
+      "MENANG!",
+      "GEWINNT!"
+    ],
+    [
+      "JUARA ",
+      "MEISTER "
+    ],
+    [
+      "Detik",
+      "Sek"
+    ],
+    [
+      "Menit",
+      "Min"
+    ],
+    [
+      "DETIK",
+      "SEK"
+    ],
+    [
+      "MENIT",
+      "MIN"
+    ]
+  ]
+}

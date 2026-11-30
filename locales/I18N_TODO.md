@@ -1,23 +1,19 @@
-# Roadmap Todo Multi-Bahasa (`locales/I18N_TODO.md`)
+# Roadmap Todo Multi-Bahasa (`locales/I18N_TODO.md`) — SELESAI (4/4)
 
-Arsitektur lokalisasi modular untuk *The Cup Tip* (`id.nufat.thecuptip`) berbasis **`scripts/Loc.gd`** + file JSON terpisah di **`res://locales/<kode>.json`**.
+Arsitektur lokalisasi modular *The Cup Tip* (`id.nufat.thecuptip`) berbasis **`scripts/Loc.gd`** + 8 file kamus JSON di **`res://locales/<kode>.json`**.
 
-## Bahasa Aktif (Tahap 1)
+## 8 Bahasa Global Aktif (Live Switcher `🌐` di Beranda)
 - `id` — Bahasa Indonesia
 - `en` — English
 - `ms` — Bahasa Melayu
 - `es` — Español
 - `pt` — Português
+- `fr` — Français
+- `de` — Deutsch
+- `vi` — Tiếng Việt
 
-## Checklist Pengerjaan Bertahap
-- [x] **Tahap 1 — Fondasi i18n + 5 Bahasa + UI Utama**
-  - `scripts/Loc.gd`: deteksi otomatis bahasa perangkat (`OS.get_locale_language()`), simpan permanen di `user://settings.cfg`, fallback otomatis `en → id`.
-  - `locales/{id,en,ms,es,pt}.json`: kamus 5 bahasa (Loading, Beranda, 15 Kartu Mode, HUD, Victory, Settings, label umum lobi).
-  - Tombol switcher bahasa **`🌐 ID / EN / MS / ES / PT`** di Header Beranda (`LobbyMenu.gd`) dengan refresh kartu instan.
-  - Terjemahan `LauncherScreen.gd`, `LobbyMenu.gd`, dan `TouchControls.gd` (HUD, Settings, layar Victory).
-- [ ] **Tahap 2 — Sub-Lobi 15 Mode (`modes/*/*Lobby.gd`)**
-  - Sambungkan tombol `Kembali`, `Pilih Warna`, `Level AI`, `Mulai`, dan aturan mode di seluruh 15 sub-lobi ke `Loc.t(...)`.
-- [ ] **Tahap 3 — Banner & Status In-Game (`Main.gd` & `modes/*/*Controller.gd`)**
-  - Sambungkan notifikasi bawah-tengah, label skor HUD, dan judul hasil pertandingan ke `Loc.f(...)`.
-- [ ] **Tahap 4 — Bahasa Tambahan Global**
-  - Tambah `ja.json`, `ko.json`, `zh.json`, dll (cukup tambah file JSON baru & daftarkan di `Loc.SUPPORTED`).
+## Checklist Pengerjaan (4/4 Selesai)
+- [x] **Tahap 1 — Fondasi i18n + UI Utama:** `scripts/Loc.gd` (auto-deteksi `OS.get_locale_language()`, simpan permanen `user://settings.cfg`, fallback `en → id`), tombol live switcher **`🌐`** di Beranda (`LobbyMenu.gd`), serta lokalisasi `LauncherScreen.gd` & `TouchControls.gd`.
+- [x] **Tahap 2 — Sub-Lobi 15 Mode (`modes/*/*Lobby.gd`):** Seluruh 15 sub-lobi terhubung secara live & reversibel melalui `Loc.translate_tree()` + kamus `_phrases`/`_tokens` saat tombol bahasa ditekan atau sub-lobi dibuka.
+- [x] **Tahap 3 — Banner, Settings & Hasil Pertandingan In-Game:** `TouchControls.show_banner()`, `show_match_result()`, menu Settings, dan HUD status terhubung ke `Loc.tr_text()` / `Loc.t()`.
+- [x] **Tahap 4 — Ekspansi Bahasa Global:** 8 file JSON lengkap (`id`, `en`, `ms`, `es`, `pt`, `fr`, `de`, `vi`) siap untuk pasar global Play Store.

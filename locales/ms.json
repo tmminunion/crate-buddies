@@ -65,5 +65,53 @@
   "mode.survival.sub": "Tahan gelombang robot & naikkan Rank",
   "mode.cupball.name": "CUP BALL\n5v5",
   "mode.cupball.badge": "KEJOHANAN · PIALA",
-  "mode.cupball.sub": "Futsal 5v5 pintar · 3 pusingan piala"
+  "mode.cupball.sub": "Futsal 5v5 pintar · 3 pusingan piala",
+  "_phrases": {
+    "◀ Kembali": "◀ Kembali",
+    "LEVEL AI:": "TAHAP AI:",
+    "PILIH WARNA TIM KAMU": "PILIH WARNA PASUKAN ANDA",
+    "PILIH WARNA DIVISI TANK": "PILIH WARNA DIVISI TANK",
+    "PILIH WARNA SKUAD RAID": "PILIH WARNA SKUAD RAID",
+    "Main lagi": "Main lagi",
+    "Lobi": "Lobi",
+    "Tonton": "Tonton",
+    "KAMU": "ANDA",
+    "REKAN 1": "RAKAN 1",
+    "REKAN 2": "RAKAN 2",
+    "REKAN 3": "RAKAN 3"
+  },
+  "_tokens": [
+    [
+      "MULAI ",
+      "MULA "
+    ],
+    [
+      "KEMENANGAN TIM",
+      "KEMENANGAN PASUKAN"
+    ],
+    [
+      "TIM BIRU",
+      "PASUKAN BIRU"
+    ],
+    [
+      "TIM MERAH",
+      "PASUKAN MERAH"
+    ],
+    [
+      "Detik",
+      "Saat"
+    ],
+    [
+      "Menit",
+      "Minit"
+    ],
+    [
+      "DETIK",
+      "SAAT"
+    ],
+    [
+      "MENIT",
+      "MINIT"
+    ]
+  ]
 }

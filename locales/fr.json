@@ -1,0 +1,128 @@
+{
+  "menu.modes_header": "MODES DE JEU",
+  "menu.modes_pill": "%d MODES",
+  "menu.play": "JOUER ▶",
+  "menu.soon": "BIENTÔT",
+  "menu.hint": "Faites glisser ou touchez un mode pour jouer !",
+  "menu.back": "◀ Retour",
+  "hud.match_done": "Match terminé",
+  "hud.base_lost": "Votre base a été détruite",
+  "hud.play_again": "Rejouer",
+  "hud.lobby": "Menu",
+  "hud.spectate": "Observer",
+  "hud.preparing": "Préparation de la manche",
+  "hud.destroyed": "%s : DÉTRUITE",
+  "hud.unarmed": "SANS ARME",
+  "load.stage0": "Préparation de l'arène",
+  "load.stage1": "Assemblage des caisses",
+  "load.stage2": "Chargement du bazooka",
+  "load.stage3": "Prêt au combat",
+  "load.tip0": "Empilez 4 caisses pour construire un Mini Tank.",
+  "load.tip1": "Les caisses dorées comptent 2x et soignent 30 PV.",
+  "load.tip2": "Le bazooka fait des dégâts de zone : visez les groupes.",
+  "load.tip3": "Les caisses peuvent être portées, posées et lancées.",
+  "mode.tdm.name": "MATCH À\nMORT",
+  "mode.tdm.badge": "4v4v4v4 · 4 BASES",
+  "mode.tdm.sub": "Escouade de 4 · Hors ligne contre IA",
+  "mode.bomb.name": "MODE\nBOMBE",
+  "mode.bomb.badge": "4 ÉQUIPES · 10s",
+  "mode.bomb.sub": "Prenez la bombe et posez-la sur une base ennemie",
+  "mode.flags.name": "CAPTURE\nDRAPEAU",
+  "mode.flags.badge": "4 ÉQUIPES · CTF",
+  "mode.flags.sub": "Volez les drapeaux ennemis et ramenez-les chez vous",
+  "mode.kill.name": "MODE\nÉLIMINATION",
+  "mode.kill.badge": "4 ÉQUIPES · KILLS",
+  "mode.kill.sub": "Réapparition 3s · Séries et Zone Dorée 2×",
+  "mode.fortress.name": "CONQUÊTE\nFORTS",
+  "mode.fortress.badge": "4 ÉQUIPES · 3 BANNIÈRES",
+  "mode.fortress.sub": "Plantez vos 3 drapeaux et défendez votre fort",
+  "mode.koth.name": "ROI DE LA\nCOLLINE",
+  "mode.koth.badge": "4 ÉQUIPES · COURONNE",
+  "mode.koth.sub": "Contrôlez la zone dorée mobile jusqu'à 100 %",
+  "mode.zombie.name": "INFECTION\nZOMBIE",
+  "mode.zombie.badge": "15 vs 1 · ÉPIDÉMIE",
+  "mode.zombie.sub": "Survivez 2 min — chaque victime devient Zombie !",
+  "mode.payload.name": "ESCORTE\nCONVOI",
+  "mode.payload.badge": "4 ÉQUIPES · CHARIOT",
+  "mode.payload.sub": "Tirez le Chariot d'Or central vers votre base",
+  "mode.bossraid.name": "RAID\nBOSS 4v1",
+  "mode.bossraid.badge": "CO-OP · 3 PHASES",
+  "mode.bossraid.sub": "4 contre 1 Méga Titan — gagnez ★★★",
+  "mode.sumo.name": "SUMO\nCHOC",
+  "mode.sumo.badge": "SANS PV · RING OUT",
+  "mode.sumo.sub": "Ring rétrécissant 60s — éjectez vos rivaux !",
+  "mode.tank.name": "BATAILLE\nTANKS",
+  "mode.tank.badge": "16 TANKS · CANONS",
+  "mode.tank.sub": "Tous en Mini Tank ! Destructibles + Overdrive",
+  "mode.br.name": "BATTLE\nROYALE",
+  "mode.br.badge": "16-100 JOUEURS",
+  "mode.br.sub": "Jusqu'à 25 escouades · tempête · butin rapide",
+  "mode.racing.name": "CUP\nRACING",
+  "mode.racing.badge": "6 PILOTES · DRIFT",
+  "mode.racing.sub": "Course de kart arcade avec drift et bonus",
+  "mode.survival.name": "VAGUES\nSURVIE",
+  "mode.survival.badge": "CLASSÉ · CO-OP",
+  "mode.survival.sub": "Résistez aux vagues de robots et montez de rang",
+  "mode.cupball.name": "CUP BALL\n5v5",
+  "mode.cupball.badge": "TOURNOI · COUPE",
+  "mode.cupball.sub": "Futsal 5v5 rapide · coupe en 3 tours",
+  "_phrases": {
+    "◀ Kembali": "◀ Retour",
+    "LEVEL AI:": "NIVEAU IA :",
+    "PILIH WARNA TIM KAMU": "CHOISISSEZ LA COULEUR DE L'ÉQUIPE",
+    "PILIH WARNA DIVISI TANK": "CHOISISSEZ LA COULEUR DES TANKS",
+    "PILIH WARNA SKUAD RAID": "CHOISISSEZ LA COULEUR DU RAID",
+    "TARGET KILL:": "OBJECTIF :",
+    "TARGET BENDERA:": "DRAPEAUX :",
+    "TIMER BOM:": "MINUTERIE :",
+    "DURASI:": "DURÉE :",
+    "ROTASI ZONA:": "ROTATION :",
+    "MODE MENANG:": "MODE :",
+    "TIER BOSS:": "NIVEAU BOSS :",
+    "Main lagi": "Rejouer",
+    "Lobi": "Menu",
+    "Tonton": "Observer",
+    "KAMU": "VOUS",
+    "REKAN 1": "ALLIÉ 1",
+    "REKAN 2": "ALLIÉ 2",
+    "REKAN 3": "ALLIÉ 3"
+  },
+  "_tokens": [
+    [
+      "MULAI ",
+      "JOUER "
+    ],
+    [
+      "PILIH ARENA",
+      "CHOISIR ARÈNE"
+    ],
+    [
+      "KEMENANGAN TIM",
+      "VICTOIRE ÉQUIPE"
+    ],
+    [
+      "MENANG!",
+      "GAGNE !"
+    ],
+    [
+      "JUARA ",
+      "CHAMPION "
+    ],
+    [
+      "Detik",
+      "Sec"
+    ],
+    [
+      "Menit",
+      "Min"
+    ],
+    [
+      "DETIK",
+      "SEC"
+    ],
+    [
+      "MENIT",
+      "MIN"
+    ]
+  ]
+}

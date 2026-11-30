@@ -65,5 +65,101 @@
   "mode.survival.sub": "Hold off robot waves & climb the Ranks",
   "mode.cupball.name": "CUP BALL\n5v5",
   "mode.cupball.badge": "TOURNAMENT · CUP",
-  "mode.cupball.sub": "Smart 5v5 street futsal · 3-round trophy cup"
+  "mode.cupball.sub": "Smart 5v5 street futsal · 3-round trophy cup",
+  "_phrases": {
+    "◀ Kembali": "◀ Back",
+    "LEVEL AI:": "AI LEVEL:",
+    "PILIH WARNA TIM KAMU": "CHOOSE YOUR TEAM COLOR",
+    "PILIH WARNA DIVISI TANK": "CHOOSE TANK DIVISION COLOR",
+    "PILIH WARNA SKUAD RAID": "CHOOSE RAID SQUAD COLOR",
+    "PILIH ARENA": "CHOOSE ARENA",
+    "PILIH ARENA BOMB MODE": "CHOOSE BOMB ARENA",
+    "PILIH ARENA FLAGS BATTLE": "CHOOSE FLAGS ARENA",
+    "PILIH ARENA KILL MODE": "CHOOSE KILL ARENA",
+    "PILIH ARENA BENTENG": "CHOOSE FORTRESS ARENA",
+    "PILIH ARENA TAHTA": "CHOOSE HILL ARENA",
+    "PILIH ARENA KARANTINA": "CHOOSE QUARANTINE ARENA",
+    "PILIH ARENA PAYLOAD": "CHOOSE PAYLOAD ARENA",
+    "PILIH ARENA BOSS": "CHOOSE BOSS ARENA",
+    "PILIH ARENA RING SUMO": "CHOOSE SUMO RING ARENA",
+    "PILIH MEDAN PERANG TANK": "CHOOSE TANK BATTLEFIELD",
+    "TARGET KILL:": "KILL TARGET:",
+    "TARGET BENDERA:": "FLAG TARGET:",
+    "TIMER BOM:": "BOMB TIMER:",
+    "DURASI:": "DURATION:",
+    "ROTASI ZONA:": "ZONE ROTATION:",
+    "MODE MENANG:": "WIN MODE:",
+    "TIER BOSS:": "BOSS TIER:",
+    "Main lagi": "Play Again",
+    "Lobi": "Lobby",
+    "Tonton": "Spectate",
+    "Kembali ke lobi": "Back to Lobby",
+    "Pertandingan selesai": "Match finished",
+    "KAMU": "YOU",
+    "REKAN 1": "ALLY 1",
+    "REKAN 2": "ALLY 2",
+    "REKAN 3": "ALLY 3"
+  },
+  "_tokens": [
+    [
+      "MULAI ",
+      "START "
+    ],
+    [
+      "PILIH ARENA",
+      "CHOOSE ARENA"
+    ],
+    [
+      "KEMENANGAN TIM",
+      "VICTORY TEAM"
+    ],
+    [
+      "MENANG!",
+      "WINS!"
+    ],
+    [
+      "JUARA ",
+      "CHAMPION "
+    ],
+    [
+      "MARKAS HANCUR",
+      "BASE DESTROYED"
+    ],
+    [
+      "TIM BIRU",
+      "BLUE TEAM"
+    ],
+    [
+      "TIM MERAH",
+      "RED TEAM"
+    ],
+    [
+      "TIM KUNING",
+      "YELLOW TEAM"
+    ],
+    [
+      "TIM HIJAU",
+      "GREEN TEAM"
+    ],
+    [
+      "Detik",
+      "Sec"
+    ],
+    [
+      "Menit",
+      "Min"
+    ],
+    [
+      "DETIK",
+      "SEC"
+    ],
+    [
+      "MENIT",
+      "MIN"
+    ],
+    [
+      "RESPAWN ",
+      "RESPAWN "
+    ]
+  ]
 }

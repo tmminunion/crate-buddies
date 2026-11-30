@@ -1,0 +1,128 @@
+{
+  "menu.modes_header": "CHẾ ĐỘ CHƠI",
+  "menu.modes_pill": "%d CHẾ ĐỘ",
+  "menu.play": "CHƠI ▶",
+  "menu.soon": "SẮP RA MẮT",
+  "menu.hint": "Vuốt thẻ hoặc chạm chế độ để chiến đấu hoặc đua xe!",
+  "menu.back": "◀ Quay lại",
+  "hud.match_done": "Trận đấu kết thúc",
+  "hud.base_lost": "Căn cứ của bạn đã bị phá hủy",
+  "hud.play_again": "Chơi lại",
+  "hud.lobby": "Sảnh",
+  "hud.spectate": "Xem",
+  "hud.preparing": "Đang chuẩn bị vòng mới",
+  "hud.destroyed": "%s: BỊ PHÁ",
+  "hud.unarmed": "TAY KHÔNG",
+  "load.stage0": "Đang chuẩn bị đấu trường",
+  "load.stage1": "Đang lắp ráp thùng",
+  "load.stage2": "Đang nạp đạn bazooka",
+  "load.stage3": "Sẵn sàng chiến đấu",
+  "load.tip0": "Xếp 4 thùng lên bệ để chế tạo Xe Tăng Mini.",
+  "load.tip1": "Thùng Vàng tính x2 và hồi 30 HP.",
+  "load.tip2": "Bazooka sát thương diện rộng: nhắm vào nhóm địch.",
+  "load.tip3": "Có thể nhặt, đặt và ném thùng gỗ.",
+  "mode.tdm.name": "ĐẤU ĐỘI\n4v4v4v4",
+  "mode.tdm.badge": "4v4v4v4 · 4 CĂN CỨ",
+  "mode.tdm.sub": "Đội 4 người · Offline đấu với AI",
+  "mode.bomb.name": "ĐẶT BOM\nC4",
+  "mode.bomb.badge": "4 ĐỘI · HẸN GIỜ 10s",
+  "mode.bomb.sub": "Giành bom & đặt vào căn cứ địch trước khi nổ",
+  "mode.flags.name": "CƯỚP\nCỜ",
+  "mode.flags.badge": "4 ĐỘI · CTF",
+  "mode.flags.sub": "Cướp cờ địch và mang về căn cứ ghi điểm",
+  "mode.kill.name": "ĐUA\nHẠ GỤC",
+  "mode.kill.badge": "4 ĐỘI · TIÊU DIỆT",
+  "mode.kill.sub": "Hồi sinh 3s · Chuỗi hạ gục & Vùng Vàng 2×",
+  "mode.fortress.name": "CHIẾM\nPHÁO ĐÀI",
+  "mode.fortress.badge": "4 ĐỘI · 3 LÁ CỜ",
+  "mode.fortress.sub": "Cắm 3 cờ vào pháo đài địch & bảo vệ căn cứ",
+  "mode.koth.name": "VUA ĐỈNH\nĐỒI",
+  "mode.koth.badge": "4 ĐỘI · VÙNG VƯƠNG MIỆN",
+  "mode.koth.sub": "Giữ vùng Vương Miện di động đạt 100%",
+  "mode.zombie.name": "DỊCH\nZOMBIE",
+  "mode.zombie.badge": "15 vs 1 · ĐẠI DỊCH",
+  "mode.zombie.sub": "Sống sót 2 phút — ai ngã xuống thành Zombie!",
+  "mode.payload.name": "HỘ TỐNG\nXE VÀNG",
+  "mode.payload.badge": "4 ĐỘI · KÉO CO",
+  "mode.payload.sub": "Kéo Xe Vàng ở giữa đấu trường về căn cứ",
+  "mode.bossraid.name": "ĐÁNH\nBOSS 4v1",
+  "mode.bossraid.badge": "CO-OP · 3 GIAI ĐOẠN",
+  "mode.bossraid.sub": "4 đấu 1 Mega Titan — đạt hạng ★★★",
+  "mode.sumo.name": "SUMO\nĐẨY NGÃ",
+  "mode.sumo.badge": "KHÔNG HP · RƠI ĐÀI",
+  "mode.sumo.sub": "Vòng thu hẹp 60s — đẩy đối thủ ra ngoài!",
+  "mode.tank.name": "ĐẠI CHIẾN\nXE TĂNG",
+  "mode.tank.badge": "16 XE TĂNG · PHÁO",
+  "mode.tank.sub": "Tất cả lái Xe Tăng Mini! Có thể nổ & hồi sinh",
+  "mode.br.name": "BATTLE\nROYALE",
+  "mode.br.badge": "16-100 NGƯỜI CHƠI",
+  "mode.br.sub": "Tối đa 25 đội · vòng bo bão · nhặt đồ nhanh",
+  "mode.racing.name": "CUP\nRACING",
+  "mode.racing.badge": "6 TAY ĐUA · DRIFT",
+  "mode.racing.sub": "Đua xe kart drift + hộp vật phẩm",
+  "mode.survival.name": "SINH TỒN\nLÀN SÓNG",
+  "mode.survival.badge": "XẾP HẠNG · CO-OP",
+  "mode.survival.sub": "Chống đỡ làn sóng robot & leo hạng",
+  "mode.cupball.name": "CUP BALL\n5v5",
+  "mode.cupball.badge": "GIẢI ĐẤU · CÚP VÀNG",
+  "mode.cupball.sub": "Bóng đá 5v5 thông minh · cúp 3 vòng",
+  "_phrases": {
+    "◀ Kembali": "◀ Quay lại",
+    "LEVEL AI:": "CẤP ĐỘ AI:",
+    "PILIH WARNA TIM KAMU": "CHỌN MÀU ĐỘI CỦA BẠN",
+    "PILIH WARNA DIVISI TANK": "CHỌN MÀU ĐỘI XE TĂNG",
+    "PILIH WARNA SKUAD RAID": "CHỌN MÀU ĐỘI RAID",
+    "TARGET KILL:": "MỤC TIÊU:",
+    "TARGET BENDERA:": "MỤC TIÊU CỜ:",
+    "TIMER BOM:": "HẸN GIỜ BOM:",
+    "DURASI:": "THỜI LƯỢNG:",
+    "ROTASI ZONA:": "XOAY VÙNG:",
+    "MODE MENANG:": "CHẾ ĐỘ:",
+    "TIER BOSS:": "CẤP BOSS:",
+    "Main lagi": "Chơi lại",
+    "Lobi": "Sảnh",
+    "Tonton": "Xem",
+    "KAMU": "BẠN",
+    "REKAN 1": "ĐỒNG ĐỘI 1",
+    "REKAN 2": "ĐỒNG ĐỘI 2",
+    "REKAN 3": "ĐỒNG ĐỘI 3"
+  },
+  "_tokens": [
+    [
+      "MULAI ",
+      "BẮT ĐẦU "
+    ],
+    [
+      "PILIH ARENA",
+      "CHỌN ĐẤU TRƯỜNG"
+    ],
+    [
+      "KEMENANGAN TIM",
+      "CHIẾN THẮNG ĐỘI"
+    ],
+    [
+      "MENANG!",
+      "THẮNG!"
+    ],
+    [
+      "JUARA ",
+      "VÔ ĐỊCH "
+    ],
+    [
+      "Detik",
+      "Giây"
+    ],
+    [
+      "Menit",
+      "Phút"
+    ],
+    [
+      "DETIK",
+      "GIÂY"
+    ],
+    [
+      "MENIT",
+      "PHÚT"
+    ]
+  ]
+}

@@ -65,5 +65,64 @@
   "mode.survival.sub": "Segure ondas de robôs e suba no Ranking",
   "mode.cupball.name": "CUP BALL\n5v5",
   "mode.cupball.badge": "TORNEIO · TAÇA",
-  "mode.cupball.sub": "Futsal 5v5 inteligente · copa de 3 fases"
+  "mode.cupball.sub": "Futsal 5v5 inteligente · copa de 3 fases",
+  "_phrases": {
+    "◀ Kembali": "◀ Voltar",
+    "LEVEL AI:": "NÍVEL IA:",
+    "PILIH WARNA TIM KAMU": "ESCOLHA A COR DO SEU TIME",
+    "PILIH WARNA DIVISI TANK": "ESCOLHA A COR DOS TANQUES",
+    "PILIH WARNA SKUAD RAID": "ESCOLHA A COR DO ESQUADRÃO",
+    "TARGET KILL:": "META ABATES:",
+    "TARGET BENDERA:": "META BANDEIRAS:",
+    "TIMER BOM:": "TEMPORIZADOR:",
+    "DURASI:": "DURAÇÃO:",
+    "ROTASI ZONA:": "ROTAÇÃO:",
+    "MODE MENANG:": "MODO:",
+    "TIER BOSS:": "NÍVEL CHEFE:",
+    "Main lagi": "Jogar de novo",
+    "Lobi": "Lobby",
+    "Tonton": "Assistir",
+    "KAMU": "VOCÊ",
+    "REKAN 1": "ALIADO 1",
+    "REKAN 2": "ALIADO 2",
+    "REKAN 3": "ALIADO 3"
+  },
+  "_tokens": [
+    [
+      "MULAI ",
+      "INICIAR "
+    ],
+    [
+      "PILIH ARENA",
+      "ESCOLHA ARENA"
+    ],
+    [
+      "KEMENANGAN TIM",
+      "VITÓRIA TIME"
+    ],
+    [
+      "MENANG!",
+      "VENCEU!"
+    ],
+    [
+      "JUARA ",
+      "CAMPEÃO "
+    ],
+    [
+      "Detik",
+      "Seg"
+    ],
+    [
+      "Menit",
+      "Min"
+    ],
+    [
+      "DETIK",
+      "SEG"
+    ],
+    [
+      "MENIT",
+      "MIN"
+    ]
+  ]
 }

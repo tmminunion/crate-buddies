@@ -239,6 +239,8 @@ func _apply_language() -> void:
 		var cta: Button = entry.get("cta_btn", null)
 		if cta != null:
 			cta.text = Loc.t("menu.play", "MAIN ▶") if is_open else Loc.t("menu.soon", "SEGERA HADIR")
+	for k in _lobbies.keys():
+		Loc.translate_tree(_lobbies[k])
 
 func show_home() -> void:
 	_home.visible = true
@@ -259,6 +261,8 @@ func show_lobby() -> void:
 	if not opened and _lobbies.has("tdm"):
 		(_lobbies["tdm"] as Control).visible = true
 	_refresh()
+	if _lobbies.has(_mode_id):
+		Loc.translate_tree(_lobbies[_mode_id])
 
 func show_br() -> void:
 	_mode_id = "br"

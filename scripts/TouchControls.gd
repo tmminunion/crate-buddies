@@ -767,6 +767,7 @@ func _set_settings_open(opened: bool) -> void:
 	if _settings_panel != null:
 		_settings_panel.visible = opened
 		if opened:
+			Loc.translate_tree(_settings_panel)
 			_pop_in(_settings_panel)
 	_style_settings_btn(opened)
 	if opened:
@@ -1386,7 +1387,7 @@ func set_ai_order(cid: String) -> void:
 		queue_redraw()
 
 func show_banner(msg: String) -> void:
-	_banner_label.text = msg
+	_banner_label.text = Loc.tr_text(msg)
 	_banner_label.visible = true
 	var tw := create_tween()
 	tw.tween_interval(2.0)
@@ -1405,7 +1406,8 @@ func show_match_result(title: String, can_spectate: bool = false, subtitle: Stri
 	_end_kicker.custom_minimum_size = Vector2(500, 0)
 	if _restart_btn != null:
 		_restart_btn.text = Loc.t("hud.play_again", restart_text) if restart_text == "Main lagi" else restart_text
-	_end_title.text = title
+	_end_title.text = Loc.tr_text(title)
+	Loc.translate_tree(_end_center)
 	var lost := title.contains("KALAH") or can_spectate
 	var accent := COL_RED if lost else COL_GOLD
 	_end_title.add_theme_color_override("font_color", accent)
