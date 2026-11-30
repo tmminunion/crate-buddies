@@ -10,7 +10,7 @@ signal match_started(options: Dictionary)
 signal packet_received(packet: Dictionary)
 
 # Ganti URL ini setelah `wrangler deploy` (mis. wss://mabar.nufat.id atau wss://thecuptip-mabar.<akun>.workers.dev)
-const DEFAULT_SERVER_URL: String = "wss://thecuptip-mabar.workers.dev"
+const DEFAULT_SERVER_URL: String = "wss://thecuptip-mabar.nufat17.workers.dev"
 
 var server_url: String = DEFAULT_SERVER_URL
 var room_code: String = ""
