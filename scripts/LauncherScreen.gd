@@ -137,6 +137,29 @@ func _build() -> void:
 	_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mask.add_child(_logo)
 
+	# badge versi aplikasi tepat di bawah logo startup (diisi otomatis oleh CI build-apk.yml)
+	var ver_name: String = String(ProjectSettings.get_setting("application/config/version", "1.1.0"))
+	var ver_code: int = int(ProjectSettings.get_setting("application/config/build_code", 0))
+	var ver_txt: String = "v%s · Build %d" % [ver_name, ver_code] if ver_code > 0 else "v%s" % ver_name
+	var ver_lbl := Label.new()
+	ver_lbl.text = ver_txt
+	ver_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ver_lbl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ver_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ver_lbl.add_theme_font_size_override("font_size", 15)
+	ver_lbl.add_theme_color_override("font_color", COL_GOLD)
+	var vsb := StyleBoxFlat.new()
+	vsb.bg_color = Color(0.03, 0.06, 0.14, 0.72)
+	vsb.set_corner_radius_all(12)
+	vsb.border_color = Color(1.0, 0.78, 0.14, 0.55)
+	vsb.set_border_width_all(1)
+	vsb.content_margin_left = 14
+	vsb.content_margin_right = 14
+	vsb.content_margin_top = 3
+	vsb.content_margin_bottom = 3
+	ver_lbl.add_theme_stylebox_override("normal", vsb)
+	v.add_child(ver_lbl)
+
 	# bar loading
 	_bar = Control.new()
 	_bar.custom_minimum_size = Vector2(460, 16)

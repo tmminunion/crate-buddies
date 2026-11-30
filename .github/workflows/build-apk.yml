@@ -135,6 +135,9 @@ jobs:
           # Patch version code & name in export_presets.cfg
           sed -i "s|^version/code=.*|version/code=${{ steps.meta.outputs.version_code }}|" export_presets.cfg
           sed -i "s|^version/name=.*|version/name=\"${{ steps.meta.outputs.version_name }}\"|" export_presets.cfg
+          # Patch version name & build code in project.godot (dibaca oleh LauncherScreen.gd di bawah logo)
+          sed -i "s|^config/version=.*|config/version=\"${{ steps.meta.outputs.version_name }}\"|" project.godot
+          sed -i "s|^config/build_code=.*|config/build_code=${{ steps.meta.outputs.version_code }}|" project.godot
 
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "${HOME}/.android/release.keystore"
