@@ -15,9 +15,22 @@ const BRAKE_DECEL: float = 36.0
 const TURN_RATE: float = 1.78
 const DRIFT_TURN_BONUS: float = 1.32
 
+# S10: kelas mobil — pengali statistik terhadap konstanta di atas. bars = [kecepatan, akselerasi, kelincahan, ketahanan] (1-5, untuk lobi)
+const CLASS_ORDER: Array = ["speedster", "drifter", "heavy", "hover", "buggy", "muscle"]
+const CLASSES: Dictionary = {
+	"speedster": {"name": "SPEEDSTER", "desc": "Paling kencang, belok berat", "speed": 1.07, "accel": 0.95, "turn": 0.86, "drift": 1.0, "offroad": 0.64, "spin": 1.0, "steer_lerp": 1.0, "bars": [5, 3, 2, 3]},
+	"drifter": {"name": "DRIFTER", "desc": "Drift kuat, mini-turbo cepat", "speed": 1.0, "accel": 1.0, "turn": 1.0, "drift": 1.45, "offroad": 0.64, "spin": 1.0, "steer_lerp": 1.0, "bars": [3, 3, 4, 3]},
+	"heavy": {"name": "HEAVY", "desc": "Tahan serangan, agak lambat", "speed": 0.95, "accel": 0.88, "turn": 0.95, "drift": 1.0, "offroad": 0.7, "spin": 0.5, "steer_lerp": 1.0, "bars": [2, 2, 3, 5]},
+	"hover": {"name": "HOVER", "desc": "Melayang licin, lincah di tikungan", "speed": 1.02, "accel": 1.05, "turn": 1.08, "drift": 1.1, "offroad": 0.9, "spin": 1.0, "steer_lerp": 0.65, "bars": [4, 4, 4, 2]},
+	"buggy": {"name": "BUGGY", "desc": "Ringan, tahan off-road", "speed": 0.97, "accel": 1.1, "turn": 1.05, "drift": 1.0, "offroad": 0.95, "spin": 1.0, "steer_lerp": 1.0, "bars": [3, 4, 3, 3]},
+	"muscle": {"name": "MUSCLE", "desc": "Akselerasi dahsyat", "speed": 1.0, "accel": 1.35, "turn": 0.92, "drift": 1.0, "offroad": 0.64, "spin": 0.9, "steer_lerp": 1.0, "bars": [3, 5, 2, 4]},
+}
+
 var racer_index: int = 0
 var racer_name: String = "KAMU"
 var color_idx: int = 0
+var kart_class: String = "speedster"
+var _cs: Dictionary = {}
 var is_player: bool = false
 var ai_skill: float = 1.0          # easy: 0.88, normal: 0.98, hard: 1.07
 
@@ -81,6 +94,7 @@ func setup_racer(idx: int, rname: String, cidx: int, player_flag: bool, skill: f
 	racer_name = rname
 	color_idx = cidx
 	is_player = player_flag
+	_cs = CLASSES.get(kart_class, CLASSES["speedster"])
 	ai_skill = skill
 	global_position = start_info["pos"]
 	yaw = float(start_info["yaw"])
@@ -151,6 +165,60 @@ func _make_fx(parent: Node3D, pos: Vector3, size: float, life: float, amount: in
 		p.color_ramp = g
 	parent.add_child(p)
 	return p
+
+# S10: variasi bodi per kelas (ditambahkan di atas bodi dasar)
+func _class_visual(body_mat: Material, trim_mat: Material, dark_mat: Material, rim_mat: Material, chrome_mat: Material) -> void:
+	var b: Node3D = _body_pivot
+	match kart_class:
+		"speedster":
+			b.scale = Vector3(0.94, 0.94, 1.12)
+			_kbox(b, Vector3(0.46, 0.12, 1.1), Vector3(0, 0.40, 2.25), body_mat, Vector3(4, 0, 0))
+			for sx in [-0.5, 0.5]:
+				_kbox(b, Vector3(0.05, 0.30, 0.8), Vector3(sx, 0.62, -1.0), rim_mat, Vector3(0, 0, sx * 28.0))
+		"drifter":
+			b.scale = Vector3(1.08, 0.9, 1.0)
+			for sx in [-1.04, 1.04]:
+				_kbox(b, Vector3(0.08, 0.10, 2.6), Vector3(sx, 0.30, 0.0), rim_mat)
+				_kbox(b, Vector3(0.20, 0.08, 0.7), Vector3(sx, 0.34, 1.2), trim_mat)
+		"heavy":
+			b.scale = Vector3(1.14, 1.06, 1.06)
+			_kbox(b, Vector3(1.95, 0.34, 0.32), Vector3(0, 0.42, 2.05), trim_mat)
+			_kbox(b, Vector3(1.95, 0.08, 0.34), Vector3(0, 0.62, 2.05), chrome_mat)
+			for sx in [-0.7, 0.7]:
+				_kbox(b, Vector3(0.08, 0.08, 1.4), Vector3(sx, 1.58, -0.1), dark_mat)
+			_kbox(b, Vector3(1.5, 0.08, 1.4), Vector3(0, 1.64, -0.1), dark_mat)
+		"hover":
+			for w in _wheels:
+				var piv: Node = (w as Node).get_parent()
+				if piv is Node3D:
+					(piv as Node3D).visible = false
+			for sx in [-0.88, 0.88]:
+				for sz in [-1.0, 1.0]:
+					var pad := MeshInstance3D.new()
+					var cm := CylinderMesh.new()
+					cm.top_radius = 0.40
+					cm.bottom_radius = 0.34
+					cm.height = 0.10
+					cm.radial_segments = 14
+					pad.mesh = cm
+					pad.material_override = rim_mat
+					pad.position = Vector3(sx, 0.16, sz)
+					_kart_root.add_child(pad)
+		"buggy":
+			for w in _wheels:
+				var piv2: Node = (w as Node).get_parent()
+				if piv2 is Node3D:
+					(piv2 as Node3D).scale = Vector3(1.28, 1.28, 1.28)
+			for sx in [-0.62, 0.62]:
+				_kbox(b, Vector3(0.07, 0.9, 0.07), Vector3(sx, 1.15, 0.4), chrome_mat, Vector3(-12, 0, 0))
+				_kbox(b, Vector3(0.07, 0.9, 0.07), Vector3(sx, 1.15, -0.6), chrome_mat, Vector3(8, 0, 0))
+			_kbox(b, Vector3(1.3, 0.07, 1.0), Vector3(0, 1.62, -0.1), chrome_mat)
+		"muscle":
+			b.scale = Vector3(1.0, 1.0, 1.08)
+			for sx in [-0.2, 0.2]:
+				_kbox(b, Vector3(0.14, 0.03, 1.2), Vector3(sx, 0.83, 1.0), trim_mat, Vector3(9, 0, 0))
+				_kbox(b, Vector3(0.14, 0.03, 0.8), Vector3(sx, 0.935, -1.0), trim_mat)
+			_kbox(b, Vector3(0.7, 0.26, 0.6), Vector3(0, 0.95, 0.85), dark_mat)
 
 func _build_kart_visual() -> void:
 	_kart_root = Node3D.new()
@@ -413,6 +481,8 @@ func _build_kart_visual() -> void:
 	_trail_l = _make_fx(_body_pivot, Vector3(-0.42, 0.52, -1.9), 0.17, 0.5, 18, Vector3.ZERO, 0.5, 1.4, 12.0, Vector3(0, 0, -1), true)
 	_trail_r = _make_fx(_body_pivot, Vector3(0.42, 0.52, -1.9), 0.17, 0.5, 18, Vector3.ZERO, 0.5, 1.4, 12.0, Vector3(0, 0, -1), true)
 
+	_class_visual(body_mat, trim_mat, dark_mat, rim_mat, chrome_mat)
+
 	# --- karakter buddy.glb duduk di kokpit (ikut goyang suspensi)
 	if BuddyModel != null:
 		var buddy := BuddyModel.instantiate()
@@ -560,7 +630,7 @@ func apply_hit() -> bool:
 		return false
 	if spin_timer > 0.0:
 		return false
-	spin_timer = 1.15
+	spin_timer = 1.15 * float(_cs.get("spin", 1.0))
 	speed *= 0.25
 	is_drifting = false
 	drift_charge = 0.0
@@ -665,18 +735,18 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 	_last_throttle = throttle
 	_last_braking = braking
 	# Lerp kemudi lebih halus agar belok tidak patah/terlalu sensitif
-	steer_input = lerpf(steer_input, want_steer, 6.2 * delta)
+	steer_input = lerpf(steer_input, want_steer, 6.2 * float(_cs.get("steer_lerp", 1.0)) * delta)
 
-	var target_max: float = MAX_SPEED * clampf(1.0 - _slope_now * 0.5, 0.88, 1.08)   # tanjakan sedikit memperlambat
+	var target_max: float = MAX_SPEED * float(_cs.get("speed", 1.0)) * clampf(1.0 - _slope_now * 0.5, 0.88, 1.08)   # tanjakan sedikit memperlambat
 	if not is_player:
 		var rubber: float = clampf((leader_progress - race_progress) * 0.28, -0.08, 0.10)
-		target_max = MAX_SPEED * (ai_skill + rubber)
+		target_max = MAX_SPEED * float(_cs.get("speed", 1.0)) * (ai_skill + rubber)
 	if _is_offroad and boost_timer <= 0.0:
-		target_max *= 0.64
+		target_max *= float(_cs.get("offroad", 0.64))
 	if boost_timer > 0.0:
 		target_max += BOOST_BONUS
 
-	var accel_rate: float = ACCEL * (1.8 if boost_timer > 0.0 else 1.0)
+	var accel_rate: float = ACCEL * float(_cs.get("accel", 1.0)) * (1.8 if boost_timer > 0.0 else 1.0)
 	if braking:
 		if speed > 1.0:
 			speed = maxf(0.0, speed - BRAKE_DECEL * 1.35 * delta)
@@ -698,12 +768,12 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 	if is_drifting and speed > 8.0:
 		drift_charge = minf(3.0, drift_charge + delta)
 		var drift_steer: float = drift_dir * 0.62 + steer_input * 0.52
-		yaw += drift_steer * TURN_RATE * DRIFT_TURN_BONUS * spd_factor * delta
+		yaw += drift_steer * TURN_RATE * float(_cs.get("turn", 1.0)) * DRIFT_TURN_BONUS * float(_cs.get("drift", 1.0)) * spd_factor * delta
 	else:
 		if is_drifting and speed <= 8.0:
 			is_drifting = false
 			drift_charge = 0.0
-		yaw += steer_input * TURN_RATE * spd_factor * rev_sign * delta
+		yaw += steer_input * TURN_RATE * float(_cs.get("turn", 1.0)) * spd_factor * rev_sign * delta
 
 	var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
 	global_position += fwd * speed * delta

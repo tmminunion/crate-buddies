@@ -14,6 +14,10 @@ const RaceTrackScript = preload("res://modes/racing/RaceTrack.gd")
 
 var _race_laps: int = 3
 var _race_track: String = ""        # "" = trek klasik peta; selain itu id variasi trek (mis. hill_loop)
+const KartRacerScript = preload("res://modes/racing/KartRacer.gd")
+var _race_class: String = "speedster"
+var _cls_btns: Dictionary = {}
+var _cls_info: Label = null
 var _trk_row: HBoxContainer
 var _trk_btns: Dictionary = {}
 var _trk_map_built: String = ""
@@ -183,9 +187,36 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_race_diff_btns[key] = b
 
+	# S10: pilih kelas mobil
+	rcol.add_child(UiTheme.label("KELAS MOBIL:", 16, UiTheme.COL_GOLD, 5))
+	var cls_grid := GridContainer.new()
+	cls_grid.columns = 3
+	cls_grid.add_theme_constant_override("h_separation", 6)
+	cls_grid.add_theme_constant_override("v_separation", 6)
+	cls_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rcol.add_child(cls_grid)
+	_cls_btns.clear()
+	for cid in KartRacerScript.CLASS_ORDER:
+		var cb := Button.new()
+		cb.text = String(KartRacerScript.CLASSES[cid]["name"])
+		cb.focus_mode = Control.FOCUS_NONE
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cb.custom_minimum_size = Vector2(110, 40)
+		cb.add_theme_font_size_override("font_size", 15)
+		var cid_cap: String = String(cid)
+		cb.pressed.connect(func():
+			_race_class = cid_cap
+			sync_state(_state)
+		)
+		cls_grid.add_child(cb)
+		_cls_btns[cid_cap] = cb
+	_cls_info = UiTheme.label("", 14, Color(0.80, 0.92, 1.0), 4)
+	_cls_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rcol.add_child(_cls_info)
+
 	var start := UiTheme.btn("MULAI BALAPAN ▶", UiTheme.COL_GREEN, 32, Vector2(0, 96))
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	start.pressed.connect(func(): start_mode_requested.emit("racing", {"laps": _race_laps, "track": _race_track}))
+	start.pressed.connect(func(): start_mode_requested.emit("racing", {"laps": _race_laps, "track": _race_track, "kart_class": _race_class}))
 	rcol.add_child(start)
 
 func sync_state(state: Dictionary) -> void:
@@ -207,6 +238,16 @@ func sync_state(state: Dictionary) -> void:
 		_rebuild_track_row()
 	for tk in _trk_btns.keys():
 		UiTheme.style_segment(_trk_btns[tk], String(tk) == _race_track, UiTheme.COL_GREEN)
+	for ck in _cls_btns.keys():
+		UiTheme.style_segment(_cls_btns[ck], String(ck) == _race_class, UiTheme.COL_ORANGE)
+	if _cls_info != null:
+		var cdef: Dictionary = KartRacerScript.CLASSES[_race_class]
+		var bars: Array = cdef["bars"]
+		var names: Array = ["KECEPATAN", "AKSELERASI", "KELINCAHAN", "KETAHANAN"]
+		var txt: String = String(cdef["desc"])
+		for bi in range(4):
+			txt += "\n%s  %s%s" % [String(names[bi]).rpad(11), "▮".repeat(int(bars[bi])), "▯".repeat(5 - int(bars[bi]))]
+		_cls_info.text = txt
 	for lp in _race_lap_btns.keys():
 		UiTheme.style_segment(_race_lap_btns[lp], int(lp) == _race_laps, UiTheme.COL_ORANGE)
 	for k in _race_diff_btns.keys():

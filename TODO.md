@@ -130,7 +130,7 @@ Detail desain, kriteria & alur kerja: **`modes/racing/RACING_PLAN.md`** (bagian 
 - [x] S7 Ramp lompatan nyata (4 ramp otomatis di bagian lurus-datar; kart terlontar via hop_vy; AI ikut). Strip boost magnet belum (boost pad lama tetap) — lolos parser, belum dites di Godot/HP
 - [ ] S8 Dinamis per map (waktu, badai debu, conveyor/pres, aurora/es) + opsi efek
 - [x] S9 Senjata baru (sebagian): oli licin, EMP, ranjau magnet, sumur gravitasi + ikon HUD + `roll_item` berdasar posisi. Belum: laser, time slow, roulette item, peringatan dikunci (lolos parser, belum dites di Godot/HP)
-- [ ] S10 Mobil variatif 6 kelas + pilih di lobi (F8)
+- [x] S10 Mobil variatif: 6 kelas (Speedster/Drifter/Heavy/Hover/Buggy/Muscle) pengali statistik + variasi bodi + pemilih kelas & info bar di lobi; AI kelas acak (lolos parser, belum dites di Godot/HP)
 - [ ] S11 Mode Street Runner (F6)
 - [ ] S12 Poles & performa & dokumentasi (F9)
 - [ ] (kecil) Joystick TDM defleksi rendah (`Unit.gd`) & kecepatan `NeutralNpc` ×~0.71
