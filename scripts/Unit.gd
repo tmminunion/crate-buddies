@@ -893,6 +893,15 @@ func _run_ai(delta: float) -> Vector3:
 			var safe_c: Vector3 = main_node.get_storm_center()
 			return _nav_dir(safe_c)
 
+	# Bomb Mode: delegasikan tujuan AI ke modes/bomb/BombAiHelper.gd
+	if main_node != null and main_node.has_method("get_bomb_ai_target"):
+		var bt: Dictionary = main_node.get_bomb_ai_target(self)
+		if bool(bt.get("active", false)):
+			var tgt_p: Vector3 = bt["pos"]
+			if global_position.distance_to(tgt_p) > float(bt.get("stop_r", 2.0)):
+				return _nav_dir(tgt_p)
+			return Vector3.ZERO
+
 	# 1. If carrying an armed prank bomb -> panic & throw it toward nearest enemy!
 	if carried_crate != null and is_instance_valid(carried_crate):
 		if carried_crate.has_method("is_armed_bomb") and carried_crate.is_armed_bomb():

@@ -15,6 +15,7 @@ const MapLoader = preload("res://scripts/MapLoader.gd")
 const CinematicLensShader = preload("res://shaders/cinematic_lens.gdshader")
 const ModeRegistry = preload("res://scripts/ModeRegistry.gd")
 const StormZoneScript = preload("res://modes/br/StormZone.gd")
+const BombControllerScript = preload("res://modes/bomb/BombController.gd")
 
 const NUM_TEAMS: int = 4
 const TEAM_SQUAD_SIZE: int = 4
@@ -60,7 +61,8 @@ var _radar_timer: float = 0.0
 var _flag_phase: float = 0.0
 var _camera: Camera3D
 var _active_mode: Node3D = null
-var _storm: Node3D = null                 # zona badai Battle Royale (modes/br/StormZone.gd)
+var _storm: Node3D = null
+var _bomb_ctrl: Node3D = null             # kontroler modular Bomb Mode (modes/bomb/BombController.gd)                 # zona badai Battle Royale (modes/br/StormZone.gd)
 var _br_no_respawn: bool = false          # BR: eliminasi tanpa respawn
 var _max_crates: int = MAX_CRATES
 var _crate_interval: float = 1.7
@@ -759,6 +761,7 @@ func _stop_active_mode() -> void:
 func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, enemy_idx: int = -1) -> void:
 	_stop_active_mode()
 	_free_storm()
+	_free_bomb_ctrl()
 	if color_idx >= 0:
 		player_color_idx = color_idx
 		enemy_color_idx = enemy_idx if (enemy_idx >= 0 and enemy_idx != color_idx) else TeamColors.enemy_for(color_idx)
@@ -841,8 +844,27 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	play_sfx("build")
 	if match_mode == "br":
 		_setup_battle_royale()
+	elif match_mode == "bomb":
+		_setup_bomb_mode()
 	else:
 		show_banner("ARENA %s (%s) — 4 MARKAS! GOLDEN CRATE DI BUKIT TENGAH!" % [map_key.to_upper(), difficulty.to_upper()])
+
+# ------------------------------------------------------------------ Bomb Mode (Modular: modes/bomb/)
+func _free_bomb_ctrl() -> void:
+	if _bomb_ctrl != null and is_instance_valid(_bomb_ctrl):
+		_bomb_ctrl.queue_free()
+	_bomb_ctrl = null
+
+func _setup_bomb_mode() -> void:
+	_free_bomb_ctrl()
+	_bomb_ctrl = BombControllerScript.new()
+	add_child(_bomb_ctrl)
+	_bomb_ctrl.setup(self, match_options)
+
+func get_bomb_ai_target(unit: Node3D) -> Dictionary:
+	if match_mode != "bomb" or _bomb_ctrl == null or not is_instance_valid(_bomb_ctrl):
+		return {"active": false}
+	return _bomb_ctrl.get_ai_target(unit)
 
 # ------------------------------------------------------------------ Battle Royale
 func _setup_battle_royale() -> void:
@@ -1560,6 +1582,8 @@ func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 	if match_over or not match_started:
 		return
 	if team_id < 0 or team_id >= NUM_TEAMS or not bool(team_alive[team_id]):
+		return
+	if match_mode == "bomb" and attacker_team != -99:
 		return
 	if attacker_team >= 0 and attacker_team != team_id:
 		record_aggro(team_id, attacker_team, amount * 1.6)
