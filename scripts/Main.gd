@@ -19,6 +19,11 @@ const BombControllerScript = preload("res://modes/bomb/BombController.gd")
 const FlagsControllerScript = preload("res://modes/flags/FlagsController.gd")
 const KillControllerScript = preload("res://modes/kill/KillController.gd")
 const FortressControllerScript = preload("res://modes/fortress/FortressController.gd")
+const KothControllerScript = preload("res://modes/koth/KothController.gd")
+const ZombieControllerScript = preload("res://modes/zombie/ZombieController.gd")
+const PayloadControllerScript = preload("res://modes/payload/PayloadController.gd")
+const BossRaidControllerScript = preload("res://modes/bossraid/BossRaidController.gd")
+const SumoControllerScript = preload("res://modes/sumo/SumoController.gd")
 
 const NUM_TEAMS: int = 4
 const TEAM_SQUAD_SIZE: int = 4
@@ -69,6 +74,7 @@ var _bomb_ctrl: Node3D = null             # kontroler modular Bomb Mode (modes/b
 var _flags_ctrl: Node3D = null            # kontroler modular Flags Battle (modes/flags/FlagsController.gd)
 var _kill_ctrl: Node3D = null             # kontroler modular Kill Mode (modes/kill/KillController.gd)
 var _fortress_ctrl: Node3D = null         # kontroler modular Kuasai Benteng (modes/fortress/FortressController.gd)
+var _extra_ctrl: Node3D = null            # kontroler modular (koth / zombie / payload / bossraid / sumo)
 var _br_no_respawn: bool = false          # BR: eliminasi tanpa respawn
 var _max_crates: int = MAX_CRATES
 var _crate_interval: float = 1.7
@@ -858,6 +864,16 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 		_setup_kill_mode()
 	elif match_mode == "fortress":
 		_setup_fortress_mode()
+	elif match_mode == "koth":
+		_setup_extra_mode(KothControllerScript)
+	elif match_mode == "zombie":
+		_setup_extra_mode(ZombieControllerScript)
+	elif match_mode == "payload":
+		_setup_extra_mode(PayloadControllerScript)
+	elif match_mode == "bossraid":
+		_setup_extra_mode(BossRaidControllerScript)
+	elif match_mode == "sumo":
+		_setup_extra_mode(SumoControllerScript)
 	else:
 		show_banner("ARENA %s (%s) — 4 MARKAS! GOLDEN CRATE DI BUKIT TENGAH!" % [map_key.to_upper(), difficulty.to_upper()])
 
@@ -875,6 +891,9 @@ func _free_mode_ctrls() -> void:
 	if _fortress_ctrl != null and is_instance_valid(_fortress_ctrl):
 		_fortress_ctrl.queue_free()
 	_fortress_ctrl = null
+	if _extra_ctrl != null and is_instance_valid(_extra_ctrl):
+		_extra_ctrl.queue_free()
+	_extra_ctrl = null
 
 func _setup_bomb_mode() -> void:
 	_free_mode_ctrls()
@@ -900,6 +919,12 @@ func _setup_fortress_mode() -> void:
 	add_child(_fortress_ctrl)
 	_fortress_ctrl.setup(self, match_options)
 
+func _setup_extra_mode(ctrl_script: Script) -> void:
+	_free_mode_ctrls()
+	_extra_ctrl = ctrl_script.new()
+	add_child(_extra_ctrl)
+	_extra_ctrl.setup(self, match_options)
+
 func get_mode_ai_target(unit: Node3D) -> Dictionary:
 	if match_mode == "bomb" and _bomb_ctrl != null and is_instance_valid(_bomb_ctrl):
 		return _bomb_ctrl.get_ai_target(unit)
@@ -907,6 +932,10 @@ func get_mode_ai_target(unit: Node3D) -> Dictionary:
 		return _flags_ctrl.get_ai_target(unit)
 	if match_mode == "kill" and _kill_ctrl != null and is_instance_valid(_kill_ctrl):
 		return _kill_ctrl.get_ai_target(unit)
+	if match_mode == "fortress" and _fortress_ctrl != null and is_instance_valid(_fortress_ctrl):
+		return _fortress_ctrl.get_ai_target(unit)
+	if _extra_ctrl != null and is_instance_valid(_extra_ctrl) and _extra_ctrl.has_method("get_ai_target"):
+		return _extra_ctrl.get_ai_target(unit)
 	return {"active": false}
 
 func get_bomb_ai_target(unit: Node3D) -> Dictionary:
@@ -983,6 +1012,8 @@ func spawn_unit(team_id: int, pos: Vector3, player_ctrl: bool, unit_role: String
 	unit.global_position = Vector3(pos.x, get_ground_height(pos.x, pos.z), pos.z)
 	if match_mode == "kill" and _kill_ctrl != null and is_instance_valid(_kill_ctrl):
 		_kill_ctrl.on_unit_spawned(unit)
+	if _extra_ctrl != null and is_instance_valid(_extra_ctrl) and _extra_ctrl.has_method("on_unit_spawned"):
+		_extra_ctrl.on_unit_spawned(unit)
 	return unit
 
 # titik spawn 4 pasukan di depan markas (formasi 2x2 rapi tanpa bertumpuk)
@@ -1631,7 +1662,7 @@ func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 		return
 	if team_id < 0 or team_id >= NUM_TEAMS or not bool(team_alive[team_id]):
 		return
-	if (match_mode == "bomb" and attacker_team != -99) or match_mode == "flags" or match_mode == "kill" or match_mode == "fortress":
+	if (match_mode == "bomb" and attacker_team != -99) or match_mode in ["flags", "kill", "fortress", "koth", "zombie", "payload", "bossraid", "sumo"]:
 		return
 	if attacker_team >= 0 and attacker_team != team_id:
 		record_aggro(team_id, attacker_team, amount * 1.6)
@@ -1912,13 +1943,19 @@ func _cycle_spectate(step: int) -> void:
 	play_sfx("switch")
 
 func _respawn_delay() -> float:
-	return 3.0 if match_mode == "kill" else RESPAWN_DELAY_SEC
+	if match_mode == "kill":
+		return 3.0
+	if match_mode in ["koth", "payload", "bossraid"]:
+		return 4.5
+	return RESPAWN_DELAY_SEC
 
 func on_unit_died(unit: Node3D) -> void:
 	if match_over or not match_started:
 		return
 	if match_mode == "kill" and _kill_ctrl != null and is_instance_valid(_kill_ctrl):
 		_kill_ctrl.on_unit_died(unit)
+	if _extra_ctrl != null and is_instance_valid(_extra_ctrl) and _extra_ctrl.has_method("on_unit_died"):
+		_extra_ctrl.on_unit_died(unit)
 	var team_id: int = unit.team
 	if unit == _active_player:
 		_active_player = null
@@ -1927,6 +1964,8 @@ func on_unit_died(unit: Node3D) -> void:
 	if not bool(team_alive[team_id]):
 		return
 	# Battle Royale (eliminasi): tanpa respawn, tim gugur saat semua unitnya habis
+	if match_mode == "zombie" or match_mode == "sumo":
+		return
 	if _br_no_respawn:
 		if get_team_unit_count(team_id) <= 0:
 			_eliminate_team(team_id)
