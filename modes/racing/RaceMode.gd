@@ -908,6 +908,7 @@ func _spawn_missile(owner_r: Node3D, yaw_offset: float) -> void:
 	var start_p: Vector3 = owner_r.global_position + fwd * 2.4 + Vector3(0, 0.9, 0)
 	mi.position = start_p
 	add_child(mi)
+	_attach_missile_smoke(mi)
 	_missiles.append({"node": mi, "owner": owner_r, "target": target_r, "pos": start_p, "dir": fwd, "life": 5.0})
 
 func _spawn_bomb(owner_r: Node3D) -> void:
@@ -927,6 +928,73 @@ func _spawn_bomb(owner_r: Node3D) -> void:
 	mi.position = bpos
 	add_child(mi)
 	_bombs.append({"node": mi, "owner": owner_r, "pos": bpos, "arm": 0.45, "life": 18.0})
+
+# R2: ledakan partikel sekali-jalan (otomatis dibersihkan)
+func _vfx_burst(pos: Vector3, col_a: Color, col_b: Color, amount: int, size: float, speed: float, life: float) -> void:
+	var p := CPUParticles3D.new()
+	p.position = pos
+	p.amount = amount
+	p.lifetime = life
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.local_coords = false
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.gravity = Vector3(0, -4.0, 0)
+	p.initial_velocity_min = speed * 0.5
+	p.initial_velocity_max = speed
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.4
+	var sm := SphereMesh.new()
+	sm.radius = size
+	sm.height = size * 2.0
+	sm.radial_segments = 6
+	sm.rings = 3
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.vertex_color_use_as_albedo = true
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.material = pm
+	p.mesh = sm
+	var g := Gradient.new()
+	g.set_color(0, col_a)
+	g.set_color(1, Color(col_b.r, col_b.g, col_b.b, 0.0))
+	p.color_ramp = g
+	add_child(p)
+	p.emitting = true
+	get_tree().create_timer(life + 0.3).timeout.connect(p.queue_free)
+
+# R2: jejak asap di belakang misil (partikel dunia, tidak ikut bergerak bersama misil)
+func _attach_missile_smoke(node: Node3D) -> void:
+	var p := CPUParticles3D.new()
+	p.amount = 28
+	p.lifetime = 0.7
+	p.local_coords = false
+	p.direction = Vector3.UP
+	p.spread = 20.0
+	p.gravity = Vector3(0, 0.8, 0)
+	p.initial_velocity_min = 0.2
+	p.initial_velocity_max = 0.9
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.5
+	var sm := SphereMesh.new()
+	sm.radius = 0.2
+	sm.height = 0.4
+	sm.radial_segments = 6
+	sm.rings = 3
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.vertex_color_use_as_albedo = true
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.material = pm
+	p.mesh = sm
+	var g := Gradient.new()
+	g.set_color(0, Color(1.0, 0.62, 0.22, 0.9))
+	g.set_color(1, Color(0.5, 0.5, 0.55, 0.0))
+	g.add_point(0.25, Color(0.6, 0.6, 0.64, 0.6))
+	p.color_ramp = g
+	node.add_child(p)
+	p.emitting = true
 
 func _update_projectiles(delta: float) -> void:
 	var keep_m: Array = []
@@ -961,6 +1029,10 @@ func _update_projectiles(delta: float) -> void:
 					break
 		if hit_done or float(m["life"]) <= 0.0:
 			if is_instance_valid(node):
+				if hit_done:
+					_vfx_burst(node.position, Color(1.0, 0.75, 0.25, 0.95), Color(0.9, 0.25, 0.1), 26, 0.28, 9.0, 0.55)
+				else:
+					_vfx_burst(node.position, Color(0.8, 0.8, 0.85, 0.7), Color(0.5, 0.5, 0.55), 10, 0.2, 3.0, 0.4)
 				node.queue_free()
 		else:
 			keep_m.append(m)
@@ -1004,6 +1076,8 @@ func _update_projectiles(delta: float) -> void:
 					break
 		if hit_done or float(b["life"]) <= 0.0:
 			if is_instance_valid(node):
+				if hit_done:
+					_vfx_burst(node.position, Color(1.0, 0.6, 0.2, 0.95), Color(0.3, 0.3, 0.35), 22, 0.26, 8.0, 0.55)
 				node.queue_free()
 		else:
 			keep_b.append(b)
