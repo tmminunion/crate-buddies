@@ -28,6 +28,15 @@ var _laser_hit_cd: float = 0.0
 var _meteor_cd: float = 3.5
 var _meteors: Array = []   # [{pos, timer, node}]
 
+# Gerakan aktif Mega Titan + Dash Charge Slam + Tembakan Plasma Boss
+var _boss_step_t: float = 0.0
+var _charge_cd: float = 6.5
+var _charge_windup: float = 0.0
+var _charge_active: float = 0.0
+var _charge_dir: Vector3 = Vector3.ZERO
+var _volley_cd: float = 2.4
+var _boss_orbs: Array = []   # [{pos, vel, life, node}]
+
 # HUD
 var _hud_layer: CanvasLayer = null
 var _hp_bar: ProgressBar = null
@@ -190,6 +199,9 @@ func _process(delta: float) -> void:
 			elif int(u.ammo) <= 2:
 				u.ammo = 14
 
+	# Gerakan aktif Mega Titan (mengejar skuad, Dash-Charge Slam, dan tembakan plasma)
+	_update_boss_locomotion(delta)
+	_update_boss_volley(delta)
 	# Serangan Fase 1+: Shockwave Quake
 	_update_quake(delta)
 	# Serangan Fase 2+: Rotating Laser Sweep
@@ -202,6 +214,124 @@ func _process(delta: float) -> void:
 	_update_hud()
 	if match_timer <= 0.0:
 		_trigger_victory(false)
+
+
+func _nearest_squad_unit() -> Node3D:
+	var best: Node3D = null
+	var best_d: float = 9999.0
+	for u in get_tree().get_nodes_in_group("units"):
+		if is_instance_valid(u) and not u.is_dead and int(u.team) == 0:
+			var d: float = boss_unit.global_position.distance_to(u.global_position)
+			if d < best_d:
+				best_d = d
+				best = u
+	return best
+
+func _update_boss_locomotion(delta: float) -> void:
+	_boss_step_t += delta
+	var tgt: Node3D = _nearest_squad_unit()
+	if tgt == null:
+		return
+	var to_t: Vector3 = tgt.global_position - boss_unit.global_position
+	to_t.y = 0.0
+	var dist: float = to_t.length()
+	var dir: Vector3 = to_t.normalized() if dist > 0.1 else Vector3(0, 0, 1)
+
+	# Putar badan Boss menghadap target
+	boss_unit.rotation.y = lerp_angle(boss_unit.rotation.y, atan2(dir.x, dir.z), clampf(delta * 5.0, 0.0, 1.0))
+
+	# Siklus Dash-Charge Slam (ancaman dinamis yang memaksa pemain menghindar!)
+	if _charge_active > 0.0:
+		_charge_active -= delta
+		var next_p: Vector3 = boss_unit.global_position + _charge_dir * (21.0 * delta)
+		next_p.x = clampf(next_p.x, -36.0, 36.0)
+		next_p.z = clampf(next_p.z, -36.0, 36.0)
+		next_p.y = main_node.get_ground_height(next_p.x, next_p.z) if main_node.has_method("get_ground_height") else 0.0
+		boss_unit.global_position = next_p
+		# Tabrakan Dash menghantam skuad di jalurnya
+		for u in get_tree().get_nodes_in_group("units"):
+			if is_instance_valid(u) and not u.is_dead and int(u.team) == 0:
+				if u.global_position.distance_to(boss_unit.global_position) < 4.5:
+					u.take_damage(32.0, _charge_dir * 14.0, 1)
+					_charge_active = 0.0
+					if main_node.has_method("add_camera_shake"):
+						main_node.add_camera_shake(0.55)
+					break
+		return
+
+	if _charge_windup > 0.0:
+		_charge_windup -= delta
+		_charge_dir = dir
+		if _charge_windup <= 0.0:
+			_charge_active = 0.85
+			if main_node.has_method("play_sfx"):
+				main_node.play_sfx("explosion", 0.65)
+		return
+
+	_charge_cd -= delta
+	if _charge_cd <= 0.0 and dist > 7.0:
+		_charge_cd = 7.5 if _phase == 1 else (6.0 if _phase == 2 else 4.8)
+		_charge_windup = 0.85
+		_charge_dir = dir
+		if main_node.has_method("show_banner"):
+			main_node.show_banner("⚠️ MEGA TITAN BERSIAP MENERJANG! HINDAR!")
+		return
+
+	# Jalan mengejar skuad dengan langkah menghentak (makin cepat tiap fase)
+	var spd: float = 6.4 if _phase == 1 else (7.8 if _phase == 2 else 9.2)
+	if dist > 5.0:
+		var mp: Vector3 = boss_unit.global_position + dir * (spd * delta)
+		mp.x = clampf(mp.x, -36.0, 36.0)
+		mp.z = clampf(mp.z, -36.0, 36.0)
+		var gy: float = main_node.get_ground_height(mp.x, mp.z) if main_node.has_method("get_ground_height") else 0.0
+		mp.y = gy + absf(sin(_boss_step_t * 6.0)) * 0.45
+		boss_unit.global_position = mp
+
+func _update_boss_volley(delta: float) -> void:
+	_volley_cd -= delta
+	if _volley_cd <= 0.0:
+		_volley_cd = 2.6 if _phase == 1 else (2.0 if _phase == 2 else 1.5)
+		var tgt: Node3D = _nearest_squad_unit()
+		if tgt != null:
+			var base_dir: Vector3 = tgt.global_position - boss_unit.global_position
+			base_dir.y = 0.0
+			if base_dir.length_squared() > 0.01:
+				base_dir = base_dir.normalized()
+				var spread: Array = [0.0] if _phase == 1 else ([-0.22, 0.0, 0.22] if _phase == 2 else [-0.30, -0.10, 0.10, 0.30])
+				for a in spread:
+					var d: Vector3 = base_dir.rotated(Vector3.UP, float(a))
+					var orb := MeshInstance3D.new()
+					var sm := SphereMesh.new(); sm.radius = 0.55; sm.height = 1.1
+					orb.mesh = sm
+					var mat := StandardMaterial3D.new()
+					mat.albedo_color = Color(1.0, 0.30, 0.12); mat.emission_enabled = true
+					mat.emission = Color(1.0, 0.24, 0.06); mat.emission_energy_multiplier = 3.2
+					mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+					orb.material_override = mat
+					var sp: Vector3 = boss_unit.global_position + Vector3(0, 2.2, 0) + d * 2.2
+					orb.global_position = sp
+					add_child(orb)
+					_boss_orbs.append({"pos": sp, "vel": d * 20.0, "life": 2.4, "node": orb})
+
+	for i in range(_boss_orbs.size() - 1, -1, -1):
+		var o: Dictionary = _boss_orbs[i]
+		o["life"] = float(o["life"]) - delta
+		var p: Vector3 = (o["pos"] as Vector3) + (o["vel"] as Vector3) * delta
+		o["pos"] = p
+		var nd: Node3D = o["node"]
+		if is_instance_valid(nd):
+			nd.global_position = p
+		var hit: bool = false
+		for u in get_tree().get_nodes_in_group("units"):
+			if is_instance_valid(u) and not u.is_dead and int(u.team) == 0:
+				if Vector2(u.global_position.x - p.x, u.global_position.z - p.z).length() < 1.65:
+					u.take_damage(20.0, (o["vel"] as Vector3).normalized() * 5.0, 1)
+					hit = true
+					break
+		if hit or float(o["life"]) <= 0.0:
+			if is_instance_valid(nd):
+				nd.queue_free()
+			_boss_orbs.remove_at(i)
 
 func _update_quake(delta: float) -> void:
 	if _quake_telegraph > 0.0:

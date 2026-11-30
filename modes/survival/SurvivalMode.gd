@@ -509,6 +509,54 @@ func _sync_weapon_mesh() -> void:
 	if _gun_rocket != null:
 		_gun_rocket.visible = (_active_slot == 1 and has_cur)
 
+var _loot_mats: Dictionary = {}
+
+func _get_loot_crate_mat(kind: String) -> StandardMaterial3D:
+	if _loot_mats.has(kind):
+		return _loot_mats[kind]
+	var sz: int = 64
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var bg := Color(0.92, 0.96, 0.94) if kind == "health" else (Color(0.08, 0.16, 0.28) if kind == "plasma" else Color(0.24, 0.20, 0.14))
+	var border := Color(0.12, 0.68, 0.34) if kind == "health" else (Color(0.16, 0.88, 1.0) if kind == "plasma" else Color(0.96, 0.56, 0.12))
+	var acc := Color(0.92, 0.16, 0.22) if kind == "health" else (Color(0.32, 0.96, 1.0) if kind == "plasma" else Color(1.0, 0.82, 0.16))
+	img.fill(bg)
+	for y in range(sz):
+		for x in range(sz):
+			# Bingkai baja tebal + sudut baut
+			if x < 6 or x >= sz - 6 or y < 6 or y >= sz - 6:
+				img.set_pixel(x, y, border)
+			elif x < 9 or x >= sz - 9 or y < 9 or y >= sz - 9:
+				img.set_pixel(x, y, Color(0.06, 0.08, 0.12))
+			elif kind == "health":
+				# Palang medis tebal di tengah peti
+				if (absi(x - 32) <= 6 and absi(y - 32) <= 18) or (absi(y - 32) <= 6 and absi(x - 32) <= 18):
+					img.set_pixel(x, y, acc)
+			elif kind == "plasma":
+				# Pola energi cyan futuristik (garis petir & kotak inti)
+				if absi((x - 32) + (y - 32)) <= 3 or absi((x - 32) - (y - 32)) <= 3:
+					img.set_pixel(x, y, acc)
+				elif absi(x - 32) <= 8 and absi(y - 32) <= 8:
+					img.set_pixel(x, y, Color(0.88, 1.0, 1.0))
+			else:
+				# Pola hazard diagonal oranye-hitam untuk peti Rocket
+				if ((x + y) / 8) % 2 == 0 and (y < 20 or y > 44):
+					img.set_pixel(x, y, acc)
+				elif absi(x - 32) <= 14 and absi(y - 32) <= 5:
+					img.set_pixel(x, y, acc)
+				elif absi(x - 32) <= 6 and absi(y - 32) <= 12:
+					img.set_pixel(x, y, Color(1.0, 0.36, 0.10))
+	var tex := ImageTexture.create_from_image(img)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.roughness = 0.42
+	mat.metallic = 0.22
+	mat.emission_enabled = true
+	mat.emission = border
+	mat.emission_energy_multiplier = 0.38
+	_loot_mats[kind] = mat
+	return mat
+
 func _spawn_parachute_drop() -> void:
 	var kinds: Array = ["plasma", "rocket", "health"]
 	for i in range(2):
@@ -519,28 +567,25 @@ func _spawn_parachute_drop() -> void:
 		var col: Color = Color(0.18, 0.96, 0.46) if kind == "health" else (Color(0.20, 0.92, 1.0) if kind == "plasma" else Color(1.0, 0.56, 0.14))
 		var node := Node3D.new()
 		node.position = start_pos
-		var bm := BoxMesh.new(); bm.size = Vector3(1.25, 1.0, 1.25)
-		_add_part(node, bm, Vector3.ZERO, _mat_monster(col, col, 1.35, 0.3, 0.2))
+		# Kotak loot bertekstur unik tanpa garis laser vertikal ke atas
+		var bm := BoxMesh.new(); bm.size = Vector3(1.55, 1.25, 1.55)
+		_add_part(node, bm, Vector3(0, 0.15, 0), _get_loot_crate_mat(kind))
 		var lbl := Label3D.new()
 		lbl.text = "HEALTH +110" if kind == "health" else ("PLASMA +28" if kind == "plasma" else "ROCKET +6")
-		lbl.position = Vector3(0, 1.35, 0)
+		lbl.position = Vector3(0, 1.45, 0)
 		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		lbl.font_size = 36; lbl.outline_size = 6; lbl.modulate = col
+		lbl.font_size = 34; lbl.outline_size = 6; lbl.modulate = col
 		node.add_child(lbl)
 
 		var chute := Node3D.new()
 		chute.position = Vector3(0, 2.7, 0)
 		var sph := SphereMesh.new(); sph.radius = 1.9; sph.height = 1.6; sph.is_hemisphere = true
-		_add_part(chute, sph, Vector3.ZERO, _mat_monster(col, col, 0.55, 0.4, 0.1))
+		_add_part(chute, sph, Vector3.ZERO, _mat_monster(col, col, 0.45, 0.4, 0.1))
 		node.add_child(chute)
 
-		var beam_m := CylinderMesh.new(); beam_m.top_radius = 0.28; beam_m.bottom_radius = 0.45; beam_m.height = 38.0
-		var bmat := _mat_monster(Color(col.r, col.g, col.b, 0.24), col, 1.6, 0.2, 0.0)
-		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		var beam := _add_part(node, beam_m, Vector3(0, 19.0, 0), bmat)
 		add_child(node)
-		_drops.append({"node": node, "chute": chute, "beam": beam, "pos": start_pos, "kind": kind, "falling": true, "active": true})
-	_show_banner("LOADOUT PARASUT TURUN! AMBIL SENJATA & HEALTH!")
+		_drops.append({"node": node, "chute": chute, "pos": start_pos, "kind": kind, "falling": true, "active": true})
+	_show_banner("LOADOUT PARASUT TURUN! AMBIL PETI SENJATA & HEALTH!")
 	_play_sfx("build", 0.5)
 
 func _setup_camera() -> void:
