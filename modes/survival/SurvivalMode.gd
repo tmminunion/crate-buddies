@@ -58,6 +58,8 @@ var _wave_mod: String = "normal"
 var _crowd_mmi: MultiMeshInstance3D = null
 var _crowd_base: Array = []
 var _crowd_t: float = 0.0
+var _active_idx: int = 0
+var _squad_btns: Array = []
 var _active_slot: int = 0    # 0 = Plasma Rifle, 1 = Rocket Launcher
 var _ammo_slots: Array = [24, 4]
 var _gun_plasma: Node3D = null
@@ -908,7 +910,6 @@ func _process(delta: float) -> void:
 	if _drop_cd <= 0.0:
 		_drop_cd = 11.5
 		_spawn_parachute_drop()
-	var p_pos_now: Vector3 = _allies[0]["pos"]
 	for dr in _drops:
 		if not bool(dr["active"]):
 			continue
@@ -921,26 +922,40 @@ func _process(delta: float) -> void:
 				dr["falling"] = false
 				if dr["chute"] != null and is_instance_valid(dr["chute"]):
 					(dr["chute"] as Node3D).visible = false
-		elif Vector2(p_pos_now.x - dp.x, p_pos_now.z - dp.z).length() < 2.6:
-			dr["active"] = false
-			(dr["node"] as Node3D).visible = false
-			var dk: String = String(dr["kind"])
-			if dk == "health":
-				for a in _allies:
-					if float(a["hp"]) > 0.0:
-						a["hp"] = minf(float(a["max_hp"]), float(a["hp"]) + 110.0)
-				_show_banner("HEALTH LOADOUT! (+110 HP SKUAD)")
-			elif dk == "plasma":
-				_ammo_slots[0] = mini(90, int(_ammo_slots[0]) + 28)
-				_active_slot = 0
-				_sync_weapon_mesh()
-				_show_banner("PLASMA RIFLE +28 PELURU!")
-			else:
-				_ammo_slots[1] = mini(24, int(_ammo_slots[1]) + 6)
-				_active_slot = 1
-				_sync_weapon_mesh()
-				_show_banner("ROCKET LAUNCHER +6 ROKET!")
-			_play_sfx("build", 0.6)
+		else:
+			# Semua 4 anggota skuad (Pemain + 3 AI) bisa mengambil peti loot!
+			var picker: Dictionary = {}
+			for al in _allies:
+				if float(al["hp"]) <= 0.0:
+					continue
+				var ap: Vector3 = al["pos"]
+				if Vector2(ap.x - dp.x, ap.z - dp.z).length() < 2.9:
+					picker = al
+					break
+			if not picker.is_empty():
+				dr["active"] = false
+				(dr["node"] as Node3D).visible = false
+				var dk: String = String(dr["kind"])
+				if dk == "health":
+					for a in _allies:
+						if float(a["hp"]) > 0.0:
+							a["hp"] = minf(float(a["max_hp"]), float(a["hp"]) + 110.0)
+					_show_banner("HEALTH LOADOUT! (+110 HP SKUAD)")
+				elif dk == "plasma":
+					_ammo_slots[0] = mini(90, int(_ammo_slots[0]) + 28)
+					picker["weapon"] = "plasma"
+					if bool(picker["is_player"]):
+						_active_slot = 0
+						_sync_weapon_mesh()
+					_show_banner("PLASMA RIFLE +28 PELURU!")
+				else:
+					_ammo_slots[1] = mini(24, int(_ammo_slots[1]) + 6)
+					picker["weapon"] = "rocket"
+					if bool(picker["is_player"]):
+						_active_slot = 1
+						_sync_weapon_mesh()
+					_show_banner("ROCKET LAUNCHER +6 ROKET!")
+				_play_sfx("build", 0.6)
 
 	if _core_node != null:
 		_core_node.rotation.y += delta * 1.1
@@ -961,7 +976,10 @@ func _process(delta: float) -> void:
 			_start_wave(_wave + 1)
 
 	# Update Allies (Player + 3 AI)
-	var player_entry: Dictionary = _allies[0]
+	# Jika karakter aktif gugur, otomatis pindah kendali ke rekan AI yang masih hidup!
+	if _active_idx < 0 or _active_idx >= _allies.size() or float(_allies[_active_idx]["hp"]) <= 0.0:
+		_switch_active_ally(-1)
+	var player_entry: Dictionary = _allies[clampi(_active_idx, 0, _allies.size() - 1)]
 	var move_in: Vector2 = _touch_pad.joystick_vector if _touch_pad != null else Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		move_in.y -= 1.0
@@ -1037,18 +1055,42 @@ func _process(delta: float) -> void:
 						break
 			var ally_idx: int = _allies.find(a)
 			var form_ang: float = float(ally_idx) * 2.094
-			if _squad_order == "follow" and float(player_entry["hp"]) > 0.0:
-				var fp: Vector3 = (player_entry["pos"] as Vector3) + Vector3(cos(form_ang) * 4.5, 0.0, sin(form_ang) * 4.5)
+			# 1. Prioritas ambil peti loot jatuh terdekat (< 26m) agar AI tidak bengong!
+			var loot_p := Vector3.ZERO
+			var loot_d: float = 26.0
+			for dr in _drops:
+				if bool(dr["active"]) and not bool(dr["falling"]):
+					var d_dr: float = pos.distance_to(dr["pos"])
+					if d_dr < loot_d:
+						loot_d = d_dr
+						loot_p = dr["pos"]
+			if loot_p != Vector3.ZERO:
+				var to_l: Vector3 = loot_p - pos
+				to_l.y = 0.0
+				if to_l.length_squared() > 0.04:
+					pos += to_l.normalized() * 8.4 * delta
+					a["yaw"] = atan2(to_l.x, to_l.z)
+			elif _squad_order == "follow" and float(player_entry["hp"]) > 0.0 and not tgt_e.is_empty():
+				# Ikuti pemain sambil aktif mendekat ke jarak tembak musuh
+				var ep_f: Vector3 = tgt_e["pos"]
+				var to_ef: Vector3 = ep_f - pos
+				to_ef.y = 0.0
+				if to_ef.length() > 14.0:
+					pos += to_ef.normalized() * 7.8 * delta
+				elif to_ef.length() < 6.5:
+					pos -= to_ef.normalized() * 5.8 * delta
+			elif _squad_order == "follow" and float(player_entry["hp"]) > 0.0:
+				var fp: Vector3 = (player_entry["pos"] as Vector3) + Vector3(cos(form_ang) * 5.0, 0.0, sin(form_ang) * 5.0)
 				var to_f: Vector3 = fp - pos
 				to_f.y = 0.0
-				if to_f.length() > 2.0:
-					pos += to_f.normalized() * 7.2 * delta
-			elif _squad_order == "defend":
-				var gp := Vector3(cos(form_ang) * 6.0, 0.0, sin(form_ang) * 6.0)
-				var to_g: Vector3 = gp - pos
-				to_g.y = 0.0
-				if to_g.length() > 2.2:
-					pos += to_g.normalized() * 6.8 * delta
+				if to_f.length() > 2.2:
+					pos += to_f.normalized() * 7.4 * delta
+			elif _squad_order == "defend" and not tgt_e.is_empty():
+				var ep_d: Vector3 = tgt_e["pos"]
+				var to_ed: Vector3 = ep_d - pos
+				to_ed.y = 0.0
+				if to_ed.length() > 15.0:
+					pos += to_ed.normalized() * 7.2 * delta
 			elif _squad_order == "hide":
 				if not tgt_e.is_empty():
 					var away: Vector3 = pos - (tgt_e["pos"] as Vector3)
@@ -1075,9 +1117,10 @@ func _process(delta: float) -> void:
 				if dir_e.length_squared() > 0.01:
 					dir_e = dir_e.normalized()
 					a["yaw"] = atan2(dir_e.x, dir_e.z)
-					if float(a["fire_cd"]) <= 0.0 and d_e < 22.0:
-						_spawn_bullet(pos + Vector3(0, 1.1, 0) + dir_e * 1.1, dir_e, 18.0 + float(_wave) * 2.0, true)
-						a["fire_cd"] = 0.36 if _squad_order == "boss" else 0.42
+					if float(a["fire_cd"]) <= 0.0 and d_e < 26.0:
+						var is_rkt: bool = String(a.get("weapon", "plasma")) == "rocket"
+						_spawn_bullet(pos + Vector3(0, 1.1, 0) + dir_e * 1.1, dir_e, (42.0 if is_rkt else 22.0) + float(_wave) * 2.5, true, is_rkt)
+						a["fire_cd"] = 0.65 if is_rkt else (0.30 if _squad_order == "boss" else 0.36)
 			elif _squad_order != "follow":
 				var to_c: Vector3 = Vector3(0, 0, 0) - pos
 				to_c.y = 0.0
@@ -1290,13 +1333,53 @@ func _trigger_game_over() -> void:
 		VictoryShowcase.launch(self, Color(0.16, 0.84, 0.56), Color(0.22, 0.92, 1.0), 4)
 	_end_overlay.visible = true
 
+func _switch_active_ally(target_idx: int = -1) -> void:
+	if _allies.is_empty():
+		return
+	var nxt: int = -1
+	if target_idx >= 0 and target_idx < _allies.size() and float(_allies[target_idx]["hp"]) > 0.0:
+		nxt = target_idx
+	else:
+		for step in range(1, _allies.size() + 1):
+			var cand: int = (_active_idx + step) % _allies.size()
+			if float(_allies[cand]["hp"]) > 0.0:
+				nxt = cand
+				break
+	if nxt < 0 or nxt == _active_idx:
+		return
+	_active_idx = nxt
+	for i in range(_allies.size()):
+		_allies[i]["is_player"] = (i == _active_idx)
+	_show_banner("GANTI KARAKTER → SKUAD #%d!" % (_active_idx + 1))
+	_play_sfx("switch", 0.3)
+
 func _update_hud() -> void:
-	var p: Dictionary = _allies[0]
+	var p: Dictionary = _allies[clampi(_active_idx, 0, _allies.size() - 1)]
 	_wave_lbl.text = "WAVE %d" % _wave
 	_enemy_lbl.text = "MUSUH: %d" % (_enemies.size() + _pending_spawns)
 	_score_lbl.text = "SKOR: %d" % _score
 	_core_lbl.text = "CORE: %d" % int(ceilf(_core_hp))
 	_hp_lbl.text = "HP:%d · PLS:%d | RKT:%d" % [int(ceilf(float(p["hp"]))), int(_ammo_slots[0]), int(_ammo_slots[1])] if (int(_ammo_slots[0]) + int(_ammo_slots[1])) > 0 else "HP:%d · PELURU HABIS!" % int(ceilf(float(p["hp"])))
+	for i in range(mini(_allies.size(), _squad_btns.size())):
+		var al: Dictionary = _allies[i]
+		var btn: Button = _squad_btns[i]
+		var hp_c: int = int(ceilf(maxf(0.0, float(al["hp"]))))
+		var hp_m: int = maxi(1, int(roundf(float(al["max_hp"]))))
+		var is_act: bool = (i == _active_idx)
+		var w_ico: String = "✋"
+		if is_act:
+			w_ico = "🚀" if (_active_slot == 1 and int(_ammo_slots[1]) > 0) else ("🔫" if int(_ammo_slots[0]) > 0 else "✋")
+		else:
+			var aw: String = String(al.get("weapon", "plasma"))
+			w_ico = "🚀" if aw == "rocket" else ("🔫" if aw == "plasma" else "✋")
+		if hp_c <= 0:
+			btn.text = "💀 SKUAD %d · GUGUR" % (i + 1)
+			btn.add_theme_stylebox_override("normal", _make_box(Color(0.20, 0.08, 0.10, 0.78), 10, Color(0.65, 0.22, 0.24), 2))
+		else:
+			var tag: String = "★ KAMU" if is_act else ("AI %d" % (i + 1))
+			btn.text = "%s %s · HP %d/%d" % [w_ico, tag, hp_c, hp_m]
+			var bcol: Color = Color(1.0, 0.82, 0.18) if is_act else Color(0.22, 0.78, 1.0)
+			btn.add_theme_stylebox_override("normal", _make_box(Color(0.08, 0.14, 0.26, 0.88), 10, bcol, 3 if is_act else 2))
 
 func _make_box(bg: Color, r: int, border: Color = Color(0.05, 0.08, 0.14), bw: int = 4) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -1360,6 +1443,25 @@ func _build_hud() -> void:
 	exit_btn.add_theme_stylebox_override("normal", _make_box(Color(0.24, 0.30, 0.44, 0.92), 18))
 	exit_btn.pressed.connect(func(): exit_requested.emit())
 	top.add_child(exit_btn)
+
+	# Panel 4 anggota skuad (HP + ikon tangan/senjata, ketuk untuk ganti karakter!)
+	var sq_box := VBoxContainer.new()
+	sq_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	sq_box.offset_left = 18
+	sq_box.offset_top = 74
+	sq_box.add_theme_constant_override("separation", 5)
+	root.add_child(sq_box)
+	_squad_btns.clear()
+	for si in range(4):
+		var sb_btn := Button.new()
+		sb_btn.focus_mode = Control.FOCUS_NONE
+		sb_btn.custom_minimum_size = Vector2(196, 30)
+		sb_btn.add_theme_font_size_override("font_size", 13)
+		sb_btn.text = "🔫 SKUAD %d" % (si + 1)
+		var idx_cap: int = si
+		sb_btn.pressed.connect(func(): _switch_active_ally(idx_cap))
+		sq_box.add_child(sb_btn)
+		_squad_btns.append(sb_btn)
 
 	_banner_lbl = _hud_lbl("", 24, Color(1.0, 0.86, 0.18))
 	_banner_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)

@@ -103,6 +103,7 @@ var _bases: Array = [null, null, null, null]
 var _pads: Array = [null, null, null, null]
 var _shake_strength: float = 0.0
 var _menu_orbit_angle: float = 0.0
+var _cam_yaw: float = 0.0
 var _cam_ground: float = 0.0
 var _cam_snap: bool = true
 
@@ -759,6 +760,7 @@ func _setup_hud() -> void:
 	_hud.spectate_pressed.connect(_on_spectate_pressed)
 	_hud.spectate_prev_pressed.connect(func(): _cycle_spectate(-1))
 	_hud.spectate_next_pressed.connect(func(): _cycle_spectate(1))
+	_hud.camera_yaw_changed.connect(func(d: float): _cam_yaw = wrapf(_cam_yaw + d, -PI, PI))
 
 func _stop_active_mode() -> void:
 	if _active_mode != null and is_instance_valid(_active_mode):
@@ -775,6 +777,7 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	_stop_active_mode()
 	_free_storm()
 	_free_mode_ctrls()
+	_cam_yaw = 0.0
 	if color_idx >= 0:
 		player_color_idx = color_idx
 		enemy_color_idx = enemy_idx if (enemy_idx >= 0 and enemy_idx != color_idx) else TeamColors.enemy_for(color_idx)
@@ -1308,7 +1311,8 @@ func _process(delta: float) -> void:
 		_cam_ground = lerpf(_cam_ground, pp.y, minf(1.0, 3.0 * delta))
 		var cam_h: float = 24.0 if is_spectating else 21.0
 		var cam_z: float = 20.0 if is_spectating else 17.5
-		var target_cam := Vector3(pp.x, cam_h + _cam_ground * 0.7, pp.z + cam_z) + shake_off
+		var cam_off := Vector3(sin(_cam_yaw) * cam_z, 0.0, cos(_cam_yaw) * cam_z)
+		var target_cam := Vector3(pp.x + cam_off.x, cam_h + _cam_ground * 0.7, pp.z + cam_off.z) + shake_off
 		if _cam_snap:
 			_camera.position = target_cam
 			_cam_snap = false
@@ -1467,7 +1471,10 @@ func spawn_damage_popup(world_pos: Vector3, amount: int, color: Color) -> void:
 
 func get_joystick_vector() -> Vector2:
 	if _hud != null:
-		return _hud.joystick_vector
+		var jv: Vector2 = _hud.joystick_vector
+		if absf(_cam_yaw) > 0.001 and jv.length_squared() > 0.0001:
+			return jv.rotated(-_cam_yaw)
+		return jv
 	return Vector2.ZERO
 
 func get_team_pad(team_id: int) -> Node3D:

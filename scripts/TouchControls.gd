@@ -23,6 +23,7 @@ signal restart_pressed
 signal spectate_pressed
 signal spectate_prev_pressed
 signal spectate_next_pressed
+signal camera_yaw_changed(delta_rad: float)
 
 var joystick_vector: Vector2 = Vector2.ZERO
 var _menu_open: bool = true
@@ -34,6 +35,7 @@ var _team_cols: Array = [Color(0.14, 0.54, 1.0), Color(0.95, 0.20, 0.20), Color(
 var _team_names: Array = ["BIRU", "MERAH", "KUNING", "HIJAU"]
 
 var _joy_touch_id: int = -1
+var _cam_touch_id: int = -1
 var _joy_center: Vector2 = Vector2(150, 560)
 var _joy_knob_pos: Vector2 = Vector2(150, 560)
 var _joy_radius: float = 82.0
@@ -913,15 +915,20 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 			# 2. Otherwise check left-side virtual joystick
-			if _joy_touch_id == -1 and ev.position.x < vp.x * 0.48 and ev.position.y > vp.y * 0.28:
+			if _joy_touch_id == -1 and ev.position.x < vp.x * 0.46 and ev.position.y > vp.y * 0.34:
 				_joy_touch_id = ev.index
 				_update_joystick(ev.position)
+			# 3. Drag di area layar bebas (kanan / tengah) -> geser rotasi kamera kiri-kanan ala BR!
+			elif _cam_touch_id == -1 and not _settings_open and ev.position.y > vp.y * 0.14:
+				_cam_touch_id = ev.index
 		else:
 			if ev.index == _joy_touch_id:
 				_joy_touch_id = -1
 				joystick_vector = Vector2.ZERO
 				_joy_knob_pos = _joy_center
 				queue_redraw()
+			if ev.index == _cam_touch_id:
+				_cam_touch_id = -1
 			for b in _round_btns:
 				if ev.index == b["touch_id"]:
 					b["touch_id"] = -1
@@ -931,6 +938,8 @@ func _input(event: InputEvent) -> void:
 		var evd := event as InputEventScreenDrag
 		if evd.index == _joy_touch_id:
 			_update_joystick(evd.position)
+		elif evd.index == _cam_touch_id:
+			camera_yaw_changed.emit(-evd.relative.x * 0.0055)
 
 func _update_joystick(pos: Vector2) -> void:
 	var diff := pos - _joy_center
