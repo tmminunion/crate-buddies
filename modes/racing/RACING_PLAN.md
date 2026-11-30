@@ -127,7 +127,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **R2 — Misil: jejak asap + ledakan** (`_attach_missile_smoke`, `_vfx_burst` di `RaceMode.gd`; ledakan juga untuk bom/ranjau; belum dites di Godot/HP)
 - [x] **R3 — Roulette item** (`KartRacer.item_roulette` 1,1 dtk; ikon tombol item berputar + bip, item belum bisa dipakai sampai selesai, lalu banner hasil; belum dites di Godot/HP)
 - [x] **R4 — Senjata laser** (`_fire_laser` di `RaceMode.gd`, ikon `laser` di `UnifiedTouchPad.gd`, masuk pool item; belum dites di Godot/HP)
-- [ ] **R5 — Senjata time slow** (sisa S9)
+- [x] **R5 — Senjata time slow** (`_cast_time_slow`, `KartRacer.time_slow` ×0,62 kecepatan 4,5 dtk; ikon jam; perisai menangkal; belum dites di Godot/HP)
 - [ ] **R6 — Strip boost magnet** (sisa S7)
 - [ ] **R7 — Efek dinamis per peta + opsi Efek Tinggi/Rendah** (S8)
 - [ ] **R8 — Street Runner** (S11)

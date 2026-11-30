@@ -28,6 +28,7 @@ const ITEM_LABELS: Dictionary = {
 	"mine": "RANJAU\nMAGNET",
 	"well": "SUMUR\nGRAVITASI",
 	"laser": "LASER\nSINAR",
+	"slow": "WAKTU\nLAMBAT",
 }
 const ITEM_COLORS: Dictionary = {
 	"": Color(0.20, 0.24, 0.34, 0.85),
@@ -42,6 +43,7 @@ const ITEM_COLORS: Dictionary = {
 	"mine": Color(0.20, 0.86, 0.80),
 	"well": Color(0.22, 0.38, 1.0),
 	"laser": Color(0.40, 1.0, 0.95),
+	"slow": Color(0.62, 0.50, 1.0),
 }
 
 var track_id: String = "island"
@@ -675,7 +677,7 @@ func _update_hud() -> void:
 		var roul: bool = float(_player.item_roulette) > 0.0
 		if roul:
 			# R3: roulette — ikon item berputar cepat sebelum item sebenarnya terungkap
-			var rkeys: Array = ["turbo", "missile", "triple_missile", "shield", "bomb", "shockwave", "oil", "emp", "mine", "well", "laser"]
+			var rkeys: Array = ["turbo", "missile", "triple_missile", "shield", "bomb", "shockwave", "oil", "emp", "mine", "well", "laser", "slow"]
 			var slot: int = int(float(Time.get_ticks_msec()) / 85.0) % rkeys.size()
 			it = String(rkeys[slot])
 			if slot != _roul_slot:
@@ -685,7 +687,7 @@ func _update_hud() -> void:
 			_play_sfx("switch", 0.8)
 			_show_banner("SENJATA: " + String(ITEM_LABELS.get(_player.held_item, String(_player.held_item).to_upper())).replace("\n", " "))
 		_roul_active = roul
-		var icon_map: Dictionary = {"": "empty", "turbo": "turbo", "missile": "missile", "triple_missile": "triple", "shield": "shield", "bomb": "bomb", "shockwave": "shock", "oil": "oil", "emp": "emp", "mine": "mine", "well": "well", "laser": "laser"}
+		var icon_map: Dictionary = {"": "empty", "turbo": "turbo", "missile": "missile", "triple_missile": "triple", "shield": "shield", "bomb": "bomb", "shockwave": "shock", "oil": "oil", "emp": "emp", "mine": "mine", "well": "well", "laser": "laser", "slow": "slow"}
 		_touch_pad.update_button("item", "", ITEM_COLORS.get(it, ITEM_COLORS[""]), String(icon_map.get(it, "empty")))
 		_touch_pad.set_button_glow("item", it != "" and not roul)   # item terisi -> tombol menyala berdenyut
 		_touch_pad.set_button_glow("drift", _player.is_drifting and _player.drift_charge > 1.25)   # mini-turbo siap
@@ -747,6 +749,22 @@ func use_racer_item(racer: Node3D) -> void:
 			_show_banner("SUMUR GRAVITASI AKTIF!")
 	elif it == "laser":
 		_fire_laser(racer)
+	elif it == "slow":
+		_cast_time_slow(racer)
+
+# R5: time slow — semua lawan (yang tak berperisai) diperlambat ±4,5 dtk
+func _cast_time_slow(racer: Node3D) -> void:
+	for r in _racers:
+		if r == racer or float(r.shield_timer) > 0.0:
+			continue
+		r.time_slow = 4.5
+		_vfx_burst(r.global_position + Vector3(0, 0.9, 0), Color(0.7, 0.6, 1.0, 0.9), Color(0.35, 0.3, 0.9), 14, 0.22, 4.0, 0.7)
+		if r.is_player:
+			_play_sfx("switch", 0.6)
+			_show_banner("WAKTU DILAMBATKAN LAWAN!")
+	if racer.is_player:
+		_play_sfx("switch", 0.8)
+		_show_banner("WAKTU LAMBAT: LAWAN MELAMBAT!")
 
 # R4: laser — sinar lurus ke depan (±52 m), mengenai semua lawan di jalurnya; pemakai tidak terkena
 func _fire_laser(racer: Node3D) -> void:
@@ -794,9 +812,9 @@ func roll_item(racer: Node3D) -> String:
 	if rank <= 1:
 		pool = ["shield", "bomb", "oil", "mine", "turbo", "oil", "shield"]
 	elif rank >= n - 2:
-		pool = ["turbo", "triple_missile", "missile", "shockwave", "emp", "well", "laser", "turbo", "triple_missile"]
+		pool = ["turbo", "triple_missile", "missile", "shockwave", "emp", "well", "laser", "slow", "turbo", "triple_missile"]
 	else:
-		pool = ["turbo", "missile", "shield", "oil", "well", "mine", "emp", "bomb", "shockwave", "laser"]
+		pool = ["turbo", "missile", "shield", "oil", "well", "mine", "emp", "bomb", "shockwave", "laser", "slow"]
 	return String(pool[randi() % pool.size()])
 
 func _flat_disc(col: Color, emit_col: Color, rad: float, emit: float, alpha: float) -> MeshInstance3D:

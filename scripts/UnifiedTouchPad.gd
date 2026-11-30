@@ -273,6 +273,15 @@ func _draw_icon(kind: String, c: Vector2, s: float, w: Color = Color(1, 1, 1, 0.
 			var a2: float = -0.8 + float(k) * 0.55
 			var d2 := Vector2(cos(a2), sin(a2))
 			draw_line(c + Vector2(s * 0.78, -s * 0.62) + d2 * s * 0.10, c + Vector2(s * 0.78, -s * 0.62) + d2 * s * 0.30, w, 2.0)
+	elif kind == "slow":
+		# time slow: jam dengan dua jarum
+		draw_arc(c, s * 0.82, 0.0, TAU, 28, w, 3.4, true)
+		draw_line(c, c + Vector2(0, -s * 0.52), w, 3.6)
+		draw_line(c, c + Vector2(s * 0.36, s * 0.14), w, 3.6)
+		draw_circle(c, s * 0.10, w)
+		for k in range(4):
+			var a3: float = float(k) * TAU / 4.0
+			draw_line(c + Vector2(cos(a3), sin(a3)) * s * 0.64, c + Vector2(cos(a3), sin(a3)) * s * 0.78, Color(w.r, w.g, w.b, w.a * 0.8), 2.4)
 	elif kind == "empty":
 		for i in range(6):
 			var a0: float = float(i) * TAU / 6.0

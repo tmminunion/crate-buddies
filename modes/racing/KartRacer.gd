@@ -75,6 +75,7 @@ var _ai_item_cd: float = 2.0
 var _pad_cd: float = 0.0
 var _ramp_cd: float = 0.0
 var item_roulette: float = 0.0   # R3: >0 = slot item sedang berputar (belum bisa dipakai)
+var time_slow: float = 0.0       # R5: >0 = waktu dilambatkan lawan (kecepatan & akselerasi turun)
 
 # State fisika suspensi pegas-damper
 var _susp_y: float = 0.0
@@ -645,6 +646,8 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 		_ramp_cd = maxf(0.0, _ramp_cd - delta)
 	if item_roulette > 0.0:
 		item_roulette = maxf(0.0, item_roulette - delta)
+	if time_slow > 0.0:
+		time_slow = maxf(0.0, time_slow - delta)
 	if boost_timer > 0.0:
 		boost_timer = maxf(0.0, boost_timer - delta)
 	if shield_timer > 0.0:
@@ -746,10 +749,12 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 		target_max = MAX_SPEED * float(_cs.get("speed", 1.0)) * (ai_skill + rubber)
 	if _is_offroad and boost_timer <= 0.0:
 		target_max *= float(_cs.get("offroad", 0.64))
+	if time_slow > 0.0:
+		target_max *= 0.62
 	if boost_timer > 0.0:
 		target_max += BOOST_BONUS
 
-	var accel_rate: float = ACCEL * float(_cs.get("accel", 1.0)) * (1.8 if boost_timer > 0.0 else 1.0)
+	var accel_rate: float = ACCEL * float(_cs.get("accel", 1.0)) * (1.8 if boost_timer > 0.0 else 1.0) * (0.7 if time_slow > 0.0 else 1.0)
 	if braking:
 		if speed > 1.0:
 			speed = maxf(0.0, speed - BRAKE_DECEL * 1.35 * delta)
