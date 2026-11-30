@@ -1,11 +1,14 @@
 extends RefCounted
 # Registry Modular Mode Game — satu-satunya tempat mendaftarkan mode baru.
-# Semua 5 mode kini AKTIF & terisolasi di folder `res://modes/<id>/`:
+# Semua 8 mode kini AKTIF & terisolasi di folder `res://modes/<id>/`:
 #   1. tdm      — Team Deathmatch 4v4v4v4 (4 Markas)
-#   2. br       — Battle Royale 16 Pemain (Zona Badai 3D)
-#   3. racing   — Cup Racing CTR Arcade (6 Pembalap, Drift & Item Box)
-#   4. survival — Survival Wave Ranked (Co-op 4 Skuad, Boss tiap 3 Wave, Rank Permanen)
-#   5. cupball  — Cup Ball 3v3 Turnamen (Sepak Bola Arcade 2 Menit, 3 Babak Piala Emas)
+#   2. bomb     — Bomb Mode 4v4v4v4 (Rebut Bom & Ledakkan Markas, Timer 15 Detik)
+#   3. flags    — Flags Battle 4v4v4v4 (Rebut Bendera Lawan & Bawa ke Markas)
+#   4. kill     — Kill Mode 4v4v4v4 (Adu Eliminasi Cepat, Respawn 3 Detik, 2x Hotspot)
+#   5. br       — Battle Royale 16-100 Pemain (Zona Badai 3D)
+#   6. racing   — Cup Racing CTR Arcade (6 Pembalap, Drift & Item Box)
+#   7. survival — Survival Wave Ranked (Co-op 4 Skuad, Boss tiap 3 Wave, Rank Permanen)
+#   8. cupball  — Cup Ball 5v5 Turnamen (Sepak Bola Arcade 2 Menit, 3 Babak Piala Emas)
 
 const MODES: Array = [
 	{
@@ -26,8 +29,8 @@ const MODES: Array = [
 	{
 		"id": "bomb",
 		"name": "BOMB\nMODE",
-		"badge": "4v4 · PASANG & JINAKKAN",
-		"sub": "Pasang bom di Site A/B atau jinakkan sebelum meledak",
+		"badge": "4 TIM · TIMER 15 DTK",
+		"sub": "Rebut bom & pasang di markas lawan sebelum meledak",
 		"open": true,
 		"top_col": Color(0.56, 0.14, 0.06),
 		"bot_col": Color(0.18, 0.04, 0.04),
@@ -41,31 +44,31 @@ const MODES: Array = [
 	{
 		"id": "flags",
 		"name": "FLAGS\nBATTLE",
-		"badge": "4v4 · REBUT BENDERA",
+		"badge": "4 TIM · REBUT BENDERA",
 		"sub": "Curi bendera lawan & bawa pulang ke markasmu",
-		"open": false,
+		"open": true,
 		"top_col": Color(0.08, 0.34, 0.62),
 		"bot_col": Color(0.04, 0.12, 0.24),
 		"accent": Color(1.0, 0.84, 0.18),
 		"portrait": 0,
 		"rival_portrait": 2,
 		"theme": "flags",
-		"lobby_script": "",
+		"lobby_script": "res://modes/flags/FlagsLobby.gd",
 		"game_script": "",
 	},
 	{
 		"id": "kill",
 		"name": "KILL\nMODE",
-		"badge": "ARENA · ADU ELIMINASI",
-		"sub": "Kejar target kill tercepat di arena tanpa ampun",
-		"open": false,
+		"badge": "4 TIM · ADU ELIMINASI",
+		"sub": "Respawn 3 detik · Killstreak & 2× Hotspot",
+		"open": true,
 		"top_col": Color(0.48, 0.06, 0.24),
 		"bot_col": Color(0.14, 0.03, 0.10),
 		"accent": Color(1.0, 0.22, 0.44),
 		"portrait": 2,
 		"rival_portrait": 1,
 		"theme": "kill",
-		"lobby_script": "",
+		"lobby_script": "res://modes/kill/KillLobby.gd",
 		"game_script": "",
 	},
 	{

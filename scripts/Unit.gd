@@ -893,9 +893,9 @@ func _run_ai(delta: float) -> Vector3:
 			var safe_c: Vector3 = main_node.get_storm_center()
 			return _nav_dir(safe_c)
 
-	# Bomb Mode: delegasikan tujuan AI ke modes/bomb/BombAiHelper.gd
-	if main_node != null and main_node.has_method("get_bomb_ai_target"):
-		var bt: Dictionary = main_node.get_bomb_ai_target(self)
+	# Mode Modular (Bomb / Flags / Kill): delegasikan tujuan AI ke kontroler mode
+	if main_node != null and main_node.has_method("get_mode_ai_target"):
+		var bt: Dictionary = main_node.get_mode_ai_target(self)
 		if bool(bt.get("active", false)):
 			var tgt_p: Vector3 = bt["pos"]
 			if global_position.distance_to(tgt_p) > float(bt.get("stop_r", 2.0)):
