@@ -272,30 +272,7 @@ func _build_stadium() -> void:
 	pitch_mi.material_override = pmat
 	add_child(pitch_mi)
 
-	# Garis lapangan putih (tepi, tengah, lingkaran tengah, kotak penalti)
-	var line_mat := StandardMaterial3D.new()
-	line_mat.albedo_color = Color(0.96, 0.98, 1.0)
-	_add_line_box(Vector3(0, 0.03, 0), Vector3(0.35, 0.05, HALF_Z * 2.0), line_mat)
-	_add_line_box(Vector3(0, 0.03, -HALF_Z), Vector3(HALF_X * 2.0, 0.05, 0.30), line_mat)
-	_add_line_box(Vector3(0, 0.03, HALF_Z), Vector3(HALF_X * 2.0, 0.05, 0.30), line_mat)
-	_add_line_box(Vector3(-HALF_X, 0.03, 0), Vector3(0.30, 0.05, HALF_Z * 2.0), line_mat)
-	_add_line_box(Vector3(HALF_X, 0.03, 0), Vector3(0.30, 0.05, HALF_Z * 2.0), line_mat)
-
-	var mid_c := MeshInstance3D.new()
-	var mct := TorusMesh.new()
-	mct.inner_radius = 4.8
-	mct.outer_radius = 5.15
-	mct.rings = 40
-	mid_c.mesh = mct
-	mid_c.position = Vector3(0, 0.05, 0)
-	mid_c.material_override = line_mat
-	add_child(mid_c)
-
-	for sx in [-1.0, 1.0]:
-		var px: float = sx * (HALF_X - 8.5)
-		_add_line_box(Vector3(px, 0.03, 0), Vector3(0.28, 0.05, 16.0), line_mat)
-		_add_line_box(Vector3(sx * (HALF_X - 4.25), 0.03, -8.0), Vector3(8.5, 0.05, 0.28), line_mat)
-		_add_line_box(Vector3(sx * (HALF_X - 4.25), 0.03, 8.0), Vector3(8.5, 0.05, 0.28), line_mat)
+	# Garis lapangan sudah menyatu rapi pada tekstur Street Football (pitch_*.png)
 
 	# Papan LED iklan perimeter bercahaya di pinggir lapangan
 	var led_mat := StandardMaterial3D.new()
@@ -858,6 +835,18 @@ func _process(delta: float) -> void:
 			else:
 				nd.position.y = 0.0
 				nd.rotation.z = 0.0
+		# Biarkan bola terus masuk hingga menyentuh jaring belakang gawang
+		_ball_pos += _ball_vel * delta
+		_ball_vel *= pow(0.18, delta)
+		var net_x: float = HALF_X + 2.65
+		if absf(_ball_pos.x) > net_x:
+			_ball_pos.x = signf(_ball_pos.x) * net_x
+			_ball_vel.x = -_ball_vel.x * 0.22
+		_ball_pos.z = clampf(_ball_pos.z, -(GOAL_HALF_Z - 0.55), GOAL_HALF_Z - 0.55)
+		_ball_pos.y = maxf(BALL_RADIUS, _ball_pos.y - BALL_GRAVITY * delta * 0.35)
+		_ball_node.position = _ball_pos
+		_ball_node.rotation.x += _ball_vel.z * delta * 0.48
+		_ball_node.rotation.z -= _ball_vel.x * delta * 0.48
 		var cam_tgt := Vector3(_ball_pos.x * 0.72, 11.5, _ball_pos.z * 0.45 + 15.5)
 		_cam.position = _cam.position.lerp(cam_tgt, minf(1.0, 5.0 * delta))
 		_cam.look_at(Vector3(_ball_pos.x * 0.9, 1.2, _ball_pos.z * 0.7), Vector3.UP)
@@ -1107,19 +1096,21 @@ func _process(delta: float) -> void:
 		_ball_vel.z = -_ball_vel.z * 0.86
 		_play_sfx("drop", -5.0)
 	if absf(_ball_pos.x) > HALF_X - BALL_RADIUS:
-		if absf(_ball_pos.z) < GOAL_HALF_Z:
-			if _ball_pos.x > 0.0:
-				_score_a += 1
-				_goal_team = 0
-				_show_banner("GOOOAL!! TIM KAMU MENCETAK GOL! (%d - %d)" % [_score_a, _score_b], 2.4)
-				_play_sfx("victory", 0.6)
-			else:
-				_score_b += 1
-				_goal_team = 1
-				_show_banner("LAWAN MENCETAK GOL! (%d - %d)" % [_score_a, _score_b], 2.2)
-				_play_sfx("explosion", 0.3)
-			_spawn_goal_celebration(Vector3(HALF_X * (1.0 if _goal_team == 0 else -1.0), 1.6, _ball_pos.z))
-			_goal_pause = 2.35
+		if absf(_ball_pos.z) < GOAL_HALF_Z - BALL_RADIUS * 0.25:
+			# Gol hanya sah setelah SELURUH bola melewati garis gawang!
+			if absf(_ball_pos.x) > HALF_X + BALL_RADIUS * 0.55:
+				if _ball_pos.x > 0.0:
+					_score_a += 1
+					_goal_team = 0
+					_show_banner("GOOOAL!! TIM KAMU MENCETAK GOL! (%d - %d)" % [_score_a, _score_b], 2.4)
+					_play_sfx("victory", 0.6)
+				else:
+					_score_b += 1
+					_goal_team = 1
+					_show_banner("LAWAN MENCETAK GOL! (%d - %d)" % [_score_a, _score_b], 2.2)
+					_play_sfx("explosion", 0.3)
+				_spawn_goal_celebration(Vector3((HALF_X + 1.4) * (1.0 if _goal_team == 0 else -1.0), 1.6, _ball_pos.z))
+				_goal_pause = 2.35
 		else:
 			_ball_pos.x = signf(_ball_pos.x) * (HALF_X - BALL_RADIUS)
 			_ball_vel.x = -_ball_vel.x * 0.86
