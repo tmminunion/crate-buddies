@@ -1,5 +1,5 @@
 extends Node3D
-# BombController.gd — Kontroler 3D modular untuk Bomb Mode (C4 Rebutan di Tengah + Timer 15 Detik + Defuse 3 Detik).
+# BombController.gd — Kontroler 3D modular untuk Bomb Mode (C4 Drop Acak + Timer 15 Detik + Defuse 3 Detik).
 # Ditempelkan sebagai child Main.gd ketika match_mode == "bomb".
 
 const TeamColors = preload("res://scripts/TeamColors.gd")
@@ -15,14 +15,14 @@ var _fuse_duration: float = 15.0
 var _defuse_duration: float = 3.0
 var _respawn_delay: float = 6.0
 
-var _state: int = STATE_GROUND
+var _state: int = STATE_RESPAWN
 var _bomb_pos: Vector3 = Vector3.ZERO
 var _carrier: Node3D = null
 var _planted_team: int = -1
 var _planter_team: int = -1
 var _fuse_left: float = 15.0
 var _defuse_prog: float = 0.0
-var _respawn_t: float = 0.0
+var _respawn_t: float = 6.0
 var _beep_t: float = 0.0
 var _anim_t: float = 0.0
 
@@ -46,7 +46,12 @@ func setup(main_node: Node, opts: Dictionary) -> void:
 	_defuse_duration = float(opts.get("defuse", 3.0))
 	_build_bomb_visuals()
 	_build_bomb_hud()
-	_spawn_bomb_center()
+	# Beri jeda persiapan 6 detik di awal agar semua tim sempat merakit senjata sebelum bom jatuh acak!
+	_state = STATE_RESPAWN
+	_respawn_t = 6.0
+	_bomb_root.visible = false
+	if _main != null:
+		_main.show_banner("⏳ RAKIT SENJATA DULU! BOM C4 JATUH DI LOKASI ACAK DALAM 6 DETIK!")
 
 func get_ai_target(unit: Node3D) -> Dictionary:
 	return BombAiHelper.compute_target(unit, _main, _state, _bomb_pos, _carrier, _planted_team, _planter_team)
@@ -137,7 +142,7 @@ func _build_bomb_hud() -> void:
 	_status_panel.add_child(v)
 
 	_status_lbl = Label.new()
-	_status_lbl.text = "💣 BOM C4 DI TENGAH PETA — REBUT SEKARANG!"
+	_status_lbl.text = "⏳ RAKIT SENJATA! BOM C4 SEGERA JATUH ACAK..."
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status_lbl.add_theme_font_size_override("font_size", 14)
 	_status_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.24))
@@ -154,14 +159,45 @@ func _build_bomb_hud() -> void:
 	_prog_bar.add_theme_stylebox_override("fill", fl)
 	v.add_child(_prog_bar)
 
-func _spawn_bomb_center() -> void:
+func _pick_random_drop_xz() -> Vector2:
+	for _i in range(36):
+		var ang: float = randf() * TAU
+		var rad: float = randf_range(9.0, 28.0)
+		var x: float = cos(ang) * rad
+		var z: float = sin(ang) * rad
+		if _main != null and _main.has_method("is_free_point") and not _main.is_free_point(x, z):
+			continue
+		var too_close: bool = false
+		if _main != null:
+			for t in range(4):
+				if bool(_main.team_alive[t]):
+					var bxz: Vector2 = _main.base_xz(t)
+					if Vector2(x - bxz.x, z - bxz.y).length() < 16.0:
+						too_close = true
+						break
+		if not too_close:
+			return Vector2(x, z)
+	var fa: float = randf() * TAU
+	return Vector2(cos(fa) * 14.0, sin(fa) * 14.0)
+
+func _sector_name(xz: Vector2) -> String:
+	if xz.length() < 6.0:
+		return "TENGAH"
+	var ns: String = "UTARA" if xz.y < -5.0 else ("SELATAN" if xz.y > 5.0 else "")
+	var ew: String = "TIMUR" if xz.x > 5.0 else ("BARAT" if xz.x < -5.0 else "")
+	if ns != "" and ew != "":
+		return "%s %s" % [ns, ew]
+	return ns if ns != "" else ew
+
+func _spawn_bomb_random() -> void:
 	_state = STATE_GROUND
 	_carrier = null
 	_planted_team = -1
 	_planter_team = -1
 	_defuse_prog = 0.0
-	var gy: float = _main.get_ground_height(0.0, 0.0) if _main != null else 0.0
-	_bomb_pos = Vector3(0.0, gy, 0.0)
+	var xz: Vector2 = _pick_random_drop_xz()
+	var gy: float = _main.get_ground_height(xz.x, xz.y) if _main != null else 0.0
+	_bomb_pos = Vector3(xz.x, gy, xz.y)
 	_bomb_root.visible = true
 	_bomb_root.position = _bomb_pos
 	_beam_mesh.visible = true
@@ -169,7 +205,8 @@ func _spawn_bomb_center() -> void:
 	_lbl_3d.text = "💣 BOM C4"
 	_lbl_3d.modulate = Color(1.0, 0.82, 0.20)
 	if _main != null:
-		_main.show_banner("💣 BOM C4 MUNCUL DI TENGAH! REBUT & PASANG DI MARKAS LAWAN!")
+		_main.play_sfx("powerup", 0.75)
+		_main.show_banner("💣 BOM C4 JATUH DI SEKTOR %s! INTEL BURU & REBUT!" % _sector_name(xz))
 
 func _process(delta: float) -> void:
 	if _main == null or bool(_main.match_over) or not bool(_main.match_started):
@@ -178,16 +215,16 @@ func _process(delta: float) -> void:
 
 	if _state == STATE_RESPAWN:
 		_respawn_t -= delta
-		_status_lbl.text = "💣 BOM BARU MUNCUL DALAM %.0f DETIK" % ceilf(maxf(0.0, _respawn_t))
+		_status_lbl.text = "⏳ BOM C4 JATUH ACAK DALAM %.0f DETIK — RAKIT SENJATA!" % ceilf(maxf(0.0, _respawn_t))
 		_prog_bar.visible = false
 		if _respawn_t <= 0.0:
-			_spawn_bomb_center()
+			_spawn_bomb_random()
 		return
 
 	if _state == STATE_GROUND:
 		_bomb_root.position = _bomb_pos + Vector3(0, sin(_anim_t * 3.5) * 0.18, 0)
 		_bomb_root.rotation.y += delta * 1.4
-		_status_lbl.text = "💣 BOM C4 DI TANAH — REBUT & BAWA KE MARKAS LAWAN!"
+		_status_lbl.text = "💣 BOM C4 DI SEKTOR %s — REBUT & BAWA KE MARKAS LAWAN!" % _sector_name(Vector2(_bomb_pos.x, _bomb_pos.z))
 		_sb_panel.border_color = Color(1.0, 0.68, 0.18)
 		_prog_bar.visible = false
 		# Cek unit terdekat yang mengambil bom (< 2.5m)
