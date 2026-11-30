@@ -1943,6 +1943,8 @@ func _cycle_spectate(step: int) -> void:
 	play_sfx("switch")
 
 func _respawn_delay() -> float:
+	if match_mode == "bomb":
+		return 30.0
 	if match_mode == "kill":
 		return 3.0
 	if match_mode in ["koth", "payload", "bossraid"]:

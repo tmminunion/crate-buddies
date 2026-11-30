@@ -101,18 +101,35 @@ static func _own_base_pos(my_team: int, main_node: Node) -> Vector3:
 	var bxz: Vector2 = main_node.base_xz(my_team)
 	return Vector3(bxz.x, main_node.get_ground_height(bxz.x, bxz.y), bxz.y)
 
+# Pilih markas musuh paling lemah: prioritas utama tim dengan anggota hidup paling sedikit (0/1/2),
+# ditambah bobot penjaga dekat markas, lalu jarak terdekat sebagai penentu akhir!
 static func _nearest_enemy_base(from_pos: Vector3, my_team: int, main_node: Node) -> Vector3:
 	if main_node == null:
 		return Vector3.ZERO
+	var alive_cnt: Array = [0, 0, 0, 0]
+	var guard_cnt: Array = [0, 0, 0, 0]
+	var tree: SceneTree = main_node.get_tree()
+	if tree != null:
+		for u in tree.get_nodes_in_group("units"):
+			if not is_instance_valid(u) or u.is_dead:
+				continue
+			var ut: int = int(u.team)
+			if ut >= 0 and ut < 4:
+				alive_cnt[ut] = int(alive_cnt[ut]) + 1
+				var ub: Vector2 = main_node.base_xz(ut)
+				if Vector2(u.global_position.x - ub.x, u.global_position.z - ub.y).length() < 22.0:
+					guard_cnt[ut] = int(guard_cnt[ut]) + 1
 	var best := Vector3.ZERO
-	var best_d2: float = INF
+	var best_score: float = INF
 	for t in range(4):
 		if t == my_team or not bool(main_node.team_alive[t]):
 			continue
 		var bxz: Vector2 = main_node.base_xz(t)
 		var bp := Vector3(bxz.x, main_node.get_ground_height(bxz.x, bxz.y), bxz.y)
-		var d2: float = from_pos.distance_squared_to(bp)
-		if d2 < best_d2:
-			best_d2 = d2
+		var dist: float = from_pos.distance_to(bp)
+		# Bobot: setiap anggota hidup +120, setiap penjaga dekat markas +65, jarak +1/m
+		var score: float = float(alive_cnt[t]) * 120.0 + float(guard_cnt[t]) * 65.0 + dist
+		if score < best_score:
+			best_score = score
 			best = bp
 	return best

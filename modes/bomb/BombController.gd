@@ -11,8 +11,8 @@ const STATE_CARRIED: int = 2
 const STATE_PLANTED: int = 3
 
 var _main: Node = null
-var _fuse_duration: float = 15.0
-var _defuse_duration: float = 3.0
+var _fuse_duration: float = 10.0
+var _defuse_duration: float = 3.5
 var _respawn_delay: float = 6.0
 
 var _state: int = STATE_RESPAWN
@@ -20,7 +20,7 @@ var _bomb_pos: Vector3 = Vector3.ZERO
 var _carrier: Node3D = null
 var _planted_team: int = -1
 var _planter_team: int = -1
-var _fuse_left: float = 15.0
+var _fuse_left: float = 10.0
 var _defuse_prog: float = 0.0
 var _respawn_t: float = 6.0
 var _beep_t: float = 0.0
@@ -42,8 +42,8 @@ var _sb_panel: StyleBoxFlat = null
 
 func setup(main_node: Node, opts: Dictionary) -> void:
 	_main = main_node
-	_fuse_duration = float(opts.get("fuse", 15.0))
-	_defuse_duration = float(opts.get("defuse", 3.0))
+	_fuse_duration = float(opts.get("fuse", 10.0))
+	_defuse_duration = float(opts.get("defuse", 3.5))
 	_build_bomb_visuals()
 	_build_bomb_hud()
 	# Beri jeda persiapan 6 detik di awal agar semua tim sempat merakit senjata sebelum bom jatuh acak!
@@ -271,14 +271,18 @@ func _process(delta: float) -> void:
 			_beep_t = maxf(0.18, (_fuse_left / maxf(1.0, _fuse_duration)) * 0.95)
 			_main.play_sfx("switch", -4.0)
 
-		# Cek apakah pemilik markas sedang melakukan DEFUSE (berdiri < 6.8m dari bom)
-		var defusing: bool = false
+		# Cek DEFUSE: pemilik markas berdiri < 5.6m dari bom DAN tidak sedang diblokir penyerang < 5.2m
+		var defender_near: bool = false
+		var attacker_blocking: bool = false
 		for u in get_tree().get_nodes_in_group("units"):
-			if not is_instance_valid(u) or u.is_dead or int(u.team) != _planted_team:
+			if not is_instance_valid(u) or u.is_dead:
 				continue
-			if Vector2(u.global_position.x - _bomb_pos.x, u.global_position.z - _bomb_pos.z).length() < 6.8:
-				defusing = true
-				break
+			var d2: float = Vector2(u.global_position.x - _bomb_pos.x, u.global_position.z - _bomb_pos.z).length()
+			if int(u.team) == _planted_team and d2 < 5.6:
+				defender_near = true
+			elif int(u.team) == _planter_team and d2 < 5.2:
+				attacker_blocking = true
+		var defusing: bool = defender_near and not attacker_blocking
 		if defusing:
 			_defuse_prog = minf(_defuse_duration, _defuse_prog + delta)
 			var pct: int = int(roundf((_defuse_prog / _defuse_duration) * 100.0))

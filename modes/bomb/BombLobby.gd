@@ -17,7 +17,7 @@ var _slots: Array = [
 ]
 
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
-var _fuse_sec: int = 15
+var _fuse_sec: int = 10
 var _slot_avatars: Array = []
 var _team_title: Label = null
 var _swatches: Dictionary = {}
@@ -43,7 +43,7 @@ func _build_ui() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
 	head.add_child(UiTheme.pill("BOM TENGAH", Color(0.86, 0.24, 0.14), Color(1, 1, 1)))
-	head.add_child(UiTheme.pill("DEFUSE 3 DTK", Color(0.14, 0.62, 0.88), Color(1, 1, 1)))
+	head.add_child(UiTheme.pill("RESPAWN 30 DTK", Color(0.14, 0.62, 0.88), Color(1, 1, 1)))
 
 	var body := HBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -104,7 +104,7 @@ func _build_ui() -> void:
 	var frow := HBoxContainer.new()
 	frow.add_theme_constant_override("separation", 6)
 	fseg.add_child(frow)
-	for sec in [15, 20]:
+	for sec in [10, 15]:
 		var b := Button.new()
 		b.text = "%d Detik" % sec
 		b.focus_mode = Control.FOCUS_NONE
@@ -205,7 +205,7 @@ func _build_squad_col() -> Control:
 		color_bar.add_child(sw)
 		_swatches[i] = sw
 
-	col.add_child(UiTheme.label("Rebut Bom C4 di tengah peta → Pasang di markas lawan (15 dtk) → Jaga jangan sampai di-Defuse!", 12, UiTheme.COL_MUTED))
+	col.add_child(UiTheme.label("Rebut Bom C4 di tengah peta → Pasang di markas lawan (10 dtk) → Jaga jangan sampai di-Defuse!", 12, UiTheme.COL_MUTED))
 	return col
 
 func _make_slot_card(s: Dictionary) -> Control:
