@@ -490,26 +490,33 @@ func _apply_language() -> void:
 # Pil mata uang: ikon + angka + tombol "+" (toko belum tersedia)
 func _currency_pill(kind: String, amount: int) -> Control:
 	var pn := PanelContainer.new()
-	var sb: StyleBoxFlat = _neon_box(Color(0.03, 0.08, 0.18, 0.92), 22, Color(NEON.r, NEON.g, NEON.b, 0.80), 2, 0.35)
-	sb.content_margin_left = 6; sb.content_margin_right = 6
+	pn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pn.custom_minimum_size = Vector2(0, 44)
+	var rim: Color = Color(1.0, 0.80, 0.22, 0.88) if kind == "coin" else Color(NEON.r, NEON.g, NEON.b, 0.88)
+	var sb: StyleBoxFlat = _neon_box(Color(0.03, 0.08, 0.20, 0.92), 22, rim, 2, 0.42)
+	sb.content_margin_left = 8; sb.content_margin_right = 6
 	sb.content_margin_top = 4; sb.content_margin_bottom = 4
 	pn.add_theme_stylebox_override("panel", sb)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 6)
+	hb.add_theme_constant_override("separation", 7)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	pn.add_child(hb)
-	hb.add_child(CurrencyIcon.new(kind))
+	var ico := CurrencyIcon.new(kind)
+	ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(ico)
 	var lbl := UiTheme.label(PlayerWallet.fmt(amount), 16, Color(1, 1, 1), 4)
-	lbl.custom_minimum_size = Vector2(66, 0)
+	lbl.custom_minimum_size = Vector2(62, 0)
+	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(lbl)
 	var plus := Button.new()
 	plus.text = "+"
 	plus.focus_mode = Control.FOCUS_NONE
-	plus.custom_minimum_size = Vector2(30, 30)
-	plus.add_theme_font_size_override("font_size", 20)
+	plus.custom_minimum_size = Vector2(28, 28)
+	plus.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	plus.add_theme_font_size_override("font_size", 18)
 	plus.add_theme_color_override("font_color", Color(1, 1, 1))
 	for st in ["normal", "hover", "pressed"]:
-		plus.add_theme_stylebox_override(st, _neon_box(Color(0.10, 0.62, 0.92) if st != "pressed" else Color(0.06, 0.42, 0.70), 15, Color(0.75, 0.96, 1.0), 2, 0.0))
+		plus.add_theme_stylebox_override(st, _neon_box(Color(0.10, 0.64, 0.96) if st != "pressed" else Color(0.06, 0.42, 0.70), 14, Color(0.75, 0.96, 1.0), 2, 0.0))
 	plus.pressed.connect(func():
 		if _hint != null:
 			_hint.text = "TOKO · SEGERA HADIR"
@@ -611,9 +618,10 @@ func _build_home() -> Control:
 	root.add_child(header)
 
 	var prof_chip := PanelContainer.new()
-	var chip_sb: StyleBoxFlat = _neon_box(Color(0.03, 0.08, 0.18, 0.90), 18, Color(NEON.r, NEON.g, NEON.b, 0.85), 2, 0.55)
-	chip_sb.content_margin_left = 8; chip_sb.content_margin_right = 14
-	chip_sb.content_margin_top = 5; chip_sb.content_margin_bottom = 5
+	prof_chip.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var chip_sb: StyleBoxFlat = _neon_box(Color(0.03, 0.08, 0.20, 0.92), 18, Color(NEON.r, NEON.g, NEON.b, 0.88), 2, 0.50)
+	chip_sb.content_margin_left = 7; chip_sb.content_margin_right = 14
+	chip_sb.content_margin_top = 6; chip_sb.content_margin_bottom = 6
 	prof_chip.add_theme_stylebox_override("panel", chip_sb)
 	header.add_child(prof_chip)
 	var ph := HBoxContainer.new()
@@ -621,29 +629,64 @@ func _build_home() -> Control:
 	ph.alignment = BoxContainer.ALIGNMENT_CENTER
 	prof_chip.add_child(ph)
 
-	# Avatar lingkaran menyala
+	# Avatar lingkaran neon kompak (tidak pernah melar vertikal)
 	var av_ring := PanelContainer.new()
-	av_ring.custom_minimum_size = Vector2(56, 56)
-	av_ring.add_theme_stylebox_override("panel", _neon_box(Color(0.06, 0.18, 0.42), 28, NEON, 3, 0.6))
+	av_ring.custom_minimum_size = Vector2(54, 54)
+	av_ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	av_ring.add_theme_stylebox_override("panel", _neon_box(Color(0.06, 0.18, 0.44), 27, NEON, 3, 0.55))
 	ph.add_child(av_ring)
 	_avatar_tex = TextureRect.new()
 	_avatar_tex.texture = UiTheme.PORTRAITS[0]
 	_avatar_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_avatar_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_avatar_tex.custom_minimum_size = Vector2(48, 48)
+	_avatar_tex.custom_minimum_size = Vector2(44, 44)
+	_avatar_tex.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_avatar_tex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	av_ring.add_child(_avatar_tex)
 
 	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 1)
+	pv.add_theme_constant_override("separation", 3)
+	pv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ph.add_child(pv)
+
+	# Baris atas: Nama Player + Pill warna tim
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 8)
+	name_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	pv.add_child(name_row)
 	var pn := UiTheme.label("Cup Buddy", 17, Color(1, 1, 1), 5)
 	pn.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	pv.add_child(pn)
-	var pl := UiTheme.label("Lv. 12 · Rookie Player", 12, Color(0.54, 0.86, 1.0))
-	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	pv.add_child(pl)
+	name_row.add_child(pn)
 	_home_color_label = UiTheme.pill("BIRU", Color(0.09, 0.24, 0.58), Color(1, 1, 1))
-	ph.add_child(_home_color_label)
+	_home_color_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_row.add_child(_home_color_label)
+
+	# Baris tengah: Badge Rank Emas + Keterangan Rank
+	var rank_row := HBoxContainer.new()
+	rank_row.add_theme_constant_override("separation", 6)
+	rank_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	pv.add_child(rank_row)
+	var lv_lbl := UiTheme.label("★ LV.12", 12, Color(1.0, 0.86, 0.26), 4)
+	lv_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rank_row.add_child(lv_lbl)
+	var pl := UiTheme.label("· Rookie Player", 12, Color(0.56, 0.88, 1.0), 3)
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rank_row.add_child(pl)
+
+	# Mini XP bar neon tipis di bawah Rank
+	var xp_bg := PanelContainer.new()
+	xp_bg.custom_minimum_size = Vector2(152, 6)
+	var xp_bg_sb := StyleBoxFlat.new()
+	xp_bg_sb.bg_color = Color(0.04, 0.11, 0.24, 0.95)
+	xp_bg_sb.set_corner_radius_all(3)
+	xp_bg.add_theme_stylebox_override("panel", xp_bg_sb)
+	pv.add_child(xp_bg)
+	var xp_fill := ColorRect.new()
+	xp_fill.color = Color(0.18, 0.86, 1.0, 0.95)
+	xp_fill.custom_minimum_size = Vector2(98, 4)
+	xp_fill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	xp_fill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	xp_bg.add_child(xp_fill)
 
 	# Tengah: jika background res://assets/menu_bg.jpg tersedia (sudah punya logo THE CUP TIP · GAME MODES),
 	# pakai spacer transparan agar logo di background menyatu tanpa bertumpuk; jika tidak, render logo prosedural.
@@ -686,8 +729,10 @@ func _build_home() -> Control:
 	var right_pills := HBoxContainer.new()
 	right_pills.add_theme_constant_override("separation", 8)
 	right_pills.alignment = BoxContainer.ALIGNMENT_END
+	right_pills.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	header.add_child(right_pills)
 	var gear_btn := GearButton.new()
+	gear_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gear_btn.pressed.connect(func(): _toggle_settings())
 	right_pills.add_child(gear_btn)
 	right_pills.add_child(_currency_pill("coin", PlayerWallet.coins()))
