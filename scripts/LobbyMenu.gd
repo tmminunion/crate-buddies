@@ -135,6 +135,14 @@ class ModePosterArt extends Control:
 			draw_arc(ctr, sz.x * 0.26, 0.0, TAU, 48, Color(accent.r, accent.g, accent.b, 0.38), 2.5, true)
 			draw_line(ctr + Vector2(-sz.x * 0.36, 0), ctr + Vector2(sz.x * 0.36, 0), Color(accent.r, accent.g, accent.b, 0.26), 2.0, true)
 			draw_line(ctr + Vector2(0, -sz.x * 0.36), ctr + Vector2(0, sz.x * 0.36), Color(accent.r, accent.g, accent.b, 0.26), 2.0, true)
+		elif theme_id == "fortress":
+			# Siluet menara benteng & 3 panji takluk berkibar
+			draw_rect(Rect2(sz.x * 0.20, sz.y * 0.36, sz.x * 0.60, sz.y * 0.16), Color(accent.r, accent.g, accent.b, 0.18))
+			for fi in range(3):
+				var fx: float = sz.x * (0.28 + float(fi) * 0.22)
+				var fw: float = sin(_t * 3.5 + float(fi)) * 4.0
+				draw_line(Vector2(fx, sz.y * 0.36), Vector2(fx, sz.y * 0.14), Color(1, 0.92, 0.65, 0.36), 2.5, true)
+				draw_line(Vector2(fx, sz.y * 0.17), Vector2(fx + 22.0, sz.y * 0.19 + fw), Color(accent.r, accent.g, accent.b, 0.45), 6.0, true)
 
 		for i in range(6):
 			var yf: float = 0.54 + float(i) * 0.078

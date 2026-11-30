@@ -18,6 +18,7 @@ const StormZoneScript = preload("res://modes/br/StormZone.gd")
 const BombControllerScript = preload("res://modes/bomb/BombController.gd")
 const FlagsControllerScript = preload("res://modes/flags/FlagsController.gd")
 const KillControllerScript = preload("res://modes/kill/KillController.gd")
+const FortressControllerScript = preload("res://modes/fortress/FortressController.gd")
 
 const NUM_TEAMS: int = 4
 const TEAM_SQUAD_SIZE: int = 4
@@ -67,6 +68,7 @@ var _storm: Node3D = null
 var _bomb_ctrl: Node3D = null             # kontroler modular Bomb Mode (modes/bomb/BombController.gd)
 var _flags_ctrl: Node3D = null            # kontroler modular Flags Battle (modes/flags/FlagsController.gd)
 var _kill_ctrl: Node3D = null             # kontroler modular Kill Mode (modes/kill/KillController.gd)
+var _fortress_ctrl: Node3D = null         # kontroler modular Kuasai Benteng (modes/fortress/FortressController.gd)
 var _br_no_respawn: bool = false          # BR: eliminasi tanpa respawn
 var _max_crates: int = MAX_CRATES
 var _crate_interval: float = 1.7
@@ -854,6 +856,8 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 		_setup_flags_mode()
 	elif match_mode == "kill":
 		_setup_kill_mode()
+	elif match_mode == "fortress":
+		_setup_fortress_mode()
 	else:
 		show_banner("ARENA %s (%s) — 4 MARKAS! GOLDEN CRATE DI BUKIT TENGAH!" % [map_key.to_upper(), difficulty.to_upper()])
 
@@ -868,6 +872,9 @@ func _free_mode_ctrls() -> void:
 	if _kill_ctrl != null and is_instance_valid(_kill_ctrl):
 		_kill_ctrl.queue_free()
 	_kill_ctrl = null
+	if _fortress_ctrl != null and is_instance_valid(_fortress_ctrl):
+		_fortress_ctrl.queue_free()
+	_fortress_ctrl = null
 
 func _setup_bomb_mode() -> void:
 	_free_mode_ctrls()
@@ -886,6 +893,12 @@ func _setup_kill_mode() -> void:
 	_kill_ctrl = KillControllerScript.new()
 	add_child(_kill_ctrl)
 	_kill_ctrl.setup(self, match_options)
+
+func _setup_fortress_mode() -> void:
+	_free_mode_ctrls()
+	_fortress_ctrl = FortressControllerScript.new()
+	add_child(_fortress_ctrl)
+	_fortress_ctrl.setup(self, match_options)
 
 func get_mode_ai_target(unit: Node3D) -> Dictionary:
 	if match_mode == "bomb" and _bomb_ctrl != null and is_instance_valid(_bomb_ctrl):
@@ -1618,7 +1631,7 @@ func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 		return
 	if team_id < 0 or team_id >= NUM_TEAMS or not bool(team_alive[team_id]):
 		return
-	if (match_mode == "bomb" and attacker_team != -99) or match_mode == "flags" or match_mode == "kill":
+	if (match_mode == "bomb" and attacker_team != -99) or match_mode == "flags" or match_mode == "kill" or match_mode == "fortress":
 		return
 	if attacker_team >= 0 and attacker_team != team_id:
 		record_aggro(team_id, attacker_team, amount * 1.6)
