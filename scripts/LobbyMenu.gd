@@ -5,6 +5,7 @@ extends VBoxContainer
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const ModeRegistry = preload("res://scripts/ModeRegistry.gd")
+const Loc = preload("res://scripts/Loc.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const NEON: Color = Color(0.18, 0.86, 1.0)
@@ -212,11 +213,38 @@ func _on_lobby_start_requested(mode_id: String, opts: Dictionary) -> void:
 	mode_options.emit(mode_id, opts)
 	start_requested.emit(String(_state["map"]), String(_state["diff"]), int(_state["pc"]), int(_state["ec"]))
 
+
+func _apply_language() -> void:
+	if _lang_btn != null:
+		_lang_btn.text = Loc.lang_label()
+	if _modes_pill != null:
+		_modes_pill.text = Loc.f("menu.modes_pill", [ModeRegistry.MODES.size()], "%d MODE")
+	if _sec_lbl != null:
+		_sec_lbl.text = Loc.t("menu.modes_header", "MODE GAME")
+	if _hint != null:
+		_hint.text = Loc.t("menu.hint", "Geser kartu atau ketuk mode untuk mulai bertempur / balapan!")
+	for entry in _mode_cards:
+		var m: Dictionary = entry["mode"]
+		var mid: String = String(m["id"])
+		var is_open: bool = bool(m["open"])
+		var bl: Label = entry.get("badge_l", null)
+		if bl != null:
+			bl.text = Loc.t("mode.%s.badge" % mid, String(m["badge"]))
+		var tl: Label = entry.get("title_l", null)
+		if tl != null:
+			tl.text = Loc.t("mode.%s.name" % mid, String(m["name"]))
+		var sl: Label = entry.get("sub_l", null)
+		if sl != null:
+			sl.text = Loc.t("mode.%s.sub" % mid, String(m["sub"]))
+		var cta: Button = entry.get("cta_btn", null)
+		if cta != null:
+			cta.text = Loc.t("menu.play", "MAIN ▶") if is_open else Loc.t("menu.soon", "SEGERA HADIR")
+
 func show_home() -> void:
 	_home.visible = true
 	for k in _lobbies.keys():
 		(_lobbies[k] as Control).visible = false
-	_hint.text = "Geser kartu atau ketuk mode untuk mulai bertempur / balapan!"
+	_apply_language()
 	_hint.add_theme_color_override("font_color", UiTheme.COL_MUTED)
 	_refresh()
 
@@ -281,16 +309,23 @@ func _build_home() -> Control:
 	var right_pills := HBoxContainer.new()
 	right_pills.add_theme_constant_override("separation", 8)
 	header.add_child(right_pills)
+	_lang_btn = UiTheme.btn(Loc.lang_label(), Color(0.14, 0.24, 0.44), 15, Vector2(92, 38))
+	_lang_btn.pressed.connect(func():
+		Loc.cycle_lang()
+		_apply_language()
+	)
+	right_pills.add_child(_lang_btn)
 	right_pills.add_child(UiTheme.pill("OFFLINE · AI", UiTheme.COL_GREEN, Color(1, 1, 1)))
-	right_pills.add_child(UiTheme.pill("%d MODE" % ModeRegistry.MODES.size(), Color(0.22, 0.30, 0.48), UiTheme.COL_GOLD))
+	_modes_pill = UiTheme.pill(Loc.f("menu.modes_pill", [ModeRegistry.MODES.size()], "%d MODE"), Color(0.22, 0.30, 0.48), UiTheme.COL_GOLD)
+	right_pills.add_child(_modes_pill)
 
 	var sec_row := HBoxContainer.new()
 	sec_row.add_theme_constant_override("separation", 14)
 	sec_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	root.add_child(sec_row)
 	sec_row.add_child(_fx_line())
-	var sec_lbl: Label = UiTheme.label("MODE GAME", 26, NEON, 6)
-	sec_row.add_child(sec_lbl)
+	_sec_lbl = UiTheme.label(Loc.t("menu.modes_header", "MODE GAME"), 26, NEON, 6)
+	sec_row.add_child(_sec_lbl)
 	sec_row.add_child(_fx_line())
 
 	var car_row := HBoxContainer.new()
@@ -480,7 +515,7 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 				_select_mode_card(idx)
 	)
 
-	return {"card": card, "mode": m, "hero_tex": hero_tex, "rival_tex": rival_tex, "cta_btn": cta_btn}
+	return {"card": card, "mode": m, "hero_tex": hero_tex, "rival_tex": rival_tex, "cta_btn": cta_btn, "badge_l": top_badge, "title_l": title_l, "sub_l": sub_l}
 
 func _select_mode_card(idx: int) -> void:
 	if _mode_cards.is_empty():

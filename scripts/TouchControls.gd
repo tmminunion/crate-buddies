@@ -2,6 +2,7 @@ extends Control
 
 const LauncherScript = preload("res://scripts/LauncherScreen.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
+const Loc = preload("res://scripts/Loc.gd")
 const LobbyScript = preload("res://scripts/LobbyMenu.gd")
 const MenuBackdropScript = preload("res://scripts/MenuBackdrop.gd")
 const QuickCommandBarScript = preload("res://scripts/QuickCommandBar.gd")
@@ -1312,7 +1313,7 @@ func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: i
 		var un_v: int = int(unit_counts[t]) if t < unit_counts.size() else 0
 		var pill: Label = _team_pills[t]
 		if hp_v <= 0.0:
-			pill.text = "%s: HANCUR" % _team_names[t]
+			pill.text = Loc.f("hud.destroyed", [_team_names[t]], "%s: HANCUR")
 		elif t == 0:
 			pill.text = "%s: %d HP · 👤%d" % [_team_names[t], int(hp_v), un_v]
 		else:
@@ -1324,7 +1325,7 @@ func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: i
 	if armor_q > 0:
 		q_txt += "  ·  ARMOR %d/3" % armor_q
 	if weapon_name == "none":
-		_weapon_label.text = "TANGAN%s  ·  XP %d" % [q_txt, xp]
+		_weapon_label.text = "%s%s  ·  XP %d" % [Loc.t("hud.unarmed", "TANGAN"), q_txt, xp]
 		_weapon_label.add_theme_color_override("font_color", Color(1, 1, 1))
 	elif weapon_name == "tank":
 		_weapon_label.text = "TANK (%d)%s  ·  XP %d" % [ammo, q_txt, xp]
@@ -1397,13 +1398,13 @@ func show_match_result(title: String, can_spectate: bool = false, subtitle: Stri
 	_spectating = false
 	if _spec_bar != null:
 		_spec_bar.visible = false
-	_end_kicker.text = "Markas kamu telah hancur" if can_spectate else "Pertandingan selesai"
+	_end_kicker.text = Loc.t("hud.base_lost", "Markas kamu telah hancur") if can_spectate else Loc.t("hud.match_done", "Pertandingan selesai")
 	if subtitle != "":
 		_end_kicker.text = subtitle
 	_end_kicker.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_end_kicker.custom_minimum_size = Vector2(500, 0)
 	if _restart_btn != null:
-		_restart_btn.text = restart_text
+		_restart_btn.text = Loc.t("hud.play_again", restart_text) if restart_text == "Main lagi" else restart_text
 	_end_title.text = title
 	var lost := title.contains("KALAH") or can_spectate
 	var accent := COL_RED if lost else COL_GOLD

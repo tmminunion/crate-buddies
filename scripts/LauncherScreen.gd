@@ -7,6 +7,7 @@ extends Control
 signal covered
 signal finished
 
+const Loc = preload("res://scripts/Loc.gd")
 const COL_GOLD := Color(1.0, 0.78, 0.14)
 const COL_MUTED := Color(0.62, 0.72, 0.86)
 const COL_TEXT := Color(0.96, 0.98, 1.0)
@@ -234,7 +235,8 @@ func _start(prefix: String, min_time: float, hold: bool) -> void:
 	_hold = hold
 	_t = 0.0
 	_progress = 0.0
-	_tip.text = "Tips: " + TIPS[randi() % TIPS.size()]
+	var ti: int = randi() % 4
+	_tip.text = "Tips: " + Loc.t("load.tip%d" % ti, TIPS[ti])
 	modulate.a = 0.0
 	visible = true
 	_update_bar()
@@ -273,7 +275,7 @@ func _update_bar() -> void:
 	_fill.size = Vector2(minf(w, _bar.size.x), _bar.size.y)
 	_pct.text = "%d%%" % int(round(_progress * 100.0))
 	var idx := clampi(int(_progress * STAGES.size()), 0, STAGES.size() - 1)
-	_status.text = STAGES[idx] if _prefix == "" else _prefix
+	_status.text = Loc.t("load.stage%d" % idx, STAGES[idx]) if _prefix == "" else _prefix
 
 
 func _close() -> void:
