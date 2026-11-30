@@ -1,5 +1,5 @@
 extends VBoxContainer
-# BossRaidLobby.gd — Sub-lobi terisolasi untuk mode BOSS RAID (Co-op 4v1 Mega Titan).
+# BossRaidLobby.gd — Sub-lobi premium untuk mode BOSS RAID 4v1 (Co-op Mega Titan 3 Fase).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
@@ -10,15 +10,16 @@ signal state_changed(state: Dictionary)
 signal start_mode_requested(mode_id: String, options: Dictionary)
 
 var _slots: Array = [
-	{"name": "KAMU", "status": "Pemain · Komandan Raid", "is_ai": false},
+	{"name": "KAMU", "status": "Komandan · Heavy", "is_ai": false},
 	{"name": "REKAN 1", "status": "AI · Heavy Gunner", "is_ai": true},
-	{"name": "REKAN 2", "status": "AI · Bazooka Support", "is_ai": true},
-	{"name": "REKAN 3", "status": "AI · Medic & Flanker", "is_ai": true},
+	{"name": "REKAN 2", "status": "AI · Flanker Orbit", "is_ai": true},
+	{"name": "REKAN 3", "status": "AI · Support Fire", "is_ai": true},
 ]
 
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
 var _slot_avatars: Array = []
 var _team_title: Label = null
+var _swatches: Dictionary = {}
 var _map_cards: Dictionary = {}
 var _diff_btns: Dictionary = {}
 
@@ -36,10 +37,10 @@ func _build_ui() -> void:
 	var back := UiTheme.btn("◀ Kembali", Color(0.28, 0.34, 0.48), 17, Vector2(142, 48))
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
-	var title := UiTheme.label("BOSS RAID · TITAN HUNT 4v1", 26, Color(1.0, 0.36, 0.18), 9)
+	var title := UiTheme.label("BOSS RAID · MEGA TITAN 4v1", 26, Color(1.0, 0.40, 0.20), 9)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	head.add_child(UiTheme.pill("CO-OP 4v1", Color(0.76, 0.18, 0.14), Color(1, 1, 1)))
+	head.add_child(UiTheme.pill("CO-OP 4v1", Color(0.80, 0.18, 0.14), Color(1, 1, 1)))
 	head.add_child(UiTheme.pill("3 FASE BOSS", Color(0.56, 0.16, 0.78), Color(1, 1, 1)))
 
 	var body := HBoxContainer.new()
@@ -60,119 +61,155 @@ func _build_ui() -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.size_flags_stretch_ratio = 1.18
-	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 24, Color(0.86, 0.24, 0.92), 4, 8, 16))
+	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 24, UiTheme.COL_OUTLINE, 4, 8, 16))
 	body.add_child(right)
 	right.add_child(_build_config_col())
 
+func _build_config_col() -> Control:
+	var rcol := VBoxContainer.new()
+	rcol.add_theme_constant_override("separation", 10)
+	rcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rcol.add_child(UiTheme.label("PILIH ARENA BOSS", 18, UiTheme.COL_GOLD, 6))
+
+	var mgrid := GridContainer.new()
+	mgrid.columns = 2
+	mgrid.add_theme_constant_override("h_separation", 10)
+	mgrid.add_theme_constant_override("v_separation", 10)
+	mgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mgrid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rcol.add_child(mgrid)
+	for key in MapLoader.list_ids():
+		var card := UiTheme.make_map_card(key, func(k: String):
+			_state["map"] = k
+			sync_state(_state)
+			state_changed.emit(_state.duplicate())
+		, 84.0, true)
+		_map_cards[key] = card
+		mgrid.add_child(card)
+
+	var diff_bar := HBoxContainer.new()
+	diff_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	diff_bar.add_theme_constant_override("separation", 10)
+	rcol.add_child(diff_bar)
+	diff_bar.add_child(UiTheme.label("TIER BOSS:", 14, Color(1.0, 0.50, 0.24), 5))
+	var seg := PanelContainer.new()
+	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.07, 0.11, 0.20), 20, UiTheme.COL_OUTLINE, 3, 4, 4))
+	diff_bar.add_child(seg)
+	var drow := HBoxContainer.new()
+	drow.add_theme_constant_override("separation", 6)
+	seg.add_child(drow)
+	for pair in [["easy", "Tier I (2400)"], ["normal", "Tier II (3600)"], ["hard", "Tier III (5000)"]]:
+		var dk: String = String(pair[0])
+		var b := Button.new()
+		b.text = String(pair[1])
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(84, 40)
+		b.add_theme_font_size_override("font_size", 14)
+		b.pressed.connect(func():
+			_state["diff"] = dk
+			sync_state(_state)
+			state_changed.emit(_state.duplicate())
+		)
+		drow.add_child(b)
+		_diff_btns[dk] = b
+
+	var start := UiTheme.btn("MULAI BOSS RAID 4v1 ▶", Color(0.86, 0.20, 0.14), 28, Vector2(0, 88))
+	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start.pressed.connect(func():
+		start_mode_requested.emit("bossraid", {"diff": String(_state.get("diff", "normal"))})
+	)
+	rcol.add_child(start)
+	return rcol
+
 func _build_squad_col() -> Control:
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	_team_title = UiTheme.label("SKUAD RAID KAMU", 20, Color(0.45, 0.85, 1.0), 6)
-	vb.add_child(_team_title)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+	var top_bar := HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 10)
+	col.add_child(top_bar)
+	_team_title = UiTheme.label("SKUAD RAID · AMUNISI TAK TERBATAS", 18, UiTheme.COL_TEXT, 6)
+	_team_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_bar.add_child(_team_title)
+	top_bar.add_child(UiTheme.pill("RATING ★★★", Color(0.82, 0.56, 0.08), Color(1, 1, 1)))
 
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_child(grid)
-	for slot in _slots:
-		var card := PanelContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.11, 0.14, 0.24, 0.95), 14, Color(0.32, 0.42, 0.62), 2, 4, 10))
-		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 10)
-		card.add_child(hb)
-		var av := Panel.new()
-		av.custom_minimum_size = Vector2(40, 40)
-		hb.add_child(av)
-		_slot_avatars.append(av)
-		var tv := VBoxContainer.new()
-		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hb.add_child(tv)
-		tv.add_child(UiTheme.label(String(slot["name"]), 15, Color(1, 1, 1), 5))
-		tv.add_child(UiTheme.label(String(slot["status"]), 12, Color(0.76, 0.84, 0.96), 3))
-		grid.add_child(card)
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(grid)
+	_slot_avatars.clear()
+	for s in _slots:
+		grid.add_child(_make_slot_card(s))
 
-	var rules := PanelContainer.new()
-	rules.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rules.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.18, 0.07, 0.08, 0.94), 14, Color(1.0, 0.36, 0.18), 2, 4, 12))
-	var rv := VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 4)
-	rules.add_child(rv)
-	rv.add_child(UiTheme.label("3 FASE SERANGAN MEGA TITAN", 15, Color(1.0, 0.56, 0.30), 5))
-	rv.add_child(UiTheme.label("• Fase 1 (100%–66%): Gelombang Gempa Kejut di sekitar Boss.", 13, Color(0.94, 0.94, 0.96), 3))
-	rv.add_child(UiTheme.label("• Fase 2 (66%–33%): Sinar Laser Sapu berputar 360°!", 13, Color(0.94, 0.94, 0.96), 3))
-	rv.add_child(UiTheme.label("• Fase 3 (<33%): Hujan Roket Meteor — hindari lingkaran merah!", 13, Color(0.94, 0.94, 0.96), 3))
-	rv.add_child(UiTheme.label("• Kalahkan <75 dtk untuk meraih rating ★★★ SEMPURNA!", 13, UiTheme.COL_GOLD, 3))
-	vb.add_child(rules)
-	return vb
-
-func _build_config_col() -> Control:
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	vb.add_child(UiTheme.label("PILIH ARENA BOSS", 18, UiTheme.COL_GOLD, 6))
-
-	var mgrid := GridContainer.new()
-	mgrid.columns = 2
-	mgrid.add_theme_constant_override("h_separation", 10)
-	mgrid.add_theme_constant_override("v_separation", 8)
-	mgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_child(mgrid)
-	for key in MapLoader.list_ids():
-		var card := UiTheme.make_map_card(key, func(k: String):
-			_state["map"] = k
-			sync_state(_state)
-			state_changed.emit(_state.duplicate())
-		, 56.0, false)
-		_map_cards[key] = card
-		mgrid.add_child(card)
-
-	vb.add_child(UiTheme.label("TIER KEKUATAN BOSS", 16, Color(1.0, 0.56, 0.34), 5))
-	var drow := HBoxContainer.new()
-	drow.add_theme_constant_override("separation", 8)
-	vb.add_child(drow)
-	for pair in [["easy", "TIER I\n2400 HP"], ["normal", "TIER II\n3600 HP"], ["hard", "TIER III\n5000 HP"]]:
-		var dk: String = pair[0]
-		var b := UiTheme.btn(String(pair[1]), Color(0.24, 0.16, 0.24), 14, Vector2(0, 52))
+	var color_box := PanelContainer.new()
+	color_box.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.08, 0.13, 0.24, 0.92), 20, UiTheme.COL_OUTLINE, 3, 5, 10))
+	col.add_child(color_box)
+	var cv := VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 6)
+	color_box.add_child(cv)
+	cv.add_child(UiTheme.label("PILIH WARNA SKUAD RAID", 15, UiTheme.COL_GOLD, 5))
+	var sw := HBoxContainer.new()
+	sw.add_theme_constant_override("separation", 8)
+	cv.add_child(sw)
+	for i in range(TeamColors.NAMES.size()):
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 44)
+		b.add_theme_font_size_override("font_size", 14)
+		var idx_cap: int = i
 		b.pressed.connect(func():
-			_state["diff"] = dk
+			_state["pc"] = idx_cap
+			_state["ec"] = TeamColors.enemy_for(idx_cap)
 			sync_state(_state)
 			state_changed.emit(_state.duplicate())
 		)
-		_diff_btns[dk] = b
-		drow.add_child(b)
+		sw.add_child(b)
+		_swatches[i] = b
 
-	var sp := Control.new()
-	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(sp)
+	col.add_child(UiTheme.label("Hadapi 3 Fase Mega Titan: Gempa Kejut → Laser Sapu 360° → Hujan Meteor! Kalahkan <75 dtk untuk ★★★!", 12, UiTheme.COL_MUTED))
+	return col
 
-	var play := UiTheme.btn("👹 MULAI BOSS RAID 4v1", Color(0.84, 0.20, 0.14), 21, Vector2(0, 62))
-	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	play.pressed.connect(func():
-		start_mode_requested.emit("bossraid", {"diff": String(_state.get("diff", "normal"))})
-	)
-	vb.add_child(play)
-	return vb
+func _make_slot_card(s: Dictionary) -> PanelContainer:
+	var is_me: bool = not bool(s["is_ai"])
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_CARD, 18, UiTheme.COL_GOLD if is_me else UiTheme.COL_OUTLINE, 4 if is_me else 3, 7, 8))
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 4)
+	card.add_child(v)
+	var av := UiTheme.BuddyPortrait.new(108, 140, is_me, false)
+	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(av)
+	_slot_avatars.append(av)
+	v.add_child(UiTheme.label(String(s["name"]), 16, UiTheme.COL_GOLD if is_me else UiTheme.COL_TEXT, 5))
+	var st := UiTheme.label(String(s["status"]), 12, UiTheme.COL_MUTED)
+	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(st)
+	return card
 
 func sync_state(st: Dictionary) -> void:
 	_state = st.duplicate()
 	var pc: int = int(_state.get("pc", 0))
-	var col: Color = TeamColors.palette(pc)["main"]
+	var pp: Dictionary = TeamColors.palette(pc)
 	for av in _slot_avatars:
-		av.add_theme_stylebox_override("panel", UiTheme.comic_box(col, 10, Color(1, 1, 1, 0.85), 2, 2, 0))
+		av.set_color(pp["main"])
+	for i in _swatches.keys():
+		var pal: Dictionary = TeamColors.palette(int(i))
+		UiTheme.style_swatch(_swatches[i], pal["main"], int(i) == pc, String(TeamColors.NAMES[int(i)]).to_upper())
 	var cur_map: String = String(_state.get("map", MapLoader.DEFAULT_ID))
-	for mid in _map_cards.keys():
-		var mc: PanelContainer = _map_cards[mid]
-		var sel_m: bool = (String(mid) == cur_map)
-		mc.add_theme_stylebox_override("panel", UiTheme.comic_box(
-			UiTheme.COL_CARD_ON if sel_m else UiTheme.COL_CARD,
-			14, Color(1.0, 0.42, 0.20) if sel_m else UiTheme.COL_OUTLINE, 4 if sel_m else 2, 6 if sel_m else 4, 5))
-	var cur_diff: String = String(_state.get("diff", "normal"))
-	for dk in _diff_btns.keys():
-		var db: Button = _diff_btns[dk]
-		var sel_d: bool = (String(dk) == cur_diff)
-		db.add_theme_stylebox_override("normal", UiTheme.comic_box(
-			Color(0.78, 0.18, 0.16) if sel_d else Color(0.16, 0.20, 0.30),
-			12, UiTheme.COL_GOLD if sel_d else Color(0.30, 0.38, 0.52), 3 if sel_d else 2, 4, 6))
+	for k in _map_cards.keys():
+		var on: bool = (String(k) == cur_map)
+		(_map_cards[k] as PanelContainer).add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_CARD_ON if on else UiTheme.COL_CARD, 16, Color(1.0, 0.40, 0.20) if on else UiTheme.COL_OUTLINE, 5 if on else 3, 8 if on else 5, 5))
+	for k in _diff_btns.keys():
+		UiTheme.style_segment(_diff_btns[k], String(k) == String(_state.get("diff", "normal")), Color(0.92, 0.28, 0.18))

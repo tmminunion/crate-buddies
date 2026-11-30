@@ -1,13 +1,38 @@
 extends RefCounted
-# PayloadAiHelper.gd — Logika AI murni untuk mode PAYLOAD ESCORT.
-# Unit AI selalu merapat ke Kereta Emas untuk menariknya ke markas sendiri atau memblokir lawan.
+# PayloadAiHelper.gd — Logika AI tersebar untuk mode PAYLOAD ESCORT (anti-keroyokan):
+#   - Jika tangan kosong / peluru habis -> rakit senjata dulu.
+#   - Slot 0 (CRAFTER): selalu kumpulkan peti & rakit senjata berat.
+#   - Slot 1, 2, 3 (bersenjata): kawal & tarik Kereta Emas dari posisi tersebar di sekitar ring kereta!
 
 static func decide_target(ctrl: Node, unit: Node3D) -> Dictionary:
 	if ctrl == null or unit == null or not is_instance_valid(unit) or unit.is_dead:
 		return {"active": false}
+
+	var is_armed: bool = (String(unit.weapon) != "none" and int(unit.ammo) > 0)
+	if not is_armed:
+		return {"active": false}
+
+	var my_team: int = int(unit.team)
+	var slot: int = _squad_slot(unit, my_team)
+	if slot == 0:
+		return {"active": false}
+
 	var cp: Vector3 = ctrl.cart_pos
-	var d: float = unit.global_position.distance_to(cp)
-	if d > ctrl.ESCORT_RADIUS * 0.68:
-		var ang: float = float(unit.get_instance_id() % 8) * (TAU / 8.0)
-		return {"active": true, "pos": cp + Vector3(cos(ang) * 4.0, 0.0, sin(ang) * 4.0), "stop_r": 2.4}
+	var d: float = Vector2(unit.global_position.x - cp.x, unit.global_position.z - cp.z).length()
+	if d > ctrl.ESCORT_RADIUS * 0.80:
+		var ang: float = float(my_team) * (TAU / 4.0) + float(slot - 2) * 0.5
+		var esc_p: Vector3 = cp + Vector3(cos(ang) * 7.2, 0.0, sin(ang) * 7.2)
+		return {"active": true, "pos": esc_p, "stop_r": 2.8}
 	return {"active": false}
+
+static func _squad_slot(unit: Node3D, my_team: int) -> int:
+	var tree: SceneTree = unit.get_tree()
+	if tree == null:
+		return 0
+	var ids: Array = []
+	for u in tree.get_nodes_in_group("units"):
+		if is_instance_valid(u) and not u.is_dead and int(u.team) == my_team:
+			ids.append(u.get_instance_id())
+	ids.sort()
+	var idx: int = ids.find(unit.get_instance_id())
+	return (idx % 4) if idx >= 0 else 0

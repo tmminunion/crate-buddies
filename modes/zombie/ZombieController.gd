@@ -125,6 +125,10 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(u) or u.is_dead:
 			continue
 		if int(u.team) == 0:
+			if String(u.weapon) == "none" and u.has_method("equip_weapon"):
+				u.equip_weapon("pistol")
+			elif int(u.ammo) <= 1:
+				u.ammo = 18
 			survivors.append(u)
 		elif int(u.team) == 1:
 			zombies.append(u)

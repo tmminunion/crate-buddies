@@ -1,6 +1,6 @@
 extends RefCounted
-# BossRaidAiHelper.gd — Logika AI murni untuk mode BOSS RAID 4v1.
-# - Skuad AI (team 0): mengelilingi Mega Titan pada jarak tembak aman (~15m).
+# BossRaidAiHelper.gd — Logika AI tersebar untuk mode BOSS RAID 4v1.
+# - Skuad AI (team 0): mengepung Mega Titan pada 3 sudut terpisah (120° antar anggota, jarak ~15m) agar tidak menumpuk.
 # - Mega Titan Boss (team 1): mengejar anggota skuad terdekat.
 
 static func decide_target(ctrl: Node, unit: Node3D) -> Dictionary:
@@ -24,12 +24,10 @@ static func decide_target(ctrl: Node, unit: Node3D) -> Dictionary:
 			return {"active": true, "pos": best_p.global_position, "stop_r": 7.5}
 		return {"active": false}
 
-	# Skuad AI (team 0): jaga jarak tembak optimal ~14m mengelilingi Boss
-	var to_u: Vector3 = unit.global_position - boss.global_position
-	to_u.y = 0.0
-	var dist: float = to_u.length()
-	if dist > 20.0 or dist < 9.5:
-		var dir: Vector3 = to_u.normalized() if dist > 0.1 else Vector3(1, 0, 0)
-		var orbit_p: Vector3 = boss.global_position + dir * 15.0
-		return {"active": true, "pos": orbit_p, "stop_r": 2.5}
+	# Skuad AI (team 0): kepung Boss di 3 sudut terpisah (jarak tembak optimal 15m)
+	var slot: int = int(unit.get_instance_id() % 3)
+	var ang: float = float(slot) * (TAU / 3.0) + 0.5
+	var orbit_p: Vector3 = boss.global_position + Vector3(cos(ang) * 15.5, 0.0, sin(ang) * 15.5)
+	if unit.global_position.distance_to(orbit_p) > 4.5:
+		return {"active": true, "pos": orbit_p, "stop_r": 2.8}
 	return {"active": false}

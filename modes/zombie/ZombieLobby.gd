@@ -1,5 +1,5 @@
 extends VBoxContainer
-# ZombieLobby.gd — Sub-lobi terisolasi untuk mode ZOMBIE INFECTION (15 Survivor vs 1 Alpha Zombie).
+# ZombieLobby.gd — Sub-lobi premium untuk mode ZOMBIE INFECTION (15 Survivor vs 1 Alpha Zombie).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
@@ -9,8 +9,16 @@ signal back_requested
 signal state_changed(state: Dictionary)
 signal start_mode_requested(mode_id: String, options: Dictionary)
 
+var _slots: Array = [
+	{"name": "KAMU", "status": "Survivor Utama", "is_ai": false, "zombie": false},
+	{"name": "14 REKAN", "status": "Skuad Survivor AI", "is_ai": true, "zombie": false},
+	{"name": "ALPHA ZOMBIE", "status": "Cepat · HP Tebal", "is_ai": true, "zombie": true},
+	{"name": "INFEKSI", "status": "Korban Jadi Zombie", "is_ai": true, "zombie": true},
+]
+
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
 var _duration_sec: int = 120
+var _slot_avatars: Array = []
 var _map_cards: Dictionary = {}
 var _diff_btns: Dictionary = {}
 var _dur_btns: Dictionary = {}
@@ -29,11 +37,11 @@ func _build_ui() -> void:
 	var back := UiTheme.btn("◀ Kembali", Color(0.28, 0.34, 0.48), 17, Vector2(142, 48))
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
-	var title := UiTheme.label("ZOMBIE INFECTION · WABAH CUP", 26, Color(0.36, 1.0, 0.42), 9)
+	var title := UiTheme.label("ZOMBIE INFECTION · WABAH CUP", 26, Color(0.36, 1.0, 0.44), 9)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
-	head.add_child(UiTheme.pill("15 vs 1 ALPHA", Color(0.14, 0.62, 0.24), Color(1, 1, 1)))
-	head.add_child(UiTheme.pill("BERTAHAN HIDUP", Color(0.76, 0.20, 0.26), Color(1, 1, 1)))
+	head.add_child(UiTheme.pill("15 vs 1 ALPHA", Color(0.14, 0.64, 0.24), Color(1, 1, 1)))
+	head.add_child(UiTheme.pill("BERTAHAN HIDUP", Color(0.78, 0.20, 0.26), Color(1, 1, 1)))
 
 	var body := HBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -44,112 +52,170 @@ func _build_ui() -> void:
 	var left := PanelContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.size_flags_stretch_ratio = 1.04
-	left.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.06, 0.14, 0.08, 0.96), 24, Color(0.30, 0.96, 0.38), 4, 8, 16))
+	left.size_flags_stretch_ratio = 1.06
+	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 24, Color(0.32, 0.96, 0.40), 4, 8, 16))
 	body.add_child(left)
-	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 10)
-	left.add_child(lv)
-	lv.add_child(UiTheme.label("ATURAN WABAH ZOMBIE", 20, Color(0.45, 1.0, 0.50), 6))
-	lv.add_child(UiTheme.label("• 15 Survivor bersenjata melawan 1 Alpha Zombie cepat.", 15, Color(0.92, 0.98, 0.92), 4))
-	lv.add_child(UiTheme.label("• Setiap Survivor yang tumbang langsung berubah jadi ZOMBIE!", 15, Color(0.92, 0.98, 0.92), 4))
-	lv.add_child(UiTheme.label("• Zombie yang ditembak mati akan bangkit lagi di pinggir arena.", 15, Color(0.92, 0.98, 0.92), 4))
-	lv.add_child(UiTheme.label("• Bertahan hidup sampai timer habis = SURVIVOR MENANG!", 15, UiTheme.COL_GOLD, 4))
-	lv.add_child(UiTheme.label("• Jika semua Survivor terinfeksi = WABAH ZOMBIE MENANG!", 15, Color(1.0, 0.42, 0.42), 4))
+	left.add_child(_build_squad_col())
 
 	var right := PanelContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.size_flags_stretch_ratio = 1.18
-	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 24, Color(0.30, 0.96, 0.38), 4, 8, 16))
+	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 24, UiTheme.COL_OUTLINE, 4, 8, 16))
 	body.add_child(right)
 	right.add_child(_build_config_col())
 
 func _build_config_col() -> Control:
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	vb.add_child(UiTheme.label("PILIH ARENA KARANTINA", 18, Color(0.45, 1.0, 0.50), 6))
+	var rcol := VBoxContainer.new()
+	rcol.add_theme_constant_override("separation", 10)
+	rcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rcol.add_child(UiTheme.label("PILIH ARENA KARANTINA", 18, Color(0.45, 1.0, 0.50), 6))
 
 	var mgrid := GridContainer.new()
 	mgrid.columns = 2
 	mgrid.add_theme_constant_override("h_separation", 10)
-	mgrid.add_theme_constant_override("v_separation", 8)
+	mgrid.add_theme_constant_override("v_separation", 10)
 	mgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_child(mgrid)
+	mgrid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rcol.add_child(mgrid)
 	for key in MapLoader.list_ids():
 		var card := UiTheme.make_map_card(key, func(k: String):
 			_state["map"] = k
 			sync_state(_state)
 			state_changed.emit(_state.duplicate())
-		, 56.0, false)
+		, 84.0, true)
 		_map_cards[key] = card
 		mgrid.add_child(card)
 
-	vb.add_child(UiTheme.label("DURASI BERTAHAN", 16, UiTheme.COL_GOLD, 5))
-	var drow_t := HBoxContainer.new()
-	drow_t.add_theme_constant_override("separation", 8)
-	vb.add_child(drow_t)
-	for pair in [[120, "2 MENIT"], [150, "2.5 MENIT"]]:
-		var sec: int = int(pair[0])
-		var b := UiTheme.btn(String(pair[1]), Color(0.20, 0.28, 0.24), 15, Vector2(0, 42))
+	var tbar := HBoxContainer.new()
+	tbar.alignment = BoxContainer.ALIGNMENT_CENTER
+	tbar.add_theme_constant_override("separation", 10)
+	rcol.add_child(tbar)
+	tbar.add_child(UiTheme.label("DURASI:", 15, UiTheme.COL_GOLD, 5))
+	var tseg := PanelContainer.new()
+	tseg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tseg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.07, 0.11, 0.20), 20, UiTheme.COL_OUTLINE, 3, 4, 4))
+	tbar.add_child(tseg)
+	var trow := HBoxContainer.new()
+	trow.add_theme_constant_override("separation", 6)
+	tseg.add_child(trow)
+	for pair in [[120, "2 Menit"], [150, "2.5 Menit"]]:
+		var b := Button.new()
+		b.text = String(pair[1])
+		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(96, 40)
+		b.add_theme_font_size_override("font_size", 15)
+		var s_cap: int = int(pair[0])
 		b.pressed.connect(func():
-			_duration_sec = sec
+			_duration_sec = s_cap
 			_refresh_dur_btns()
 		)
-		_dur_btns[sec] = b
-		drow_t.add_child(b)
+		trow.add_child(b)
+		_dur_btns[s_cap] = b
 
-	vb.add_child(UiTheme.label("KEGANASAN ZOMBIE", 16, Color(0.75, 0.88, 1.0), 5))
+	var diff_bar := HBoxContainer.new()
+	diff_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	diff_bar.add_theme_constant_override("separation", 10)
+	rcol.add_child(diff_bar)
+	diff_bar.add_child(UiTheme.label("LEVEL AI:", 15, UiTheme.COL_GOLD, 5))
+	var seg := PanelContainer.new()
+	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.07, 0.11, 0.20), 20, UiTheme.COL_OUTLINE, 3, 4, 4))
+	diff_bar.add_child(seg)
 	var drow := HBoxContainer.new()
-	drow.add_theme_constant_override("separation", 8)
-	vb.add_child(drow)
-	for pair in [["easy", "SANTAI"], ["normal", "STANDAR"], ["hard", "GANAS"]]:
-		var dk: String = pair[0]
-		var b := UiTheme.btn(String(pair[1]), Color(0.22, 0.28, 0.40), 15, Vector2(0, 42))
+	drow.add_theme_constant_override("separation", 6)
+	seg.add_child(drow)
+	for key in UiTheme.DIFF_KEYS:
+		var b := Button.new()
+		b.text = String(UiTheme.DIFFS[key]["name"])
+		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(84, 40)
+		b.add_theme_font_size_override("font_size", 15)
+		var k_cap: String = key
 		b.pressed.connect(func():
-			_state["diff"] = dk
+			_state["diff"] = k_cap
 			sync_state(_state)
 			state_changed.emit(_state.duplicate())
 		)
-		_diff_btns[dk] = b
 		drow.add_child(b)
+		_diff_btns[key] = b
 
-	var sp := Control.new()
-	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	vb.add_child(sp)
-
-	var play := UiTheme.btn("🧟 MULAI ZOMBIE INFECTION", Color(0.14, 0.68, 0.26), 21, Vector2(0, 62))
-	play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	play.pressed.connect(func():
+	var start := UiTheme.btn("MULAI ZOMBIE INFECTION ▶", Color(0.14, 0.70, 0.28), 28, Vector2(0, 88))
+	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	start.pressed.connect(func():
 		start_mode_requested.emit("zombie", {"duration_sec": _duration_sec})
 	)
-	vb.add_child(play)
-	return vb
-
-func sync_state(st: Dictionary) -> void:
-	_state = st.duplicate()
-	var cur_map: String = String(_state.get("map", MapLoader.DEFAULT_ID))
-	for mid in _map_cards.keys():
-		var mc: PanelContainer = _map_cards[mid]
-		var sel_m: bool = (String(mid) == cur_map)
-		mc.add_theme_stylebox_override("panel", UiTheme.comic_box(
-			UiTheme.COL_CARD_ON if sel_m else UiTheme.COL_CARD,
-			14, Color(0.36, 1.0, 0.44) if sel_m else UiTheme.COL_OUTLINE, 4 if sel_m else 2, 6 if sel_m else 4, 5))
-	var cur_diff: String = String(_state.get("diff", "normal"))
-	for dk in _diff_btns.keys():
-		var db: Button = _diff_btns[dk]
-		var sel_d: bool = (String(dk) == cur_diff)
-		db.add_theme_stylebox_override("normal", UiTheme.comic_box(
-			Color(0.18, 0.52, 0.86) if sel_d else Color(0.16, 0.20, 0.30),
-			12, UiTheme.COL_GOLD if sel_d else Color(0.30, 0.38, 0.52), 3 if sel_d else 2, 4, 6))
-	_refresh_dur_btns()
+	rcol.add_child(start)
+	return rcol
 
 func _refresh_dur_btns() -> void:
 	for sec in _dur_btns.keys():
-		var tb: Button = _dur_btns[sec]
-		var sel: bool = (int(sec) == _duration_sec)
-		tb.add_theme_stylebox_override("normal", UiTheme.comic_box(
-			Color(0.14, 0.62, 0.26) if sel else Color(0.16, 0.20, 0.30),
-			12, UiTheme.COL_GOLD if sel else Color(0.30, 0.38, 0.52), 3 if sel else 2, 4, 6))
+		UiTheme.style_segment(_dur_btns[sec], int(sec) == _duration_sec, Color(0.28, 0.94, 0.40))
+
+func _build_squad_col() -> Control:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+	var top_bar := HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 10)
+	col.add_child(top_bar)
+	var ttl := UiTheme.label("SURVIVOR vs WABAH ZOMBIE", 19, UiTheme.COL_TEXT, 6)
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_bar.add_child(ttl)
+	top_bar.add_child(UiTheme.pill("AMUNISI AUTO-ISI", Color(0.14, 0.56, 0.86), Color(1, 1, 1)))
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	col.add_child(grid)
+	_slot_avatars.clear()
+	for s in _slots:
+		grid.add_child(_make_slot_card(s))
+
+	col.add_child(UiTheme.label("15 Survivor bersenjata melawan 1 Alpha Zombie cepat! Setiap Survivor yang tumbang langsung berubah jadi Zombie.", 13, UiTheme.COL_MUTED))
+	return col
+
+func _make_slot_card(s: Dictionary) -> PanelContainer:
+	var is_me: bool = not bool(s["is_ai"])
+	var is_z: bool = bool(s["zombie"])
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var bcol: Color = Color(0.32, 0.98, 0.40) if is_z else (UiTheme.COL_GOLD if is_me else UiTheme.COL_OUTLINE)
+	card.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.08, 0.18, 0.10) if is_z else UiTheme.COL_CARD, 18, bcol, 4 if (is_me or is_z) else 3, 7, 8))
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 4)
+	card.add_child(v)
+	var av := UiTheme.BuddyPortrait.new(108, 140, is_me, is_z)
+	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(av)
+	_slot_avatars.append({"av": av, "zombie": is_z})
+	v.add_child(UiTheme.label(String(s["name"]), 16, Color(0.45, 1.0, 0.50) if is_z else (UiTheme.COL_GOLD if is_me else UiTheme.COL_TEXT), 5))
+	var st := UiTheme.label(String(s["status"]), 12, UiTheme.COL_MUTED)
+	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(st)
+	return card
+
+func sync_state(st: Dictionary) -> void:
+	_state = st.duplicate()
+	var pc: int = int(_state.get("pc", 0))
+	var pp: Dictionary = TeamColors.palette(pc)
+	for entry in _slot_avatars:
+		var av = entry["av"]
+		av.set_color(Color(0.22, 0.92, 0.30) if bool(entry["zombie"]) else pp["main"])
+	var cur_map: String = String(_state.get("map", MapLoader.DEFAULT_ID))
+	for k in _map_cards.keys():
+		var on: bool = (String(k) == cur_map)
+		(_map_cards[k] as PanelContainer).add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_CARD_ON if on else UiTheme.COL_CARD, 16, Color(0.36, 1.0, 0.44) if on else UiTheme.COL_OUTLINE, 5 if on else 3, 8 if on else 5, 5))
+	for k in _diff_btns.keys():
+		UiTheme.style_segment(_diff_btns[k], String(k) == String(_state.get("diff", "normal")), UiTheme.DIFFS[k]["col"])
+	_refresh_dur_btns()

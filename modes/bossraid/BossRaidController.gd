@@ -181,8 +181,14 @@ func _process(delta: float) -> void:
 		if main_node.has_method("add_camera_shake"):
 			main_node.add_camera_shake(0.55)
 
-	# Pastikan amunisi Boss tidak habis
+	# Pastikan amunisi Boss & skuad Raid tidak habis selama pertarungan panjang
 	boss_unit.ammo = 8
+	for u in get_tree().get_nodes_in_group("units"):
+		if is_instance_valid(u) and not u.is_dead and int(u.team) == 0:
+			if String(u.weapon) == "none" and u.has_method("equip_weapon"):
+				u.equip_weapon("heavy")
+			elif int(u.ammo) <= 2:
+				u.ammo = 14
 
 	# Serangan Fase 1+: Shockwave Quake
 	_update_quake(delta)
