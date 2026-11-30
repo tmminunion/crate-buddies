@@ -563,6 +563,8 @@ func _toggle_settings() -> void:
 
 func show_home() -> void:
 	_home.visible = true
+	if get_tree() != null:
+		get_tree().call_group("menu_backdrop", "set_sub_dim", false)
 	if _settings_layer != null:
 		_settings_layer.visible = false
 	for k in _lobbies.keys():
@@ -572,6 +574,8 @@ func show_home() -> void:
 
 func show_lobby() -> void:
 	_home.visible = false
+	if get_tree() != null:
+		get_tree().call_group("menu_backdrop", "set_sub_dim", true)
 	var opened: bool = false
 	for k in _lobbies.keys():
 		var vis: bool = (String(k) == _mode_id)
@@ -641,34 +645,42 @@ func _build_home() -> Control:
 	_home_color_label = UiTheme.pill("BIRU", Color(0.09, 0.24, 0.58), Color(1, 1, 1))
 	ph.add_child(_home_color_label)
 
-	# Tengah: Logo THE CUP TIP bersayap emas + pita GAME MODES di bawahnya
-	var logo_stack := VBoxContainer.new()
-	logo_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	logo_stack.alignment = BoxContainer.ALIGNMENT_CENTER
-	logo_stack.add_theme_constant_override("separation", 0)
-	header.add_child(logo_stack)
+	# Tengah: jika background res://assets/menu_bg.jpg tersedia (sudah punya logo THE CUP TIP · GAME MODES),
+	# pakai spacer transparan agar logo di background menyatu tanpa bertumpuk; jika tidak, render logo prosedural.
+	if ResourceLoader.exists("res://assets/menu_bg.jpg"):
+		var logo_spacer := Control.new()
+		logo_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		logo_spacer.custom_minimum_size = Vector2(260, 104)
+		logo_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		header.add_child(logo_spacer)
+	else:
+		var logo_stack := VBoxContainer.new()
+		logo_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		logo_stack.alignment = BoxContainer.ALIGNMENT_CENTER
+		logo_stack.add_theme_constant_override("separation", 0)
+		header.add_child(logo_stack)
 
-	var logo_box := Control.new()
-	logo_box.custom_minimum_size = Vector2(360, 62)
-	logo_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	logo_stack.add_child(logo_box)
-	var wing_art := WingedLogoArt.new()
-	wing_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	logo_box.add_child(wing_art)
-	var title := UiTheme.label("THE CUP TIP", 36, Color(1.0, 0.90, 0.24), 10)
-	title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.78))
-	title.add_theme_constant_override("shadow_offset_y", 4)
-	logo_box.add_child(title)
+		var logo_box := Control.new()
+		logo_box.custom_minimum_size = Vector2(360, 62)
+		logo_box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		logo_stack.add_child(logo_box)
+		var wing_art := WingedLogoArt.new()
+		wing_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		logo_box.add_child(wing_art)
+		var title := UiTheme.label("THE CUP TIP", 36, Color(1.0, 0.90, 0.24), 10)
+		title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.78))
+		title.add_theme_constant_override("shadow_offset_y", 4)
+		logo_box.add_child(title)
 
-	var ribbon := HexBanner.new()
-	ribbon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	logo_stack.add_child(ribbon)
-	_sec_lbl = UiTheme.label(Loc.t("menu.modes_header", "GAME MODES"), 19, Color(0.95, 0.99, 1.0), 5)
-	_sec_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_sec_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	ribbon.add_child(_sec_lbl)
+		var ribbon := HexBanner.new()
+		ribbon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		logo_stack.add_child(ribbon)
+		_sec_lbl = UiTheme.label(Loc.t("menu.modes_header", "GAME MODES"), 19, Color(0.95, 0.99, 1.0), 5)
+		_sec_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_sec_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		ribbon.add_child(_sec_lbl)
 
 	# Kanan: pengaturan (heksagon) + koin + permata. Bahasa & status mode ada di panel pengaturan.
 	var right_pills := HBoxContainer.new()
