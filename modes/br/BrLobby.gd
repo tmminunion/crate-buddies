@@ -13,17 +13,19 @@ const BR_RULES: Array = [
 	{"id": "zone", "label": "Zona menyempit", "opts": [["slow", "Lambat"], ["normal", "Normal"], ["fast", "Cepat"]]},
 	{"id": "loot", "label": "Jumlah peti", "opts": [["low", "Sedikit"], ["normal", "Normal"], ["high", "Banyak"]]},
 	{"id": "players", "label": "Jumlah pemain", "opts": [["16", "16"], ["32", "32"], ["64", "64"], ["100", "100"]]},
+	{"id": "team", "label": "Ukuran tim", "opts": [["solo", "Solo"], ["duo", "Duo"], ["squad", "Skuad"]]},
 ]
 const BR_COLORS: Dictionary = {
 	"zone": Color(0.92, 0.28, 0.28),
 	"loot": Color(0.98, 0.62, 0.12),
 	"players": Color(0.18, 0.78, 0.96),
+	"team": Color(0.62, 0.45, 0.96),
 }
 const ZONE_PHASES: Dictionary = {"slow": 5, "normal": 4, "fast": 3}
 const ZONE_NAMES: Dictionary = {"slow": "lambat", "normal": "normal", "fast": "cepat"}
 
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
-var _br_opts: Dictionary = {"zone": "normal", "loot": "normal", "players": "32"}
+var _br_opts: Dictionary = {"zone": "normal", "loot": "normal", "players": "32", "team": "squad"}
 var _br_preview: ZonePreview
 var _br_preview_note: Label
 var _br_swatches: Dictionary = {}
@@ -300,8 +302,11 @@ func sync_state(state: Dictionary) -> void:
 	_br_preview.setup(def, phases)
 	var ar: Dictionary = def["arena"]
 	var pcount: int = int(_br_opts["players"])
-	var squads: int = 4 if pcount <= 16 else (8 if pcount <= 32 else (16 if pcount <= 64 else 25))
-	_br_preview_note.text = "%s · arena %d×%d · %d pemain (%d skuad) · %d fase zona (%s)%s" % [
+	var tkey: String = String(_br_opts["team"])
+	var tsize: int = 1 if tkey == "solo" else (2 if tkey == "duo" else 4)
+	var squads: int = maxi(2, int(ceilf(float(pcount) / float(tsize))))
+	var tname: String = "pemain solo" if tsize == 1 else ("duo" if tsize == 2 else "skuad")
+	_br_preview_note.text = "%s · arena %d×%d · %d pemain (%d %s) · %d fase zona (%s)%s" % [
 		String(def["menu"]["name"]), int(MapLoader.BR_HALF * 2.0), int(MapLoader.BR_HALF * 2.0),
-		squads * 4, squads, phases, String(ZONE_NAMES[_br_opts["zone"]]),
+		squads * tsize, squads, tname, phases, String(ZONE_NAMES[_br_opts["zone"]]),
 		"\nMode 100 pemain berat: disarankan HP menengah ke atas" if pcount >= 64 else ""]

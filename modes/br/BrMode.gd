@@ -57,6 +57,8 @@ var map_id: String = "island"
 var difficulty: String = "normal"
 var player_color_idx: int = 0
 var total_squads: int = 8
+var squad_size: int = 4        # 1 = Solo, 2 = Duo, 4 = Skuad
+var total_players: int = 32
 var loot_level: String = "normal"
 var _sfx_owner: Node = null
 
@@ -246,7 +248,10 @@ func start_mode(cfg: Dictionary) -> void:
 	var z_key: String = String(opts.get("zone", "normal"))
 	loot_level = String(opts.get("loot", "normal"))
 	var p_cnt: int = int(opts.get("players", 32))
-	total_squads = 4 if p_cnt <= 16 else (8 if p_cnt <= 32 else (16 if p_cnt <= 64 else 25))
+	var team_key: String = String(opts.get("team", "squad"))
+	squad_size = 1 if team_key == "solo" else (2 if team_key == "duo" else 4)
+	total_players = p_cnt
+	total_squads = maxi(2, int(ceilf(float(p_cnt) / float(squad_size))))
 	_sfx_owner = cfg.get("sfx_owner", null)
 
 	_total_phases = int(PHASE_COUNTS.get(z_key, 4))
@@ -261,7 +266,7 @@ func start_mode(cfg: Dictionary) -> void:
 	_setup_camera()
 	_build_hud()
 	_setup_flight()
-	_show_banner("BATTLE ROYALE %d PEMAIN — NAIK PESAWAT, TEKAN LOMPAT!" % (total_squads * SQUAD_SIZE))
+	_show_banner("BATTLE ROYALE %d PEMAIN (%s) — NAIK PESAWAT, TEKAN LOMPAT!" % [total_squads * squad_size, _team_noun().to_upper()])
 
 # Zona geser kamera TPS: sisi kanan layar, di luar tombol aksi kanan bawah & top bar.
 # Batas kiri 46% (sedikit di kanan area joystick 45%) supaya satu jari tidak dipakai dua kontrol sekaligus.
@@ -725,8 +730,8 @@ func _spawn_loot_field() -> void:
 		var ap := Vector2(cos(a) * arm_r, sin(a) * arm_r)
 		_build_weapon_center(ap, String(arm_names[i]))
 	# 100 pemain: tambahan Armory acak di daratan datar (jarak antar armory >= 90 m)
-	if total_squads >= 16:
-		var extra_n: int = 6 if total_squads < 25 else 10
+	if _eq_squads() >= 16:
+		var extra_n: int = 6 if _eq_squads() < 25 else 10
 		var placed_x: int = 0
 		for _j in range(extra_n * 8):
 			if placed_x >= extra_n:
@@ -785,9 +790,9 @@ func _ensure_landing_loot(land_p: Vector2) -> void:
 		_spawn_loot_item(sp, kind, false)
 
 func _spawn_sky_supply_drops(is_opening: bool = false) -> void:
-	var drop_cnt: int = (12 if loot_level == "low" else (20 if loot_level == "high" else 16)) if is_opening else (4 if total_squads <= 8 else 4 + int(total_squads / 6))
+	var drop_cnt: int = (12 if loot_level == "low" else (20 if loot_level == "high" else 16)) if is_opening else (4 if _eq_squads() <= 8 else 4 + int(_eq_squads() / 6))
 	if is_opening:
-		drop_cnt = mini(28 if total_squads <= 8 else 56, int(roundf(float(drop_cnt) * _size_k() * (1.0 if total_squads <= 8 else 1.6))))
+		drop_cnt = mini(28 if _eq_squads() <= 8 else 56, int(roundf(float(drop_cnt) * _size_k() * (1.0 if _eq_squads() <= 8 else 1.6))))
 	var kinds: Array = ["smg", "ar", "lmg", "shotgun", "arctic", "bazooka", "heavy"] if is_opening else ["arctic", "lmg", "bazooka", "heavy"]
 	for i in range(drop_cnt):
 		var ang: float = (float(i) / float(drop_cnt)) * TAU + randf_range(-0.22, 0.22)
@@ -810,7 +815,7 @@ func _spawn_neutral_npcs() -> void:
 		{"kind": "raider", "pos": Vector2(-24.0, -26.0),"hp": 130.0, "spd": 7.6, "dmg": 14.0, "sc": 1.0, "col": Color(0.68, 0.22, 0.96)},
 		{"kind": "raider", "pos": Vector2(32.0, 22.0),  "hp": 130.0, "spd": 7.6, "dmg": 14.0, "sc": 1.0, "col": Color(0.68, 0.22, 0.96)},
 	]
-	if total_squads > 8:
+	if _eq_squads() > 8:
 		specs.append({"kind": "cargo",  "pos": Vector2(-52.0, -10.0), "hp": 160.0, "spd": 6.4, "dmg": 0.0,  "sc": 1.3, "col": Color(0.18, 0.74, 1.0)})
 		specs.append({"kind": "cargo",  "pos": Vector2(50.0, 12.0),   "hp": 160.0, "spd": 6.4, "dmg": 0.0,  "sc": 1.3, "col": Color(0.18, 0.74, 1.0)})
 		specs.append({"kind": "raider", "pos": Vector2(14.0, -52.0),  "hp": 130.0, "spd": 7.6, "dmg": 14.0, "sc": 1.0, "col": Color(0.68, 0.22, 0.96)})
@@ -863,7 +868,7 @@ func _spawn_squads() -> void:
 		var main_col: Color = _squad_color(sq)
 		var mats: Dictionary = _squad_mats(main_col)
 
-		for m in range(SQUAD_SIZE):
+		for m in range(squad_size):
 			var sp_ang: float = float(m) * (PI * 0.5)
 			var up := drop_c + Vector2(cos(sp_ang) * 4.8, sin(sp_ang) * 4.8)
 			for _try in range(12):
@@ -879,7 +884,7 @@ func _spawn_squads() -> void:
 			add_child(root)
 			# model detail (55 mesh) hanya langsung dibuat untuk skuad pemain / match kecil; sisanya on-demand via LOD
 			var detail: Node3D = null
-			if BuddyModel != null and (sq == 0 or total_squads <= 8):
+			if BuddyModel != null and (sq == 0 or total_players <= 32):
 				detail = _make_detail(root, mats)
 			var lite: Node3D = _make_lite(root, mats)
 			lite.visible = false
@@ -1127,7 +1132,14 @@ func _loots_in_radius(p: Vector3, r: float) -> Array:
 
 # faktor populasi untuk jumlah loot/armory/NPC (100 pemain butuh jauh lebih banyak senjata)
 func _pop_k() -> float:
-	return 1.0 if total_squads <= 8 else pow(float(total_squads) / 8.0, 0.8)
+	return 1.0 if _eq_squads() <= 8 else pow(float(_eq_squads()) / 8.0, 0.8)
+
+# jumlah skuad setara bila semua pemain dibagi tim 4 orang (skala loot/NPC mengikuti jumlah PEMAIN, bukan jumlah tim)
+func _eq_squads() -> int:
+	return maxi(1, int(roundf(float(total_players) / float(SQUAD_SIZE))))
+
+func _team_noun() -> String:
+	return "Solo" if squad_size == 1 else ("Duo" if squad_size == 2 else "Skuad")
 
 func _mk_gun_mat(col: Color, emit_e: float = 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -1320,17 +1332,17 @@ func _check_br_winner() -> void:
 	if not alive_squads.has(0):
 		_match_over = true
 		_play_sfx("defeat", 0.8)
-		_end_title.text = "SKUAD TERELIMINASI (#%d/%d)" % [alive_squads.size() + 1, total_squads]
-		_end_sub.text = "Eliminasi: %d lawan  ·  Sisa Skuad: %d" % [_kills, alive_squads.size()]
+		_end_title.text = "%s TERELIMINASI (#%d/%d)" % ["KAMU" if squad_size == 1 else _team_noun().to_upper(), alive_squads.size() + 1, total_squads]
+		_end_sub.text = "Eliminasi: %d lawan  ·  Sisa %s: %d" % [_kills, "Pemain" if squad_size == 1 else _team_noun(), alive_squads.size()]
 		_end_overlay.visible = true
 	elif alive_squads.size() == 1 and alive_squads.has(0):
 		_match_over = true
 		_play_sfx("victory", 1.2)
 		_end_title.text = "🏆 BOOYAH! JUARA BATTLE ROYALE!"
-		_end_sub.text = "Skuad kamu bertahan terakhir dari %d pemain!\nTotal Eliminasi: %d" % [total_squads * SQUAD_SIZE, _kills]
+		_end_sub.text = "%s bertahan terakhir dari %d pemain!\nTotal Eliminasi: %d" % ["Kamu" if squad_size == 1 else (_team_noun() + " kamu"), total_squads * squad_size, _kills]
 		_end_overlay.anchor_top = 0.58
 		_end_overlay.visible = true
-		VictoryShowcase.launch(self, SQUAD_COLORS[0], Color(1.0, 0.84, 0.18), SQUAD_SIZE)
+		VictoryShowcase.launch(self, SQUAD_COLORS[0], Color(1.0, 0.84, 0.18), squad_size)
 
 func _process(delta: float) -> void:
 	_anim_t += delta
@@ -1839,7 +1851,8 @@ func _process(delta: float) -> void:
 	if _alive_lbl != null:
 		_alive_lbl.text = "PLAYER: %d" % alive_count
 	if _squad_cnt_lbl != null:
-		_squad_cnt_lbl.text = "SKUAD: %d/%d" % [alive_sq_map.size(), total_squads]
+		_squad_cnt_lbl.visible = squad_size > 1
+		_squad_cnt_lbl.text = "%s: %d/%d" % [_team_noun().to_upper(), alive_sq_map.size(), total_squads]
 	if _kill_lbl != null:
 		_kill_lbl.text = "KILL: %d" % _kills
 	_update_inventory_hud()
@@ -2210,12 +2223,14 @@ func _build_hud() -> void:
 	# Kontrol Sentuh Multi-Touch seragam gaya Deathmatch!
 	_touch_pad = UnifiedTouchPad.new()
 	root.add_child(_touch_pad)
-	_touch_pad.setup_buttons([
+	var pad_btns: Array = [
 		{"id": "fire",   "icon": "fire",   "col": Color(0.92, 0.22, 0.20), "r": 58.0, "off": Vector2(-112.0, -118.0)},
 		{"id": "dash",   "icon": "dash",   "col": Color(0.16, 0.72, 0.96), "r": 46.0, "off": Vector2(-244.0, -104.0)},
-		{"id": "switch", "icon": "switch", "col": Color(0.24, 0.44, 0.92), "r": 44.0, "off": Vector2(-104.0, -248.0)},
-		{"id": "order",  "icon": "order",  "label": "IKUTI", "col": Color(0.16, 0.78, 0.40), "r": 42.0, "off": Vector2(-360.0, -104.0)},
-	], true)
+	]
+	if squad_size > 1:   # Solo tidak punya rekan: tombol ganti karakter & perintah skuad disembunyikan
+		pad_btns.append({"id": "switch", "icon": "switch", "col": Color(0.24, 0.44, 0.92), "r": 44.0, "off": Vector2(-104.0, -248.0)})
+		pad_btns.append({"id": "order",  "icon": "order",  "label": "IKUTI", "col": Color(0.16, 0.78, 0.40), "r": 42.0, "off": Vector2(-360.0, -104.0)})
+	_touch_pad.setup_buttons(pad_btns, true)
 	_cmd_bar = QuickCommandBar.new()
 	_cmd_bar.anchor_left = 1.0
 	_cmd_bar.anchor_right = 1.0
@@ -2233,6 +2248,7 @@ func _build_hud() -> void:
 		{"id": "drop",   "label": "AIRDROP",   "col": Color(0.96, 0.68, 0.12)},
 		{"id": "zone",   "label": "ZONA AMAN", "col": Color(0.18, 0.62, 0.96)},
 	], "follow")
+	_cmd_bar.visible = squad_size > 1
 	_cmd_bar.command_selected.connect(func(cid: String, lbl: String, col: Color):
 		_squad_order = cid
 		_touch_pad.update_button("order", lbl, col)
@@ -2656,13 +2672,14 @@ func _build_squad_hud(root: Control) -> void:
 	sb.set_content_margin_all(6)
 	_squad_panel.add_theme_stylebox_override("panel", sb)
 	root.add_child(_squad_panel)
+	_squad_panel.visible = squad_size > 1   # Solo: tidak ada rekan
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	_squad_panel.add_child(v)
-	_squad_title = _hud_lbl("SKUAD KAMU", 12, Color(0.24, 0.94, 1.0))
+	_squad_title = _hud_lbl("%s KAMU" % _team_noun().to_upper(), 12, Color(0.24, 0.94, 1.0))
 	v.add_child(_squad_title)
 	_squad_rows.clear()
-	for i in range(SQUAD_SIZE):
+	for i in range(squad_size):
 		var row := PanelContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_STOP
 		row.add_theme_stylebox_override("panel", _sb_row)
