@@ -1,0 +1,23 @@
+name: Deploy Mabar Relay (Cloudflare Workers)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'server/mabar-worker/**'
+      - '.github/workflows/deploy-mabar.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: ${{ vars.ENABLE_CLOUDFLARE_MABAR == 'true' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy Cloudflare Worker (Durable Objects)
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          workingDirectory: server/mabar-worker
