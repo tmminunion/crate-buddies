@@ -106,7 +106,7 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("💥 START SUMO KNOCKBACK »", Color(0.08, 0.68, 0.80), 25, Vector2(0, 82))
+	var start := LobbyKit.cta("💥 START SUMO KNOCKBACK »", Color(0.08, 0.68, 0.80), 82.0, 25)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("sumo", {}))
 	rcol.add_child(start)

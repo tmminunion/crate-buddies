@@ -106,7 +106,7 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("🚂 START PAYLOAD ESCORT »", Color(0.95, 0.48, 0.14), 26, Vector2(0, 82))
+	var start := LobbyKit.cta("🚂 START PAYLOAD ESCORT »", Color(0.95, 0.48, 0.14), 82.0, 26)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("payload", {}))
 	rcol.add_child(start)

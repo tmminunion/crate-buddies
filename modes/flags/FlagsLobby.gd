@@ -139,7 +139,7 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("🚩 START FLAGS BATTLE »", Color(0.18, 0.62, 0.96), 26, Vector2(0, 74))
+	var start := LobbyKit.cta("🚩 START FLAGS BATTLE »", Color(0.18, 0.62, 0.96), 74.0, 26)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("flags", {"target": _target_flags, "duration": 180.0}))
 	rcol.add_child(start)

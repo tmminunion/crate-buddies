@@ -135,7 +135,7 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("👑 START KING OF THE HILL »", Color(0.62, 0.30, 0.96), 25, Vector2(0, 74))
+	var start := LobbyKit.cta("👑 START KING OF THE HILL »", Color(0.62, 0.30, 0.96), 74.0, 25)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("koth", {"rotate_sec": _rotate_sec}))
 	rcol.add_child(start)

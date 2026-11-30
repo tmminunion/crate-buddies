@@ -106,7 +106,7 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("👹 START BOSS RAID »", Color(0.90, 0.18, 0.28), 26, Vector2(0, 82))
+	var start := LobbyKit.cta("👹 START BOSS RAID »", Color(0.90, 0.18, 0.28), 82.0, 26)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("bossraid", {"diff": String(_state.get("diff", "normal"))}))
 	rcol.add_child(start)

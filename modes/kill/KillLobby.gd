@@ -139,7 +139,7 @@ func _build_ui() -> void:
 		drow.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("☠ START KILL MODE »", Color(0.90, 0.18, 0.40), 26, Vector2(0, 74))
+	var start := LobbyKit.cta("☠ START KILL MODE »", Color(0.90, 0.18, 0.40), 74.0, 26)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("kill", {"target_kills": _target_kills}))
 	rcol.add_child(start)

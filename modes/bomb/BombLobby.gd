@@ -139,7 +139,7 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("💣 START BOMB MODE »", Color(0.95, 0.42, 0.14), 26, Vector2(0, 74))
+	var start := LobbyKit.cta("💣 START BOMB MODE »", Color(0.95, 0.42, 0.14), 74.0, 26)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("bomb", {"fuse": _fuse_sec, "defuse": 3.0}))
 	rcol.add_child(start)
