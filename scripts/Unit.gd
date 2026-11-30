@@ -1443,6 +1443,9 @@ func eliminate() -> void:
 func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: int = -1) -> void:
 	if is_dead:
 		return
+	# Mabar: unit "boneka" di perangkat Tamu tidak boleh mati sendiri — hidup/mati ditentukan snapshot Host
+	if is_remote_player and MabarNet.is_online() and not MabarNet.is_host:
+		return
 	var main_node := get_tree().current_scene
 	if attacker_team >= 0 and attacker_team != team:
 		_last_attacker_team = attacker_team

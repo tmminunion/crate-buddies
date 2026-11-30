@@ -1111,19 +1111,70 @@ func _spawn_crate_near(team_id: int) -> void:
 	var ctype := "health" if randf() < 0.22 else "normal"
 	_spawn_crate_at(p, ctype)
 
-func spawn_synced_crate(p: Vector2, ctype: String = "normal") -> void:
+var _crate_cid_seq: int = 0
+
+# cid = id peti (Host menetapkan; Tamu memakai id dari Host agar 1:1). on_ground = langsung mendarat (rekonsiliasi).
+func spawn_synced_crate(p: Vector2, ctype: String = "normal", cid: int = -1, on_ground: bool = false, wkind: String = "") -> Node3D:
 	var crate := Node3D.new()
 	crate.set_script(CrateScript)
 	crate.crate_type = ctype
 	crate.is_golden = (ctype == "golden")
+	if ctype == "weapon" and wkind != "":
+		crate.weapon_kind = wkind
+	if cid < 0:
+		_crate_cid_seq += 1
+		cid = _crate_cid_seq
+	crate.net_cid = cid
 	_entities_root.add_child(crate)
-	crate.global_position = Vector3(p.x, get_ground_height(p.x, p.y) + 14.0, p.y)
+	var drop_h: float = 38.0 if ctype == "weapon" else 14.0
+	var gy: float = get_ground_height(p.x, p.y)
+	crate.global_position = Vector3(p.x, gy if on_ground else gy + drop_h, p.y)
+	if on_ground:
+		crate.land_instantly()
+	return crate
 
 func _spawn_crate_at(p: Vector2, ctype: String = "normal") -> void:
-	spawn_synced_crate(p, ctype)
+	var c: Node3D = spawn_synced_crate(p, ctype)
 	if _mabar_sync != null:
-		_mabar_sync.notify_crate_spawned(p, ctype)
+		_mabar_sync.notify_crate_spawned(p, ctype, c.net_cid, "")
 
+# Mabar: daftar peti "lepas" (di tanah/jatuh, tidak dibawa, tidak di pad) untuk snapshot Host
+func get_loose_crates_snapshot() -> Array:
+	var out: Array = []
+	for c in get_tree().get_nodes_in_group("crates"):
+		if not is_instance_valid(c) or c.net_cid < 0 or c.is_carried or c.is_on_pad:
+			continue
+		out.append([c.net_cid, snappedf(c.global_position.x, 0.1), snappedf(c.global_position.z, 0.1), String(c.crate_type), String(c.weapon_kind)])
+	return out
+
+# Mabar (Tamu): samakan peti lepas dengan daftar Host — tambah yang kurang, buang yang sudah tidak ada di Host
+func reconcile_crates(host_list: Array) -> void:
+	var want: Dictionary = {}
+	for it in host_list:
+		if it is Array and it.size() >= 5:
+			want[int(it[0])] = it
+	var have: Dictionary = {}
+	for c in get_tree().get_nodes_in_group("crates"):
+		if is_instance_valid(c) and c.net_cid >= 0:
+			have[int(c.net_cid)] = c
+	for cid in want.keys():
+		if not have.has(cid):
+			var it2: Array = want[cid]
+			spawn_synced_crate(Vector2(float(it2[1]), float(it2[2])), String(it2[3]), int(cid), true, String(it2[4]))
+	for cid in have.keys():
+		if want.has(cid):
+			continue
+		var lc: Node3D = have[cid]
+		if not lc.is_carried and not lc.is_on_pad:
+			lc.queue_free()
+
+# Mabar (Tamu): buat unit sesuai net id (boneka rekan/AI, atau unit milik sendiri setelah respawn)
+func spawn_net_unit(team_id: int, slot: int, pos: Vector3, as_player: bool) -> Node3D:
+	var u_role: String = String(SQUAD_ROLES[slot % SQUAD_ROLES.size()])
+	var u: Node3D = spawn_unit(team_id, pos, as_player, u_role)
+	if as_player:
+		_active_player = u
+	return u
 func _spawn_crate(force_golden: bool = false, allow_near_base: bool = true) -> void:
 	if get_tree().get_nodes_in_group("crates").size() >= _max_crates:
 		return
@@ -1179,12 +1230,9 @@ func _spawn_airdrop_wave() -> void:
 		show_banner("SUPPLY DROP! %d PETI %s TURUN DARI LANGIT" % [dropped, title])
 
 func _spawn_weapon_crate_at(p: Vector2, kind: String) -> void:
-	var crate := Node3D.new()
-	crate.set_script(CrateScript)
-	crate.crate_type = "weapon"
-	crate.weapon_kind = kind
-	_entities_root.add_child(crate)
-	crate.global_position = Vector3(p.x, get_ground_height(p.x, p.y) + 38.0, p.y)
+	var c: Node3D = spawn_synced_crate(p, "weapon", -1, false, kind)
+	if _mabar_sync != null:
+		_mabar_sync.notify_crate_spawned(p, "weapon", c.net_cid, kind)
 
 # peti tenggelam di danau -> Golden Crate dijatuhkan ulang di tengah
 func on_crate_lost(was_golden: bool) -> void:
@@ -2036,6 +2084,8 @@ func on_unit_died(unit: Node3D) -> void:
 	if _extra_ctrl != null and is_instance_valid(_extra_ctrl) and _extra_ctrl.has_method("on_unit_died"):
 		_extra_ctrl.on_unit_died(unit)
 	var team_id: int = unit.team
+	if _mabar_sync != null:
+		_mabar_sync.on_unit_died(unit)
 	if unit == _active_player:
 		_active_player = null
 		_assign_next_blue_player()
@@ -2054,6 +2104,8 @@ func on_unit_died(unit: Node3D) -> void:
 	if get_team_unit_count(team_id) + q.size() < TEAM_SQUAD_SIZE:
 		var dead_role: String = String(unit.role) if unit.role != "" else "soldier"
 		q.append(dead_role)
+		if _mabar_sync != null:
+			_mabar_sync.queue_respawn_nid(team_id, int(unit.net_id))
 		if float(_respawn_timers[team_id]) <= 0.0:
 			_respawn_timers[team_id] = _respawn_delay()
 
@@ -2069,18 +2121,33 @@ func _update_respawn_queues(delta: float) -> void:
 		if float(_respawn_timers[t]) <= 0.0:
 			var next_role: String = String(q.pop_front())
 			var spawn_pos: Vector3 = get_spawn_point(t, randi() % TEAM_SQUAD_SIZE)
-			var make_player: bool = (t == 0 and (_active_player == null or not is_instance_valid(_active_player)))
+			var online: bool = MabarNet.is_online()
+			var make_player: bool = (not online and t == 0 and (_active_player == null or not is_instance_valid(_active_player)))
 			var nu := spawn_unit(t, spawn_pos, make_player, next_role)
 			if make_player:
 				_active_player = nu
 			if _mabar_sync != null:
-				_mabar_sync.on_unit_respawned(t, nu, TEAM_SQUAD_SIZE)
+				var is_mine: bool = _mabar_sync.on_unit_respawned(t, nu, TEAM_SQUAD_SIZE)
+				if is_mine and not is_spectating:
+					# unit milik Host sendiri kembali -> kendalikan lagi (lepas dari unit AI yang sempat diambil alih)
+					if _active_player != null and is_instance_valid(_active_player) and _active_player != nu:
+						_active_player.is_player_controlled = false
+					nu.is_player_controlled = true
+					_active_player = nu
 			if t == 0:
 				show_banner("UNIT %s RESPAWN!" % next_role.to_upper())
 			_respawn_timers[t] = _respawn_delay() if not q.is_empty() else 0.0
 
 func _assign_next_blue_player() -> void:
+	if MabarNet.is_online():
+		# Mabar: Tamu menunggu respawn unitnya sendiri (tidak boleh mengambil unit orang lain / unit milik Host)
+		if _mabar_sync != null and _mabar_sync.is_guest():
+			show_banner("MENUNGGU RESPAWN...")
+			return
 	for u in get_tree().get_nodes_in_group("units"):
+		# Mabar: jangan pernah mengendalikan unit yang dipegang pemain online lain
+		if MabarNet.is_online() and u.is_remote_player:
+			continue
 		if is_instance_valid(u) and not u.is_dead and u.team == 0:
 			u.is_player_controlled = true
 			_active_player = u

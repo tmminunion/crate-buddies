@@ -12,6 +12,7 @@ var carrier: Node3D = null
 var pad_owner: Node3D = null
 var velocity: Vector3 = Vector3.ZERO
 var is_falling: bool = true
+var net_cid: int = -1   # id peti untuk sinkron Mabar (diberikan Host)
 var weapon_kind: String = "bazooka"   # isi peti senjata ("weapon"): pistol / bazooka / heavy
 var _canopy: Node3D = null
 var _flare: MeshInstance3D = null
@@ -351,6 +352,14 @@ func _physics_process(delta: float) -> void:
 				_canopy = null
 			if crate_type == "weapon" and main_node != null and main_node.has_method("play_sfx"):
 				main_node.play_sfx("drop", 2.0)
+
+# Mabar: peti langsung mendarat (rekonsiliasi dari snapshot Host, tanpa animasi jatuh)
+func land_instantly() -> void:
+	is_falling = false
+	velocity = Vector3.ZERO
+	if _canopy != null and is_instance_valid(_canopy):
+		_canopy.queue_free()
+	_canopy = null
 
 func pick_up(by_unit: Node3D) -> void:
 	if is_on_pad and pad_owner != null and pad_owner.has_method("remove_crate"):
