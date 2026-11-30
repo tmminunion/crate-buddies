@@ -211,7 +211,7 @@ func sync_state(st: Dictionary) -> void:
 	var pp: Dictionary = TeamColors.palette(pc)
 	for entry in _slot_avatars:
 		var av = entry["av"]
-		av.set_color(Color(0.22, 0.92, 0.30) if bool(entry["zombie"]) else pp["main"])
+		av.set_team_color_idx(3 if bool(entry["zombie"]) else pc)
 	var cur_map: String = String(_state.get("map", MapLoader.DEFAULT_ID))
 	for k in _map_cards.keys():
 		var on: bool = (String(k) == cur_map)

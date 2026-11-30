@@ -325,8 +325,8 @@ func _build_hud() -> void:
 	_banner_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_banner_label.offset_left = -255
 	_banner_label.offset_right = 255
-	_banner_label.offset_top = 16
-	_banner_label.offset_bottom = 58
+	_banner_label.offset_top = 104
+	_banner_label.offset_bottom = 142
 	_banner_label.visible = false
 	add_child(_banner_label)
 

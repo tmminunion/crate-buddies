@@ -203,7 +203,7 @@ func sync_state(st: Dictionary) -> void:
 	var pc: int = int(_state.get("pc", 0))
 	var pp: Dictionary = TeamColors.palette(pc)
 	for av in _slot_avatars:
-		av.set_color(pp["main"])
+		av.set_team_color_idx(pc)
 	for i in _swatches.keys():
 		var pal: Dictionary = TeamColors.palette(int(i))
 		UiTheme.style_swatch(_swatches[i], pal["main"], int(i) == pc, String(TeamColors.NAMES[int(i)]).to_upper())

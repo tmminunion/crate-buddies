@@ -1,5 +1,6 @@
 extends VBoxContainer
-# TankLobby.gd — Sub-lobi premium untuk mode BATTLE TANK (Perang 16 Tank · 4v4v4v4).
+# TankLobby.gd — Sub-lobi premium untuk mode BATTLE TANK (Perang 16 Tank · 4v4v4v4)
+# Menampilkan ilustrasi Mini Tank dinamis yang warnanya mengikuti warna divisi pilihan pemain.
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
@@ -8,6 +9,63 @@ const MapLoader = preload("res://scripts/MapLoader.gd")
 signal back_requested
 signal state_changed(state: Dictionary)
 signal start_mode_requested(mode_id: String, options: Dictionary)
+
+class TankPortrait extends Control:
+	var _col: Color = Color(0.14, 0.54, 1.0)
+	var _glow: Color = Color(0.35, 0.85, 1.0)
+	var _is_commander: bool = false
+	var _t: float = 0.0
+
+	func _init(w: int = 128, h: int = 112, is_cmd: bool = false) -> void:
+		custom_minimum_size = Vector2(w, h)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_is_commander = is_cmd
+
+	func set_team_color_idx(idx: int) -> void:
+		var pal: Dictionary = TeamColors.palette(idx)
+		_col = pal["main"]
+		_glow = pal["glow"]
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
+		_t += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		var cx: float = size.x * 0.5
+		var cy: float = size.y * 0.56 + (sin(_t * 3.0) * 2.2 if _is_commander else 0.0)
+		# Bayangan bawah tank
+		draw_circle(Vector2(cx, cy + 22.0), 34.0, Color(0.02, 0.04, 0.09, 0.45))
+		# Rantai roda kiri & kanan (gelap baja)
+		var tread_col := Color(0.12, 0.14, 0.18)
+		var rim_col := Color(0.32, 0.36, 0.44)
+		draw_rect(Rect2(cx - 42.0, cy + 8.0, 84.0, 18.0), tread_col, true)
+		draw_rect(Rect2(cx - 42.0, cy + 8.0, 84.0, 18.0), rim_col, false, 2.0)
+		for wi in range(5):
+			var wx: float = cx - 32.0 + float(wi) * 16.0
+			draw_circle(Vector2(wx, cy + 17.0), 5.5, Color(0.24, 0.28, 0.36))
+			draw_circle(Vector2(wx, cy + 17.0), 2.2, _glow)
+		# Badan armor tank (warna tim)
+		var hull := Rect2(cx - 38.0, cy - 10.0, 76.0, 22.0)
+		draw_rect(hull, _col, true)
+		draw_rect(Rect2(cx - 35.0, cy - 8.0, 70.0, 6.0), _col.lightened(0.25), true)
+		draw_rect(hull, Color(0.05, 0.08, 0.14), false, 2.5)
+		# Kubah meriam (turret warna tim)
+		var tur := Rect2(cx - 21.0, cy - 28.0, 42.0, 20.0)
+		draw_rect(tur, _col.darkened(0.08), true)
+		draw_rect(Rect2(cx - 18.0, cy - 26.0, 36.0, 5.0), _glow, true)
+		draw_rect(tur, Color(0.05, 0.08, 0.14), false, 2.5)
+		# Laras meriam panjang menghadap kanan
+		var barrel := Rect2(cx + 18.0, cy - 22.0, 34.0, 8.0)
+		draw_rect(barrel, _col.darkened(0.25), true)
+		draw_rect(barrel, Color(0.05, 0.08, 0.14), false, 2.0)
+		draw_rect(Rect2(cx + 48.0, cy - 24.0, 6.0, 12.0), Color(1.0, 0.80, 0.18), true)
+		# Bintang emas komandan di kubah
+		if _is_commander:
+			draw_circle(Vector2(cx, cy - 17.0), 6.0, Color(1.0, 0.84, 0.18))
+			draw_circle(Vector2(cx, cy - 17.0), 3.0, Color(1.0, 0.98, 0.82))
 
 var _slots: Array = [
 	{"name": "KAMU", "status": "Komandan Tank", "is_ai": false},
@@ -222,7 +280,7 @@ func _make_slot_card(s: Dictionary) -> PanelContainer:
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 4)
 	card.add_child(v)
-	var av := UiTheme.BuddyPortrait.new(108, 140, is_me, false)
+	var av := TankPortrait.new(128, 108, is_me)
 	av.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(av)
 	_slot_avatars.append(av)
@@ -238,8 +296,9 @@ func sync_state(st: Dictionary) -> void:
 	var pp: Dictionary = TeamColors.palette(pc)
 	if _team_title != null:
 		_team_title.text = "TIM %s · BATTLE TANK" % TeamColors.color_name(pc).to_upper()
+		_team_title.add_theme_color_override("font_color", pp["glow"])
 	for av in _slot_avatars:
-		av.set_color(pp["main"])
+		av.set_team_color_idx(pc)
 	for i in _swatches.keys():
 		var pal: Dictionary = TeamColors.palette(int(i))
 		UiTheme.style_swatch(_swatches[i], pal["main"], int(i) == pc, String(TeamColors.NAMES[int(i)]).to_upper())

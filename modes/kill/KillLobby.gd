@@ -243,7 +243,7 @@ func sync_state(st: Dictionary) -> void:
 	if _team_title != null:
 		_team_title.text = "TIM %s · KILL MODE" % TeamColors.color_name(pc).to_upper()
 	for av in _slot_avatars:
-		av.set_color(pp["main"])
+		av.set_team_color_idx(pc)
 	for i in _swatches.keys():
 		var pal: Dictionary = TeamColors.palette(int(i))
 		var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()
