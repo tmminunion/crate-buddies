@@ -114,6 +114,27 @@ class ModePosterArt extends Control:
 			var top_r := Vector2(sz.x * 0.88, 0.0)
 			draw_colored_polygon(PackedVector2Array([top_l, Vector2(sz.x * 0.42, sz.y * 0.72), Vector2(sz.x * 0.62, sz.y * 0.72)]), Color(accent.r, accent.g, accent.b, 0.09))
 			draw_colored_polygon(PackedVector2Array([top_r, Vector2(sz.x * 0.38, sz.y * 0.72), Vector2(sz.x * 0.58, sz.y * 0.72)]), Color(accent.r, accent.g, accent.b, 0.09))
+		elif theme_id == "bomb":
+			# Lingkaran radar timer bom berdenyut + garis bahaya diagonal
+			var bp: float = 0.75 + 0.25 * absf(sin(_t * 4.2))
+			draw_arc(ctr, sz.x * 0.34 * bp, 0.0, TAU, 48, Color(accent.r, accent.g, accent.b, 0.38), 3.0, true)
+			draw_arc(ctr, sz.x * 0.20, 0.0, TAU, 36, Color(1.0, 0.82, 0.18, 0.35), 2.0, true)
+			for h_i in range(6):
+				var hx: float = sz.x * (0.10 + float(h_i) * 0.16)
+				draw_line(Vector2(hx, sz.y * 0.12), Vector2(hx + 22.0, sz.y * 0.18), Color(1.0, 0.78, 0.16, 0.22), 4.0, true)
+		elif theme_id == "flags":
+			# Pita bendera berkibar & dua tiang diagonal
+			for f_i in range(3):
+				var fy: float = sz.y * (0.18 + float(f_i) * 0.10)
+				var wave: float = sin(_t * 3.0 + float(f_i)) * 8.0
+				draw_line(Vector2(sz.x * 0.14, fy), Vector2(sz.x * 0.86, fy + wave), Color(accent.r, accent.g, accent.b, 0.24), 4.0, true)
+			draw_line(Vector2(sz.x * 0.22, sz.y * 0.14), Vector2(sz.x * 0.32, sz.y * 0.56), Color(1, 1, 1, 0.22), 3.0, true)
+			draw_line(Vector2(sz.x * 0.78, sz.y * 0.14), Vector2(sz.x * 0.68, sz.y * 0.56), Color(1, 1, 1, 0.22), 3.0, true)
+		elif theme_id == "kill":
+			# Bidikan crosshair tajam + garis slash aksi
+			draw_arc(ctr, sz.x * 0.26, 0.0, TAU, 48, Color(accent.r, accent.g, accent.b, 0.38), 2.5, true)
+			draw_line(ctr + Vector2(-sz.x * 0.36, 0), ctr + Vector2(sz.x * 0.36, 0), Color(accent.r, accent.g, accent.b, 0.26), 2.0, true)
+			draw_line(ctr + Vector2(0, -sz.x * 0.36), ctr + Vector2(0, sz.x * 0.36), Color(accent.r, accent.g, accent.b, 0.26), 2.0, true)
 
 		for i in range(6):
 			var yf: float = 0.54 + float(i) * 0.078
