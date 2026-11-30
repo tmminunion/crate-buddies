@@ -24,6 +24,7 @@ const ZombieControllerScript = preload("res://modes/zombie/ZombieController.gd")
 const PayloadControllerScript = preload("res://modes/payload/PayloadController.gd")
 const BossRaidControllerScript = preload("res://modes/bossraid/BossRaidController.gd")
 const SumoControllerScript = preload("res://modes/sumo/SumoController.gd")
+const TankControllerScript = preload("res://modes/tank/TankController.gd")
 
 const NUM_TEAMS: int = 4
 const TEAM_SQUAD_SIZE: int = 4
@@ -874,6 +875,8 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 		_setup_extra_mode(BossRaidControllerScript)
 	elif match_mode == "sumo":
 		_setup_extra_mode(SumoControllerScript)
+	elif match_mode == "tank":
+		_setup_extra_mode(TankControllerScript)
 	else:
 		show_banner("ARENA %s (%s) — 4 MARKAS! GOLDEN CRATE DI BUKIT TENGAH!" % [map_key.to_upper(), difficulty.to_upper()])
 
@@ -1678,7 +1681,7 @@ func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 		return
 	if team_id < 0 or team_id >= NUM_TEAMS or not bool(team_alive[team_id]):
 		return
-	if (match_mode == "bomb" and attacker_team != -99) or match_mode in ["flags", "kill", "fortress", "koth", "zombie", "payload", "bossraid", "sumo"]:
+	if (match_mode == "bomb" and attacker_team != -99) or (match_mode == "tank" and String(match_options.get("rule", "duel")) != "siege") or match_mode in ["flags", "kill", "fortress", "koth", "zombie", "payload", "bossraid", "sumo"]:
 		return
 	if attacker_team >= 0 and attacker_team != team_id:
 		record_aggro(team_id, attacker_team, amount * 1.6)
@@ -1965,6 +1968,8 @@ func _respawn_delay() -> float:
 		return 15.0
 	if match_mode == "kill":
 		return 3.0
+	if match_mode == "tank":
+		return 12.0 if String(match_options.get("rule", "duel")) == "siege" else 6.0
 	if match_mode in ["koth", "payload", "bossraid"]:
 		return 4.5
 	return RESPAWN_DELAY_SEC

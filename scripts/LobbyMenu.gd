@@ -162,6 +162,11 @@ class ModePosterArt extends Control:
 			var sr: float = sz.x * (0.34 - fmod(_t * 0.07, 0.18))
 			draw_arc(ctr, sr, 0.0, TAU, 48, Color(0.98, 0.24, 0.68, 0.42), 3.5, true)
 			draw_arc(ctr, sz.x * 0.14, 0.0, TAU, 32, Color(accent.r, accent.g, accent.b, 0.32), 2.0, true)
+		elif theme_id == "tank":
+			var tang: float = sin(_t * 1.1) * 0.45
+			draw_rect(Rect2(ctr.x - 36.0, ctr.y - 18.0, 72.0, 36.0), Color(accent.r, accent.g, accent.b, 0.26))
+			draw_arc(ctr, 20.0, 0.0, TAU, 32, Color(accent.r, accent.g, accent.b, 0.45), 3.0, true)
+			draw_line(ctr, ctr + Vector2(cos(tang), sin(tang)) * 56.0, Color(1.0, 0.88, 0.34, 0.55), 5.5, true)
 
 		for i in range(6):
 			var yf: float = 0.54 + float(i) * 0.078
