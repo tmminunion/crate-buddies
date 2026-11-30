@@ -122,7 +122,7 @@ Detail desain, kriteria & alur kerja: **`modes/racing/RACING_PLAN.md`** (bagian 
 - [x] F3 Jembatan + overpass — dites Godot cloud
 - [x] F4 Terowongan + pencahayaan + kamera — dites Godot cloud
 - [x] Polesan: scenery, kart baru + efek, HUD speedometer + tombol kaca 3D tanpa teks, toast perintah AI (belum dites di HP)
-- [ ] S2 Redesain trek `island` (panjang, jembatan+terowongan di sections)
+- [x] S2 Redesain trek `island` (2,6 km, hairpin + chicane S, jembatan + terowongan, naik-turun 0..8 m; lolos validate_tracks; belum dites di Godot/HP)
 - [ ] S3 Redesain `canyon`
 - [ ] S4 Redesain `factory`
 - [ ] S5 Redesain `arctic` (+ thumbnail lobi)

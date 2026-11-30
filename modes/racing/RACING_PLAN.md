@@ -110,7 +110,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
   - Uji: `tracks/examples/hill_loop.json` + 4 map lama tampil sama; tak ada dekor melayang/terbenam.
   - Catatan implementasi: `TrackScenery.setup(..., widths, section_kind, ground_y)`; helper `_hw(i)`, `_blocked(i)`, `_m2s(meter)`; dekor tepi jalan (bendera, lampu, papan, pagar, tribun) memakai y jalan + lebar per sampel; prop jauh berpijak di `ground_y`; dekor dilewati di sampel jembatan/terowongan (±3 sampel). Jalan elevated masih pita tanpa tanggul, jadi dekor jarak jauh dari tepi (papan sponsor +7.5 m) bisa tampak menggantung di atas tanah pada bukit tinggi.
 - [x] **S1 — F2a: `tools/validate_tracks.py`** (selesai; Python murni, diuji pada 5 trek + 3 trek rusak buatan. Pakai: `python3 tools/validate_tracks.py [id] [--examples] [--strict]`; panjang di luar 1,8–3 km = WARN, jadi GAGAL dengan `--strict`) (Python murni, tanpa Godot): cek titik terlalu rapat, radius tikungan >= lebar jalan, trek tertutup, tidak berpotongan di tinggi sama (kecuali overpass), panjang 1,8–3 km. Jalankan pada semua `tracks/*.json`.
-- [ ] **S2 — F2b: desain ulang `island`** (1,8–3 km, hairpin, chicane, naik-turun, >=1 jembatan & >=1 terowongan di `sections`). Lolos validator; dites lewat lobi.
+- [x] **S2 — F2b: desain ulang `island`** (selesai: 2,6 km, 32 titik, lolos validator; belum dites di Godot/HP) (1,8–3 km, hairpin, chicane, naik-turun, >=1 jembatan & >=1 terowongan di `sections`). Lolos validator; dites lewat lobi.
 - [ ] **S3 — F2c: `canyon`** (aturan sama; fokus tanjakan & jurang).
 - [ ] **S4 — F2d: `factory`** (aturan sama; fokus terowongan/overpass).
 - [ ] **S5 — F2e: `arctic`** (aturan sama; fokus bukit & jembatan es). Lalu perbarui thumbnail lobi bila perlu.
