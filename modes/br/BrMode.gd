@@ -1299,14 +1299,20 @@ func _process(delta: float) -> void:
 			# Prioritas 1b: kawan skuad ambil senjata dulu (tanpa senjata -> radius luas; slot kosong/upgrade -> radius dekat)
 			if is_ally and dist_safe <= maxf(5.0, safe_r_ai - 4.0):
 				var loot_r: float = 0.0
+				var low_ammo: bool = false
 				if not has_gun:
 					loot_r = 30.0 if _squad_order == "zone" else 75.0
 				else:
+					# peluru menipis (<35% kapasitas slot aktif) -> cari kotak amunisi / senjata sejenis lebih jauh
+					var cur_k: String = String(u["weapon"])
+					var cur_cap: int = int(AMMO_MAX.get(cur_k, 60))
+					if int((u["ammo"] as Array)[int(u["slot"])]) < int(cur_cap * 0.35):
+						low_ammo = true
 					var en_far: bool = nearest_e.is_empty() or Vector2(pos.x - (nearest_e["pos"] as Vector3).x, pos.z - (nearest_e["pos"] as Vector3).z).length() > 22.0
 					if en_far:
-						loot_r = 24.0
+						loot_r = 45.0 if low_ammo else 24.0
 				if loot_r > 0.0:
-					var loot_a: Vector3 = _find_nearest_loot(pos, loot_r, false, not has_gun, u)
+					var loot_a: Vector3 = _find_nearest_loot(pos, loot_r, false, not has_gun, u, low_ammo)
 					if loot_a != Vector3.ZERO and Vector2(loot_a.x - safe_c_ai.x, loot_a.z - safe_c_ai.y).length() <= safe_r_ai:
 						if Vector2(pos.x - loot_a.x, pos.z - loot_a.z).length() > 1.2:
 							move_dir = _flat_dir(pos, loot_a)
@@ -1878,7 +1884,7 @@ func _find_nearest_cover(pos: Vector3, enemy: Dictionary) -> Vector3:
 			best = Vector3(cp2.x, pos.y, cp2.y)
 	return best
 
-func _find_nearest_loot(pos: Vector3, max_r: float, drops_only: bool = false, include_falling: bool = false, who: Dictionary = {}) -> Vector3:
+func _find_nearest_loot(pos: Vector3, max_r: float, drops_only: bool = false, include_falling: bool = false, who: Dictionary = {}, want_ammo: bool = false) -> Vector3:
 	var best := Vector3.ZERO
 	var best_d2: float = max_r * max_r
 	for lt in _loots:
@@ -1886,9 +1892,12 @@ func _find_nearest_loot(pos: Vector3, max_r: float, drops_only: bool = false, in
 			continue
 		if drops_only and not bool(lt["is_drop"]):
 			continue
-		if not WEAPON_STATS.has(String(lt["kind"])):
+		var lk: String = String(lt["kind"])
+		if want_ammo and lk == "ammo":
+			pass   # kotak amunisi: dicari AI saja bila peluru menipis
+		elif not WEAPON_STATS.has(lk):
 			continue
-		if not who.is_empty() and not _can_take_weapon(who, String(lt["kind"]), bool(lt["is_drop"])):
+		elif not who.is_empty() and not _can_take_weapon(who, lk, bool(lt["is_drop"])):
 			continue
 		var d2: float = pos.distance_squared_to(lt["pos"])
 		if d2 < best_d2:
