@@ -117,6 +117,7 @@
 Detail desain, kriteria & alur kerja: **`modes/racing/RACING_PLAN.md`** (bagian 4 = antrean resmi). Aturan: kerjakan **berurutan**, satu langkah = satu commit = satu push, lalu centang di sini & di plan. AI baru: mulai dari item `[ ]` paling atas.
 - [x] Pemilih trek di lobi Racing + variasi trek `hill_loop` (jembatan+terowongan+bukit) bisa dimainkan di 4 peta (belum dites di HP)
 - [x] S0 TrackScenery sadar 3D (y & lebar jalan per sampel, lewati jembatan/terowongan) — belum dites di HP
+- [x] S1 `tools/validate_tracks.py` (cek titik rapat, radius tikungan, kemiringan, perpotongan/overpass, seksi, panjang 1,8–3 km)
 - [x] F1 Fondasi trek 3D (JSON v2, SAMPLES adaptif) — dites Godot cloud
 - [x] F3 Jembatan + overpass — dites Godot cloud
 - [x] F4 Terowongan + pencahayaan + kamera — dites Godot cloud
