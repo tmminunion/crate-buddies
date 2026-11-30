@@ -149,15 +149,34 @@ static func btn(txt: String, col: Color, fs: int, min_size: Vector2) -> Button:
 	b.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10, 0.95))
 	b.add_theme_constant_override("outline_size", 5)
 
+	if min_size.y >= 64.0 and ResourceLoader.exists("res://assets/ui/btn_start.png"):
+		var tex := load("res://assets/ui/btn_start.png") as Texture2D
+		var sbt := StyleBoxTexture.new()
+		sbt.texture = tex
+		sbt.texture_margin_left = 42.0
+		sbt.texture_margin_right = 42.0
+		sbt.texture_margin_top = 12.0
+		sbt.texture_margin_bottom = 12.0
+		sbt.content_margin_left = 24.0
+		sbt.content_margin_right = 24.0
+		var hovt := sbt.duplicate() as StyleBoxTexture
+		hovt.modulate_color = Color(1.14, 1.14, 1.14, 1.0)
+		var prst := sbt.duplicate() as StyleBoxTexture
+		prst.modulate_color = Color(0.86, 0.86, 0.86, 1.0)
+		b.add_theme_stylebox_override("normal", sbt)
+		b.add_theme_stylebox_override("hover", hovt)
+		b.add_theme_stylebox_override("pressed", prst)
+		return b
+
 	var rim: Color = col.lightened(0.42)
-	var sb := comic_box(col, 16, rim, 2, 4)
+	var sb := comic_box(col, 14, rim, 2, 4)
 	sb.shadow_color = Color(col.r, col.g, col.b, 0.55)
 	sb.shadow_size = 14
 	sb.content_margin_bottom = 3
 	var hov := sb.duplicate() as StyleBoxFlat
 	hov.bg_color = col.lightened(0.14)
 	hov.shadow_size = 18
-	var prs := comic_box(col.darkened(0.12), 16, rim, 2, 2)
+	var prs := comic_box(col.darkened(0.12), 14, rim, 2, 2)
 	prs.content_margin_top = 3
 	b.add_theme_stylebox_override("normal", sb)
 	b.add_theme_stylebox_override("hover", hov)
@@ -200,7 +219,7 @@ static func ignore_mouse(node: Node) -> void:
 static func style_segment(b: Button, selected: bool, col: Color) -> void:
 	var sb: StyleBoxFlat
 	if selected:
-		sb = comic_box(col, 18, col.lightened(0.50), 2, 3)
+		sb = comic_box(col, 10, col.lightened(0.50), 2, 3)
 		sb.shadow_color = Color(col.r, col.g, col.b, 0.68)
 		sb.shadow_size = 12
 	else:
@@ -208,7 +227,7 @@ static func style_segment(b: Button, selected: bool, col: Color) -> void:
 		sb.bg_color = Color(0.03, 0.08, 0.19, 0.68)
 		sb.border_color = Color(0.14, 0.76, 1.0, 0.32)
 		sb.set_border_width_all(1)
-		sb.set_corner_radius_all(18)
+		sb.set_corner_radius_all(10)
 	var hov := sb.duplicate() as StyleBoxFlat
 	if not selected:
 		hov.bg_color = Color(0.10, 0.18, 0.34, 0.90)
@@ -222,18 +241,45 @@ static func style_segment(b: Button, selected: bool, col: Color) -> void:
 	b.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10))
 	b.add_theme_constant_override("outline_size", 4 if selected else 0)
 
+static func _team_idx_from_color(col: Color) -> int:
+	var best_i: int = 0
+	var best_d: float = 99.0
+	for i in range(TeamColors.NAMES.size()):
+		var mc: Color = TeamColors.palette(i)["main"]
+		var d: float = absf(mc.r - col.r) + absf(mc.g - col.g) + absf(mc.b - col.b)
+		if d < best_d:
+			best_d = d
+			best_i = i
+	return best_i
+
 static func style_swatch(b: Button, col: Color, selected: bool, label_txt: String = "") -> void:
-	var border_col := Color(0.95, 0.98, 1.0) if selected else col.lightened(0.25)
-	var bg_col := col if selected else Color(col.r * 0.48, col.g * 0.48, col.b * 0.48, 0.80)
-	var radius: int = 16 if label_txt != "" else 20
-	var sb := comic_box(bg_col, radius, border_col, 3 if selected else 2, 3 if selected else 2)
-	sb.shadow_color = Color(col.r, col.g, col.b, 0.82 if selected else 0.24)
-	sb.shadow_size = 16 if selected else 6
-	var hov := sb.duplicate() as StyleBoxFlat
-	hov.bg_color = col.lightened(0.16)
-	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", hov)
-	b.add_theme_stylebox_override("pressed", hov)
+	var tidx: int = _team_idx_from_color(col)
+	var tpath: String = "res://assets/ui/btn_team_%d.png" % tidx
+	if ResourceLoader.exists(tpath):
+		var sbt := StyleBoxTexture.new()
+		sbt.texture = load(tpath) as Texture2D
+		sbt.texture_margin_left = 24.0
+		sbt.texture_margin_right = 24.0
+		sbt.texture_margin_top = 10.0
+		sbt.texture_margin_bottom = 10.0
+		sbt.modulate_color = Color(1.16, 1.16, 1.16, 1.0) if selected else Color(0.68, 0.74, 0.84, 0.88)
+		var hovt := sbt.duplicate() as StyleBoxTexture
+		hovt.modulate_color = Color(1.22, 1.22, 1.22, 1.0)
+		b.add_theme_stylebox_override("normal", sbt)
+		b.add_theme_stylebox_override("hover", hovt)
+		b.add_theme_stylebox_override("pressed", hovt)
+	else:
+		var border_col := Color(0.95, 0.98, 1.0) if selected else col.lightened(0.25)
+		var bg_col := col if selected else Color(col.r * 0.48, col.g * 0.48, col.b * 0.48, 0.80)
+		var radius: int = 12 if label_txt != "" else 20
+		var sb := comic_box(bg_col, radius, border_col, 3 if selected else 2, 3 if selected else 2)
+		sb.shadow_color = Color(col.r, col.g, col.b, 0.82 if selected else 0.24)
+		sb.shadow_size = 16 if selected else 6
+		var hov := sb.duplicate() as StyleBoxFlat
+		hov.bg_color = col.lightened(0.16)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", hov)
+		b.add_theme_stylebox_override("pressed", hov)
 	if label_txt != "":
 		var short_nm: String = label_txt.split(" ")[0]
 		b.text = ("⚑ " + short_nm) if selected else short_nm
