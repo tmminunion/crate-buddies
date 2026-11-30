@@ -264,6 +264,15 @@ func _draw_icon(kind: String, c: Vector2, s: float, w: Color = Color(1, 1, 1, 0.
 		draw_circle(c, s * 0.16, w)
 		draw_arc(c, s * 0.46, 0.0, TAU, 20, w, 3.0, true)
 		draw_arc(c, s * 0.80, 0.4, TAU - 0.4, 26, Color(w.r, w.g, w.b, w.a * 0.7), 3.0, true)
+	elif kind == "laser":
+		# laser: pemancar + sinar diagonal + percikan di ujung
+		draw_circle(c + Vector2(-s * 0.62, s * 0.52), s * 0.26, w)
+		draw_line(c + Vector2(-s * 0.46, s * 0.38), c + Vector2(s * 0.78, -s * 0.62), w, 5.0)
+		draw_line(c + Vector2(-s * 0.46, s * 0.38), c + Vector2(s * 0.78, -s * 0.62), Color(1, 1, 1, w.a * 0.7), 1.8)
+		for k in range(4):
+			var a2: float = -0.8 + float(k) * 0.55
+			var d2 := Vector2(cos(a2), sin(a2))
+			draw_line(c + Vector2(s * 0.78, -s * 0.62) + d2 * s * 0.10, c + Vector2(s * 0.78, -s * 0.62) + d2 * s * 0.30, w, 2.0)
 	elif kind == "empty":
 		for i in range(6):
 			var a0: float = float(i) * TAU / 6.0

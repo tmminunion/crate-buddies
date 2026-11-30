@@ -27,6 +27,7 @@ const ITEM_LABELS: Dictionary = {
 	"emp": "EMP\n⚡",
 	"mine": "RANJAU\nMAGNET",
 	"well": "SUMUR\nGRAVITASI",
+	"laser": "LASER\nSINAR",
 }
 const ITEM_COLORS: Dictionary = {
 	"": Color(0.20, 0.24, 0.34, 0.85),
@@ -40,6 +41,7 @@ const ITEM_COLORS: Dictionary = {
 	"emp": Color(0.30, 0.92, 1.0),
 	"mine": Color(0.20, 0.86, 0.80),
 	"well": Color(0.22, 0.38, 1.0),
+	"laser": Color(0.40, 1.0, 0.95),
 }
 
 var track_id: String = "island"
@@ -673,7 +675,7 @@ func _update_hud() -> void:
 		var roul: bool = float(_player.item_roulette) > 0.0
 		if roul:
 			# R3: roulette — ikon item berputar cepat sebelum item sebenarnya terungkap
-			var rkeys: Array = ["turbo", "missile", "triple_missile", "shield", "bomb", "shockwave", "oil", "emp", "mine", "well"]
+			var rkeys: Array = ["turbo", "missile", "triple_missile", "shield", "bomb", "shockwave", "oil", "emp", "mine", "well", "laser"]
 			var slot: int = int(float(Time.get_ticks_msec()) / 85.0) % rkeys.size()
 			it = String(rkeys[slot])
 			if slot != _roul_slot:
@@ -683,7 +685,7 @@ func _update_hud() -> void:
 			_play_sfx("switch", 0.8)
 			_show_banner("SENJATA: " + String(ITEM_LABELS.get(_player.held_item, String(_player.held_item).to_upper())).replace("\n", " "))
 		_roul_active = roul
-		var icon_map: Dictionary = {"": "empty", "turbo": "turbo", "missile": "missile", "triple_missile": "triple", "shield": "shield", "bomb": "bomb", "shockwave": "shock", "oil": "oil", "emp": "emp", "mine": "mine", "well": "well"}
+		var icon_map: Dictionary = {"": "empty", "turbo": "turbo", "missile": "missile", "triple_missile": "triple", "shield": "shield", "bomb": "bomb", "shockwave": "shock", "oil": "oil", "emp": "emp", "mine": "mine", "well": "well", "laser": "laser"}
 		_touch_pad.update_button("item", "", ITEM_COLORS.get(it, ITEM_COLORS[""]), String(icon_map.get(it, "empty")))
 		_touch_pad.set_button_glow("item", it != "" and not roul)   # item terisi -> tombol menyala berdenyut
 		_touch_pad.set_button_glow("drift", _player.is_drifting and _player.drift_charge > 1.25)   # mini-turbo siap
@@ -743,6 +745,45 @@ func use_racer_item(racer: Node3D) -> void:
 		if racer.is_player:
 			_play_sfx("switch", 0.4)
 			_show_banner("SUMUR GRAVITASI AKTIF!")
+	elif it == "laser":
+		_fire_laser(racer)
+
+# R4: laser — sinar lurus ke depan (±52 m), mengenai semua lawan di jalurnya; pemakai tidak terkena
+func _fire_laser(racer: Node3D) -> void:
+	var fwd := Vector3(sin(racer.yaw), 0.0, cos(racer.yaw))
+	var origin: Vector3 = racer.global_position + Vector3(0, 0.8, 0)
+	var length: float = 52.0
+	for r in _racers:
+		if r == racer:
+			continue
+		var rel: Vector3 = r.global_position - racer.global_position
+		var along: float = rel.x * fwd.x + rel.z * fwd.z
+		if along < 1.0 or along > length:
+			continue
+		var side: float = absf(rel.x * fwd.z - rel.z * fwd.x)
+		if side < 2.3 and r.apply_hit():
+			_vfx_burst(r.global_position + Vector3(0, 0.8, 0), Color(0.5, 1.0, 1.0, 0.95), Color(0.2, 0.5, 1.0), 18, 0.2, 7.0, 0.45)
+			if r.is_player:
+				_play_sfx("explosion", 0.5)
+				_show_banner("DISAMBAR LASER!")
+	var beam := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.3, 0.3, length)
+	beam.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.45, 1.0, 0.95, 0.9)
+	beam.material_override = mat
+	beam.position = origin + fwd * (length * 0.5)
+	beam.rotation.y = racer.yaw
+	add_child(beam)
+	var tw := create_tween()
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.35)
+	tw.tween_callback(beam.queue_free)
+	if racer.is_player:
+		_play_sfx("explosion", -4.0)
+		_show_banner("LASER DITEMBAKKAN!")
 
 # S9: peluang item menurut posisi — juara depan dapat item lemah, yang tertinggal dapat item kuat
 func roll_item(racer: Node3D) -> String:
@@ -753,9 +794,9 @@ func roll_item(racer: Node3D) -> String:
 	if rank <= 1:
 		pool = ["shield", "bomb", "oil", "mine", "turbo", "oil", "shield"]
 	elif rank >= n - 2:
-		pool = ["turbo", "triple_missile", "missile", "shockwave", "emp", "well", "turbo", "triple_missile"]
+		pool = ["turbo", "triple_missile", "missile", "shockwave", "emp", "well", "laser", "turbo", "triple_missile"]
 	else:
-		pool = ["turbo", "missile", "shield", "oil", "well", "mine", "emp", "bomb", "shockwave"]
+		pool = ["turbo", "missile", "shield", "oil", "well", "mine", "emp", "bomb", "shockwave", "laser"]
 	return String(pool[randi() % pool.size()])
 
 func _flat_disc(col: Color, emit_col: Color, rad: float, emit: float, alpha: float) -> MeshInstance3D:
