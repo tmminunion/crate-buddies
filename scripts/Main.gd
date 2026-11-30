@@ -3,6 +3,7 @@ extends Node3D
 const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
 
 const UnitScript = preload("res://scripts/Unit.gd")
+const MabarSyncScript = preload("res://scripts/MabarSync.gd")
 const CrateScript = preload("res://scripts/Crate.gd")
 const StackingPadScript = preload("res://scripts/StackingPad.gd")
 const TouchControlsScript = preload("res://scripts/TouchControls.gd")
@@ -99,10 +100,7 @@ var _prop_rng := RandomNumberGenerator.new()
 var _prop_body: StaticBody3D = null
 
 var _active_player: Node3D = null
-var _mabar_peers: Dictionary = {}
-var _net_units: Dictionary = {}
-var _mabar_sync_acc: float = 0.0
-var _mabar_world_acc: float = 0.0
+var _mabar_sync: Node = null
 var _bases: Array = [null, null, null, null]
 var _pads: Array = [null, null, null, null]
 var _shake_strength: float = 0.0
@@ -746,8 +744,9 @@ func _setup_hud() -> void:
 	canvas.add_child(_hud)
 
 	_hud.fire_pressed.connect(_on_fire_pressed)
-	MabarNet.packet_received.connect(_on_mabar_packet)
-	MabarNet.roster_updated.connect(_on_mabar_roster_live)
+	_mabar_sync = MabarSyncScript.new()
+	add_child(_mabar_sync)
+	_mabar_sync.setup(self)
 	_hud.crate_pressed.connect(_on_crate_pressed)
 	_hud.build_pressed.connect(_on_build_pressed)
 	_hud.switch_pressed.connect(_on_switch_pressed)
@@ -1006,39 +1005,19 @@ func get_storm_center() -> Vector3:
 	return Vector3(c.x, get_ground_height(c.x, c.y), c.y)
 
 func _spawn_initial_teams() -> void:
-	_mabar_peers.clear()
-	_net_units.clear()
-	var mabar_on: bool = MabarNet.is_online()
-	var is_spec: bool = (mabar_on and MabarNet.is_spectator)
-	var is_guest: bool = (mabar_on and (not MabarNet.is_host or is_spec))
-	var local_slot: int = -1 if is_spec else (clampi(MabarNet.peer_id - 1, 0, TEAM_SQUAD_SIZE - 1) if mabar_on else 0)
-	if is_spec:
+	_mabar_sync.reset()
+	if MabarNet.is_online() and MabarNet.is_spectator:
 		is_spectating = true
-	var remote_slots: Dictionary = {}
-	if mabar_on:
-		for p in MabarNet.peers:
-			if p is Dictionary:
-				var pid: int = int(p.get("peerId", 0))
-				if pid > 0 and pid != MabarNet.peer_id:
-					remote_slots[clampi(pid - 1, 0, TEAM_SQUAD_SIZE - 1)] = pid
+	var local_slot: int = _mabar_sync.get_local_slot(TEAM_SQUAD_SIZE)
+	var remote_slots: Dictionary = _mabar_sync.get_remote_slots(TEAM_SQUAD_SIZE)
 	for t in range(NUM_TEAMS):
 		for slot in range(TEAM_SQUAD_SIZE):
 			var u_role: String = String(SQUAD_ROLES[slot % SQUAD_ROLES.size()])
 			var is_player: bool = (t == 0 and slot == local_slot)
 			var u := spawn_unit(t, get_spawn_point(t, slot), is_player, u_role)
-			var nid: int = t * 10 + slot
-			u.net_id = nid
-			_net_units[nid] = u
 			if is_player:
 				_active_player = u
-			elif t == 0 and remote_slots.has(slot):
-				var rpid: int = int(remote_slots[slot])
-				u.is_remote_player = true
-				u.remote_peer_id = rpid
-				_mabar_peers[rpid] = u
-			elif is_guest:
-				# Di layar Tamu, seluruh AI dikendalikan langsung oleh snapshot dunia Host (1 universe sama!)
-				u.is_remote_player = true
+			_mabar_sync.register_unit(u, t, slot, is_player, remote_slots)
 
 func spawn_unit(team_id: int, pos: Vector3, player_ctrl: bool, unit_role: String = "soldier") -> Node3D:
 	var unit := CharacterBody3D.new()
@@ -1110,13 +1089,18 @@ func _spawn_crate_near(team_id: int) -> void:
 	var ctype := "health" if randf() < 0.22 else "normal"
 	_spawn_crate_at(p, ctype)
 
-func _spawn_crate_at(p: Vector2, ctype: String = "normal") -> void:
+func spawn_synced_crate(p: Vector2, ctype: String = "normal") -> void:
 	var crate := Node3D.new()
 	crate.set_script(CrateScript)
 	crate.crate_type = ctype
 	crate.is_golden = (ctype == "golden")
 	_entities_root.add_child(crate)
 	crate.global_position = Vector3(p.x, get_ground_height(p.x, p.y) + 14.0, p.y)
+
+func _spawn_crate_at(p: Vector2, ctype: String = "normal") -> void:
+	spawn_synced_crate(p, ctype)
+	if _mabar_sync != null:
+		_mabar_sync.notify_crate_spawned(p, ctype)
 
 func _spawn_crate(force_golden: bool = false, allow_near_base: bool = true) -> void:
 	if get_tree().get_nodes_in_group("crates").size() >= _max_crates:
@@ -1307,20 +1291,23 @@ func _process(delta: float) -> void:
 
 	_update_ai_diplomacy(delta)
 
-	_crate_timer -= delta
-	if _crate_timer <= 0.0:
-		_crate_timer = _crate_interval
-		_spawn_crate()
+	var is_online_guest: bool = (_mabar_sync != null and _mabar_sync.is_guest())
+	if not is_online_guest:
+		_crate_timer -= delta
+		if _crate_timer <= 0.0:
+			_crate_timer = _crate_interval
+			_spawn_crate()
 
-	if match_started:
-		_airdrop_timer -= delta
-		if _airdrop_timer <= 0.0:
-			_airdrop_timer = randf_range(32.0, 42.0)
-			_spawn_airdrop_wave()
+		if match_started:
+			_airdrop_timer -= delta
+			if _airdrop_timer <= 0.0:
+				_airdrop_timer = randf_range(32.0, 42.0)
+				_spawn_airdrop_wave()
 
-	_update_neutral_npcs(delta)
-	_update_respawn_queues(delta)
-	_update_mabar_sync(delta)
+		_update_neutral_npcs(delta)
+		_update_respawn_queues(delta)
+	if _mabar_sync != null:
+		_mabar_sync.tick(delta)
 
 	var cam_unit: Node3D = null
 	if is_spectating:
@@ -2059,6 +2046,8 @@ func _update_respawn_queues(delta: float) -> void:
 			var nu := spawn_unit(t, spawn_pos, make_player, next_role)
 			if make_player:
 				_active_player = nu
+			if _mabar_sync != null:
+				_mabar_sync.on_unit_respawned(t, nu, TEAM_SQUAD_SIZE)
 			if t == 0:
 				show_banner("UNIT %s RESPAWN!" % next_role.to_upper())
 			_respawn_timers[t] = _respawn_delay() if not q.is_empty() else 0.0
@@ -2073,88 +2062,20 @@ func _assign_next_blue_player() -> void:
 func _on_fire_pressed() -> void:
 	if _active_player != null and is_instance_valid(_active_player):
 		_active_player.action_fire()
-		if MabarNet.is_online():
-			MabarNet.send_packet({"t": "fire"})
-
-func _update_mabar_sync(delta: float) -> void:
-	if not match_started or not MabarNet.is_online():
-		return
-	if _active_player != null and is_instance_valid(_active_player) and not _active_player.is_dead:
-		_mabar_sync_acc += delta
-		if _mabar_sync_acc >= 0.05:
-			_mabar_sync_acc = 0.0
-			MabarNet.send_state(_active_player.global_position, _active_player.rotation.y, _active_player.hp)
-	if MabarNet.is_host:
-		_mabar_world_acc += delta
-		if _mabar_world_acc >= 0.09:
-			_mabar_world_acc = 0.0
-			var arr: Array = []
-			for nid in _net_units.keys():
-				var u: Node3D = _net_units[nid]
-				if u == null or not is_instance_valid(u):
-					continue
-				var p: Vector3 = u.global_position
-				arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.rotation.y, 0.1), int(u.hp), 0 if u.is_dead else 1])
-			var b_arr: Array = [int(base_hp[0]), int(base_hp[1]), int(base_hp[2]), int(base_hp[3])]
-			MabarNet.send_packet({"t": "world", "u": arr, "b": b_arr})
-
-func _on_mabar_roster_live(peers_arr: Array, _specs: int) -> void:
-	if not match_started or not MabarNet.is_online():
-		return
-	# Jika pemain baru gabung di tengah pertandingan (mid-match join), serahkan slot AI ke peer tersebut
-	for p in peers_arr:
-		if p is Dictionary:
-			var pid: int = int(p.get("peerId", 0))
-			if pid > 0 and pid != MabarNet.peer_id and not _mabar_peers.has(pid):
-				var nid: int = clampi(pid - 1, 0, TEAM_SQUAD_SIZE - 1)
-				if _net_units.has(nid):
-					var u: Node3D = _net_units[nid]
-					if u != null and is_instance_valid(u):
-						u.is_remote_player = true
-						u.remote_peer_id = pid
-						_mabar_peers[pid] = u
-
-func _on_mabar_packet(pkt: Dictionary) -> void:
-	if not match_started:
-		return
-	var t: String = String(pkt.get("t", ""))
-	if t == "world" and not MabarNet.is_host:
-		var my_nid: int = _active_player.net_id if (_active_player != null and is_instance_valid(_active_player)) else -1
-		var ulist: Variant = pkt.get("u", [])
-		if ulist is Array:
-			for item in ulist:
-				if item is Array and item.size() >= 6:
-					var nid: int = int(item[0])
-					if nid == my_nid or not _net_units.has(nid):
-						continue
-					var u: Node3D = _net_units[nid]
-					if u != null and is_instance_valid(u):
-						var ux: float = float(item[1])
-						var uz: float = float(item[2])
-						u.apply_remote_state(Vector3(ux, get_ground_height(ux, uz), uz), float(item[3]), float(item[4]), int(item[5]) == 1)
-		var blist: Variant = pkt.get("b", [])
-		if blist is Array and blist.size() >= 4:
-			for i in range(4):
-				base_hp[i] = float(blist[i])
-		return
-	var from_id: int = int(pkt.get("from", 0))
-	if from_id <= 0 or not _mabar_peers.has(from_id):
-		return
-	var ru: Node3D = _mabar_peers[from_id]
-	if ru == null or not is_instance_valid(ru) or ru.is_dead:
-		return
-	if t == "state":
-		ru.apply_remote_state(Vector3(float(pkt.get("x", 0.0)), float(pkt.get("y", 0.0)), float(pkt.get("z", 0.0))), float(pkt.get("r", 0.0)), float(pkt.get("hp", 100.0)), true)
-	elif t == "fire":
-		ru.action_fire()
+		if _mabar_sync != null:
+			_mabar_sync.on_local_action("fire")
 
 func _on_crate_pressed() -> void:
 	if _active_player != null and is_instance_valid(_active_player):
 		_active_player.action_crate()
+		if _mabar_sync != null:
+			_mabar_sync.on_local_action("crate")
 
 func _on_build_pressed() -> void:
 	if _active_player != null and is_instance_valid(_active_player):
 		_active_player.action_build()
+		if _mabar_sync != null:
+			_mabar_sync.on_local_action("build")
 
 func _on_switch_pressed() -> void:
 	var blues: Array = []
