@@ -112,8 +112,8 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **S1 — F2a: `tools/validate_tracks.py`** (selesai; Python murni, diuji pada 5 trek + 3 trek rusak buatan. Pakai: `python3 tools/validate_tracks.py [id] [--examples] [--strict]`; panjang di luar 1,8–3 km = WARN, jadi GAGAL dengan `--strict`) (Python murni, tanpa Godot): cek titik terlalu rapat, radius tikungan >= lebar jalan, trek tertutup, tidak berpotongan di tinggi sama (kecuali overpass), panjang 1,8–3 km. Jalankan pada semua `tracks/*.json`.
 - [x] **S2 — F2b: desain ulang `island`** (selesai: 2,6 km, 32 titik, lolos validator; belum dites di Godot/HP) (1,8–3 km, hairpin, chicane, naik-turun, >=1 jembatan & >=1 terowongan di `sections`). Lolos validator; dites lewat lobi.
 - [x] **S3 — F2c: `canyon`** (selesai: 2,5 km; generator tools/gen_track_canyon.py; belum dites di Godot/HP) (aturan sama; fokus tanjakan & jurang).
-- [ ] **S4 — F2d: `factory`** (aturan sama; fokus terowongan/overpass).
-- [ ] **S5 — F2e: `arctic`** (aturan sama; fokus bukit & jembatan es). Lalu perbarui thumbnail lobi bila perlu.
+- [x] **S4 — F2d: `factory`** (selesai: 2,35 km; generator tools/gen_track_factory_arctic.py; belum dites) (aturan sama; fokus terowongan/overpass).
+- [x] **S5 — F2e: `arctic`** (selesai: 2,6 km; thumbnail lobi belum dicek; belum dites) (aturan sama; fokus bukit & jembatan es). Lalu perbarui thumbnail lobi bila perlu.
 - [ ] **S6 — F5a: neon** — tepi jalan emisif, garis tengah berdenyut, gerbang holografik checkpoint.
 - [ ] **S7 — F5b: ramp/jump** nyata (section `ramp`/`jump` saat ini hanya nama; tambah mesh + fisika `hop_vy`), strip boost magnet.
 - [ ] **S8 — F5c: dinamis per map** (siklus waktu island, badai debu canyon, conveyor/pres factory, aurora/es arctic) + opsi "Efek: Tinggi/Rendah".

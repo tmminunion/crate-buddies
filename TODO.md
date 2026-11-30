@@ -124,8 +124,8 @@ Detail desain, kriteria & alur kerja: **`modes/racing/RACING_PLAN.md`** (bagian 
 - [x] Polesan: scenery, kart baru + efek, HUD speedometer + tombol kaca 3D tanpa teks, toast perintah AI (belum dites di HP)
 - [x] S2 Redesain trek `island` (2,6 km, hairpin + chicane S, jembatan + terowongan, naik-turun 0..8 m; lolos validate_tracks; belum dites di Godot/HP)
 - [x] S3 Redesain `canyon` (2,5 km, tanjakan 0..12 m, jembatan, terowongan, hairpin, chicane; lolos validator; belum dites di Godot/HP)
-- [ ] S4 Redesain `factory`
-- [ ] S5 Redesain `arctic` (+ thumbnail lobi)
+- [x] S4 Redesain `factory` (2,35 km, 2 terowongan + jembatan, hairpin, chicane; lolos validator; belum dites di Godot/HP)
+- [x] S5 Redesain `arctic` (2,6 km, bukit 0..10 m, jembatan es panjang, terowongan; lolos validator; thumbnail lobi belum dicek; belum dites di Godot/HP)
 - [ ] S6 Neon: tepi emisif, garis tengah berdenyut, gerbang holo
 - [ ] S7 Ramp/jump nyata + strip boost magnet
 - [ ] S8 Dinamis per map (waktu, badai debu, conveyor/pres, aurora/es) + opsi efek
