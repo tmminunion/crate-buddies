@@ -10,14 +10,15 @@ const MapLoader = preload("res://scripts/MapLoader.gd")
 const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
-const CARD_W: float = 236.0   # proporsi kartu remi 5:7
-const CARD_H: float = 330.0
+const CARD_W: float = 310.0   # kartu lebar & datar (poster 2:3 hanya terpotong ~7%)
+const CARD_H: float = 430.0
 const CARD_PAD: float = 14.0  # ruang glow di sekeliling kartu (dalam SubViewport)
-const CARD_GAP: float = 0.0
-const TILT_SEL: float = 0.30
-const TILT_SIDE: float = 0.52
+const CARD_GAP: float = 6.0
+# Kartu DATAR: tanpa kemiringan / perspektif. Shader di bawah dipertahankan sebagai pemetaan identitas (tilt = 0).
+const TILT_SEL: float = 0.0
+const TILT_SIDE: float = 0.0
 
-# Kartu dirender ke SubViewport lalu ditampilkan lewat shader ini: miring ke belakang (rotasi sumbu-X + perspektif).
+# Kartu dirender ke SubViewport lalu ditampilkan lewat shader ini. Dengan tilt = 0 hasilnya persis datar (tanpa trapesium).
 const TILT_SHADER: String = """
 shader_type canvas_item;
 uniform float tilt = 0.3;
@@ -889,15 +890,15 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(spacer)
 
-	var title_l := UiTheme.label(String(m["name"]), 24, Color(1, 1, 1), 8)
+	var title_l := UiTheme.label(String(m["name"]), 28, Color(1, 1, 1), 8)
 	title_l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.82))
 	title_l.add_theme_constant_override("shadow_offset_y", 3)
 	title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(title_l)
 
-	var sub_l := UiTheme.label(String(m["sub"]), 11, Color(0.90, 0.95, 1.0), 4)
+	var sub_l := UiTheme.label(String(m["sub"]), 13, Color(0.90, 0.95, 1.0), 4)
 	sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub_l.custom_minimum_size = Vector2(0, 30)
+	sub_l.custom_minimum_size = Vector2(0, 36)
 	sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ov.add_child(sub_l)
 
@@ -906,9 +907,9 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	var mode_clean_name: String = String(m["name"]).replace("\n", " ")
 	var cta_btn: Button
 	if is_open:
-		cta_btn = _fx_btn(Loc.t("menu.play", "PLAY ▶"), accent.darkened(0.18), 19, Vector2(180, 42), accent.lightened(0.45))
+		cta_btn = _fx_btn(Loc.t("menu.play", "PLAY ▶"), accent.darkened(0.18), 22, Vector2(230, 50), accent.lightened(0.45))
 	else:
-		cta_btn = _fx_btn(Loc.t("menu.soon", "SEGERA HADIR"), Color(0.12, 0.15, 0.24), 14, Vector2(180, 40), Color(0.40, 0.46, 0.60))
+		cta_btn = _fx_btn(Loc.t("menu.soon", "SEGERA HADIR"), Color(0.12, 0.15, 0.24), 16, Vector2(230, 46), Color(0.40, 0.46, 0.60))
 	cta_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cta_btn.pressed.connect(func():
 		_select_mode_card(idx)
@@ -1010,7 +1011,7 @@ func _refresh_carousel() -> void:
 		dot.add_theme_stylebox_override("hover", dsb)
 		dot.add_theme_stylebox_override("pressed", dsb)
 
-# Kartu terpilih tegak-condong ringan & terang, kartu lain miring lebih jauh ke belakang, mengecil, redup.
+# Kartu terpilih terang & penuh; kartu lain sedikit mengecil dan lebih redup (semua tetap datar).
 func _apply_card_tilt() -> void:
 	if _tilt_tween != null and _tilt_tween.is_valid():
 		_tilt_tween.kill()
@@ -1026,8 +1027,8 @@ func _apply_card_tilt() -> void:
 		var to_t: float = TILT_SEL if sel else TILT_SIDE
 		entry["tilt"] = to_t
 		_tilt_tween.tween_method(func(v: float): mat.set_shader_parameter("tilt", v), from_t, to_t, 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		_tilt_tween.tween_method(func(v: float): mat.set_shader_parameter("dim", v), float(mat.get_shader_parameter("dim") if mat.get_shader_parameter("dim") != null else 1.0), 1.0 if sel else 0.62, 0.28)
-		_tilt_tween.tween_property(holder, "scale", Vector2.ONE * (1.0 if sel else 0.88), 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_tilt_tween.tween_method(func(v: float): mat.set_shader_parameter("dim", v), float(mat.get_shader_parameter("dim") if mat.get_shader_parameter("dim") != null else 1.0), 1.0 if sel else 0.78, 0.28)
+		_tilt_tween.tween_property(holder, "scale", Vector2.ONE * (1.0 if sel else 0.93), 0.28).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _update_hud() -> void:
 	if _hud_title == null or _mode_cards.is_empty():
