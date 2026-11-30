@@ -376,7 +376,7 @@ class MapCarousel extends VBoxContainer:
 		row.add_theme_constant_override("separation", 8)
 		add_child(row)
 
-		var prev_b := UiTheme.btn("◀", Color(0.06, 0.16, 0.36), 22, Vector2(44, 64))
+		var prev_b := btn("◀", Color(0.06, 0.16, 0.36), 22, Vector2(44, 64))
 		prev_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		prev_b.pressed.connect(func(): _step(-1))
 		row.add_child(prev_b)
@@ -403,9 +403,9 @@ class MapCarousel extends VBoxContainer:
 			var card := PanelContainer.new()
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			card.add_theme_stylebox_override("panel", UiTheme.comic_box(
+			card.add_theme_stylebox_override("panel", comic_box(
 				Color(0.04, 0.10, 0.24, 0.96), 16,
-				UiTheme.COL_GOLD if is_center else Color(0.16, 0.62, 0.95, 0.72),
+				COL_GOLD if is_center else Color(0.16, 0.62, 0.95, 0.72),
 				4 if is_center else 2, 8 if is_center else 4, 4
 			))
 			wrap.add_child(card)
@@ -442,7 +442,7 @@ class MapCarousel extends VBoxContainer:
 			rib.add_theme_stylebox_override("panel", rsb)
 			frame.add_child(rib)
 
-			var nm_lbl := UiTheme.label("MAP", 19 if is_center else 13, Color(1, 1, 1) if is_center else Color(0.80, 0.90, 1.0), 5 if is_center else 3)
+			var nm_lbl := label("MAP", 19 if is_center else 13, Color(1, 1, 1) if is_center else Color(0.80, 0.90, 1.0), 5 if is_center else 3)
 			nm_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			rib.add_child(nm_lbl)
 
@@ -454,23 +454,23 @@ class MapCarousel extends VBoxContainer:
 				chk.offset_left = -38.0; chk.offset_right = -6.0
 				chk.offset_top = 6.0; chk.offset_bottom = 38.0
 				var chk_sb := StyleBoxFlat.new()
-				chk_sb.bg_color = UiTheme.COL_GOLD
+				chk_sb.bg_color = COL_GOLD
 				chk_sb.border_color = Color(0.12, 0.08, 0.02)
 				chk_sb.set_border_width_all(2)
 				chk_sb.set_corner_radius_all(8)
 				chk.add_theme_stylebox_override("panel", chk_sb)
-				var cl := UiTheme.label("✓", 18, Color(0.08, 0.06, 0.02), 2)
+				var cl := label("✓", 18, Color(0.08, 0.06, 0.02), 2)
 				cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				chk.add_child(cl)
 				frame.add_child(chk)
 
-			UiTheme.ignore_mouse(card)
+			ignore_mouse(card)
 			var delta: int = pos - 1
 			if delta != 0:
-				UiTheme.make_tap(card, func(): _step(delta))
+				make_tap(card, func(): _step(delta))
 			_slots.append({"pic": pic, "lbl": nm_lbl})
 
-		var next_b := UiTheme.btn("▶", Color(0.06, 0.16, 0.36), 22, Vector2(44, 64))
+		var next_b := btn("▶", Color(0.06, 0.16, 0.36), 22, Vector2(44, 64))
 		next_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		next_b.pressed.connect(func(): _step(1))
 		row.add_child(next_b)
@@ -484,7 +484,7 @@ class MapCarousel extends VBoxContainer:
 			var dot := PanelContainer.new()
 			dot.custom_minimum_size = Vector2(12, 10)
 			var idx_cap: int = i
-			UiTheme.make_tap(dot, func(): _set_idx(idx_cap, true))
+			make_tap(dot, func(): _set_idx(idx_cap, true))
 			dots_row.add_child(dot)
 			_dots.append(dot)
 		_refresh()
@@ -529,14 +529,14 @@ class MapCarousel extends VBoxContainer:
 			var def: Dictionary = MapLoader.load_map(key)
 			var nm: String = String(def["menu"]["name"])
 			var slot: Dictionary = _slots[pos]
-			(slot["pic"] as TextureRect).texture = UiTheme._load_map_tex(key)
+			(slot["pic"] as TextureRect).texture = _load_map_tex(key)
 			(slot["lbl"] as Label).text = nm
 		for i in range(_dots.size()):
 			var on: bool = (i == _idx)
 			var d: PanelContainer = _dots[i]
 			d.custom_minimum_size = Vector2(22 if on else 10, 10)
 			var dsb := StyleBoxFlat.new()
-			dsb.bg_color = UiTheme.COL_GOLD if on else Color(0.26, 0.48, 0.78, 0.55)
+			dsb.bg_color = COL_GOLD if on else Color(0.26, 0.48, 0.78, 0.55)
 			dsb.set_corner_radius_all(5)
 			d.add_theme_stylebox_override("panel", dsb)
 
@@ -562,7 +562,7 @@ class SquadStage extends VBoxContainer:
 		stage_row.add_theme_constant_override("separation", 6)
 		add_child(stage_row)
 
-		var prev_c := UiTheme.btn("◀", Color(0.06, 0.16, 0.36), 22, Vector2(40, 60))
+		var prev_c := btn("◀", Color(0.06, 0.16, 0.36), 22, Vector2(40, 60))
 		prev_c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		prev_c.pressed.connect(func(): _pick((_pc - 1 + TeamColors.NAMES.size()) % TeamColors.NAMES.size()))
 		stage_row.add_child(prev_c)
@@ -570,7 +570,7 @@ class SquadStage extends VBoxContainer:
 		_stage_panel = PanelContainer.new()
 		_stage_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_stage_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_stage_panel.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.22, 0.94), 18, Color(0.14, 0.84, 1.0, 0.90), 3, 6, 4))
+		_stage_panel.add_theme_stylebox_override("panel", comic_box(Color(0.03, 0.08, 0.22, 0.94), 18, Color(0.14, 0.84, 1.0, 0.90), 3, 6, 4))
 		stage_row.add_child(_stage_panel)
 
 		if ResourceLoader.exists("res://assets/squad/squad_0.jpg"):
@@ -597,13 +597,13 @@ class SquadStage extends VBoxContainer:
 			fb.add_theme_constant_override("separation", 6)
 			_stage_panel.add_child(fb)
 			for i in range(4):
-				var av := UiTheme.BuddyPortrait.new(96, 136, i == 0, false)
+				var av := BuddyPortrait.new(96, 136, i == 0, false)
 				av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				av.size_flags_vertical = Control.SIZE_EXPAND_FILL
 				fb.add_child(av)
 				_fallback_avatars.append(av)
 
-		var next_c := UiTheme.btn("▶", Color(0.06, 0.16, 0.36), 22, Vector2(40, 60))
+		var next_c := btn("▶", Color(0.06, 0.16, 0.36), 22, Vector2(40, 60))
 		next_c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		next_c.pressed.connect(func(): _pick((_pc + 1) % TeamColors.NAMES.size()))
 		stage_row.add_child(next_c)
@@ -611,13 +611,13 @@ class SquadStage extends VBoxContainer:
 		# Panel pemilih warna tim futuristik
 		var color_box := PanelContainer.new()
 		color_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		color_box.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.04, 0.10, 0.24, 0.92), 18, Color(0.14, 0.78, 1.0, 0.65), 2, 4, 10))
+		color_box.add_theme_stylebox_override("panel", comic_box(Color(0.04, 0.10, 0.24, 0.92), 18, Color(0.14, 0.78, 1.0, 0.65), 2, 4, 10))
 		add_child(color_box)
 
 		var cv := VBoxContainer.new()
 		cv.add_theme_constant_override("separation", 6)
 		color_box.add_child(cv)
-		var clbl := UiTheme.label("PILIH WARNA TIM", 14, Color(0.68, 0.92, 1.0), 4)
+		var clbl := label("PILIH WARNA TIM", 14, Color(0.68, 0.92, 1.0), 4)
 		clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		cv.add_child(clbl)
 
@@ -650,8 +650,8 @@ class SquadStage extends VBoxContainer:
 		for av in _fallback_avatars:
 			av.set_team_color_idx(_pc)
 		if _stage_panel != null:
-			_stage_panel.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.22, 0.94), 18, pal["glow"], 3, 6, 4))
+			_stage_panel.add_theme_stylebox_override("panel", comic_box(Color(0.03, 0.08, 0.22, 0.94), 18, pal["glow"], 3, 6, 4))
 		for i in _swatches.keys():
 			var ip: Dictionary = TeamColors.palette(int(i))
 			var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()
-			UiTheme.style_swatch(_swatches[i], ip["main"], int(i) == _pc, nm)
+			style_swatch(_swatches[i], ip["main"], int(i) == _pc, nm)
