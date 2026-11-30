@@ -155,5 +155,6 @@ Semua belum dites di Godot/HP (Godot tidak ada di Termux; verifikasi lewat `tool
   - Sertakan `nid` unit pengirim pada paket aksi (`crate` / `build` / ganti unit) agar aksi dari peer manusia lain diterapkan ke unit yang tepat.
 - [x] **Sinkronisasi Dunia Lengkap Host → Guest (`MabarSync.gd`, `Main.gd`)**:
   - Sertakan status *Stacking Pad* (jumlah/jenis peti, progres rakitan, `ready_item`) dan kondisi markas/bendera hancur agar tampilan Guest/Spectator selaras dengan Host.
+- [x] **Opsi Peran Co-op vs Musuh di Mabar TDM (`TdmLobby.gd`, `MabarNet.gd`, `MabarSync.gd`, `Main.gd`)**: pilih masuk satu tim (`CO-OP`) atau beda tim/rival (`MUSUH`) saat buat/gabung room Mabar
 - [x] **Alur Mulai & Tombol Mabar Tanpa Race Condition (`TdmLobby.gd`, `LobbyMenu.gd`, `Main.gd`)**:
   - Pastikan transisi mulai pertandingan di Host, Guest, dan Spectator berjalan bersih serta modal Mabar tertutup otomatis saat masuk arena.

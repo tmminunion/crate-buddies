@@ -214,6 +214,27 @@ func _assign_team_colors() -> void:
 	var c2: int = int(others[0]) if others.size() > 0 else 2
 	var c3: int = int(others[1]) if others.size() > 1 else 3
 	team_color_idx = [player_color_idx, enemy_color_idx, c2, c3]
+	# Jika Mabar dalam mode MUSUH (enemy), tempatkan warna rival di tim 1 agar langsung berhadapan
+	if MabarNet.is_online() and not MabarNet.is_spectator and MabarNet.mabar_role == "enemy":
+		var rival_col: int = -1
+		for p in MabarNet.peers:
+			if p is Dictionary and not bool(p.get("spectator", false)) and int(p.get("peerId", 0)) != MabarNet.peer_id:
+				var pcol: int = int(p.get("color", enemy_color_idx))
+				if pcol != player_color_idx:
+					rival_col = pcol
+					break
+		if rival_col < 0:
+			rival_col = enemy_color_idx if enemy_color_idx != player_color_idx else TeamColors.enemy_for(player_color_idx)
+		var rem: Array = []
+		for c in range(TeamColors.NAMES.size()):
+			if c != player_color_idx and c != rival_col:
+				rem.append(c)
+		team_color_idx = [
+			player_color_idx,
+			rival_col,
+			int(rem[0]) if rem.size() > 0 else c2,
+			int(rem[1]) if rem.size() > 1 else c3,
+		]
 
 func get_team_palette(team_id: int) -> Dictionary:
 	return TeamColors.palette(int(team_color_idx[clampi(team_id, 0, NUM_TEAMS - 1)]))
@@ -1008,12 +1029,13 @@ func _spawn_initial_teams() -> void:
 	_mabar_sync.reset()
 	if MabarNet.is_online() and MabarNet.is_spectator:
 		is_spectating = true
-	var local_slot: int = _mabar_sync.get_local_slot(TEAM_SQUAD_SIZE)
+	var local_team: int = _mabar_sync.get_local_team()
+	var local_slot: int = _mabar_sync.get_local_slot(TEAM_SQUAD_SIZE, local_team)
 	var remote_slots: Dictionary = _mabar_sync.get_remote_slots(TEAM_SQUAD_SIZE)
 	for t in range(NUM_TEAMS):
 		for slot in range(TEAM_SQUAD_SIZE):
 			var u_role: String = String(SQUAD_ROLES[slot % SQUAD_ROLES.size()])
-			var is_player: bool = (t == 0 and slot == local_slot)
+			var is_player: bool = (not is_spectating and t == local_team and slot == local_slot)
 			var u := spawn_unit(t, get_spawn_point(t, slot), is_player, u_role)
 			if is_player:
 				_active_player = u

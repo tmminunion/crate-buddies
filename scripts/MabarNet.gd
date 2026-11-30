@@ -19,6 +19,7 @@ var room_code: String = ""
 var peer_id: int = 0
 var is_host: bool = false
 var is_spectator: bool = false
+var mabar_role: String = "coop" # "coop" (satu tim dengan host) | "enemy" (tim lawan / rival)
 var peers: Array = []
 var spectator_count: int = 0
 
@@ -63,7 +64,7 @@ func generate_room_code() -> String:
 func is_online() -> bool:
 	return _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN
 
-func connect_room(code: String, pname: String = "", color_idx: int = 0, as_spectator: bool = false, map_id: String = "island", diff_id: String = "normal") -> void:
+func connect_room(code: String, pname: String = "", color_idx: int = 0, as_spectator: bool = false, map_id: String = "island", diff_id: String = "normal", role_mode: String = "coop") -> void:
 	disconnect_room()
 	var clean_code: String = code.strip_edges().to_upper()
 	if clean_code.length() < 4:
@@ -75,6 +76,7 @@ func connect_room(code: String, pname: String = "", color_idx: int = 0, as_spect
 	peer_id = 0
 	is_host = false
 	is_spectator = as_spectator
+	mabar_role = "enemy" if role_mode == "enemy" else "coop"
 	peers.clear()
 	spectator_count = 0
 	_was_open = false
@@ -82,8 +84,8 @@ func connect_room(code: String, pname: String = "", color_idx: int = 0, as_spect
 	_ws = WebSocketPeer.new()
 	var q_name: String = player_name.uri_encode()
 	var spec_q: String = "1" if as_spectator else "0"
-	var full_url: String = "%s/room/%s?name=%s&color=%d&spectator=%s&map=%s&diff=%s" % [
-		server_url.trim_suffix("/"), clean_code, q_name, color_idx, spec_q, map_id.uri_encode(), diff_id.uri_encode()
+	var full_url: String = "%s/room/%s?name=%s&color=%d&spectator=%s&map=%s&diff=%s&role=%s" % [
+		server_url.trim_suffix("/"), clean_code, q_name, color_idx, spec_q, map_id.uri_encode(), diff_id.uri_encode(), mabar_role.uri_encode()
 	]
 	var err: int = _ws.connect_to_url(full_url)
 	if err != OK:
@@ -102,6 +104,7 @@ func disconnect_room() -> void:
 	peer_id = 0
 	is_host = false
 	is_spectator = false
+	mabar_role = "coop"
 	peers.clear()
 	spectator_count = 0
 	set_process(false)

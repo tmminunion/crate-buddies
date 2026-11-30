@@ -28,6 +28,9 @@ var _mabar_name_in: LineEdit = null
 var _mabar_code_in: LineEdit = null
 var _mabar_rooms_box: VBoxContainer = null
 var _mabar_roster: Label = null
+var _mabar_role: String = "coop" # "coop" (satu tim) | "enemy" (lawan tim)
+var _role_coop_btn: Button = null
+var _role_enemy_btn: Button = null
 
 func _ready() -> void:
 	LobbyKit.mode_accent = ACCENT
@@ -167,6 +170,7 @@ func _toggle_mabar_modal() -> void:
 	if _mabar_modal != null:
 		_mabar_modal.visible = not _mabar_modal.visible
 		if _mabar_modal.visible:
+			_set_mabar_role(_mabar_role)
 			MabarNet.fetch_open_rooms()
 		return
 
@@ -201,9 +205,18 @@ func _toggle_mabar_modal() -> void:
 	_mabar_name_in = LineEdit.new()
 	_mabar_name_in.text = MabarNet.player_name
 	_mabar_name_in.max_length = 16
-	_mabar_name_in.custom_minimum_size = Vector2(180, 42)
+	_mabar_name_in.custom_minimum_size = Vector2(150, 42)
 	_mabar_name_in.add_theme_font_size_override("font_size", 16)
 	top.add_child(_mabar_name_in)
+
+	_role_coop_btn = LobbyKit.btn("🤝 CO-OP", Color(0.12, 0.72, 0.48), 14, Vector2(114, 42))
+	_role_coop_btn.pressed.connect(func(): _set_mabar_role("coop"))
+	top.add_child(_role_coop_btn)
+
+	_role_enemy_btn = LobbyKit.btn("⚔ MUSUH", Color(0.88, 0.28, 0.28), 14, Vector2(114, 42))
+	_role_enemy_btn.pressed.connect(func(): _set_mabar_role("enemy"))
+	top.add_child(_role_enemy_btn)
+	top.add_child(_role_enemy_btn)
 
 	var create_b := LobbyKit.btn("+ BUAT ROOM TERBUKA", Color(0.14, 0.76, 0.42), 15, Vector2(0, 44))
 	create_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -211,7 +224,7 @@ func _toggle_mabar_modal() -> void:
 		var code: String = MabarNet.generate_room_code()
 		_mabar_code_in.text = code
 		DisplayServer.clipboard_set(code)
-		MabarNet.connect_room(code, _mabar_name_in.text, int(_state["pc"]), false, String(_state["map"]), String(_state["diff"]))
+		MabarNet.connect_room(code, _mabar_name_in.text, int(_state["pc"]), false, String(_state["map"]), String(_state["diff"]), _mabar_role)
 		get_tree().create_timer(0.8).timeout.connect(func(): MabarNet.fetch_open_rooms())
 	)
 	top.add_child(create_b)
@@ -251,7 +264,7 @@ func _toggle_mabar_modal() -> void:
 
 	var join_b := LobbyKit.btn("GABUNG MAIN", Color(0.12, 0.56, 0.92), 15, Vector2(142, 44))
 	join_b.pressed.connect(func():
-		MabarNet.connect_room(_mabar_code_in.text, _mabar_name_in.text, int(_state["pc"]), false)
+		MabarNet.connect_room(_mabar_code_in.text, _mabar_name_in.text, int(_state["pc"]), false, String(_state["map"]), String(_state["diff"]), _mabar_role)
 	)
 	bot.add_child(join_b)
 
@@ -272,6 +285,17 @@ func _toggle_mabar_modal() -> void:
 	vb.add_child(_mabar_roster)
 
 	MabarNet.fetch_open_rooms()
+
+func _set_mabar_role(r: String) -> void:
+	_mabar_role = "enemy" if r == "enemy" else "coop"
+	MabarNet.mabar_role = _mabar_role
+	if _role_coop_btn != null:
+		LobbyKit.restyle_btn(_role_coop_btn, Color(0.14, 0.86, 0.56) if _mabar_role == "coop" else Color(0.10, 0.24, 0.24))
+	if _role_enemy_btn != null:
+		LobbyKit.restyle_btn(_role_enemy_btn, Color(0.95, 0.30, 0.30) if _mabar_role == "enemy" else Color(0.28, 0.12, 0.14))
+	if _mabar_status != null:
+		var mode_lbl: String = "MUSUH (Lawan Tim)" if _mabar_role == "enemy" else "CO-OP (Satu Tim)"
+		_mabar_status.text = "Mode Mabar: %s — %s" % [mode_lbl, "Offline · AI" if not MabarNet.is_online() else "Room " + MabarNet.room_code]
 
 func _on_open_rooms_loaded(rooms: Array) -> void:
 	if _mabar_rooms_box == null:
@@ -315,7 +339,7 @@ func _on_open_rooms_loaded(rooms: Array) -> void:
 			var jb := LobbyKit.btn("GABUNG", Color(0.14, 0.74, 0.42), 14, Vector2(104, 38))
 			jb.pressed.connect(func():
 				_mabar_code_in.text = code_cap
-				MabarNet.connect_room(code_cap, _mabar_name_in.text, int(_state["pc"]), false)
+				MabarNet.connect_room(code_cap, _mabar_name_in.text, int(_state["pc"]), false, String(_state["map"]), String(_state["diff"]), _mabar_role)
 			)
 			hb.add_child(jb)
 		var sb := LobbyKit.btn("👁 TONTON", Color(0.54, 0.30, 0.88), 14, Vector2(114, 38))
@@ -395,7 +419,8 @@ func _on_mabar_roster(peers: Array, specs: int) -> void:
 				"text": ("★ " + nm) if (is_me or host_tag) else ("● " + nm),
 				"kind": "you" if is_me else "human",
 			}
-			summary.append("%s%s" % [nm, " [HOST]" if host_tag else ""])
+			var role_tag: String = " [HOST]" if host_tag else (" [MUSUH]" if (_mabar_role == "enemy" and pcol != int(_state["pc"])) else " [CO-OP]")
+			summary.append("%s%s" % [nm, role_tag])
 	if _squad_stage != null:
 		_squad_stage.set_slot_labels(slots)
 	if _mabar_roster != null:

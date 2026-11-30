@@ -39,42 +39,63 @@ func _find_team_for_color(color_idx: int) -> int:
 			return t
 	return 0
 
-func get_local_slot(squad_size: int) -> int:
+func _is_enemy_mode() -> bool:
+	return MabarNet.is_online() and MabarNet.mabar_role == "enemy"
+
+func get_local_team() -> int:
+	if not MabarNet.is_online() or MabarNet.is_spectator or MabarNet.is_host:
+		return 0
+	return 1 if _is_enemy_mode() else 0
+
+func get_local_slot(squad_size: int, target_team: int = 0) -> int:
 	if not MabarNet.is_online():
 		return 0
 	if MabarNet.is_spectator:
 		return -1
 	if MabarNet.is_host:
 		return 0
-	# Slot non-host pada tim utama (1..squad_size-1) agar tidak menimpa slot kapten 0
-	var idx_in_team: int = 1
+	var idx_in_team: int = 1 if target_team == 0 else 0
 	for p in MabarNet.peers:
 		if p is Dictionary and not bool(p.get("spectator", false)):
 			var pid: int = int(p.get("peerId", 0))
 			if pid == MabarNet.peer_id:
-				return clampi(idx_in_team, 1, squad_size - 1)
-			if not bool(p.get("isHost", false)):
-				var pcol: int = int(p.get("color", 0))
-				var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
-				if pcol == host_col:
-					idx_in_team += 1
-	return clampi(idx_in_team, 1, squad_size - 1)
+				return clampi(idx_in_team, 0, squad_size - 1)
+			if target_team == 0:
+				if not bool(p.get("isHost", false)):
+					var pcol: int = int(p.get("color", 0))
+					var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
+					if pcol == host_col:
+						idx_in_team += 1
+			else:
+				if not bool(p.get("isHost", false)):
+					var pcol2: int = int(p.get("color", 0))
+					var host_col2: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
+					if pcol2 != host_col2:
+						idx_in_team += 1
+	return clampi(idx_in_team, 0, squad_size - 1)
 
+# Mengembalikan dictionary key "team*10+slot" -> peer_id untuk peer manusia lain
 func get_remote_slots(squad_size: int) -> Dictionary:
 	var out: Dictionary = {}
 	if not MabarNet.is_online():
 		return out
-	var next_slot: int = 1
+	var coop_slot: int = 1
+	var rival_slot: int = 0
+	var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
 	for p in MabarNet.peers:
 		if p is Dictionary and not bool(p.get("spectator", false)):
 			var pid: int = int(p.get("peerId", 0))
 			if pid > 0 and pid != MabarNet.peer_id and not bool(p.get("isHost", false)):
 				var pcol: int = int(p.get("color", 0))
-				var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
-				if pcol == host_col and next_slot < squad_size:
-					out[next_slot] = pid
+				var is_rival: bool = (_is_enemy_mode() and pcol != host_col)
+				if is_rival and rival_slot < squad_size:
+					out[10 + rival_slot] = pid
+					_peer_teams[pid] = 1
+					rival_slot += 1
+				elif not is_rival and coop_slot < squad_size:
+					out[coop_slot] = pid
 					_peer_teams[pid] = 0
-					next_slot += 1
+					coop_slot += 1
 	return out
 
 func register_unit(u: Node3D, team_id: int, slot: int, is_local_player: bool, remote_slots: Dictionary) -> void:
@@ -85,8 +106,8 @@ func register_unit(u: Node3D, team_id: int, slot: int, is_local_player: bool, re
 		return
 	if is_local_player:
 		return
-	if team_id == 0 and remote_slots.has(slot):
-		var rpid: int = int(remote_slots[slot])
+	if remote_slots.has(nid):
+		var rpid: int = int(remote_slots[nid])
 		u.is_remote_player = true
 		u.remote_peer_id = rpid
 		_mabar_peers[rpid] = u
@@ -192,23 +213,32 @@ func tick(delta: float) -> void:
 func _on_roster_live(peers_arr: Array, _specs: int) -> void:
 	if not is_active():
 		return
-	var next_slot: int = 1
+	var coop_slot: int = 1
+	var rival_slot: int = 0
+	var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
 	for p in peers_arr:
 		if p is Dictionary and not bool(p.get("spectator", false)):
 			var pid: int = int(p.get("peerId", 0))
 			if pid > 0 and pid != MabarNet.peer_id and not bool(p.get("isHost", false)):
 				var pcol: int = int(p.get("color", 0))
-				var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
-				if pcol == host_col and next_slot < 4:
-					var nid: int = next_slot
-					next_slot += 1
-					if _net_units.has(nid):
-						var u: Node3D = _net_units[nid]
-						if u != null and is_instance_valid(u):
-							u.is_remote_player = true
-							u.remote_peer_id = pid
-							_mabar_peers[pid] = u
-							_peer_teams[pid] = 0
+				var is_rival: bool = (_is_enemy_mode() and pcol != host_col)
+				var nid: int = -1
+				var t_assign: int = 0
+				if is_rival and rival_slot < 4:
+					nid = 10 + rival_slot
+					t_assign = 1
+					rival_slot += 1
+				elif not is_rival and coop_slot < 4:
+					nid = coop_slot
+					t_assign = 0
+					coop_slot += 1
+				if nid >= 0 and _net_units.has(nid):
+					var u: Node3D = _net_units[nid]
+					if u != null and is_instance_valid(u):
+						u.is_remote_player = true
+						u.remote_peer_id = pid
+						_mabar_peers[pid] = u
+						_peer_teams[pid] = t_assign
 
 func _on_packet(pkt: Dictionary) -> void:
 	if not is_active():
