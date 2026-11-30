@@ -180,8 +180,8 @@ static func style_swatch(b: Button, col: Color, selected: bool, label_txt: Strin
 	if ResourceLoader.exists(tpath):
 		var sbt := StyleBoxTexture.new()
 		sbt.texture = load(tpath) as Texture2D
-		sbt.content_margin_left = 22.0
-		sbt.content_margin_right = 22.0
+		sbt.content_margin_left = 12.0
+		sbt.content_margin_right = 12.0
 		sbt.content_margin_top = 2.0
 		sbt.content_margin_bottom = 9.0
 		sbt.modulate_color = Color(1.18, 1.18, 1.18, 1.0) if selected else Color(0.68, 0.74, 0.84, 0.85)
@@ -200,9 +200,8 @@ static func style_swatch(b: Button, col: Color, selected: bool, label_txt: Strin
 		b.add_theme_stylebox_override("pressed", hov)
 	if label_txt != "":
 		b.text = ("★ " + label_txt) if selected else label_txt
-		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_font_size_override("font_size", 14 if selected else 15)
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.clip_text = true
 	else:
 		b.text = "★" if selected else ""
 		b.add_theme_font_size_override("font_size", 24)
