@@ -119,21 +119,14 @@ func _build_config_col() -> Control:
 	mgrid.add_theme_constant_override("v_separation", 8)
 	mgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_child(mgrid)
-	for m in MapLoader.all_maps():
-		var mid: String = String(m["id"])
-		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0, 56)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.text = "%s\n%s" % [String(m["name"]).to_upper(), String(m.get("theme", "Arena"))]
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.add_theme_font_size_override("font_size", 14)
-		btn.pressed.connect(func():
-			_state["map"] = mid
+	for key in MapLoader.list_ids():
+		var card := UiTheme.make_map_card(key, func(k: String):
+			_state["map"] = k
 			sync_state(_state)
 			state_changed.emit(_state.duplicate())
-		)
-		_map_cards[mid] = btn
-		mgrid.add_child(btn)
+		, 56.0, false)
+		_map_cards[key] = card
+		mgrid.add_child(card)
 
 	vb.add_child(UiTheme.label("TIER KEKUATAN BOSS", 16, Color(1.0, 0.56, 0.34), 5))
 	var drow := HBoxContainer.new()
@@ -171,11 +164,11 @@ func sync_state(st: Dictionary) -> void:
 		av.add_theme_stylebox_override("panel", UiTheme.comic_box(col, 10, Color(1, 1, 1, 0.85), 2, 2, 0))
 	var cur_map: String = String(_state.get("map", MapLoader.DEFAULT_ID))
 	for mid in _map_cards.keys():
-		var mb: Button = _map_cards[mid]
+		var mc: PanelContainer = _map_cards[mid]
 		var sel_m: bool = (String(mid) == cur_map)
-		mb.add_theme_stylebox_override("normal", UiTheme.comic_box(
-			Color(0.32, 0.12, 0.10) if sel_m else Color(0.13, 0.16, 0.25),
-			14, Color(1.0, 0.42, 0.20) if sel_m else Color(0.30, 0.38, 0.52), 3 if sel_m else 2, 4, 8))
+		mc.add_theme_stylebox_override("panel", UiTheme.comic_box(
+			UiTheme.COL_CARD_ON if sel_m else UiTheme.COL_CARD,
+			14, Color(1.0, 0.42, 0.20) if sel_m else UiTheme.COL_OUTLINE, 4 if sel_m else 2, 6 if sel_m else 4, 5))
 	var cur_diff: String = String(_state.get("diff", "normal"))
 	for dk in _diff_btns.keys():
 		var db: Button = _diff_btns[dk]
