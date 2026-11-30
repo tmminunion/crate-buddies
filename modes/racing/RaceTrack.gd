@@ -108,7 +108,36 @@ var _water_nodes: Array = []                 # MeshInstance3D air (bergoyang pel
 
 var _active_name: String = "Mandalika Island GP"
 
-func _load_track_cfg(key: String) -> Dictionary:
+# Variasi trek (tracks/<id>.json dengan "variant": true dan daftar "maps") yang bisa dipilih untuk peta tertentu.
+# Hasil: [{"id": "hill_loop", "name": "HILL LOOP 3D"}, ...] (trek klasik = id peta, tidak termasuk daftar ini)
+static var _variant_cache: Dictionary = {}
+
+static func list_variants(map_key: String) -> Array:
+	if _variant_cache.has(map_key):
+		return _variant_cache[map_key]
+	var out: Array = []
+	var da := DirAccess.open(TRACK_DIR)
+	if da != null:
+		var files: Array = Array(da.get_files())
+		files.sort()
+		for fn in files:
+			var f: String = String(fn)
+			if f.ends_with(".remap"):
+				f = f.trim_suffix(".remap")
+			if not f.ends_with(".json"):
+				continue
+			var parsed = JSON.parse_string(FileAccess.get_file_as_string("%s/%s" % [TRACK_DIR, f]))
+			if typeof(parsed) != TYPE_DICTIONARY:
+				continue
+			var d: Dictionary = parsed
+			if bool(d.get("variant", false)) and (d.get("maps", []) as Array).has(map_key):
+				out.append({"id": f.trim_suffix(".json"), "name": String(d.get("menu_name", d.get("name", f)))})
+	_variant_cache[map_key] = out
+	return out
+
+func _load_track_cfg(key: String, theme_key: String = "") -> Dictionary:
+	if theme_key == "":
+		theme_key = key
 	var path: String = "%s/%s.json" % [TRACK_DIR, key]
 	var has_custom: bool = FileAccess.file_exists(path)
 	if not has_custom:
@@ -123,9 +152,11 @@ func _load_track_cfg(key: String) -> Dictionary:
 				# v1: [x, z]   v2: [x, z, y, setengah_lebar]
 				pts_v.append(Vector3(float(pt[0]), float(pt[2]) if pt.size() > 2 else 0.0, float(pt[1])))
 				wd_v.append(float(pt[3]) if pt.size() > 3 else ROAD_HALF_WIDTH)
-			var mdef: Dictionary = MapLoader.load_map(key)
-			var g_col: Color = MapLoader.color(d.get("ground", []), Color(0.24, 0.58, 0.28)) if has_custom else MapLoader.color(mdef["menu"]["ground"], Color(0.24, 0.58, 0.28))
-			var tname: String = String(d.get("name", key.capitalize() + " GP")) if has_custom else (String(mdef["menu"]["name"]) + " GP")
+			var mdef: Dictionary = MapLoader.load_map(theme_key)
+			var themed: bool = bool(d.get("variant", false))   # variasi trek: warna tanah & tema mengikuti peta terpilih
+			var own_look: bool = has_custom and not themed
+			var g_col: Color = MapLoader.color(d.get("ground", []), Color(0.24, 0.58, 0.28)) if own_look else MapLoader.color(mdef["menu"]["ground"], Color(0.24, 0.58, 0.28))
+			var tname: String = String(d.get("name", key.capitalize() + " GP")) if own_look else (String(mdef["menu"]["name"]) + (" · " + String(d.get("name", "")) if themed else " GP"))
 			return {
 				"name": tname,
 				"ground": g_col,
@@ -140,22 +171,25 @@ func _load_track_cfg(key: String) -> Dictionary:
 			}
 	return TRACK_THEMES.get(key, TRACK_THEMES["island"])
 
-func build_track(key: String) -> void:
+# key = id file trek (tracks/<key>.json); theme_key = peta untuk tema (air, dekor, warna) — default sama dengan key
+func build_track(key: String, theme_key: String = "") -> void:
+	if theme_key == "":
+		theme_key = key
 	track_id = key
-	var cfg: Dictionary = _load_track_cfg(key)
+	var cfg: Dictionary = _load_track_cfg(key, theme_key)
 	_active_name = String(cfg.get("name", "GP Circuit"))
 	var ctrl_pts: Array = cfg["pts"]
 	_sample_closed_spline(ctrl_pts, cfg.get("wd", []), cfg.get("sections", []))
 	_build_ground(cfg["ground"])
 	_build_road_mesh(cfg["road"], cfg["curb_a"], cfg["curb_b"])
-	_build_bridges(key, cfg["curb_a"])
+	_build_bridges(theme_key, cfg["curb_a"])
 	_build_start_arch()
 	_build_boost_pads()
 	_build_item_boxes()
 	# dekor tepi jalan kini dibangun TrackScenery.gd (MultiMesh, hemat draw call di HP)
 	var scenery := TrackScenery.new()
 	add_child(scenery)
-	scenery.setup(points, tangents, rights, key, cfg["ground"], cfg["prop_a"], cfg["prop_b"], cfg["curb_a"])
+	scenery.setup(points, tangents, rights, theme_key, cfg["ground"], cfg["prop_a"], cfg["prop_b"], cfg["curb_a"])
 
 func _catmull_rom(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
 	var t2: float = t * t

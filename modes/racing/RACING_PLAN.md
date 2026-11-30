@@ -101,6 +101,8 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] F4 Terowongan: cangkang, lampu, portal, redup + OmniLight, kamera turun. Dikembalikan di `_exit_tree`. Strip neon dinding masih tipis. Belum dites di HP.
 - [x] Polesan visual (belum dites di HP): `TrackScenery.gd` (bukit, awan, blimp, tribun, bendera, lampu, papan sponsor, dekor per tema, partikel), kart baru + efek, HUD speedometer + tombol kaca 3D tanpa teks, ikon item dinamis, toast perintah AI.
 
+- [x] Pemilih trek di lobi + **variasi trek 3D** `tracks/hill_loop.json` (`"variant": true`, `"maps": [...]`) bisa dimainkan di semua 4 peta (tema/air/dekor/warna tanah mengikuti peta). Lobi: baris **TREK** (KLASIK / HILL LOOP 3D); opsi `track` diteruskan lewat `options` ke `RaceMode.start_mode` -> `RaceTrack.build_track(file, map)`. Lolos parser GDScript; belum dites di Godot/HP. **Cara menambah variasi trek:** taruh JSON baru di `tracks/` dengan `variant:true`, `maps:[...]`, `menu_name`.
+
 ### Antrean (urutan wajib)
 - [ ] **S0 — TrackScenery sadar 3D** (kecil, paling dulu)
   - Pakai `track.heights[i]` / `widths[i]` untuk posisi y dan jarak samping semua dekor (ganti `HALF_W` tetap dengan `widths[i]`); lewati dekor di sampel `section_kind` bridge/tunnel (jangan tembus dek/atap).

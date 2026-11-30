@@ -10,7 +10,13 @@ signal state_changed(state: Dictionary)
 signal start_mode_requested(mode_id: String, options: Dictionary)
 
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
+const RaceTrackScript = preload("res://modes/racing/RaceTrack.gd")
+
 var _race_laps: int = 3
+var _race_track: String = ""        # "" = trek klasik peta; selain itu id variasi trek (mis. hill_loop)
+var _trk_row: HBoxContainer
+var _trk_btns: Dictionary = {}
+var _trk_map_built: String = ""
 var _race_avatar: UiTheme.BuddyPortrait
 var _race_swatches: Dictionary = {}
 var _race_map_cards: Dictionary = {}
@@ -140,6 +146,16 @@ func _build_ui() -> void:
 		map_grid.add_child(card)
 		_race_map_cards[key] = card
 
+	var trk_bar := HBoxContainer.new()
+	trk_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	trk_bar.add_theme_constant_override("separation", 12)
+	rcol.add_child(trk_bar)
+	trk_bar.add_child(UiTheme.label("TREK:", 16, UiTheme.COL_GOLD, 5))
+	_trk_row = HBoxContainer.new()
+	_trk_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_trk_row.add_theme_constant_override("separation", 6)
+	trk_bar.add_child(_trk_row)
+
 	var diff_bar := HBoxContainer.new()
 	diff_bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	diff_bar.add_theme_constant_override("separation", 12)
@@ -169,7 +185,7 @@ func _build_ui() -> void:
 
 	var start := UiTheme.btn("MULAI BALAPAN ▶", UiTheme.COL_GREEN, 32, Vector2(0, 96))
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	start.pressed.connect(func(): start_mode_requested.emit("racing", {"laps": _race_laps}))
+	start.pressed.connect(func(): start_mode_requested.emit("racing", {"laps": _race_laps, "track": _race_track}))
 	rcol.add_child(start)
 
 func sync_state(state: Dictionary) -> void:
@@ -186,7 +202,46 @@ func sync_state(state: Dictionary) -> void:
 		var card: PanelContainer = _race_map_cards[k]
 		var on: bool = k == String(_state["map"])
 		card.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_CARD_ON if on else UiTheme.COL_CARD, 16, UiTheme.COL_GOLD if on else UiTheme.COL_OUTLINE, 5 if on else 3, 8 if on else 5, 5))
+	if String(_state["map"]) != _trk_map_built:
+		_trk_map_built = String(_state["map"])
+		_rebuild_track_row()
+	for tk in _trk_btns.keys():
+		UiTheme.style_segment(_trk_btns[tk], String(tk) == _race_track, UiTheme.COL_GREEN)
 	for lp in _race_lap_btns.keys():
 		UiTheme.style_segment(_race_lap_btns[lp], int(lp) == _race_laps, UiTheme.COL_ORANGE)
 	for k in _race_diff_btns.keys():
 		UiTheme.style_segment(_race_diff_btns[k], k == String(_state["diff"]), UiTheme.DIFFS[k]["col"])
+
+# tombol pilihan trek untuk peta terpilih: KLASIK + variasi trek 3D (jembatan/terowongan/bukit) yang tersedia
+func _rebuild_track_row() -> void:
+	if _trk_row == null:
+		return
+	var map_key: String = String(_state["map"])
+	var opts: Array = [{"id": "", "name": "KLASIK"}]
+	for v in RaceTrackScript.list_variants(map_key):
+		opts.append(v)
+	var valid: bool = false
+	for o in opts:
+		if String(o["id"]) == _race_track:
+			valid = true
+	if not valid:
+		_race_track = ""
+	for c in _trk_row.get_children():
+		_trk_row.remove_child(c)
+		c.queue_free()
+	_trk_btns.clear()
+	for o in opts:
+		var b := Button.new()
+		b.text = String(o["name"])
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(110, 46)
+		b.add_theme_font_size_override("font_size", 16)
+		var id_cap: String = String(o["id"])
+		b.pressed.connect(func():
+			_race_track = id_cap
+			sync_state(_state)
+		)
+		_trk_row.add_child(b)
+		_trk_btns[id_cap] = b
+

@@ -332,10 +332,11 @@ func start_mode(cfg: Dictionary) -> void:
 		int(opts.get("laps", 3)),
 		String(cfg.get("difficulty", "normal")),
 		int(cfg.get("player_color", 0)),
-		cfg.get("sfx_owner", null)
+		cfg.get("sfx_owner", null),
+		String(opts.get("track", ""))
 	)
 
-func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node: Node) -> void:
+func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node: Node, track_file: String = "") -> void:
 	track_id = map_key
 	total_laps = clampi(laps, 1, 5)
 	difficulty = diff
@@ -345,7 +346,7 @@ func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node
 	_track = Node3D.new()
 	_track.set_script(RaceTrackScript)
 	add_child(_track)
-	_track.build_track(track_id)
+	_track.build_track(track_file if track_file != "" else map_key, map_key)   # track_file kosong = trek klasik peta
 
 	_cam = Camera3D.new()
 	_cam.fov = 56.0
