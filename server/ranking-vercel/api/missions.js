@@ -1,0 +1,102 @@
+import {
+  computeTier,
+  ensureActiveSeason,
+  ensureDailyMissions,
+  getDayKeyWib,
+  queryTurso,
+  setCors,
+} from "./_turso.js";
+
+export default async function handler(req, res) {
+  setCors(res);
+  if (req.method === "OPTIONS") return res.status(200).end();
+
+  try {
+    const dayKey = getDayKeyWib(new Date());
+    if (req.method === "GET") {
+      const playerId = String(req.query?.player_id || "").trim();
+      if (!playerId) return res.status(400).json({ ok: false, error: "player_id wajib diisi" });
+      const missions = await ensureDailyMissions(playerId, dayKey);
+      return res.status(200).json({ ok: true, day_key: dayKey, missions });
+    }
+
+    if (req.method === "POST") {
+      const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+      const playerId = String(body.player_id || "").trim();
+      const missionId = String(body.mission_id || "").trim();
+      if (!playerId || !missionId) {
+        return res.status(400).json({ ok: false, error: "player_id dan mission_id wajib diisi" });
+      }
+
+      await ensureDailyMissions(playerId, dayKey);
+      const rows = await queryTurso(
+        `SELECT mission_id, target, progress, reward_xp, reward_rp, claimed
+         FROM player_daily_missions
+         WHERE day_key = ? AND player_id = ? AND mission_id = ? LIMIT 1`,
+        [dayKey, playerId, missionId]
+      );
+      if (rows.length === 0) {
+        return res.status(404).json({ ok: false, error: "Misi tidak ditemukan" });
+      }
+      const m = rows[0];
+      if (Number(m.claimed) === 1) {
+        return res.status(409).json({ ok: false, error: "Hadiah misi sudah diklaim" });
+      }
+      if (Number(m.progress) < Number(m.target)) {
+        return res.status(400).json({ ok: false, error: "Misi belum selesai" });
+      }
+
+      const nowIso = new Date().toISOString();
+      await queryTurso(
+        `UPDATE player_daily_missions SET claimed = 1, updated_at = ?
+         WHERE day_key = ? AND player_id = ? AND mission_id = ?`,
+        [nowIso, dayKey, playerId, missionId]
+      );
+
+      const rewardXp = Number(m.reward_xp) || 50;
+      const rewardRp = Number(m.reward_rp) || 15;
+      const season = await ensureActiveSeason();
+
+      await queryTurso(
+        `INSERT INTO players (player_id, nickname, avatar_color, total_xp, lifetime_wins, lifetime_matches, updated_at)
+         VALUES (?, ?, 0, ?, 0, 0, ?)
+         ON CONFLICT(player_id) DO UPDATE SET
+           total_xp = players.total_xp + excluded.total_xp,
+           updated_at = excluded.updated_at`,
+        [playerId, playerId, rewardXp, nowIso]
+      );
+
+      const sRows = await queryTurso(
+        `SELECT rank_points, wins, matches_played FROM season_ranks
+         WHERE season_id = ? AND player_id = ? LIMIT 1`,
+        [season.season_id, playerId]
+      );
+      const nextRp = (sRows.length > 0 ? Number(sRows[0].rank_points) : 100) + rewardRp;
+      const nextTier = computeTier(nextRp);
+      await queryTurso(
+        `INSERT INTO season_ranks (season_id, player_id, rank_points, tier, wins, matches_played, updated_at)
+         VALUES (?, ?, ?, ?, 0, 0, ?)
+         ON CONFLICT(season_id, player_id) DO UPDATE SET
+           rank_points = excluded.rank_points,
+           tier = excluded.tier,
+           updated_at = excluded.updated_at`,
+        [season.season_id, playerId, nextRp, nextTier, nowIso]
+      );
+
+      const missions = await ensureDailyMissions(playerId, dayKey);
+      return res.status(200).json({
+        ok: true,
+        claimed_mission: missionId,
+        reward_xp: rewardXp,
+        reward_rp: rewardRp,
+        rank_points: nextRp,
+        tier: nextTier,
+        missions,
+      });
+    }
+
+    return res.status(405).json({ ok: false, error: "Method not allowed" });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+}

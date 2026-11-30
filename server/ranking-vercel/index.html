@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The Cup Tip — Pusat Ranking & Season</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #070d1a; color: #eef5ff; margin: 0; padding: 24px; }
+    .wrap { max-width: 920px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; color: #38e8ff; }
+    .sub { color: #8ea5c8; margin-bottom: 20px; font-size: 14px; }
+    .bar { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+    input, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #243b61; font-size: 14px; }
+    input { background: #0e1a30; color: #fff; min-width: 220px; }
+    button { background: #1494d8; color: #fff; font-weight: 600; cursor: pointer; border: none; }
+    button:hover { background: #1ca8f2; }
+    .card { background: #0d172b; border: 1px solid #1d3254; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #182a48; }
+    th { color: #78d8ff; font-size: 12px; text-transform: uppercase; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #162b4d; color: #ffd15c; font-size: 12px; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>THE CUP TIP — PUSAT RANKING</h1>
+    <div class="sub" id="seasonInfo">Memuat season aktif...</div>
+
+    <div class="bar">
+      <input id="pidInput" placeholder="Masukkan player_id (opsional untuk cek rival & misi)" />
+      <button id="refreshBtn">Muat Leaderboard</button>
+    </div>
+
+    <div class="card">
+      <h2 style="margin-top:0;font-size:17px;">Papan Peringkat Season</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Pemain</th>
+            <th>Tier</th>
+            <th>RP</th>
+            <th>Menang</th>
+            <th>Total XP</th>
+          </tr>
+        </thead>
+        <tbody id="lbBody">
+          <tr><td colspan="6">Memuat data...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card" id="playerCard" style="display:none;">
+      <h2 style="margin-top:0;font-size:17px;">Rekam Jejak Rival & Misi Harian</h2>
+      <div id="missionsBox" style="margin-bottom:14px;"></div>
+      <div id="rivalsBox"></div>
+    </div>
+  </div>
+
+  <script>
+    async function loadData() {
+      const pid = document.getElementById("pidInput").value.trim();
+      const q = pid ? `?limit=25&player_id=${encodeURIComponent(pid)}` : "?limit=25";
+      const res = await fetch(`/api/leaderboard${q}`);
+      const data = await res.json();
+      if (!data.ok) {
+        document.getElementById("seasonInfo").textContent = "Error: " + (data.error || "gagal memuat");
+        return;
+      }
+      document.getElementById("seasonInfo").textContent =
+        `Season Aktif: ${data.season.title} (${data.season.season_id})`;
+
+      const tbody = document.getElementById("lbBody");
+      if (!data.leaderboard || data.leaderboard.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6">Belum ada data ranking di season ini.</td></tr>`;
+      } else {
+        tbody.innerHTML = data.leaderboard.map((row) => `
+          <tr>
+            <td><strong>#${row.rank}</strong></td>
+            <td>${escapeHtml(row.nickname)} <span style="color:#6d85ab;font-size:12px;">(${escapeHtml(row.player_id)})</span></td>
+            <td><span class="badge">${escapeHtml(row.tier)}</span></td>
+            <td><strong>${row.rank_points}</strong> RP</td>
+            <td>${row.wins}/${row.matches_played}</td>
+            <td>${row.total_xp} XP</td>
+          </tr>
+        `).join("");
+      }
+
+      const pCard = document.getElementById("playerCard");
+      if (pid && data.player) {
+        pCard.style.display = "block";
+        const mRes = await fetch(`/api/missions?player_id=${encodeURIComponent(pid)}`);
+        const mData = await mRes.json();
+        const missions = mData.missions || [];
+        document.getElementById("missionsBox").innerHTML =
+          `<strong>Misi Harian (${mData.day_key || ""}):</strong><br/>` +
+          missions.map((m) =>
+            `<div style="margin-top:6px;">• ${escapeHtml(m.title)}: <strong>${m.progress}/${m.target}</strong> (+${m.reward_xp} XP, +${m.reward_rp} RP) ${m.claimed ? "[Diklaim]" : ""}</div>`
+          ).join("");
+
+        const rivals = data.rivals || [];
+        document.getElementById("rivalsBox").innerHTML =
+          `<strong>Rekam Jejak Rival (Head-to-Head):</strong><br/>` +
+          (rivals.length === 0
+            ? `<div style="color:#8ea5c8;margin-top:6px;">Belum ada catatan pertemuan dengan player lain.</div>`
+            : rivals.map((r) =>
+                `<div style="margin-top:6px;">• vs <strong>${escapeHtml(r.opponent_name)}</strong>: Menang ${r.wins} - Kalah ${r.losses} (Kill: ${r.kills_on_opp} / Gugur: ${r.deaths_by_opp})</div>`
+              ).join(""));
+      } else {
+        pCard.style.display = "none";
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", loadData);
+    loadData();
+  </script>
+</body>
+</html>

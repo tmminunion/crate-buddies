@@ -1,0 +1,6 @@
+{
+  "name": "thecuptip-ranking-vercel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pusat data Ranking / Leaderboard, Rivalitas (Head-to-Head), Misi Harian, dan Season Rank untuk The Cup Tip berbasis Vercel + Turso (libSQL)."
+}
