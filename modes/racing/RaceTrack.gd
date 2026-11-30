@@ -101,6 +101,8 @@ var slopes: PackedFloat32Array = PackedFloat32Array()    # kemiringan dy/ds (+ =
 var section_kind: PackedStringArray = PackedStringArray()  # "", "bridge", "tunnel", "jump", "ramp" (visual: fitur F3+)
 var track_length: float = 0.0
 var ground_y: float = 0.0                    # permukaan tanah/air dasar (di bawah jembatan)
+var tunnel_runs: Array = []                  # Array[Array[int]] indeks sampel tiap terowongan
+var has_tunnel: bool = false
 var bridge_runs: Array = []                  # Array[Array[int]] indeks sampel tiap jembatan
 var _water_nodes: Array = []                 # MeshInstance3D air (bergoyang pelan)
 
@@ -375,11 +377,11 @@ func _std_mat(col: Color, rough: float = 0.8, emit: float = 0.0, vcol: bool = fa
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
 
-func _bridge_runs_find() -> Array:
+func _runs_of(kind: String) -> Array:
 	var runs: Array = []
 	var base: int = -1
 	for k in range(SAMPLES):
-		if section_kind[k] != "bridge":
+		if section_kind[k] != kind:
 			base = k
 			break
 	if base < 0:
@@ -387,7 +389,7 @@ func _bridge_runs_find() -> Array:
 	var cur: Array = []
 	for off in range(1, SAMPLES + 1):
 		var k: int = (base + off) % SAMPLES
-		if section_kind[k] == "bridge":
+		if section_kind[k] == kind:
 			cur.append(k)
 		elif cur.size() > 0:
 			runs.append(cur)
@@ -397,9 +399,101 @@ func _bridge_runs_find() -> Array:
 	return runs
 
 func _build_bridges(key: String, accent: Color) -> void:
-	bridge_runs = _bridge_runs_find()
+	bridge_runs = _runs_of("bridge")
 	for run in bridge_runs:
 		_build_bridge_run(run, key, accent)
+	tunnel_runs = _runs_of("tunnel")
+	has_tunnel = not tunnel_runs.is_empty()
+	for trun in tunnel_runs:
+		_build_tunnel_run(trun, accent)
+
+func is_tunnel(seg: int) -> bool:
+	return has_tunnel and seg >= 0 and seg < section_kind.size() and section_kind[seg] == "tunnel"
+
+# ================= F4: TEROWONGAN =================
+const TUN_RY: float = 8.2          # tinggi atap dari jalan (kamera chase ±5 m di atas kart)
+const TUN_SEG: int = 12            # jumlah segmen setengah-elips
+
+func _tunnel_pt(idx: int, rx: float, ry: float, th: float) -> Vector3:
+	return points[idx] + rights[idx] * (cos(th) * rx) + Vector3(0.0, sin(th) * ry + 0.04, 0.0)
+
+func _tunnel_ring(idx: int, rx: float, ry: float) -> Array:
+	var ring: Array = []
+	var p: Vector3 = points[idx]
+	var r: Vector3 = rights[idx]
+	for k in range(TUN_SEG + 1):
+		var th: float = PI - PI * float(k) / float(TUN_SEG)
+		ring.append(p + r * (cos(th) * rx) + Vector3(0.0, sin(th) * ry + 0.04, 0.0))
+	return ring
+
+func _build_tunnel_run(run: Array, accent: Color) -> void:
+	var shell_a := Color(0.27, 0.28, 0.33)
+	var shell_b := Color(0.34, 0.35, 0.41)
+	var concrete := Color(0.55, 0.56, 0.60)
+	var st_shell := SurfaceTool.new()
+	st_shell.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_light := SurfaceTool.new()
+	st_light.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_acc := SurfaceTool.new()
+	st_acc.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var up := Vector3.UP
+	for j in range(run.size() - 1):
+		var a: int = int(run[j])
+		var b: int = int(run[j + 1])
+		var rxa: float = widths[a] + 2.2
+		var rxb: float = widths[b] + 2.2
+		var ra: Array = _tunnel_ring(a, rxa, TUN_RY)
+		var rb: Array = _tunnel_ring(b, rxb, TUN_RY)
+		var col: Color = shell_b if (j % 4 == 0) else shell_a    # rusuk beton tiap ±14 m
+		for k in range(TUN_SEG):
+			_add_quad(st_shell, ra[k], ra[k + 1], rb[k + 1], rb[k], col)
+		# strip lampu langit-langit (putus-putus) di puncak
+		if j % 3 != 0:
+			var ca: Vector3 = ra[TUN_SEG / 2]
+			var cb: Vector3 = rb[TUN_SEG / 2]
+			var dl: Vector3 = rights[a] * 0.9
+			var dl2: Vector3 = rights[b] * 0.9
+			var dn: Vector3 = Vector3(0.0, -0.06, 0.0)
+			_add_quad(st_light, ca - dl + dn, ca + dl + dn, cb + dl2 + dn, cb - dl2 + dn, Color.WHITE)
+		# strip aksen neon di dinding kiri & kanan (rendah)
+		for th_pair in [[PI - 0.10, PI - 0.17], [0.17, 0.10]]:
+			var t1: float = th_pair[0]
+			var t2: float = th_pair[1]
+			_add_quad(st_acc, _tunnel_pt(a, rxa - 0.05, TUN_RY - 0.05, t1), _tunnel_pt(a, rxa - 0.05, TUN_RY - 0.05, t2), _tunnel_pt(b, rxb - 0.05, TUN_RY - 0.05, t2), _tunnel_pt(b, rxb - 0.05, TUN_RY - 0.05, t1), Color.WHITE)
+	# portal masuk & keluar: cincin bercahaya + bingkai beton
+	for e in [0, 1]:
+		var idx: int = int(run[0]) if e == 0 else int(run[run.size() - 1])
+		var out_dir: Vector3 = -tangents[idx] if e == 0 else tangents[idx]
+		var rx: float = widths[idx] + 2.2
+		var inner: Array = _tunnel_ring(idx, rx, TUN_RY)
+		var outer: Array = _tunnel_ring(idx, rx + 1.1, TUN_RY + 1.1)
+		for k in range(TUN_SEG):
+			_add_quad(st_acc, inner[k], outer[k], outer[k + 1], inner[k + 1], Color.WHITE)
+			var o2a: Vector3 = outer[k] + out_dir * 1.6
+			var o2b: Vector3 = outer[k + 1] + out_dir * 1.6
+			_add_quad(st_shell, outer[k], o2a, o2b, outer[k + 1], concrete)
+			var i2a: Vector3 = inner[k] + out_dir * 1.6
+			var i2b: Vector3 = inner[k + 1] + out_dir * 1.6
+			_add_quad(st_shell, inner[k], i2a, i2b, inner[k + 1], shell_b)
+	st_shell.generate_normals()
+	var shell_mi := MeshInstance3D.new()
+	shell_mi.mesh = st_shell.commit()
+	shell_mi.material_override = _std_mat(Color.WHITE, 0.9, 0.0, true)
+	add_child(shell_mi)
+	st_light.generate_normals()
+	var light_mi := MeshInstance3D.new()
+	light_mi.mesh = st_light.commit()
+	var lm: StandardMaterial3D = _std_mat(Color(1.0, 0.95, 0.80), 0.4, 2.6)
+	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	light_mi.material_override = lm
+	add_child(light_mi)
+	st_acc.generate_normals()
+	var acc_mi := MeshInstance3D.new()
+	acc_mi.mesh = st_acc.commit()
+	var am: StandardMaterial3D = _std_mat(accent.lightened(0.15), 0.4, 3.0)
+	am.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	acc_mi.material_override = am
+	add_child(acc_mi)
 
 func _build_bridge_run(run: Array, key: String, accent: Color) -> void:
 	var water_y: float = ground_y + 0.16

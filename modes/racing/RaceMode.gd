@@ -44,6 +44,10 @@ var _track: Node3D
 var _racers: Array = []
 var _player: Node3D = null
 var _cam: Camera3D
+var _pl_seg: int = -1
+var _tun_t: float = 0.0                 # 0 = di luar terowongan, 1 = di dalam
+var _tun_base: Dictionary = {}
+var _tun_omni: OmniLight3D = null
 var _missiles: Array = []
 var _bombs: Array = []
 
@@ -286,15 +290,71 @@ func _process(delta: float) -> void:
 				b.global_position += push
 
 	_update_projectiles(delta)
+	_update_tunnel_fx(delta)
 	_update_camera(delta)
 	_update_hud()
+
+# Terowongan: redupkan matahari/ambient & nyalakan lampu di atas kart pemain saat di dalam
+func _tunnel_env() -> Dictionary:
+	var o = _sfx_owner
+	var d: Dictionary = {}
+	if o != null and o.get("_sun") != null:
+		d["sun"] = o.get("_sun")
+		d["fill"] = o.get("_fill_light")
+		var we = o.get("_world_env")
+		if we != null and we.environment != null:
+			d["env"] = we.environment
+	return d
+
+func _update_tunnel_fx(delta: float) -> void:
+	if _player == null or _track == null or not _track.has_tunnel:
+		return
+	var proj: Dictionary = _track.project_position(_player.global_position, _pl_seg)
+	_pl_seg = int(proj["seg"])
+	_tun_t = move_toward(_tun_t, 1.0 if _track.is_tunnel(_pl_seg) else 0.0, delta * 2.2)
+	var nd: Dictionary = _tunnel_env()
+	if _tun_base.is_empty() and not nd.is_empty():
+		if nd.has("sun") and is_instance_valid(nd["sun"]):
+			_tun_base["sun"] = (nd["sun"] as DirectionalLight3D).light_energy
+		if nd.has("fill") and nd["fill"] != null and is_instance_valid(nd["fill"]):
+			_tun_base["fill"] = (nd["fill"] as DirectionalLight3D).light_energy
+		if nd.has("env"):
+			_tun_base["amb"] = (nd["env"] as Environment).ambient_light_energy
+	var k: float = lerpf(1.0, 0.22, _tun_t)
+	if _tun_base.has("sun") and nd.has("sun") and is_instance_valid(nd["sun"]):
+		(nd["sun"] as DirectionalLight3D).light_energy = float(_tun_base["sun"]) * k
+	if _tun_base.has("fill") and nd.has("fill") and nd["fill"] != null and is_instance_valid(nd["fill"]):
+		(nd["fill"] as DirectionalLight3D).light_energy = float(_tun_base["fill"]) * k
+	if _tun_base.has("amb") and nd.has("env"):
+		(nd["env"] as Environment).ambient_light_energy = float(_tun_base["amb"]) * lerpf(1.0, 0.45, _tun_t)
+	if _tun_omni == null:
+		_tun_omni = OmniLight3D.new()
+		_tun_omni.omni_range = 20.0
+		_tun_omni.light_color = Color(1.0, 0.93, 0.78)
+		_tun_omni.position = Vector3(0.0, 4.2, 0.0)
+		_player.add_child(_tun_omni)
+	_tun_omni.light_energy = 2.4 * _tun_t
+	_tun_omni.visible = _tun_t > 0.01
+
+func _exit_tree() -> void:
+	# kembalikan pencahayaan dunia bila keluar mode saat berada di terowongan
+	if _tun_base.is_empty():
+		return
+	var nd: Dictionary = _tunnel_env()
+	if nd.has("sun") and is_instance_valid(nd["sun"]) and _tun_base.has("sun"):
+		(nd["sun"] as DirectionalLight3D).light_energy = float(_tun_base["sun"])
+	if nd.has("fill") and nd["fill"] != null and is_instance_valid(nd["fill"]) and _tun_base.has("fill"):
+		(nd["fill"] as DirectionalLight3D).light_energy = float(_tun_base["fill"])
+	if nd.has("env") and _tun_base.has("amb"):
+		(nd["env"] as Environment).ambient_light_energy = float(_tun_base["amb"])
 
 func _update_camera(delta: float) -> void:
 	if _player == null or _cam == null:
 		return
 	var fwd := Vector3(sin(_player.yaw), 0.0, cos(_player.yaw))
-	var dist: float = 11.2 if _player.boost_timer > 0.0 else 9.8
-	var target_pos: Vector3 = _player.global_position - fwd * dist + Vector3(0, 4.9, 0)
+	var dist: float = (11.2 if _player.boost_timer > 0.0 else 9.8) - _tun_t * 1.6
+	var cam_h: float = lerpf(4.9, 3.3, _tun_t)   # di terowongan kamera turun agar tidak menembus atap
+	var target_pos: Vector3 = _player.global_position - fwd * dist + Vector3(0, cam_h, 0)
 	_cam.position = _cam.position.lerp(target_pos, minf(1.0, 7.5 * delta))
 	_cam.look_at(_player.global_position + fwd * 7.0 + Vector3(0, 1.3, 0), Vector3.UP)
 	var target_fov: float = 68.0 if _player.boost_timer > 0.0 else (60.0 if _player.is_drifting else 55.0)

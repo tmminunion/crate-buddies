@@ -118,7 +118,7 @@ Detail desain, file terkait, kriteria selesai & alur kerja: **`modes/racing/RACI
 - [x] F1 Fondasi trek 3D: JSON v2 (`pts` [x,z,y,w] + `sections`), `SAMPLES` adaptif, tinggi/lebar per sampel, kart mengikuti kemiringan (`RaceTrack.gd`, `KartRacer.gd`)
 - [ ] F2 Trek lebih panjang (1,8–3 km) & variatif untuk 4 map (+ `tools/validate_tracks.py`)
 - [x] F3 Jembatan (dek, pagar, pilar, air/jurang di bawah) + overpass
-- [ ] F4 Terowongan (cangkang, lampu, portal, pencahayaan redup, kamera aman)
+- [x] F4 Terowongan (cangkang, lampu, portal, pencahayaan redup, kamera aman)
 - [ ] F5 Futuristik (neon, gerbang holografik, ramp) + trek dinamis tiap map (siang-senja-malam, badai debu, conveyor/pres, aurora/es)
 - [ ] F6 Mode **Street Runner** (`StreetRunMode.gd`, jalan tak berujung per-chunk, lalu lintas, nitro, skor & rekor lokal)
 - [ ] F7 Senjata baru + VFX (homing missile, EMP, oil slick, ranjau magnet, laser, gravity well, time slow; roulette & peringatan kunci)

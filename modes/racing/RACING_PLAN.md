@@ -97,7 +97,8 @@ Aturan kerja bersama: tab (bukan spasi) di GDScript; Godot 4.3 GL Compatibility 
 - [ ] F2 Trek panjang & variatif (4 trek redesign + `tools/validate_tracks.py`)
 - [x] F3 Jembatan (+ overpass)
   - Dites di Godot cloud (headless): dek + pagar + pilar + lampu + air animasi (warna per map: island/canyon/factory/arctic) dibangun dari section `bridge`; `project_position` kini menolak segmen beda lantai >3.5 m (overpass). Sisi jurang/pagar fisik belum ada (kart dibatasi `offroad_limit`). Belum dites di HP.
-- [ ] F4 Terowongan (+ pencahayaan & kamera)
+- [x] F4 Terowongan (+ pencahayaan & kamera)
+  - Dites di Godot cloud (headless): cangkang setengah-elips, strip lampu langit-langit, aksen neon, portal bercahaya; saat pemain di dalam, matahari/ambient meredup (x0.22) + OmniLight di atas kart, kamera turun (4.9 -> 3.3 m). Cahaya dikembalikan saat keluar mode (`_exit_tree`). Belum dites di HP; strip neon dinding masih tipis (bisa ditebalkan di F9).
 - [ ] F5 Futuristik + dinamis semua map (neon, gerbang holo, ramp, siklus waktu/cuaca/hazard)
 - [ ] F6 Mode Street Runner
 - [ ] F7 Senjata baru + VFX
