@@ -95,7 +95,9 @@ func _build_ui() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
 	add_child(head)
-	var back := UiTheme.btn("◀ BACK", Color(0.06, 0.18, 0.40), 17, Vector2(142, 48))
+	head.alignment = BoxContainer.ALIGNMENT_CENTER
+	var back := UiTheme.btn("◀ BACK", Color(0.06, 0.18, 0.40), 17, Vector2(132, 48))
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
 	head.add_child(UiTheme.make_mode_logo("tank", "BATTLE TANK · 16 TANKS", 28))
@@ -112,7 +114,7 @@ func _build_ui() -> void:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.size_flags_stretch_ratio = 1.06
-	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 24, Color(0.86, 0.66, 0.22), 4, 8, 16))
+	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, Color(1.0, 0.80, 0.22), 3, 8, 14))
 	body.add_child(left)
 	left.add_child(_build_squad_col())
 
@@ -120,7 +122,7 @@ func _build_ui() -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.size_flags_stretch_ratio = 1.18
-	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 24, UiTheme.COL_OUTLINE, 4, 8, 16))
+	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(right)
 	right.add_child(_build_config_col())
 
@@ -145,7 +147,7 @@ func _build_config_col() -> Control:
 	rbar.add_child(UiTheme.label("MODE MENANG:", 14, UiTheme.COL_GOLD, 5))
 	var rseg := PanelContainer.new()
 	rseg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rseg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.07, 0.11, 0.20), 20, UiTheme.COL_OUTLINE, 3, 4, 4))
+	rseg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
 	rbar.add_child(rseg)
 	var rrow := HBoxContainer.new()
 	rrow.add_theme_constant_override("separation", 6)
@@ -172,7 +174,7 @@ func _build_config_col() -> Control:
 	diff_bar.add_child(UiTheme.label("LEVEL AI:", 15, UiTheme.COL_GOLD, 5))
 	var seg := PanelContainer.new()
 	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.07, 0.11, 0.20), 20, UiTheme.COL_OUTLINE, 3, 4, 4))
+	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
 	diff_bar.add_child(seg)
 	var drow := HBoxContainer.new()
 	drow.add_theme_constant_override("separation", 6)
@@ -193,7 +195,7 @@ func _build_config_col() -> Control:
 		drow.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("MULAI BATTLE TANK ▶", Color(0.54, 0.62, 0.16), 28, Vector2(0, 88))
+	var start := UiTheme.btn("🛡 START BATTLE TANK »", Color(0.92, 0.70, 0.14), 25, Vector2(0, 76))
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func():
 		var opts: Dictionary = {"rule": "siege", "target": 20} if _sub_rule == "siege" else {"rule": "duel", "target": 30 if _sub_rule == "duel30" else 20}
@@ -232,7 +234,7 @@ func _build_squad_col() -> Control:
 		grid.add_child(_make_slot_card(s))
 
 	var color_box := PanelContainer.new()
-	color_box.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.08, 0.13, 0.24, 0.92), 20, UiTheme.COL_OUTLINE, 3, 5, 10))
+	color_box.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.025, 0.065, 0.165, 0.70), 18, Color(0.14, 0.84, 1.0, 0.78), 2, 4, 10))
 	col.add_child(color_box)
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 6)

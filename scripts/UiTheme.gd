@@ -169,6 +169,7 @@ static func pill(txt: String, bg: Color, fg: Color) -> Label:
 	l.text = txt
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	l.add_theme_font_size_override("font_size", 13)
 	l.add_theme_color_override("font_color", fg)
 	l.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10, 0.92))
