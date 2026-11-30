@@ -813,6 +813,18 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 					race_mode.on_player_pad_boost()
 				break
 
+	# R6: strip boost magnet — selama di strip: boost menempel + ditarik halus ke garis tengah
+	if hop_y <= 0.05 and track.magnet_strips.size() > 0 and absf(new_lat) < 3.2:
+		var ms_seg: int = int(new_proj["seg"])
+		for ms in track.magnet_strips:
+			if ms_seg >= int(ms["a"]) and ms_seg <= int(ms["b"]):
+				boost_timer = maxf(boost_timer, 0.3)
+				var pull: float = clampf(new_lat * 2.2 * delta, -0.35, 0.35)
+				var rgt2: Vector3 = new_proj["right"]
+				global_position.x -= rgt2.x * pull
+				global_position.z -= rgt2.z * pull
+				break
+
 	# S7: ramp lompatan — terlontar ke udara, makin cepat makin tinggi/jauh
 	if _ramp_cd <= 0.0 and hop_y <= 0.05:
 		for rp in track.jump_ramps:

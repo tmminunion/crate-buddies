@@ -91,6 +91,7 @@ var tangents: PackedVector3Array = PackedVector3Array()
 var rights: PackedVector3Array = PackedVector3Array()
 var jump_ramps: Array = []   # Array of {pos: Vector3, dir: Vector3, radius: float} (S7)
 var boost_pads: Array = []   # Array of {pos: Vector3, dir: Vector3, radius: float}
+var magnet_strips: Array = []   # R6: Array of {a: int, b: int} rentang sampel strip boost magnet
 var item_boxes: Array = []   # Array of {node: Node3D, pos: Vector3, cooldown: float}
 
 var _anim_t: float = 0.0
@@ -188,6 +189,7 @@ func build_track(key: String, theme_key: String = "") -> void:
 	_build_jump_ramps(cfg["curb_a"])
 	_build_start_arch()
 	_build_boost_pads()
+	_build_magnet_strips()
 	_build_item_boxes()
 	# dekor tepi jalan kini dibangun TrackScenery.gd (MultiMesh, hemat draw call di HP)
 	var scenery := TrackScenery.new()
@@ -974,6 +976,52 @@ func _build_boost_pads() -> void:
 		pad.material_override = pad_mat
 		add_child(pad)
 		boost_pads.append({"pos": pos, "dir": tang, "radius": 3.6})
+
+# R6: strip boost magnet — pita panjang di tengah jalan; kart di atasnya terus ter-boost dan ditarik halus ke garis tengah
+func _build_magnet_strips() -> void:
+	magnet_strips.clear()
+	var total_len: float = 0.0
+	for i in range(SAMPLES):
+		total_len += points[i].distance_to(points[(i + 1) % SAMPLES])
+	var spacing: float = maxf(0.5, total_len / float(SAMPLES))
+	var len_s: int = clampi(int(24.0 / spacing), 5, 40)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for frac in [0.14, 0.47, 0.80]:
+		var a: int = int(float(SAMPLES) * float(frac))
+		var tries: int = 0
+		while tries < 80 and a + len_s < SAMPLES - 2:
+			var clear: bool = true
+			for k in range(a - 3, a + len_s + 4):
+				if section_kind[clampi(k, 0, SAMPLES - 1)] != "":
+					clear = false
+					break
+			if clear:
+				break
+			a += 3
+			tries += 1
+		var b: int = a + len_s
+		if b >= SAMPLES - 2 or tries >= 80:
+			continue
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(a, b):
+			var c0: Vector3 = points[i] + Vector3(0, 0.14, 0)
+			var c1: Vector3 = points[i + 1] + Vector3(0, 0.14, 0)
+			var r0: Vector3 = rights[i] * 1.0
+			var r1: Vector3 = rights[i + 1] * 1.0
+			var col: Color = Color(0.25, 1.0, 1.0) if (i - a) % 4 < 2 else Color(0.05, 0.55, 0.85)
+			for v in [c0 - r0, c0 + r0, c1 + r1, c0 - r0, c1 + r1, c1 - r1]:
+				st.set_color(col)
+				st.set_normal(Vector3.UP)
+				st.add_vertex(v)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = mat
+		add_child(mi)
+		magnet_strips.append({"a": a, "b": b})
 
 func _build_item_boxes() -> void:
 	item_boxes.clear()
