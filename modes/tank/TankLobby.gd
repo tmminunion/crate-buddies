@@ -3,6 +3,7 @@ extends VBoxContainer
 # Menampilkan ilustrasi Mini Tank dinamis yang warnanya mengikuti warna divisi pilihan pemain.
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -110,21 +111,15 @@ func _build_ui() -> void:
 	body.add_theme_constant_override("separation", 16)
 	add_child(body)
 
-	var left := PanelContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := LobbyKit.hud_panel("DIVISI TANK · 4 MINI TANK", Color(1.0, 0.80, 0.22))
 	left.size_flags_stretch_ratio = 1.06
-	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, Color(1.0, 0.80, 0.22), 3, 8, 14))
 	body.add_child(left)
-	left.add_child(_build_squad_col())
+	left.body.add_child(_build_squad_col())
 
-	var right := PanelContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var right := LobbyKit.hud_panel("MEDAN PERANG TANK", LobbyKit.GOLD)
 	right.size_flags_stretch_ratio = 1.18
-	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(right)
-	right.add_child(_build_config_col())
+	right.body.add_child(_build_config_col())
 
 func _build_config_col() -> Control:
 	var rcol := VBoxContainer.new()
@@ -195,7 +190,7 @@ func _build_config_col() -> Control:
 		drow.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("🛡 START BATTLE TANK »", Color(0.92, 0.70, 0.14), 25, Vector2(0, 76))
+	var start := LobbyKit.cta("🛡 START BATTLE TANK »", Color(0.92, 0.70, 0.14), 76.0, 25)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func():
 		var opts: Dictionary = {"rule": "siege", "target": 20} if _sub_rule == "siege" else {"rule": "duel", "target": 30 if _sub_rule == "duel30" else 20}

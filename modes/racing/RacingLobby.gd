@@ -2,6 +2,7 @@ extends VBoxContainer
 # Lobi terisolasi untuk mode CUP RACING (CTR Arcade · 6 Pembalap · Full-Screen).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -55,17 +56,14 @@ func _build_ui() -> void:
 	add_child(body)
 
 	# Kiri: Profil Pembalap + Warna Kart Besar + Jumlah Lap (Full Height)
-	var left := PanelContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := LobbyKit.hud_panel("PEMBALAP & KART", LobbyKit.NEON)
 	left.size_flags_stretch_ratio = 0.95
-	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(left)
 	var lv := VBoxContainer.new()
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_theme_constant_override("separation", 12)
-	left.add_child(lv)
+	left.body.add_child(lv)
 	lv.add_child(UiTheme.label("PEMBALAP & KART KAMU", 19, UiTheme.COL_GOLD, 6))
 
 	_race_avatar = UiTheme.BuddyPortrait.new(170, 190, true, false)
@@ -122,18 +120,15 @@ func _build_ui() -> void:
 	lv.add_child(UiTheme.label("Gunakan Pad Kiri untuk belok halus + tahan DRIFT untuk Mini-Turbo 3 tahap!", 12, UiTheme.COL_MUTED))
 
 	# Kanan: 2x2 Grid Foto Sirkuit Estetik + Level AI + Mulai (Full Height)
-	var right := PanelContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var right := LobbyKit.hud_panel("PILIH SIRKUIT BALAP", LobbyKit.GOLD)
 	right.size_flags_stretch_ratio = 1.05
-	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(right)
 
 	var rcol := VBoxContainer.new()
 	rcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rcol.add_theme_constant_override("separation", 12)
-	right.add_child(rcol)
+	right.body.add_child(rcol)
 
 	rcol.add_child(UiTheme.label("PILIH SIRKUIT BALAP", 18, UiTheme.COL_GOLD, 6))
 	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
@@ -207,7 +202,7 @@ func _build_ui() -> void:
 	_cls_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rcol.add_child(_cls_info)
 
-	var start := UiTheme.btn("🏁 START CUP RACING »", Color(0.14, 0.78, 0.96), 25, Vector2(0, 76))
+	var start := LobbyKit.cta("🏁 START CUP RACING »", Color(0.14, 0.78, 0.96), 76.0, 25)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("racing", {"laps": _race_laps, "track": _race_track, "kart_class": _race_class}))
 	rcol.add_child(start)

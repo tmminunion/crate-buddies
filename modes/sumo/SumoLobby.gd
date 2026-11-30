@@ -2,6 +2,7 @@ extends VBoxContainer
 # Lobi futuristik SUMO KNOCKBACK (Shrinking Ring · 4v4v4v4).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -49,26 +50,11 @@ func _build_ui() -> void:
 	body.add_theme_constant_override("separation", 14)
 	add_child(body)
 
-	var left := PanelContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := LobbyKit.hud_panel("SQUAD KAMU · 4 PEMAIN", LobbyKit.NEON, [LobbyKit.pill("DORONG KELUAR ARENA", Color(0.08, 0.66, 0.78), Color(1, 1, 1))])
 	left.size_flags_stretch_ratio = 1.05
-	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(left)
-
-	var lcol := VBoxContainer.new()
-	lcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lcol.add_theme_constant_override("separation", 10)
-	left.add_child(lcol)
-
-	var top_bar := HBoxContainer.new()
-	top_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_bar.add_theme_constant_override("separation", 10)
-	lcol.add_child(top_bar)
-	_team_title = UiTheme.label("SQUAD KAMU · 4 PEMAIN", 19, UiTheme.COL_TEXT, 6)
-	top_bar.add_child(_team_title)
-	top_bar.add_child(UiTheme.pill("DORONG KELUAR ARENA", Color(0.08, 0.66, 0.78), Color(1, 1, 1)))
+	_team_title = left.title_label
+	var lcol: VBoxContainer = left.body
 
 	_squad_stage = SubWidgets.SquadStage.new()
 	_squad_stage.color_selected.connect(func(idx: int):
@@ -78,23 +64,10 @@ func _build_ui() -> void:
 	)
 	lcol.add_child(_squad_stage)
 
-	var right := PanelContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var right := LobbyKit.hud_panel("PILIH ARENA PERTEMPURAN", Color(0.18, 0.88, 1.0))
 	right.size_flags_stretch_ratio = 1.0
-	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(right)
-
-	var rcol := VBoxContainer.new()
-	rcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rcol.add_theme_constant_override("separation", 10)
-	right.add_child(rcol)
-
-	var arena_hdr := HBoxContainer.new()
-	arena_hdr.alignment = BoxContainer.ALIGNMENT_CENTER
-	rcol.add_child(arena_hdr)
-	arena_hdr.add_child(UiTheme.label("PILIH ARENA PERTEMPURAN", 18, UiTheme.COL_GOLD, 6))
+	var rcol: VBoxContainer = right.body
 
 	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):

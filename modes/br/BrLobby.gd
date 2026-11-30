@@ -2,6 +2,7 @@ extends VBoxContainer
 # Lobi terisolasi untuk mode BATTLE ROYALE (32 / 16 Pemain · Zona Acak · Full-Screen).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -141,18 +142,15 @@ func _build_ui() -> void:
 	add_child(body)
 
 	# Kiri: Preview Zona + 2x2 Grid Foto Arena Estetik (Full Height)
-	var left := PanelContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := LobbyKit.hud_panel("ZONA & ARENA ROYALE", LobbyKit.NEON)
 	left.size_flags_stretch_ratio = 1.05
-	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(left)
 
 	var lv := VBoxContainer.new()
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_theme_constant_override("separation", 10)
-	left.add_child(lv)
+	left.body.add_child(lv)
 	lv.add_child(UiTheme.label("PILIH ARENA & PREVIEW ZONA", 17, UiTheme.COL_GOLD, 6))
 
 	_br_preview = ZonePreview.new()
@@ -170,18 +168,15 @@ func _build_ui() -> void:
 	lv.add_child(_map_carousel)
 
 	# Kanan: Aturan Main + Pemilih Warna Skuad Besar + Tombol Mulai (Full Height)
-	var right := PanelContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var right := LobbyKit.hud_panel("PENGATURAN BATTLE ROYALE", LobbyKit.GOLD)
 	right.size_flags_stretch_ratio = 1.0
-	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(right)
 
 	var rv := VBoxContainer.new()
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rv.add_theme_constant_override("separation", 12)
-	right.add_child(rv)
+	right.body.add_child(rv)
 
 	rv.add_child(UiTheme.label("ATURAN BATTLE ROYALE", 17, UiTheme.COL_GOLD, 6))
 	for rule in BR_RULES:
@@ -226,7 +221,7 @@ func _build_ui() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rv.add_child(note)
 
-	var start := UiTheme.btn("🔥 START BATTLE ROYALE »", Color(0.96, 0.50, 0.14), 25, Vector2(0, 76))
+	var start := LobbyKit.cta("🔥 START BATTLE ROYALE »", Color(0.96, 0.50, 0.14), 76.0, 25)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("br", _br_opts.duplicate()))
 	rv.add_child(start)

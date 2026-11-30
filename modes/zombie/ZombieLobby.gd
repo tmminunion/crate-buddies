@@ -2,6 +2,7 @@ extends VBoxContainer
 # ZombieLobby.gd — Sub-lobi premium untuk mode ZOMBIE INFECTION (15 Survivor vs 1 Alpha Zombie).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -50,21 +51,15 @@ func _build_ui() -> void:
 	body.add_theme_constant_override("separation", 16)
 	add_child(body)
 
-	var left := PanelContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := LobbyKit.hud_panel("TIM SURVIVOR · 15v1", Color(0.24, 0.96, 0.48))
 	left.size_flags_stretch_ratio = 1.06
-	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, Color(0.24, 0.96, 0.48), 3, 8, 14))
 	body.add_child(left)
-	left.add_child(_build_squad_col())
+	left.body.add_child(_build_squad_col())
 
-	var right := PanelContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var right := LobbyKit.hud_panel("PILIH ARENA ZOMBIE", LobbyKit.GOLD)
 	right.size_flags_stretch_ratio = 1.18
-	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(right)
-	right.add_child(_build_config_col())
+	right.body.add_child(_build_config_col())
 
 func _build_config_col() -> Control:
 	var rcol := VBoxContainer.new()
@@ -135,7 +130,7 @@ func _build_config_col() -> Control:
 		drow.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("☣ START ZOMBIE INFECTION »", Color(0.14, 0.80, 0.36), 25, Vector2(0, 76))
+	var start := LobbyKit.cta("☣ START ZOMBIE INFECTION »", Color(0.14, 0.80, 0.36), 76.0, 25)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func():
 		start_mode_requested.emit("zombie", {"duration_sec": _duration_sec})

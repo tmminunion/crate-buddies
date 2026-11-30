@@ -2,6 +2,7 @@ extends VBoxContainer
 # Lobi terisolasi untuk mode CUP BALL 5v5 (Futsal Stadion + Turnamen 3 Babak · Full-Screen).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -47,17 +48,14 @@ func _build_ui() -> void:
 	add_child(body)
 
 	# Kiri: Profil Piala + Karakter + Warna Tim Besar + Format (Full Height)
-	var left := PanelContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := LobbyKit.hud_panel("TIM FUTSAL 5v5", LobbyKit.NEON)
 	left.size_flags_stretch_ratio = 0.95
-	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(left)
 	var lv := VBoxContainer.new()
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_theme_constant_override("separation", 10)
-	left.add_child(lv)
+	left.body.add_child(lv)
 
 	_trophy_lbl = UiTheme.label("🏆 PIALA TURNAMEN: 0", 19, UiTheme.COL_GOLD, 6)
 	lv.add_child(_trophy_lbl)
@@ -115,18 +113,15 @@ func _build_ui() -> void:
 	lv.add_child(UiTheme.label("Tendang Bola Energi ke gawang kanan! Menang 3 babak untuk Piala Emas.", 12, UiTheme.COL_MUTED))
 
 	# Kanan: 2x2 Grid Foto Stadion + Level AI + Mulai (Full Height)
-	var right := PanelContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var right := LobbyKit.hud_panel("PILIH STADION FUTSAL", LobbyKit.GOLD)
 	right.size_flags_stretch_ratio = 1.05
-	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(right)
 
 	var rcol := VBoxContainer.new()
 	rcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rcol.add_theme_constant_override("separation", 12)
-	right.add_child(rcol)
+	right.body.add_child(rcol)
 
 	rcol.add_child(UiTheme.label("PILIH STADION FUTSAL", 18, UiTheme.COL_GOLD, 6))
 	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
@@ -163,7 +158,7 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("⚽ START CUP BALL 5v5 »", Color(0.14, 0.84, 0.46), 25, Vector2(0, 76))
+	var start := LobbyKit.cta("⚽ START CUP BALL 5v5 »", Color(0.14, 0.84, 0.46), 76.0, 25)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("cupball", {"format": _format, "round": 1}))
 	rcol.add_child(start)

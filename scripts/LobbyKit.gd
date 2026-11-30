@@ -74,14 +74,30 @@ static func restyle_btn(b: Button, col: Color) -> void:
 	b.add_theme_stylebox_override("pressed", neon_box(bg.darkened(0.16), 14, rim, 2, 0.30))
 
 # Tombol aksi utama (MULAI / MAIN) berpendar sesuai warna aksen mode
-static func cta(txt: String, accent: Color, min_h: float = 84.0, fs: int = 28) -> Button:
+static func cta(txt: String, accent: Color, min_h: float = 78.0, fs: int = 26) -> Button:
 	var b := btn(txt, accent, fs, Vector2(0, min_h))
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if ResourceLoader.exists("res://assets/ui/btn_start.png"):
+		var sbt := StyleBoxTexture.new()
+		sbt.texture = load("res://assets/ui/btn_start.png") as Texture2D
+		sbt.content_margin_left = 24.0
+		sbt.content_margin_right = 24.0
+		sbt.content_margin_top = 8.0
+		sbt.content_margin_bottom = 8.0
+		var hovt := sbt.duplicate() as StyleBoxTexture
+		hovt.modulate_color = Color(1.14, 1.14, 1.14, 1.0)
+		var prst := sbt.duplicate() as StyleBoxTexture
+		prst.modulate_color = Color(0.86, 0.86, 0.86, 1.0)
+		b.add_theme_stylebox_override("normal", sbt)
+		b.add_theme_stylebox_override("hover", hovt)
+		b.add_theme_stylebox_override("pressed", prst)
+		b.add_theme_font_size_override("font_size", fs)
+		return b
 	var bg: Color = accent.darkened(0.10)
 	var rim: Color = accent.lightened(0.55)
-	b.add_theme_stylebox_override("normal", neon_box(bg, 16, rim, 3, 0.75))
-	b.add_theme_stylebox_override("hover", neon_box(bg.lightened(0.12), 16, Color(1, 1, 1, 0.95), 3, 0.95))
-	b.add_theme_stylebox_override("pressed", neon_box(bg.darkened(0.15), 16, rim, 3, 0.4))
+	b.add_theme_stylebox_override("normal", neon_box(bg, 12, rim, 3, 0.75))
+	b.add_theme_stylebox_override("hover", neon_box(bg.lightened(0.12), 12, Color(1, 1, 1, 0.95), 3, 0.95))
+	b.add_theme_stylebox_override("pressed", neon_box(bg.darkened(0.15), 12, rim, 3, 0.4))
 	b.add_theme_font_size_override("font_size", fs)
 	return b
 
@@ -131,9 +147,9 @@ static func section_title(txt: String, accent: Color = NEON) -> Control:
 static func style_segment(b: Button, selected: bool, col: Color) -> void:
 	var sb: StyleBoxFlat
 	if selected:
-		sb = neon_box(col.darkened(0.08), 16, col.lightened(0.45), 2, 0.70)
+		sb = neon_box(col.darkened(0.08), 8, col.lightened(0.45), 2, 0.70)
 	else:
-		sb = neon_box(Color(1, 1, 1, 0.05), 16, Color(0.30, 0.50, 0.75, 0.35), 1)
+		sb = neon_box(Color(1, 1, 1, 0.05), 8, Color(0.30, 0.50, 0.75, 0.35), 1)
 	var hov := sb.duplicate() as StyleBoxFlat
 	if not selected:
 		hov.bg_color = Color(1, 1, 1, 0.12)
@@ -148,13 +164,29 @@ static func style_segment(b: Button, selected: bool, col: Color) -> void:
 	b.add_theme_constant_override("outline_size", 5 if selected else 0)
 
 static func style_swatch(b: Button, col: Color, selected: bool, label_txt: String = "") -> void:
-	var rim: Color = Color(1, 1, 1, 0.95) if selected else Color(col.r, col.g, col.b, 0.60).lightened(0.2)
-	var sb := neon_box(col.darkened(0.12), 14 if label_txt != "" else 22, rim, 4 if selected else 2, 0.85 if selected else 0.25)
-	var hov := sb.duplicate() as StyleBoxFlat
-	hov.bg_color = col.lightened(0.10)
-	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", hov)
-	b.add_theme_stylebox_override("pressed", hov)
+	var tidx: int = UiTheme._team_idx_from_color(col)
+	var tpath: String = "res://assets/ui/btn_team_%d.png" % tidx
+	if ResourceLoader.exists(tpath):
+		var sbt := StyleBoxTexture.new()
+		sbt.texture = load(tpath) as Texture2D
+		sbt.content_margin_left = 10.0
+		sbt.content_margin_right = 10.0
+		sbt.content_margin_top = 6.0
+		sbt.content_margin_bottom = 6.0
+		sbt.modulate_color = Color(1.18, 1.18, 1.18, 1.0) if selected else Color(0.68, 0.74, 0.84, 0.85)
+		var hovt := sbt.duplicate() as StyleBoxTexture
+		hovt.modulate_color = Color(1.24, 1.24, 1.24, 1.0)
+		b.add_theme_stylebox_override("normal", sbt)
+		b.add_theme_stylebox_override("hover", hovt)
+		b.add_theme_stylebox_override("pressed", hovt)
+	else:
+		var rim: Color = Color(1, 1, 1, 0.95) if selected else Color(col.r, col.g, col.b, 0.60).lightened(0.2)
+		var sb := neon_box(col.darkened(0.12), 10 if label_txt != "" else 16, rim, 4 if selected else 2, 0.85 if selected else 0.25)
+		var hov := sb.duplicate() as StyleBoxFlat
+		hov.bg_color = col.lightened(0.10)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", hov)
+		b.add_theme_stylebox_override("pressed", hov)
 	if label_txt != "":
 		b.text = ("★ " + label_txt) if selected else label_txt
 		b.add_theme_font_size_override("font_size", 18 if selected else 16)
@@ -219,7 +251,7 @@ class ModeBanner extends Control:
 static func header(title: String, sub: String, accent: Color, pills: Array, on_back: Callable) -> Control:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
-	var back := btn("◀", Color(0.16, 0.46, 0.80), 26, Vector2(76, 56))
+	var back := btn("◀  KEMBALI", Color(0.16, 0.46, 0.80), 18, Vector2(168, 56))
 	back.pressed.connect(on_back)
 	head.add_child(back)
 	head.add_child(ModeBanner.new(title, sub, accent))
@@ -305,9 +337,17 @@ class HudPanel extends VBoxContainer:
 		ln.append(pts[0])
 		draw_polyline(ln, Color(accent.r, accent.g, accent.b, 0.30), 7.0, true)
 		draw_polyline(ln, Color(accent.r, accent.g, accent.b, 0.95), 2.5, true)
-		# sudut aksen
-		for p in [Vector2(w - c, y0), Vector2(w, y0 + c), Vector2(c, h), Vector2(0, h - c)]:
-			draw_circle(p, 3.5, Color(1, 1, 1, 0.9))
+		# braket sudut futuristik (tanpa titik/lingkaran pojok)
+		var hi := Color(accent.r, accent.g, accent.b, 1.0).lightened(0.45)
+		var b_len: float = 22.0
+		draw_polyline(PackedVector2Array([Vector2(0, y0 + c + b_len), Vector2(0, y0 + c), Vector2(c, y0), Vector2(c + b_len, y0)]), hi, 3.2, true)
+		draw_polyline(PackedVector2Array([Vector2(w - c - b_len, y0), Vector2(w - c, y0), Vector2(w, y0 + c), Vector2(w, y0 + c + b_len)]), hi, 3.2, true)
+		draw_polyline(PackedVector2Array([Vector2(w, h - c - b_len), Vector2(w, h - c), Vector2(w - c, h), Vector2(w - c - b_len, h)]), hi, 3.2, true)
+		draw_polyline(PackedVector2Array([Vector2(c + b_len, h), Vector2(c, h), Vector2(0, h - c), Vector2(0, h - c - b_len)]), hi, 3.2, true)
+		# bingkai tipis dalam
+		var ic: float = c - 4.0
+		var in_pts := PackedVector2Array([Vector2(ic + 6, y0 + 6), Vector2(w - ic - 6, y0 + 6), Vector2(w - 6, y0 + ic + 6), Vector2(w - 6, h - ic - 6), Vector2(w - ic - 6, h - 6), Vector2(ic + 6, h - 6), Vector2(6, h - ic - 6), Vector2(6, y0 + ic + 6), Vector2(ic + 6, y0 + 6)])
+		draw_polyline(in_pts, Color(accent.r, accent.g, accent.b, 0.22), 1.2, true)
 
 static func hud_panel(title_txt: String, accent: Color = NEON, extras: Array = []) -> HudPanel:
 	return HudPanel.new(title_txt, accent, extras)

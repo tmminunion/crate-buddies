@@ -153,10 +153,8 @@ static func btn(txt: String, col: Color, fs: int, min_size: Vector2) -> Button:
 		var tex := load("res://assets/ui/btn_start.png") as Texture2D
 		var sbt := StyleBoxTexture.new()
 		sbt.texture = tex
-		sbt.texture_margin_left = 42.0
-		sbt.texture_margin_right = 42.0
-		sbt.texture_margin_top = 12.0
-		sbt.texture_margin_bottom = 12.0
+		sbt.content_margin_top = 8.0
+		sbt.content_margin_bottom = 8.0
 		sbt.content_margin_left = 24.0
 		sbt.content_margin_right = 24.0
 		var hovt := sbt.duplicate() as StyleBoxTexture
@@ -258,10 +256,10 @@ static func style_swatch(b: Button, col: Color, selected: bool, label_txt: Strin
 	if ResourceLoader.exists(tpath):
 		var sbt := StyleBoxTexture.new()
 		sbt.texture = load(tpath) as Texture2D
-		sbt.texture_margin_left = 24.0
-		sbt.texture_margin_right = 24.0
-		sbt.texture_margin_top = 10.0
-		sbt.texture_margin_bottom = 10.0
+		sbt.content_margin_left = 10.0
+		sbt.content_margin_right = 10.0
+		sbt.content_margin_top = 6.0
+		sbt.content_margin_bottom = 6.0
 		sbt.modulate_color = Color(1.16, 1.16, 1.16, 1.0) if selected else Color(0.68, 0.74, 0.84, 0.88)
 		var hovt := sbt.duplicate() as StyleBoxTexture
 		hovt.modulate_color = Color(1.22, 1.22, 1.22, 1.0)

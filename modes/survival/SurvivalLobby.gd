@@ -2,6 +2,7 @@ extends VBoxContainer
 # Lobi terisolasi untuk mode SURVIVAL WAVE (Co-op Defense + Sistem Rank Permanen · Full-Screen).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -70,17 +71,14 @@ func _build_ui() -> void:
 	add_child(body)
 
 	# Kiri: Profil Rank + Karakter + Pemilih Warna Besar (Full Height)
-	var left := PanelContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := LobbyKit.hud_panel("SURVIVOR & RANK", LobbyKit.NEON)
 	left.size_flags_stretch_ratio = 0.95
-	left.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(left)
 	var lv := VBoxContainer.new()
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_theme_constant_override("separation", 10)
-	left.add_child(lv)
+	left.body.add_child(lv)
 
 	var top_r := HBoxContainer.new()
 	top_r.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -127,18 +125,15 @@ func _build_ui() -> void:
 	lv.add_child(UiTheme.label("Capai Wave 3/6/9/12 untuk naik Silver → Gold → Diamond → Cup Master!", 12, UiTheme.COL_MUTED))
 
 	# Kanan: 2x2 Grid Foto Arena + Level AI + Mulai (Full Height)
-	var right := PanelContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var right := LobbyKit.hud_panel("PILIH ARENA BERTAHAN", LobbyKit.GOLD)
 	right.size_flags_stretch_ratio = 1.05
-	right.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_PANEL, 22, UiTheme.COL_OUTLINE, 3, 8, 14))
 	body.add_child(right)
 
 	var rcol := VBoxContainer.new()
 	rcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rcol.add_theme_constant_override("separation", 12)
-	right.add_child(rcol)
+	right.body.add_child(rcol)
 
 	rcol.add_child(UiTheme.label("PILIH ARENA BERTAHAN", 18, UiTheme.COL_GOLD, 6))
 	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
@@ -175,7 +170,7 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_diff_btns[key] = b
 
-	var start := UiTheme.btn("⚡ START SURVIVAL WAVE »", Color(0.94, 0.28, 0.34), 25, Vector2(0, 76))
+	var start := LobbyKit.cta("⚡ START SURVIVAL WAVE »", Color(0.94, 0.28, 0.34), 76.0, 25)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("survival", {}))
 	rcol.add_child(start)
