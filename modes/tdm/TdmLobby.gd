@@ -141,6 +141,8 @@ func _build_ui() -> void:
 		} if MabarNet.is_online() else {}
 		if MabarNet.is_online() and MabarNet.is_host:
 			MabarNet.send_start(opts)
+		if _mabar_modal != null:
+			_mabar_modal.visible = false
 		start_mode_requested.emit("tdm", opts)
 	)
 	rcol.add_child(start)

@@ -1741,6 +1741,11 @@ func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 			add_player_xp(100, base_pos + Vector3(0, 1.5, 0))
 		_eliminate_team(team_id)
 
+func sync_remote_base_destroyed(team_id: int) -> void:
+	if team_id < 0 or team_id >= NUM_TEAMS or not bool(team_alive[team_id]):
+		return
+	_eliminate_team(team_id)
+
 func _eliminate_team(team_id: int) -> void:
 	base_hp[team_id] = 0.0
 	team_alive[team_id] = false

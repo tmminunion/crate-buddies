@@ -197,6 +197,59 @@ func _physics_process(delta: float) -> void:
 				claim_ready_item(u)
 				return
 
+func apply_net_state(crate_cnt: int, building: bool, b_power: int, b_left: float, b_total: float, r_item: String) -> void:
+	var prev_ready: String = ready_item
+	is_building = building
+	build_power = clampi(b_power, 0, 4)
+	build_left = maxf(0.0, b_left)
+	build_total = maxf(0.1, b_total) if b_total > 0.0 else 5.0
+	ready_item = r_item
+
+	if is_building:
+		_prog_bg.visible = true
+		_prog_fill.visible = true
+		_scan_ring.visible = true
+		var prog: float = 1.0 - (build_left / maxf(build_total, 0.01))
+		_prog_fill.scale.x = clampf(prog, 0.02, 1.0)
+		if build_power >= 1:
+			var rc: Color = RECIPES[clampi(build_power, 1, 4)]["col"]
+			_prog_fill_mat.albedo_color = rc
+			_prog_fill_mat.emission = rc
+			_label.text = "MERAKIT %s... %.1fs" % [String(RECIPES[clampi(build_power, 1, 4)]["name"]), build_left]
+			_label.modulate = rc
+	else:
+		_prog_bg.visible = false
+		_prog_fill.visible = false
+		_scan_ring.visible = false
+
+	if ready_item != "":
+		if ready_item != prev_ready:
+			_spawn_ready_visual(ready_item)
+		_update_label()
+	else:
+		if prev_ready != "":
+			_clear_ready_visual()
+		if not is_building:
+			# Sync visual crate blocks on pad when not building/ready
+			var want_cnt: int = clampi(crate_cnt, 0, MAX_CRATES)
+			while crates.size() > want_cnt:
+				var extra: Variant = crates.pop_back()
+				if extra is Node3D and is_instance_valid(extra):
+					extra.queue_free()
+			while crates.size() < want_cnt:
+				var idx: int = crates.size()
+				var dummy := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.95, 0.95, 0.95)
+				dummy.mesh = bm
+				var dmat := StandardMaterial3D.new()
+				dmat.albedo_color = Color(0.92, 0.68, 0.22)
+				dummy.material_override = dmat
+				add_child(dummy)
+				dummy.position = SLOT_OFFSETS[idx]
+				crates.append(dummy)
+			_update_label()
+
 func get_effective_power() -> int:
 	_prune_invalid()
 	var power := 0

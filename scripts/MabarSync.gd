@@ -1,10 +1,11 @@
 extends Node
 # MabarSync.gd — Modul sinkronisasi Online Mabar terisolasi untuk Main.gd (Host-Authoritative).
 # Seluruh jalur OFFLINE tidak tersentuh: saat MabarNet.is_online() == false, modul ini pasif 100%.
-# Menyinkronkan: 16 Unit + Respawn + Senjata + Tembakan + Base HP/Pad + Kotak Jatuh/Airdrop + NPC Netral.
+# Menyinkronkan: 16 Unit + Respawn + Senjata + Tembakan + Base HP/Eliminasi + Stacking Pad + Kotak + NPC Netral.
 
 var _main: Node = null
 var _mabar_peers: Dictionary = {}   # peer_id -> Unit
+var _peer_teams: Dictionary = {}    # peer_id -> team_id (0..3)
 var _net_units: Dictionary = {}     # net_id (team*10+slot) -> Unit
 var _sync_acc: float = 0.0
 var _world_acc: float = 0.0
@@ -18,6 +19,7 @@ func setup(main_node: Node) -> void:
 
 func reset() -> void:
 	_mabar_peers.clear()
+	_peer_teams.clear()
 	_net_units.clear()
 	_sync_acc = 0.0
 	_world_acc = 0.0
@@ -28,22 +30,51 @@ func is_active() -> bool:
 func is_guest() -> bool:
 	return MabarNet.is_online() and (not MabarNet.is_host or MabarNet.is_spectator)
 
+func _find_team_for_color(color_idx: int) -> int:
+	if _main == null or not ("team_color_idx" in _main):
+		return 0
+	var tlist: Array = _main.team_color_idx
+	for t in range(tlist.size()):
+		if int(tlist[t]) == color_idx:
+			return t
+	return 0
+
 func get_local_slot(squad_size: int) -> int:
 	if not MabarNet.is_online():
 		return 0
 	if MabarNet.is_spectator:
 		return -1
-	return clampi(MabarNet.peer_id - 1, 0, squad_size - 1)
+	if MabarNet.is_host:
+		return 0
+	# Slot non-host pada tim utama (1..squad_size-1) agar tidak menimpa slot kapten 0
+	var idx_in_team: int = 1
+	for p in MabarNet.peers:
+		if p is Dictionary and not bool(p.get("spectator", false)):
+			var pid: int = int(p.get("peerId", 0))
+			if pid == MabarNet.peer_id:
+				return clampi(idx_in_team, 1, squad_size - 1)
+			if not bool(p.get("isHost", false)):
+				var pcol: int = int(p.get("color", 0))
+				var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
+				if pcol == host_col:
+					idx_in_team += 1
+	return clampi(idx_in_team, 1, squad_size - 1)
 
 func get_remote_slots(squad_size: int) -> Dictionary:
 	var out: Dictionary = {}
 	if not MabarNet.is_online():
 		return out
+	var next_slot: int = 1
 	for p in MabarNet.peers:
-		if p is Dictionary:
+		if p is Dictionary and not bool(p.get("spectator", false)):
 			var pid: int = int(p.get("peerId", 0))
-			if pid > 0 and pid != MabarNet.peer_id:
-				out[clampi(pid - 1, 0, squad_size - 1)] = pid
+			if pid > 0 and pid != MabarNet.peer_id and not bool(p.get("isHost", false)):
+				var pcol: int = int(p.get("color", 0))
+				var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
+				if pcol == host_col and next_slot < squad_size:
+					out[next_slot] = pid
+					_peer_teams[pid] = 0
+					next_slot += 1
 	return out
 
 func register_unit(u: Node3D, team_id: int, slot: int, is_local_player: bool, remote_slots: Dictionary) -> void:
@@ -65,13 +96,20 @@ func register_unit(u: Node3D, team_id: int, slot: int, is_local_player: bool, re
 func on_unit_respawned(team_id: int, nu: Node3D, squad_size: int) -> void:
 	if not MabarNet.is_online():
 		return
-	# Cari slot net_id yang mati/kosong di tim ini agar unit respawn otomatis lanjut tersinkron
 	for slot in range(squad_size):
 		var nid: int = team_id * 10 + slot
 		var prev: Node3D = _net_units.get(nid, null)
 		if prev == null or not is_instance_valid(prev) or prev.is_dead:
 			nu.net_id = nid
 			_net_units[nid] = nu
+			for pid in _mabar_peers.keys():
+				if int(_peer_teams.get(pid, -1)) == team_id:
+					var cur_u: Node3D = _mabar_peers[pid]
+					if cur_u == null or not is_instance_valid(cur_u) or cur_u.is_dead:
+						nu.is_remote_player = true
+						nu.remote_peer_id = int(pid)
+						_mabar_peers[pid] = nu
+						break
 			if is_guest() and not nu.is_player_controlled:
 				nu.is_remote_player = true
 			return
@@ -84,11 +122,32 @@ func on_local_action(act: String) -> void:
 	if act == "fire":
 		MabarNet.send_packet({"t": "ufire", "nid": nid})
 	else:
-		MabarNet.send_packet({"t": "act", "a": act})
+		MabarNet.send_packet({"t": "act", "a": act, "nid": nid})
 
 func notify_crate_spawned(pos_xz: Vector2, ctype: String) -> void:
 	if is_active() and MabarNet.is_host:
 		MabarNet.send_packet({"t": "crate", "x": snappedf(pos_xz.x, 0.1), "z": snappedf(pos_xz.y, 0.1), "c": ctype})
+
+func _collect_pads_snapshot() -> Array:
+	var out: Array = []
+	if _main == null or not ("_pads" in _main):
+		return out
+	var pads: Array = _main._pads
+	for t in range(pads.size()):
+		var p: Node3D = pads[t]
+		if p == null or not is_instance_valid(p):
+			out.append([t, 0, 0, 0, 0.0, 5.0, ""])
+		else:
+			out.append([
+				t,
+				p.crates.size(),
+				1 if p.is_building else 0,
+				p.build_power,
+				snappedf(p.build_left, 0.1),
+				snappedf(p.build_total, 0.1),
+				String(p.ready_item),
+			])
+	return out
 
 func tick(delta: float) -> void:
 	if not is_active():
@@ -109,7 +168,7 @@ func tick(delta: float) -> void:
 				"w": String(ap.weapon),
 			})
 
-	# Host mengirim snapshot dunia tunggal (~11 Hz): 16 unit + senjata + 4 Base HP + NPC Netral
+	# Host mengirim snapshot dunia tunggal (~11 Hz): 16 unit + senjata + 4 Base HP + Pads + NPC Netral
 	if MabarNet.is_host:
 		_world_acc += delta
 		if _world_acc >= 0.09:
@@ -128,22 +187,28 @@ func tick(delta: float) -> void:
 				var npc: Node3D = npcs[i]
 				if is_instance_valid(npc):
 					n_arr.append([i, snappedf(npc.global_position.x, 0.1), snappedf(npc.global_position.z, 0.1), snappedf(npc.rotation.y, 0.1)])
-			MabarNet.send_packet({"t": "world", "u": u_arr, "b": b_arr, "n": n_arr})
+			MabarNet.send_packet({"t": "world", "u": u_arr, "b": b_arr, "n": n_arr, "p": _collect_pads_snapshot()})
 
 func _on_roster_live(peers_arr: Array, _specs: int) -> void:
 	if not is_active():
 		return
+	var next_slot: int = 1
 	for p in peers_arr:
-		if p is Dictionary:
+		if p is Dictionary and not bool(p.get("spectator", false)):
 			var pid: int = int(p.get("peerId", 0))
-			if pid > 0 and pid != MabarNet.peer_id and not _mabar_peers.has(pid):
-				var nid: int = clampi(pid - 1, 0, 3)
-				if _net_units.has(nid):
-					var u: Node3D = _net_units[nid]
-					if u != null and is_instance_valid(u):
-						u.is_remote_player = true
-						u.remote_peer_id = pid
-						_mabar_peers[pid] = u
+			if pid > 0 and pid != MabarNet.peer_id and not bool(p.get("isHost", false)):
+				var pcol: int = int(p.get("color", 0))
+				var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
+				if pcol == host_col and next_slot < 4:
+					var nid: int = next_slot
+					next_slot += 1
+					if _net_units.has(nid):
+						var u: Node3D = _net_units[nid]
+						if u != null and is_instance_valid(u):
+							u.is_remote_player = true
+							u.remote_peer_id = pid
+							_mabar_peers[pid] = u
+							_peer_teams[pid] = 0
 
 func _on_packet(pkt: Dictionary) -> void:
 	if not is_active():
@@ -166,11 +231,23 @@ func _on_packet(pkt: Dictionary) -> void:
 						var ux: float = float(item[1])
 						var uz: float = float(item[2])
 						var w_str: String = String(item[6]) if item.size() >= 7 else ""
-						u.apply_remote_state(Vector3(ux, _main.get_ground_height(ux, uz), uz), float(item[3]), float(item[4]), int(item[5]) == 1, w_str)
+					u.apply_remote_state(Vector3(ux, _main.get_ground_height(ux, uz), uz), float(item[3]), float(item[4]), int(item[5]) == 1, w_str)
 		var blist: Variant = pkt.get("b", [])
 		if blist is Array and blist.size() >= 4:
 			for i in range(4):
-				_main.base_hp[i] = float(blist[i])
+				var new_hp: float = float(blist[i])
+				_main.base_hp[i] = new_hp
+				if new_hp <= 0.0 and bool(_main.team_alive[i]) and _main.has_method("sync_remote_base_destroyed"):
+					_main.sync_remote_base_destroyed(i)
+		var plist: Variant = pkt.get("p", [])
+		if plist is Array and ("_pads" in _main):
+			for pitem in plist:
+				if pitem is Array and pitem.size() >= 7:
+					var ti: int = int(pitem[0])
+					if ti >= 0 and ti < _main._pads.size():
+						var pad_n: Node3D = _main._pads[ti]
+						if pad_n != null and is_instance_valid(pad_n) and pad_n.has_method("apply_net_state"):
+							pad_n.apply_net_state(int(pitem[1]), int(pitem[2]) == 1, int(pitem[3]), float(pitem[4]), float(pitem[5]), String(pitem[6]))
 		var nlist: Variant = pkt.get("n", [])
 		if nlist is Array:
 			var npcs: Array = _main.get_tree().get_nodes_in_group("neutral_npcs")
@@ -203,6 +280,10 @@ func _on_packet(pkt: Dictionary) -> void:
 	if from_id <= 0 or not _mabar_peers.has(from_id):
 		return
 	var ru: Node3D = _mabar_peers[from_id]
+	if pkt.has("nid"):
+		var by_nid: Node3D = _net_units.get(int(pkt.get("nid", -1)), null)
+		if by_nid != null and is_instance_valid(by_nid) and not by_nid.is_dead:
+			ru = by_nid
 	if ru == null or not is_instance_valid(ru) or ru.is_dead:
 		return
 	if t == "state":

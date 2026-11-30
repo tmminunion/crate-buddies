@@ -148,12 +148,12 @@ Semua belum dites di Godot/HP (Godot tidak ada di Termux; verifikasi lewat `tool
 - [ ] 7. Karakter skuad ikut warna tim yang dipilih (bukan selalu biru)
 - [ ] (opsional) HUD profil mini/koin di header submenu agar tidak terasa lepas dari lobi utama
 
-## Phase 13: Perbaikan & Sinkronisasi TDM Mabar (Next)
-- [ ] **Sinkronisasi Slot & Warna Tim Peer (`MabarSync.gd`, `TdmLobby.gd`)**:
+## Phase 13: Perbaikan & Sinkronisasi TDM Mabar (Done)
+- [x] **Sinkronisasi Slot & Warna Tim Peer (`MabarSync.gd`, `TdmLobby.gd`)**:
   - Pemetaan slot & warna tim antar-peer (`pc` / `ec` / `slot`) konsisten saat bergabung di lobi maupun saat masuk tengah pertandingan (*mid-match*), tanpa bentrok indeks `peer_id - 1`.
-- [ ] **Identitas Unit pada Aksi Peer (`MabarSync.gd`, `Main.gd`)**:
+- [x] **Identitas Unit pada Aksi Peer (`MabarSync.gd`, `Main.gd`)**:
   - Sertakan `nid` unit pengirim pada paket aksi (`crate` / `build` / ganti unit) agar aksi dari peer manusia lain diterapkan ke unit yang tepat.
-- [ ] **Sinkronisasi Dunia Lengkap Host → Guest (`MabarSync.gd`, `Main.gd`)**:
+- [x] **Sinkronisasi Dunia Lengkap Host → Guest (`MabarSync.gd`, `Main.gd`)**:
   - Sertakan status *Stacking Pad* (jumlah/jenis peti, progres rakitan, `ready_item`) dan kondisi markas/bendera hancur agar tampilan Guest/Spectator selaras dengan Host.
-- [ ] **Alur Mulai & Tombol Mabar Tanpa Race Condition (`TdmLobby.gd`, `LobbyMenu.gd`, `Main.gd`)**:
+- [x] **Alur Mulai & Tombol Mabar Tanpa Race Condition (`TdmLobby.gd`, `LobbyMenu.gd`, `Main.gd`)**:
   - Pastikan transisi mulai pertandingan di Host, Guest, dan Spectator berjalan bersih serta modal Mabar tertutup otomatis saat masuk arena.
