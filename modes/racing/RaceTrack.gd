@@ -189,7 +189,7 @@ func build_track(key: String, theme_key: String = "") -> void:
 	# dekor tepi jalan kini dibangun TrackScenery.gd (MultiMesh, hemat draw call di HP)
 	var scenery := TrackScenery.new()
 	add_child(scenery)
-	scenery.setup(points, tangents, rights, theme_key, cfg["ground"], cfg["prop_a"], cfg["prop_b"], cfg["curb_a"])
+	scenery.setup(points, tangents, rights, theme_key, cfg["ground"], cfg["prop_a"], cfg["prop_b"], cfg["curb_a"], widths, section_kind, ground_y)
 
 func _catmull_rom(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
 	var t2: float = t * t

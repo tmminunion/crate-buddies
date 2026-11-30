@@ -30,6 +30,10 @@ var _clouds: Array = []            # {pos, speed, scale}
 var _blimp: Node3D = null
 var _blimp_ang: float = 0.0
 var _ambient: CPUParticles3D = null
+var wds: PackedFloat32Array = PackedFloat32Array()   # setengah lebar jalan per sampel (S0: sadar 3D)
+var kinds: PackedStringArray = PackedStringArray()   # jenis seksi per sampel: "", bridge, tunnel, ...
+var ground_h: float = 0.0                            # tinggi tanah dasar (dekor jauh berpijak di sini)
+var step_m: float = 3.5                              # jarak rata-rata antar-sampel (meter)
 
 # ------------------------------------------------------------------ util
 func _mat(col: Color, rough: float = 0.8, emit: float = 0.0, vcol: bool = false) -> StandardMaterial3D:
@@ -88,27 +92,52 @@ func _mm(mesh: Mesh, mat: Material, xforms: Array, colors: Array = []) -> MultiM
 	add_child(mi)
 	return mi
 
+# setengah lebar jalan di sampel i (trek lama tanpa data lebar -> HALF_W)
+func _hw(i: int) -> float:
+	if wds.size() > 0:
+		return wds[posmod(i, wds.size())]
+	return HALF_W
+
+# true jika sampel i (atau tetangga dekat) berada di jembatan/terowongan -> dekor dilewati agar tak menembus dek/atap
+func _blocked(i: int) -> bool:
+	var n: int = kinds.size()
+	if n == 0:
+		return false
+	for d in range(-3, 4):
+		var k: String = kinds[posmod(i + d, n)]
+		if k == "bridge" or k == "tunnel":
+			return true
+	return false
+
+# jarak dalam meter -> jumlah sampel (trek panjang & pendek punya spasi sampel berbeda)
+func _m2s(meters: float) -> int:
+	return maxi(1, int(round(meters / maxf(step_m, 0.5))))
+
 # titik acak di sisi trek, jauh dari jalan; hasil: Array of Transform3D (yaw & skala acak)
 func _scatter(n: int, dmin: float, dmax: float, smin: float = 0.85, smax: float = 1.4) -> Array:
 	var out: Array = []
 	var tries: int = 0
-	var min_d2: float = (HALF_W + dmin - 1.5) * (HALF_W + dmin - 1.5)
 	while out.size() < n and tries < n * 14:
 		tries += 1
 		var i: int = _rng.randi() % pts.size()
+		if _blocked(i):
+			continue
 		var side: float = -1.0 if _rng.randf() < 0.5 else 1.0
-		var d: float = HALF_W + _rng.randf_range(dmin, dmax)
+		var d: float = _hw(i) + _rng.randf_range(dmin, dmax)
 		var cand: Vector3 = pts[i] + rgts[i] * (side * d)
 		var ok: bool = true
 		for j in range(0, pts.size(), 4):
-			if cand.distance_squared_to(pts[j]) < min_d2:
+			var dx: float = cand.x - pts[j].x
+			var dz: float = cand.z - pts[j].z
+			var lim: float = _hw(j) + dmin - 1.5
+			if dx * dx + dz * dz < lim * lim:   # jarak mendatar (tinggi jalan diabaikan)
 				ok = false
 				break
 		if not ok:
 			continue
 		var sc: float = _rng.randf_range(smin, smax)
 		var bs := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc, sc, sc))
-		out.append(Transform3D(bs, Vector3(cand.x, 0.0, cand.z)))
+		out.append(Transform3D(bs, Vector3(cand.x, ground_h, cand.z)))
 	return out
 
 # tiap part = {mesh, mat, xf (lokal terhadap pangkal), colors (opsional)}
@@ -148,8 +177,15 @@ func _make_particles(amount: int, life: float, col: Color, size: float, grav: Ve
 	return p
 
 # ------------------------------------------------------------------ setup
-func setup(p: PackedVector3Array, t: PackedVector3Array, r: PackedVector3Array, theme_id: String, ground: Color, a: Color, b: Color, acc: Color) -> void:
+func setup(p: PackedVector3Array, t: PackedVector3Array, r: PackedVector3Array, theme_id: String, ground: Color, a: Color, b: Color, acc: Color, w: PackedFloat32Array = PackedFloat32Array(), k: PackedStringArray = PackedStringArray(), gy: float = 0.0) -> void:
 	pts = p
+	wds = w
+	kinds = k
+	ground_h = gy
+	var tot: float = 0.0
+	for q in range(pts.size()):
+		tot += pts[q].distance_to(pts[(q + 1) % pts.size()])
+	step_m = tot / float(maxi(1, pts.size()))
 	tans = t
 	rgts = r
 	theme = theme_id if ["island", "canyon", "factory", "arctic"].has(theme_id) else "island"
@@ -200,7 +236,7 @@ func _build_hills() -> void:
 		var sy: float = _rng.randf_range(14.0, 38.0)
 		if theme == "factory":
 			sy = _rng.randf_range(10.0, 26.0)
-		xfs.append(Transform3D(Basis(Vector3.UP, a).scaled(Vector3(sx, sy, sx)), Vector3(cos(a) * r, -1.5, sin(a) * r)))
+		xfs.append(Transform3D(Basis(Vector3.UP, a).scaled(Vector3(sx, sy, sx)), Vector3(cos(a) * r, ground_h - 1.5, sin(a) * r)))
 		cols.append(base_col.lerp(Color(1, 1, 1), _rng.randf() * 0.18))
 	_mm(mesh, _mat(Color(1, 1, 1), 0.95, 0.0, true), xfs, cols)
 
@@ -299,6 +335,7 @@ func _build_grandstands() -> void:
 	_crowd_root.clear()
 	var p0: Vector3 = pts[0]
 	var t0: Vector3 = tans[0]
+	var hw0: float = _hw(0)
 	var idx: int = 0
 	for side in [-1.0, 1.0]:
 		var root := Node3D.new()
@@ -307,7 +344,7 @@ func _build_grandstands() -> void:
 		add_child(root)
 		_crowd_root.append(root)
 		for tier in range(3):
-			var tx: float = float(side) * (HALF_W + 9.0 + float(tier) * 2.4)
+			var tx: float = float(side) * (hw0 + 9.0 + float(tier) * 2.4)
 			var th: float = 1.6 + float(tier) * 1.5
 			var blk := MeshInstance3D.new()
 			blk.mesh = _box(Vector3(2.4, th, 38.0))
@@ -323,13 +360,13 @@ func _build_grandstands() -> void:
 		# atap tribun
 		var roof := MeshInstance3D.new()
 		roof.mesh = _box(Vector3(9.5, 0.35, 38.0))
-		roof.position = Vector3(float(side) * (HALF_W + 12.6), 7.4, 0.0)
+		roof.position = Vector3(float(side) * (hw0 + 12.6), 7.4, 0.0)
 		roof.material_override = roof_mat
 		root.add_child(roof)
 		for pz in [-17.0, 17.0]:
 			var post := MeshInstance3D.new()
 			post.mesh = _box(Vector3(0.4, 7.4, 0.4))
-			post.position = Vector3(float(side) * (HALF_W + 16.8), 3.7, float(pz))
+			post.position = Vector3(float(side) * (hw0 + 16.8), 3.7, float(pz))
 			post.material_override = tier_mat
 			root.add_child(post)
 	_crowd_mmi = MultiMeshInstance3D.new()
@@ -359,17 +396,20 @@ func _build_flags() -> void:
 	var palette: Array = [accent, Color(1.0, 0.82, 0.18), Color(0.20, 0.86, 1.0), Color(0.96, 0.96, 1.0)]
 	var n: int = pts.size()
 	var k: int = 0
-	for off in [-9, -6, -3, 3, 6, 9]:
-		var i: int = (off + n) % n
+	for off_m in [-28.0, -19.0, -9.5, 9.5, 19.0, 28.0]:
+		var off: int = _m2s(absf(off_m)) * (1 if off_m > 0.0 else -1)
+		var i: int = posmod(off, n)
+		if _blocked(i):
+			continue
 		for side in [-1.0, 1.0]:
-			var base: Vector3 = pts[i] + rgts[i] * (float(side) * (HALF_W + 2.2))
+			var base: Vector3 = pts[i] + rgts[i] * (float(side) * (_hw(i) + 2.2))
 			var pole := MeshInstance3D.new()
 			pole.mesh = _cyl(0.07, 0.09, 6.4, 6)
-			pole.position = Vector3(base.x, 3.2, base.z)
+			pole.position = Vector3(base.x, base.y + 3.2, base.z)
 			pole.material_override = pole_mat
 			add_child(pole)
 			var piv := Node3D.new()
-			piv.position = Vector3(base.x, 6.0, base.z)
+			piv.position = Vector3(base.x, base.y + 6.0, base.z)
 			piv.rotation.y = atan2(tans[i].x, tans[i].z)
 			add_child(piv)
 			var flag := MeshInstance3D.new()
@@ -386,13 +426,15 @@ func _build_lamps() -> void:
 	var head_xf: Array = []
 	var n: int = pts.size()
 	var side: float = 1.0
-	for i in range(8, n, 12):
-		var base: Vector3 = pts[i] + rgts[i] * (side * (HALF_W + 4.2))
+	for i in range(_m2s(25.0), n, _m2s(37.0)):
+		if _blocked(i):
+			continue
+		var base: Vector3 = pts[i] + rgts[i] * (side * (_hw(i) + 4.2))
 		var yaw: float = atan2(tans[i].x, tans[i].z)
-		post_xf.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(base.x, 3.4, base.z)))
+		post_xf.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(base.x, base.y + 3.4, base.z)))
 		# lengan lampu menjorok ke jalan
 		var inward: Vector3 = -rgts[i] * side
-		head_xf.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(base.x + inward.x * 1.4, 6.9, base.z + inward.z * 1.4)))
+		head_xf.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(base.x + inward.x * 1.4, base.y + 6.9, base.z + inward.z * 1.4)))
 		side = -side
 	_mm(_cyl(0.13, 0.2, 6.8, 6), _mat(Color(0.30, 0.34, 0.42), 0.5), post_xf)
 	_mm(_box(Vector3(1.5, 0.16, 0.6)), _mat(Color(1.0, 0.96, 0.82), 0.4, 2.2), head_xf)
@@ -403,11 +445,13 @@ func _build_sponsor_boards() -> void:
 	var side: float = -1.0
 	var texts: Array = ["THE CUP TIP", "SPOT WELDING GP", "COPPER POWER", "THE CUP TIP"]
 	var k: int = 0
-	for i in range(18, n, 28):
-		var base: Vector3 = pts[i] + rgts[i] * (side * (HALF_W + 7.5))
+	for i in range(_m2s(56.0), n, _m2s(87.0)):
+		if _blocked(i):
+			continue
+		var base: Vector3 = pts[i] + rgts[i] * (side * (_hw(i) + 7.5))
 		var yaw: float = atan2(tans[i].x, tans[i].z)
 		var root := Node3D.new()
-		root.position = Vector3(base.x, 0.0, base.z)
+		root.position = Vector3(base.x, base.y, base.z)
 		root.rotation.y = yaw
 		add_child(root)
 		for px in [-2.8, 2.8]:
@@ -443,14 +487,16 @@ func _build_barriers() -> void:
 	var xfs: Array = []
 	var cols: Array = []
 	for i in range(n):
+		if _blocked(i):
+			continue
 		var j: int = (i + 6) % n
 		var inward: float = (tans[j] - tans[i]).dot(rgts[i])
 		if absf(inward) < 0.16:
 			continue
 		var side: float = -signf(inward)
-		var base: Vector3 = pts[i] + rgts[i] * (side * (HALF_W + 3.0))
+		var base: Vector3 = pts[i] + rgts[i] * (side * (_hw(i) + 3.0))
 		var yaw: float = atan2(tans[i].x, tans[i].z)
-		xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(base.x, 0.5, base.z)))
+		xfs.append(Transform3D(Basis(Vector3.UP, yaw), Vector3(base.x, base.y + 0.5, base.z)))
 		cols.append(Color(0.96, 0.96, 0.98) if (i / 2) % 2 == 0 else accent)
 	_mm(_box(Vector3(0.5, 1.0, 3.6)), _mat(Color(1, 1, 1), 0.6, 0.0, true), xfs, cols)
 

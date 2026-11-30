@@ -104,10 +104,11 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] Pemilih trek di lobi + **variasi trek 3D** `tracks/hill_loop.json` (`"variant": true`, `"maps": [...]`) bisa dimainkan di semua 4 peta (tema/air/dekor/warna tanah mengikuti peta). Lobi: baris **TREK** (KLASIK / HILL LOOP 3D); opsi `track` diteruskan lewat `options` ke `RaceMode.start_mode` -> `RaceTrack.build_track(file, map)`. Lolos parser GDScript; belum dites di Godot/HP. **Cara menambah variasi trek:** taruh JSON baru di `tracks/` dengan `variant:true`, `maps:[...]`, `menu_name`.
 
 ### Antrean (urutan wajib)
-- [ ] **S0 — TrackScenery sadar 3D** (kecil, paling dulu)
+- [x] **S0 — TrackScenery sadar 3D** (selesai: lolos parser GDScript; belum dites di Godot/HP)
   - Pakai `track.heights[i]` / `widths[i]` untuk posisi y dan jarak samping semua dekor (ganti `HALF_W` tetap dengan `widths[i]`); lewati dekor di sampel `section_kind` bridge/tunnel (jangan tembus dek/atap).
   - Tribun/gerbang start: skala offset sampel dengan `SAMPLES` adaptif (jangan angka tetap), posisi y = `heights[0]`.
   - Uji: `tracks/examples/hill_loop.json` + 4 map lama tampil sama; tak ada dekor melayang/terbenam.
+  - Catatan implementasi: `TrackScenery.setup(..., widths, section_kind, ground_y)`; helper `_hw(i)`, `_blocked(i)`, `_m2s(meter)`; dekor tepi jalan (bendera, lampu, papan, pagar, tribun) memakai y jalan + lebar per sampel; prop jauh berpijak di `ground_y`; dekor dilewati di sampel jembatan/terowongan (±3 sampel). Jalan elevated masih pita tanpa tanggul, jadi dekor jarak jauh dari tepi (papan sponsor +7.5 m) bisa tampak menggantung di atas tanah pada bukit tinggi.
 - [ ] **S1 — F2a: `tools/validate_tracks.py`** (Python murni, tanpa Godot): cek titik terlalu rapat, radius tikungan >= lebar jalan, trek tertutup, tidak berpotongan di tinggi sama (kecuali overpass), panjang 1,8–3 km. Jalankan pada semua `tracks/*.json`.
 - [ ] **S2 — F2b: desain ulang `island`** (1,8–3 km, hairpin, chicane, naik-turun, >=1 jembatan & >=1 terowongan di `sections`). Lolos validator; dites lewat lobi.
 - [ ] **S3 — F2c: `canyon`** (aturan sama; fokus tanjakan & jurang).
