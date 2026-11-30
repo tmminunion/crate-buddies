@@ -86,6 +86,8 @@ var _lock_lbl: Label                 # R1: peringatan "DIKUNCI MISIL" untuk pema
 var _lock_timer: float = 0.0
 var _lock_dist: float = 0.0
 var _lock_beep: float = 0.0
+var _roul_active: bool = false       # R3: roulette item pemain sedang berputar
+var _roul_slot: int = -1
 var _cd_lbl: Label
 var _touch_pad: Control
 var _drift_bar: ProgressBar
@@ -668,9 +670,22 @@ func _update_hud() -> void:
 
 	if _touch_pad != null:
 		var it: String = _player.held_item
+		var roul: bool = float(_player.item_roulette) > 0.0
+		if roul:
+			# R3: roulette — ikon item berputar cepat sebelum item sebenarnya terungkap
+			var rkeys: Array = ["turbo", "missile", "triple_missile", "shield", "bomb", "shockwave", "oil", "emp", "mine", "well"]
+			var slot: int = int(float(Time.get_ticks_msec()) / 85.0) % rkeys.size()
+			it = String(rkeys[slot])
+			if slot != _roul_slot:
+				_roul_slot = slot
+				_play_sfx("switch", -9.0)
+		elif _roul_active and _player.held_item != "":
+			_play_sfx("switch", 0.8)
+			_show_banner("SENJATA: " + String(ITEM_LABELS.get(_player.held_item, String(_player.held_item).to_upper())).replace("\n", " "))
+		_roul_active = roul
 		var icon_map: Dictionary = {"": "empty", "turbo": "turbo", "missile": "missile", "triple_missile": "triple", "shield": "shield", "bomb": "bomb", "shockwave": "shock", "oil": "oil", "emp": "emp", "mine": "mine", "well": "well"}
 		_touch_pad.update_button("item", "", ITEM_COLORS.get(it, ITEM_COLORS[""]), String(icon_map.get(it, "empty")))
-		_touch_pad.set_button_glow("item", it != "")   # item terisi -> tombol menyala berdenyut
+		_touch_pad.set_button_glow("item", it != "" and not roul)   # item terisi -> tombol menyala berdenyut
 		_touch_pad.set_button_glow("drift", _player.is_drifting and _player.drift_charge > 1.25)   # mini-turbo siap
 	if _radar != null and (_radar as RadarView).track == null:
 		(_radar as RadarView).track = _track
@@ -679,7 +694,7 @@ func _update_hud() -> void:
 
 # ---------------------------------------------------------------- 6 Senjata & Item CTR
 func use_racer_item(racer: Node3D) -> void:
-	if racer == null or racer.held_item == "" or not _race_active:
+	if racer == null or racer.held_item == "" or not _race_active or float(racer.item_roulette) > 0.0:
 		return
 	var it: String = racer.held_item
 	racer.held_item = ""
@@ -1130,7 +1145,10 @@ func on_player_pad_boost() -> void:
 
 func on_player_got_item(it: String) -> void:
 	_play_sfx("switch", 0.5)
-	_show_banner("SENJATA: " + String(ITEM_LABELS.get(it, it.to_upper())).replace("\n", " "))
+	if _touch_pad != null:
+		_show_banner("MENGACAK SENJATA...")   # R3: hasil diumumkan setelah roulette selesai
+	else:
+		_show_banner("SENJATA: " + String(ITEM_LABELS.get(it, it.to_upper())).replace("\n", " "))
 
 func on_racer_finished(racer: Node3D) -> void:
 	if racer.is_player and not _race_over:

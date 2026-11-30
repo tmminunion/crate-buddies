@@ -125,7 +125,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 ### Antrean lanjutan (sesi 1 Des — satu fitur per langkah: implementasi → cek parser → commit → push → lanjut)
 - [x] **R1 — Peringatan dikunci misil** (label "DIKUNCI MISIL! N m" berkedip di atas + bip makin cepat saat misil mendekat; `_lock_*` di `RaceMode.gd`; belum dites di Godot/HP)
 - [x] **R2 — Misil: jejak asap + ledakan** (`_attach_missile_smoke`, `_vfx_burst` di `RaceMode.gd`; ledakan juga untuk bom/ranjau; belum dites di Godot/HP)
-- [ ] **R3 — Roulette item** (slot item berputar ±1 dtk sebelum item pasti tampil; sisa S9)
+- [x] **R3 — Roulette item** (`KartRacer.item_roulette` 1,1 dtk; ikon tombol item berputar + bip, item belum bisa dipakai sampai selesai, lalu banner hasil; belum dites di Godot/HP)
 - [ ] **R4 — Senjata laser** (sisa S9)
 - [ ] **R5 — Senjata time slow** (sisa S9)
 - [ ] **R6 — Strip boost magnet** (sisa S7)

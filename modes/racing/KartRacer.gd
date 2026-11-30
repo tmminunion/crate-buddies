@@ -74,6 +74,7 @@ var _ai_lane: float = 0.0
 var _ai_item_cd: float = 2.0
 var _pad_cd: float = 0.0
 var _ramp_cd: float = 0.0
+var item_roulette: float = 0.0   # R3: >0 = slot item sedang berputar (belum bisa dipakai)
 
 # State fisika suspensi pegas-damper
 var _susp_y: float = 0.0
@@ -642,6 +643,8 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 		_pad_cd = maxf(0.0, _pad_cd - delta)
 	if _ramp_cd > 0.0:
 		_ramp_cd = maxf(0.0, _ramp_cd - delta)
+	if item_roulette > 0.0:
+		item_roulette = maxf(0.0, item_roulette - delta)
 	if boost_timer > 0.0:
 		boost_timer = maxf(0.0, boost_timer - delta)
 	if shield_timer > 0.0:
@@ -831,6 +834,8 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 				held_item = String(pool[randi() % pool.size()])
 				if race_mode != null and race_mode.has_method("roll_item"):
 					held_item = String(race_mode.roll_item(self))
+				if is_player:
+					item_roulette = 1.1   # roulette: ikon berputar dulu, baru item terungkap
 				if is_player and race_mode != null and race_mode.has_method("on_player_got_item"):
 					race_mode.on_player_got_item(held_item)
 				break
