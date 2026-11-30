@@ -89,6 +89,7 @@ var track_id: String = "island"
 var points: PackedVector3Array = PackedVector3Array()
 var tangents: PackedVector3Array = PackedVector3Array()
 var rights: PackedVector3Array = PackedVector3Array()
+var jump_ramps: Array = []   # Array of {pos: Vector3, dir: Vector3, radius: float} (S7)
 var boost_pads: Array = []   # Array of {pos: Vector3, dir: Vector3, radius: float}
 var item_boxes: Array = []   # Array of {node: Node3D, pos: Vector3, cooldown: float}
 
@@ -184,6 +185,7 @@ func build_track(key: String, theme_key: String = "") -> void:
 	_build_road_mesh(cfg["road"], cfg["curb_a"], cfg["curb_b"])
 	_build_bridges(theme_key, cfg["curb_a"])
 	_build_neon(cfg["curb_a"])
+	_build_jump_ramps(cfg["curb_a"])
 	_build_start_arch()
 	_build_boost_pads()
 	_build_item_boxes()
@@ -876,6 +878,79 @@ func _build_holo_gates(accent: Color) -> void:
 		bar.position = Vector3(0, 6.6, 0)
 		gate.add_child(bar)
 		k += 1
+
+# ================= S7: RAMP LOMPATAN =================
+# Ramp otomatis di bagian lurus & datar (bukan jembatan/terowongan): kart yang melewati ujungnya terlontar (lihat KartRacer).
+func _ramp_site_ok(i: int) -> bool:
+	if is_tunnel(i) or (i < section_kind.size() and section_kind[i] != ""):
+		return false
+	var span: int = maxi(6, int(round(30.0 / maxf(1.0, track_length / float(SAMPLES)))))
+	for k in range(-span, span + 1):
+		var j: int = posmod(i + k, SAMPLES)
+		if j < section_kind.size() and section_kind[j] != "":
+			return false
+		if absf(slopes[j]) > 0.035:
+			return false
+		if tangents[j].dot(tangents[i]) < 0.985:
+			return false
+	return true
+
+func _build_jump_ramps(accent: Color) -> void:
+	jump_ramps.clear()
+	var step_m: float = maxf(1.0, track_length / float(SAMPLES))
+	var win: int = int(60.0 / step_m)
+	var mat := _std_mat(Color(1, 1, 1), 0.5, 0.0, true)
+	for frac in [0.22, 0.47, 0.72, 0.9]:
+		var center: int = int(float(SAMPLES) * float(frac))
+		var best: int = -1
+		for d in range(0, win + 1):
+			for sg in [1, -1]:
+				var c: int = posmod(center + d * sg, SAMPLES)
+				if _ramp_site_ok(c):
+					best = c
+					break
+			if best >= 0:
+				break
+		if best < 0:
+			continue
+		var p: Vector3 = points[best]
+		var tg: Vector3 = tangents[best]
+		var hw: float = widths[best] * 0.62
+		var len_h: float = 4.2
+		var hgt: float = 1.05
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var top_c: Color = accent.lightened(0.45)
+		var side_c: Color = Color(0.10, 0.12, 0.18)
+		var fl := Vector3(-hw, 0.06, -len_h)
+		var fr := Vector3(hw, 0.06, -len_h)
+		var bl := Vector3(-hw, hgt, len_h)
+		var br := Vector3(hw, hgt, len_h)
+		var gl := Vector3(-hw, 0.06, len_h)
+		var gr := Vector3(hw, 0.06, len_h)
+		_add_quad(st, fl, fr, br, bl, top_c)
+		_add_quad(st, bl, br, gr, gl, side_c)
+		_add_tri_col(st, fl, bl, gl, side_c)
+		_add_tri_col(st, fr, gr, br, side_c)
+		# garis neon melintang di permukaan
+		for k in range(1, 5):
+			var t: float = float(k) / 5.0
+			var z: float = lerpf(-len_h, len_h, t)
+			var y: float = lerpf(0.06, hgt, t) + 0.03
+			_add_quad(st, Vector3(-hw, y, z - 0.18), Vector3(hw, y, z - 0.18), Vector3(hw, y + 0.02, z + 0.18), Vector3(-hw, y + 0.02, z + 0.18), Color(0.1, 0.1, 0.14))
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = mat
+		mi.position = p
+		mi.rotation.y = atan2(tg.x, tg.z)
+		add_child(mi)
+		jump_ramps.append({"pos": p + tg * (len_h - 1.2), "dir": tg, "radius": 3.0})
+
+func _add_tri_col(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, col: Color) -> void:
+	for v in [a, b, c]:
+		st.set_normal(Vector3.UP)
+		st.set_color(col)
+		st.add_vertex(v)
 
 func _build_boost_pads() -> void:
 	boost_pads.clear()

@@ -59,6 +59,7 @@ var _shield_mesh: MeshInstance3D
 var _ai_lane: float = 0.0
 var _ai_item_cd: float = 2.0
 var _pad_cd: float = 0.0
+var _ramp_cd: float = 0.0
 
 # State fisika suspensi pegas-damper
 var _susp_y: float = 0.0
@@ -562,6 +563,8 @@ func apply_hit() -> bool:
 func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int, race_time: float, player_steer: float, player_gas: bool, player_brake: bool, player_drift_held: bool, leader_progress: float, race_mode: Node3D) -> void:
 	if _pad_cd > 0.0:
 		_pad_cd = maxf(0.0, _pad_cd - delta)
+	if _ramp_cd > 0.0:
+		_ramp_cd = maxf(0.0, _ramp_cd - delta)
 	if boost_timer > 0.0:
 		boost_timer = maxf(0.0, boost_timer - delta)
 	if shield_timer > 0.0:
@@ -723,6 +726,18 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 				_pad_cd = 1.0
 				if is_player and race_mode != null and race_mode.has_method("on_player_pad_boost"):
 					race_mode.on_player_pad_boost()
+				break
+
+	# S7: ramp lompatan — terlontar ke udara, makin cepat makin tinggi/jauh
+	if _ramp_cd <= 0.0 and hop_y <= 0.05:
+		for rp in track.jump_ramps:
+			var rpos: Vector3 = rp["pos"]
+			if Vector2(global_position.x - rpos.x, global_position.z - rpos.z).length() < float(rp["radius"]) and speed > 8.0:
+				hop_vy = 8.0 + absf(speed) * 0.14
+				_susp_vy += 2.4
+				_ramp_cd = 1.6
+				if is_player and race_mode != null and race_mode.has_method("on_player_jump"):
+					race_mode.on_player_jump()
 				break
 
 	if held_item == "":

@@ -115,7 +115,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **S4 — F2d: `factory`** (selesai: 2,35 km; generator tools/gen_track_factory_arctic.py; belum dites) (aturan sama; fokus terowongan/overpass).
 - [x] **S5 — F2e: `arctic`** (selesai: 2,6 km; thumbnail lobi belum dicek; belum dites) (aturan sama; fokus bukit & jembatan es). Lalu perbarui thumbnail lobi bila perlu.
 - [x] **S6 — F5a: neon** (selesai: `_build_neon` + `_build_holo_gates` di RaceTrack.gd; belum dites di Godot/HP) — tepi jalan emisif, garis tengah berdenyut, gerbang holografik checkpoint.
-- [ ] **S7 — F5b: ramp/jump** nyata (section `ramp`/`jump` saat ini hanya nama; tambah mesh + fisika `hop_vy`), strip boost magnet.
+- [x] **S7 — F5b: ramp/jump** (selesai sebagian: ramp nyata di `_build_jump_ramps`; strip boost magnet belum; belum dites) nyata (section `ramp`/`jump` saat ini hanya nama; tambah mesh + fisika `hop_vy`), strip boost magnet.
 - [ ] **S8 — F5c: dinamis per map** (siklus waktu island, badai debu canyon, conveyor/pres factory, aurora/es arctic) + opsi "Efek: Tinggi/Rendah".
 - [ ] **S9 — F7: senjata baru + VFX** (homing missile, EMP, oil slick, ranjau magnet, laser, gravity well, time slow; roulette item; peringatan dikunci; `_roll_item(rank)`). Pecah 2–3 senjata per commit bila besar.
 - [ ] **S10 — F8: mobil variatif** (6 kelas pengali statistik, bodi per kelas, kartu pilih + bar statistik di `RacingLobby.gd`, AI kelas acak).
