@@ -7,6 +7,9 @@ signal button_pressed(btn_id: String)
 signal button_released(btn_id: String)
 
 var joystick_vector: Vector2 = Vector2.ZERO
+var _toast_text: String = ""
+var _toast_col: Color = Color(1, 1, 1)
+var _toast_t: float = 0.0
 var show_joystick: bool = true
 
 var _joy_center: Vector2 = Vector2(155.0, 560.0)
@@ -37,12 +40,27 @@ func setup_buttons(btn_specs: Array, enable_joystick: bool = true) -> void:
 func update_button(btn_id: String, new_label: String, new_col: Color, new_icon: String = "") -> void:
 	for b in _buttons:
 		if String(b["id"]) == btn_id:
+			var prev_label: String = String(b["label"])
+			if new_label != "" and prev_label != "" and new_label != prev_label:
+				_show_toast(new_label, new_col)
 			b["label"] = new_label
 			b["col"] = new_col
 			if new_icon != "":
 				b["icon"] = new_icon
 			queue_redraw()
 			return
+
+# kapsul kaca singkat di atas layar: nama perintah/peran saat berganti (tombol sendiri tetap tanpa teks)
+func _show_toast(txt: String, col: Color) -> void:
+	_toast_text = txt
+	_toast_col = col
+	_toast_t = 1.6
+	queue_redraw()
+
+func _process(delta: float) -> void:
+	if _toast_t > 0.0:
+		_toast_t = maxf(0.0, _toast_t - delta)
+		queue_redraw()
 
 func is_held(btn_id: String) -> bool:
 	for b in _buttons:
@@ -216,7 +234,34 @@ func _draw_icon(kind: String, c: Vector2, s: float, w: Color = Color(1, 1, 1, 0.
 			draw_arc(c, s * 0.72, a0, a0 + 0.55, 6, Color(w.r, w.g, w.b, w.a * 0.45), 3.0, true)
 
 # ---------------------------------------------------------------- tampilan standar semua mode: kaca transparan 3D tanpa teks
+func _draw_toast() -> void:
+	if _toast_t <= 0.0 or _toast_text == "":
+		return
+	var vp: Vector2 = get_viewport_rect().size
+	var font: Font = ThemeDB.fallback_font
+	var fs: int = 22
+	var tw: float = font.get_string_size(_toast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var w: float = tw + 86.0
+	var h: float = 46.0
+	var a: float = clampf(minf(_toast_t / 0.4, (1.6 - _toast_t) / 0.15), 0.0, 1.0)
+	var rect := Rect2(vp.x * 0.5 - w * 0.5, 112.0 - (1.0 - a) * 8.0, w, h)
+	var side := StyleBoxFlat.new()
+	side.bg_color = Color(0.02, 0.04, 0.09, 0.40 * a)
+	side.set_corner_radius_all(23)
+	draw_style_box(side, Rect2(rect.position + Vector2(0, 5), rect.size))
+	var face := StyleBoxFlat.new()
+	face.bg_color = Color(_toast_col.r, _toast_col.g, _toast_col.b, 0.40 * a)
+	face.set_corner_radius_all(23)
+	face.set_border_width_all(2)
+	face.border_color = Color(1, 1, 1, 0.55 * a)
+	draw_style_box(face, rect)
+	draw_line(rect.position + Vector2(22, 3), rect.position + Vector2(rect.size.x - 22, 3), Color(1, 1, 1, 0.35 * a), 2.0)
+	_draw_icon("order", rect.position + Vector2(30, h * 0.5), 10.0, Color(1, 1, 1, 0.95 * a))
+	draw_string_outline(font, rect.position + Vector2(52, h * 0.5 + 8.0), _toast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0.03, 0.05, 0.10, 0.9 * a))
+	draw_string(font, rect.position + Vector2(52, h * 0.5 + 8.0), _toast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, a))
+
 func _draw() -> void:
+	_draw_toast()
 	if show_joystick:
 		var jc: Vector2 = _joy_center
 		var jr: float = _joy_radius

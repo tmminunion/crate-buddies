@@ -1354,7 +1354,6 @@ func _build_hud() -> void:
 		_squad_order = cid
 		_touch_pad.update_button("order", lbl, col)
 		_play_sfx("switch", 0.5)
-		_show_banner("PERINTAH SKUAD: " + lbl + "!")
 	)
 	_touch_pad.button_pressed.connect(func(btn_id: String):
 		if btn_id == "order":

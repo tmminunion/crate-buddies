@@ -147,7 +147,7 @@ func _set_active_player(new_idx: int, announce: bool = true) -> void:
 		_touch_pad.update_button("switch", role_name, Color(0.62, 0.32, 0.96))
 	if announce:
 		_play_sfx("switch", 0.5)
-		_show_banner("KONTROL: %s" % role_name, 1.15)
+		pass
 
 func _switch_to_best_teammate() -> void:
 	if _players.is_empty():
@@ -1303,7 +1303,6 @@ func _build_hud() -> void:
 		_squad_order = cid
 		_touch_pad.update_button("order", lbl, col)
 		_play_sfx("switch", 0.5)
-		_show_banner("TAKTIK TIM: " + lbl + "!")
 	)
 	_touch_pad.button_pressed.connect(func(btn_id: String):
 		if btn_id == "order":
