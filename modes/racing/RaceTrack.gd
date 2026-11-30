@@ -100,6 +100,9 @@ var widths: PackedFloat32Array = PackedFloat32Array()    # setengah lebar jalan
 var slopes: PackedFloat32Array = PackedFloat32Array()    # kemiringan dy/ds (+ = menanjak)
 var section_kind: PackedStringArray = PackedStringArray()  # "", "bridge", "tunnel", "jump", "ramp" (visual: fitur F3+)
 var track_length: float = 0.0
+var ground_y: float = 0.0                    # permukaan tanah/air dasar (di bawah jembatan)
+var bridge_runs: Array = []                  # Array[Array[int]] indeks sampel tiap jembatan
+var _water_nodes: Array = []                 # MeshInstance3D air (bergoyang pelan)
 
 var _active_name: String = "Mandalika Island GP"
 
@@ -143,6 +146,7 @@ func build_track(key: String) -> void:
 	_sample_closed_spline(ctrl_pts, cfg.get("wd", []), cfg.get("sections", []))
 	_build_ground(cfg["ground"])
 	_build_road_mesh(cfg["road"], cfg["curb_a"], cfg["curb_b"])
+	_build_bridges(key, cfg["curb_a"])
 	_build_start_arch()
 	_build_boost_pads()
 	_build_item_boxes()
@@ -277,7 +281,8 @@ func _build_ground(col: Color) -> void:
 	var gsize: float = maxf(680.0, maxf(bmax.x - bmin.x, bmax.y - bmin.y) + 320.0)
 	pl.size = Vector2(gsize, gsize)
 	mi.mesh = pl
-	mi.position = Vector3((bmin.x + bmax.x) * 0.5, ymin - 0.06, (bmin.y + bmax.y) * 0.5)
+	ground_y = ymin - 0.06
+	mi.position = Vector3((bmin.x + bmax.x) * 0.5, ground_y, (bmin.y + bmax.y) * 0.5)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = col
 	mat.roughness = 0.92
@@ -347,6 +352,208 @@ func _build_road_mesh(road_col: Color, curb_a: Color, curb_b: Color) -> void:
 	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	curb_mi.material_override = cmat
 	add_child(curb_mi)
+
+# ================= F3: JEMBATAN =================
+const WATER_COLORS: Dictionary = {
+	"island": Color(0.10, 0.44, 0.66, 0.86),
+	"canyon": Color(0.10, 0.06, 0.05, 1.0),
+	"factory": Color(0.30, 0.58, 0.12, 0.92),
+	"arctic": Color(0.55, 0.80, 0.92, 0.90),
+}
+
+func _std_mat(col: Color, rough: float = 0.8, emit: float = 0.0, vcol: bool = false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	if vcol:
+		m.vertex_color_use_as_albedo = true
+		m.vertex_color_is_srgb = true
+	if emit > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = emit
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+func _bridge_runs_find() -> Array:
+	var runs: Array = []
+	var base: int = -1
+	for k in range(SAMPLES):
+		if section_kind[k] != "bridge":
+			base = k
+			break
+	if base < 0:
+		return runs
+	var cur: Array = []
+	for off in range(1, SAMPLES + 1):
+		var k: int = (base + off) % SAMPLES
+		if section_kind[k] == "bridge":
+			cur.append(k)
+		elif cur.size() > 0:
+			runs.append(cur)
+			cur = []
+	if cur.size() > 0:
+		runs.append(cur)
+	return runs
+
+func _build_bridges(key: String, accent: Color) -> void:
+	bridge_runs = _bridge_runs_find()
+	for run in bridge_runs:
+		_build_bridge_run(run, key, accent)
+
+func _build_bridge_run(run: Array, key: String, accent: Color) -> void:
+	var water_y: float = ground_y + 0.16
+	var up := Vector3.UP
+	var conc := Color(0.60, 0.61, 0.66)
+	var conc_d := Color(0.42, 0.43, 0.48)
+	var rail_c := Color(0.88, 0.89, 0.93)
+	var st_deck := SurfaceTool.new()
+	st_deck.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_rail := SurfaceTool.new()
+	st_rail.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rail_in: float = 1.55
+	var rail_th: float = 0.22
+	var rail_h: float = 1.05
+	for j in range(run.size() - 1):
+		var a: int = int(run[j])
+		var b: int = int(run[j + 1])
+		var p0: Vector3 = points[a]
+		var p1: Vector3 = points[b]
+		var r0: Vector3 = rights[a]
+		var r1: Vector3 = rights[b]
+		var e0: float = widths[a] + 2.0
+		var e1: float = widths[b] + 2.0
+		var tl0: Vector3 = p0 - r0 * e0 + up * -0.02
+		var tr0: Vector3 = p0 + r0 * e0 + up * -0.02
+		var tl1: Vector3 = p1 - r1 * e1 + up * -0.02
+		var tr1: Vector3 = p1 + r1 * e1 + up * -0.02
+		var bl0: Vector3 = p0 - r0 * (e0 - 0.6) + up * -1.0
+		var br0: Vector3 = p0 + r0 * (e0 - 0.6) + up * -1.0
+		var bl1: Vector3 = p1 - r1 * (e1 - 0.6) + up * -1.0
+		var br1: Vector3 = p1 + r1 * (e1 - 0.6) + up * -1.0
+		_add_quad(st_deck, bl0, br0, br1, bl1, conc_d)      # bawah
+		_add_quad(st_deck, tl0, bl0, bl1, tl1, conc)         # sisi kiri
+		_add_quad(st_deck, tr0, br0, br1, tr1, conc)         # sisi kanan
+		# lantai pinggir (antara kerb dan tepi dek)
+		for sd in [-1.0, 1.0]:
+			var in0: Vector3 = p0 + r0 * sd * (widths[a] + 1.15) + up * 0.05
+			var in1: Vector3 = p1 + r1 * sd * (widths[b] + 1.15) + up * 0.05
+			var ou0: Vector3 = p0 + r0 * sd * e0 + up * 0.05
+			var ou1: Vector3 = p1 + r1 * sd * e1 + up * 0.05
+			_add_quad(st_deck, in0, ou0, ou1, in1, conc)
+			# pagar
+			var ri0: Vector3 = p0 + r0 * sd * (widths[a] + rail_in) + up * 0.05
+			var ri1: Vector3 = p1 + r1 * sd * (widths[b] + rail_in) + up * 0.05
+			var ro0: Vector3 = p0 + r0 * sd * (widths[a] + rail_in + rail_th) + up * 0.05
+			var ro1: Vector3 = p1 + r1 * sd * (widths[b] + rail_in + rail_th) + up * 0.05
+			var h: Vector3 = up * rail_h
+			_add_quad(st_rail, ri0, ri0 + h, ri1 + h, ri1, rail_c)
+			_add_quad(st_rail, ro0, ro0 + h, ro1 + h, ro1, rail_c)
+			_add_quad(st_rail, ri0 + h, ro0 + h, ro1 + h, ri1 + h, accent)
+	st_deck.generate_normals()
+	var deck_mi := MeshInstance3D.new()
+	deck_mi.mesh = st_deck.commit()
+	deck_mi.material_override = _std_mat(Color.WHITE, 0.85, 0.0, true)
+	add_child(deck_mi)
+	st_rail.generate_normals()
+	var rail_mi := MeshInstance3D.new()
+	rail_mi.mesh = st_rail.commit()
+	rail_mi.material_override = _std_mat(Color.WHITE, 0.55, 0.0, true)
+	add_child(rail_mi)
+
+	# ---- pilar + balok melintang (MultiMesh), tiap ±14 m
+	var pil_x: Array = []
+	var cap_x: Array = []
+	var lamp_p: Array = []
+	var lamp_h: Array = []
+	for j in range(0, run.size(), 4):
+		var idx: int = int(run[j])
+		var p: Vector3 = points[idx]
+		var yaw: float = atan2(tangents[idx].x, tangents[idx].z)
+		var bot: float = water_y - 0.4
+		var top: float = p.y - 1.0
+		var hgt: float = top - bot
+		if hgt > 0.8:
+			pil_x.append(Transform3D(Basis().scaled(Vector3(1.0, hgt, 1.0)), Vector3(p.x, (top + bot) * 0.5, p.z)))
+		cap_x.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(widths[idx] * 1.7 + 1.2, 0.7, 1.8)), Vector3(p.x, p.y - 1.3, p.z)))
+	for j in range(2, run.size(), 5):
+		var idx2: int = int(run[j])
+		var sd2: float = 1.0 if (j / 5) % 2 == 0 else -1.0
+		var lp: Vector3 = points[idx2] + rights[idx2] * sd2 * (widths[idx2] + rail_in + 0.1)
+		lamp_p.append(Transform3D(Basis().scaled(Vector3(0.16, 4.6, 0.16)), lp + up * 2.35))
+		lamp_h.append(Transform3D(Basis(), lp + up * 4.75 - rights[idx2] * sd2 * 0.5))
+	var pil_mesh := CylinderMesh.new()
+	pil_mesh.top_radius = 0.75
+	pil_mesh.bottom_radius = 1.0
+	pil_mesh.height = 1.0
+	pil_mesh.radial_segments = 8
+	pil_mesh.rings = 1
+	_bridge_mm(pil_mesh, _std_mat(conc, 0.9), pil_x)
+	var cap_mesh := BoxMesh.new()
+	cap_mesh.size = Vector3.ONE
+	_bridge_mm(cap_mesh, _std_mat(conc_d, 0.9), cap_x)
+	var pole_mesh := BoxMesh.new()
+	pole_mesh.size = Vector3.ONE
+	_bridge_mm(pole_mesh, _std_mat(Color(0.25, 0.27, 0.32), 0.6), lamp_p)
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.32
+	head_mesh.height = 0.5
+	head_mesh.radial_segments = 8
+	head_mesh.rings = 4
+	_bridge_mm(head_mesh, _std_mat(Color(1.0, 0.86, 0.55), 0.3, 3.0), lamp_h)
+
+	# ---- air / jurang di bawah (pita mengikuti jembatan, diperpanjang 4 sampel)
+	var wcol: Color = WATER_COLORS.get(key, WATER_COLORS["island"])
+	var st_w := SurfaceTool.new()
+	st_w.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var first: int = int(run[0])
+	var last: int = int(run[run.size() - 1])
+	var ids: Array = []
+	for k in range(-4, 0):
+		ids.append((first + k + SAMPLES) % SAMPLES)
+	for k in run:
+		ids.append(int(k))
+	for k in range(1, 5):
+		ids.append((last + k) % SAMPLES)
+	for j in range(ids.size() - 1):
+		var a2: int = int(ids[j])
+		var b2: int = int(ids[j + 1])
+		var hw0: float = widths[a2] + 26.0
+		var hw1: float = widths[b2] + 26.0
+		var q0: Vector3 = Vector3(points[a2].x, 0.0, points[a2].z) - rights[a2] * hw0
+		var q1: Vector3 = Vector3(points[a2].x, 0.0, points[a2].z) + rights[a2] * hw0
+		var q2: Vector3 = Vector3(points[b2].x, 0.0, points[b2].z) + rights[b2] * hw1
+		var q3: Vector3 = Vector3(points[b2].x, 0.0, points[b2].z) - rights[b2] * hw1
+		_add_quad(st_w, q0, q1, q2, q3, Color.WHITE)
+	st_w.generate_normals()
+	var wmi := MeshInstance3D.new()
+	wmi.mesh = st_w.commit()
+	var wm := StandardMaterial3D.new()
+	wm.albedo_color = wcol
+	wm.roughness = 0.12
+	wm.metallic = 0.25
+	wm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if wcol.a < 0.99:
+		wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wmi.material_override = wm
+	wmi.position = Vector3(0.0, water_y, 0.0)
+	add_child(wmi)
+	_water_nodes.append(wmi)
+
+func _bridge_mm(mesh: Mesh, mat: Material, xforms: Array) -> void:
+	if xforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in range(xforms.size()):
+		mm.set_instance_transform(i, xforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	add_child(mmi)
+
 
 func _add_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: Color) -> void:
 	st.set_normal(Vector3.UP)
@@ -541,6 +748,9 @@ func _build_roadside_props(col_a: Color, col_b: Color) -> void:
 
 func _process(delta: float) -> void:
 	_anim_t += delta
+	for wn in _water_nodes:
+		if is_instance_valid(wn):
+			wn.position.y = ground_y + 0.16 + sin(_anim_t * 0.9) * 0.06
 	for entry in item_boxes:
 		var box_node: Node3D = entry["node"]
 		var cd: float = float(entry["cooldown"])
@@ -570,12 +780,16 @@ func project_position(pos: Vector3, hint_seg: int = -1) -> Dictionary:
 		for off in range(-22, 23):
 			var i: int = (hint_seg + off + SAMPLES) % SAMPLES
 			var d2: float = Vector2(pos.x - points[i].x, pos.z - points[i].z).length_squared()
+			if absf(pos.y - points[i].y) > 3.5:
+				d2 += 10000.0   # overpass: abaikan segmen di lantai lain
 			if d2 < best_d2:
 				best_d2 = d2
 				best_i = i
 	else:
 		for i in range(SAMPLES):
 			var d2: float = Vector2(pos.x - points[i].x, pos.z - points[i].z).length_squared()
+			if absf(pos.y - points[i].y) > 3.5:
+				d2 += 10000.0
 			if d2 < best_d2:
 				best_d2 = d2
 				best_i = i

@@ -95,7 +95,8 @@ Aturan kerja bersama: tab (bukan spasi) di GDScript; Godot 4.3 GL Compatibility 
 - [x] F1 Fondasi trek 3D (format v2, SAMPLES adaptif, tinggi/lebar per sampel, kart ikut kemiringan)
   - Dites di Godot (cloud, headless) saja, belum di HP: contoh `tracks/examples/hill_loop.json` (345 sampel, tinggi 0..12 m), island tetap 220 sampel & datar. Section `bridge`/`tunnel` baru berupa data; visual di F3/F4.
 - [ ] F2 Trek panjang & variatif (4 trek redesign + `tools/validate_tracks.py`)
-- [ ] F3 Jembatan (+ overpass)
+- [x] F3 Jembatan (+ overpass)
+  - Dites di Godot cloud (headless): dek + pagar + pilar + lampu + air animasi (warna per map: island/canyon/factory/arctic) dibangun dari section `bridge`; `project_position` kini menolak segmen beda lantai >3.5 m (overpass). Sisi jurang/pagar fisik belum ada (kart dibatasi `offroad_limit`). Belum dites di HP.
 - [ ] F4 Terowongan (+ pencahayaan & kamera)
 - [ ] F5 Futuristik + dinamis semua map (neon, gerbang holo, ramp, siklus waktu/cuaca/hazard)
 - [ ] F6 Mode Street Runner
