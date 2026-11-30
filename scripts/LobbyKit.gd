@@ -101,6 +101,17 @@ static func cta(txt: String, accent: Color, min_h: float = 78.0, fs: int = 26) -
 	b.add_theme_font_size_override("font_size", fs)
 	return b
 
+# Pelat neon seragam untuk tombol sekunder (BACK, MABAR, dst): rim terang berpendar, tinggi seragam, teks tebal berkontur
+static func plate(txt: String, col: Color, fs: int = 17, min_size: Vector2 = Vector2(132, 48)) -> Button:
+	var b := btn(txt, col, fs, min_size)
+	var bg: Color = col.darkened(0.42)
+	var rim: Color = col.lightened(0.50)
+	b.add_theme_stylebox_override("normal", neon_box(bg, 12, rim, 3, 0.70, 6))
+	b.add_theme_stylebox_override("hover", neon_box(bg.lightened(0.14), 12, Color(1, 1, 1, 0.95), 3, 0.95, 6))
+	b.add_theme_stylebox_override("pressed", neon_box(bg.darkened(0.15), 12, rim, 3, 0.35, 6))
+	b.add_theme_constant_override("outline_size", 6)
+	return b
+
 # Tombol navigasi panah (◀ ▶) gaya menu utama
 static func nav_btn(txt: String, min_size: Vector2 = Vector2(44, 64)) -> Button:
 	var b := Button.new()

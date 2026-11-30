@@ -46,7 +46,7 @@ func _build_ui() -> void:
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(head)
 
-	var back := LobbyKit.btn("◀ BACK", Color(0.16, 0.46, 0.80), 17, Vector2(132, 48))
+	var back := LobbyKit.plate("◀ BACK", Color(0.16, 0.46, 0.80))
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
@@ -57,11 +57,10 @@ func _build_ui() -> void:
 	pills.add_theme_constant_override("separation", 8)
 	pills.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(pills)
-	_mabar_btn = LobbyKit.btn("🌐 MABAR", Color(0.10, 0.56, 0.88), 15, Vector2(128, 42))
+	_mabar_btn = LobbyKit.plate("🌐 MABAR", Color(0.10, 0.70, 0.95), 17, Vector2(132, 48))
 	_mabar_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_mabar_btn.pressed.connect(_toggle_mabar_modal)
 	pills.add_child(_mabar_btn)
-	pills.add_child(LobbyKit.pill("4v4v4v4", Color(0.08, 0.20, 0.44), UiTheme.COL_GOLD))
 
 	var body := HBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL

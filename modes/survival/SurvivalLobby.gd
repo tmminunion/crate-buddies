@@ -56,7 +56,7 @@ func _build_ui() -> void:
 	head.add_theme_constant_override("separation", 12)
 	add_child(head)
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
-	var back := UiTheme.btn("◀ BACK", Color(0.06, 0.18, 0.40), 17, Vector2(132, 48))
+	var back := LobbyKit.plate("◀ BACK", Color(0.16, 0.46, 0.80))
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
