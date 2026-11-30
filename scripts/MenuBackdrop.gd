@@ -47,5 +47,5 @@ func _draw() -> void:
 				draw_size = Vector2(vp.y * tex_aspect, vp.y)
 				draw_pos = Vector2((vp.x - draw_size.x) * 0.5, 0.0)
 			draw_texture_rect(tex, Rect2(draw_pos, draw_size), false)
-	var veil_alpha: float = 0.22 if use_sub_art else (0.64 if _in_sub_lobby else 0.12)
+	var veil_alpha: float = 0.15 if use_sub_art else (0.64 if _in_sub_lobby else 0.12)
 	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.015, 0.035, 0.10, veil_alpha))

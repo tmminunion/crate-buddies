@@ -13,17 +13,17 @@ const PORTRAITS: Array = [
 ]
 
 const MAP_THUMBS: Dictionary = {
-	"island": preload("res://assets/maps/island.png"),
-	"canyon": preload("res://assets/maps/canyon.png"),
-	"factory": preload("res://assets/maps/factory.png"),
-	"arctic": preload("res://assets/maps/arctic.png"),
+	"island": preload("res://assets/maps/island.jpg"),
+	"canyon": preload("res://assets/maps/canyon.jpg"),
+	"factory": preload("res://assets/maps/factory.jpg"),
+	"arctic": preload("res://assets/maps/arctic.jpg"),
 }
 
 # Palet Cyberpunk Esports Modern (kaca gelap transparan + neon cyan & emas)
-const COL_OUTLINE := Color(0.14, 0.72, 0.98, 0.78)
-const COL_PANEL := Color(0.03, 0.08, 0.20, 0.88)
-const COL_CARD := Color(0.05, 0.13, 0.29, 0.90)
-const COL_CARD_ON := Color(0.08, 0.26, 0.50, 0.96)
+const COL_OUTLINE := Color(0.14, 0.84, 1.0, 0.88)
+const COL_PANEL := Color(0.025, 0.065, 0.165, 0.74)
+const COL_CARD := Color(0.04, 0.11, 0.25, 0.82)
+const COL_CARD_ON := Color(0.07, 0.24, 0.48, 0.94)
 const COL_CARD_LOCK := Color(0.04, 0.07, 0.14, 0.88)
 const COL_TEXT := Color(0.98, 0.99, 1.0)
 const COL_MUTED := Color(0.62, 0.82, 0.98)
@@ -199,15 +199,15 @@ static func ignore_mouse(node: Node) -> void:
 static func style_segment(b: Button, selected: bool, col: Color) -> void:
 	var sb: StyleBoxFlat
 	if selected:
-		sb = comic_box(col, 12, col.lightened(0.45), 2, 3)
-		sb.shadow_color = Color(col.r, col.g, col.b, 0.55)
-		sb.shadow_size = 10
+		sb = comic_box(col, 18, col.lightened(0.50), 2, 3)
+		sb.shadow_color = Color(col.r, col.g, col.b, 0.68)
+		sb.shadow_size = 12
 	else:
 		sb = StyleBoxFlat.new()
-		sb.bg_color = Color(0.06, 0.11, 0.22, 0.75)
-		sb.border_color = Color(0.22, 0.42, 0.68, 0.45)
+		sb.bg_color = Color(0.03, 0.08, 0.19, 0.68)
+		sb.border_color = Color(0.14, 0.76, 1.0, 0.32)
 		sb.set_border_width_all(1)
-		sb.set_corner_radius_all(12)
+		sb.set_corner_radius_all(18)
 	var hov := sb.duplicate() as StyleBoxFlat
 	if not selected:
 		hov.bg_color = Color(0.10, 0.18, 0.34, 0.90)
@@ -222,11 +222,12 @@ static func style_segment(b: Button, selected: bool, col: Color) -> void:
 	b.add_theme_constant_override("outline_size", 4 if selected else 0)
 
 static func style_swatch(b: Button, col: Color, selected: bool, label_txt: String = "") -> void:
-	var border_col := Color(1.0, 0.94, 0.55) if selected else col.lightened(0.32)
-	var radius: int = 12 if label_txt != "" else 20
-	var sb := comic_box(col, radius, border_col, 3 if selected else 2, 4 if selected else 2)
-	sb.shadow_color = Color(col.r, col.g, col.b, 0.78 if selected else 0.28)
-	sb.shadow_size = 14 if selected else 6
+	var border_col := Color(0.95, 0.98, 1.0) if selected else col.lightened(0.25)
+	var bg_col := col if selected else Color(col.r * 0.48, col.g * 0.48, col.b * 0.48, 0.80)
+	var radius: int = 16 if label_txt != "" else 20
+	var sb := comic_box(bg_col, radius, border_col, 3 if selected else 2, 3 if selected else 2)
+	sb.shadow_color = Color(col.r, col.g, col.b, 0.82 if selected else 0.24)
+	sb.shadow_size = 16 if selected else 6
 	var hov := sb.duplicate() as StyleBoxFlat
 	hov.bg_color = col.lightened(0.16)
 	b.add_theme_stylebox_override("normal", sb)
@@ -328,7 +329,7 @@ static func make_mode_logo(mode_id: String, fallback_title: String, font_size: i
 	if ResourceLoader.exists(lpath):
 		var box := Control.new()
 		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.custom_minimum_size = Vector2(260, 68)
+		box.custom_minimum_size = Vector2(300, 84)
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var tr := TextureRect.new()
 		tr.texture = load(lpath) as Texture2D

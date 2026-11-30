@@ -6,6 +6,26 @@ const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
 
+static func _round_nav_btn(txt: String) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(42, 42)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_size_override("font_size", 18)
+	b.add_theme_color_override("font_color", Color(0.75, 0.96, 1.0))
+	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
+	var sb := UiTheme.comic_box(Color(0.03, 0.10, 0.24, 0.88), 21, Color(0.16, 0.86, 1.0, 0.95), 2, 2)
+	sb.shadow_color = Color(0.12, 0.82, 1.0, 0.55)
+	sb.shadow_size = 12
+	var hov := sb.duplicate() as StyleBoxFlat
+	hov.bg_color = Color(0.08, 0.24, 0.48, 0.96)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", hov)
+	b.add_theme_stylebox_override("pressed", hov)
+	return b
+
 # ---------------------------------------------------------------- SWIPEABLE FUTURISTIC MAP CAROUSEL
 class MapCarousel extends VBoxContainer:
 	signal map_selected(map_id: String)
