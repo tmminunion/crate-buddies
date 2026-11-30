@@ -72,6 +72,8 @@ var _radar_turrets: Array = []
 
 var _team_grid: GridContainer
 var _team_pills: Array = []
+var _squad_box: VBoxContainer = null
+var _squad_rows: Array = []
 var _spectating: bool = false
 var _spectate_btn: Button
 var _spec_bar: PanelContainer
@@ -184,11 +186,28 @@ func _build_hud() -> void:
 	add_child(_team_grid)
 
 	for ti in range(4):
-		var pl: Label = _make_pill_label("%s: 500 HP | 0" % _team_names[ti], _team_cols[ti])
+		var init_txt: String = ("%s: 500 HP · 👤4" % _team_names[ti]) if ti == 0 else ("%s  👤 4" % _team_names[ti])
+		var pl: Label = _make_pill_label(init_txt, _team_cols[ti])
 		pl.add_theme_font_size_override("font_size", 14)
 		_restyle_pill(pl, _team_cols[ti])
 		_team_grid.add_child(pl)
 		_team_pills.append(pl)
+
+	# Panel status 4 anggota skuad kita (HP, XP & antrean respawn saat gugur) di kiri atas di bawah pill tim
+	_squad_box = VBoxContainer.new()
+	_squad_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_squad_box.offset_left = 18
+	_squad_box.offset_top = 86
+	_squad_box.add_theme_constant_override("separation", 4)
+	_squad_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_squad_box)
+	_squad_rows.clear()
+	for si in range(4):
+		var rl: Label = _make_pill_label("👤 SKUAD %d" % (si + 1), Color(0.10, 0.16, 0.28, 0.86))
+		rl.add_theme_font_size_override("font_size", 12)
+		rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_squad_box.add_child(rl)
+		_squad_rows.append(rl)
 
 	# Weapon status pill at top-right (left of gear icon)
 	_weapon_label = _make_pill_label("SENJATA: TANGAN", Color(0.12, 0.15, 0.24, 0.88))
@@ -742,6 +761,8 @@ func set_menu_visible(vis: bool) -> void:
 	_end_dim.visible = false
 	_spectating = false
 	_team_grid.visible = not vis
+	if _squad_box != null:
+		_squad_box.visible = not vis
 	_settings_btn.visible = not vis
 	_weapon_label.visible = not vis
 	if _spec_bar != null:
@@ -1273,8 +1294,11 @@ func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: i
 		var pill: Label = _team_pills[t]
 		if hp_v <= 0.0:
 			pill.text = "%s: HANCUR" % _team_names[t]
+		elif t == 0:
+			pill.text = "%s: %d HP · 👤%d" % [_team_names[t], int(hp_v), un_v]
 		else:
-			pill.text = "%s: %d HP | %d" % [_team_names[t], int(hp_v), un_v]
+			# Musuh cukup pakai icon orang + jumlah anggota hidup
+			pill.text = "%s  👤 %d" % [_team_names[t], un_v]
 	var q_txt: String = ""
 	if weapon_q > 0:
 		q_txt += "  ·  SLOT %d/3" % weapon_q
@@ -1290,6 +1314,45 @@ func update_hud(base_hp: Array, unit_counts: Array, weapon_name: String, ammo: i
 		_weapon_label.text = "%s (%d)%s  ·  XP %d" % [weapon_name.to_upper(), ammo, q_txt, xp]
 		_weapon_label.add_theme_color_override("font_color", Color(0.4, 0.95, 1.0))
 	_ai_order_attack = order_attack
+
+
+func update_squad_status(alive_list: Array, respawn_queue: Array, respawn_timer: float, respawn_delay: float) -> void:
+	if _squad_box == null or _squad_rows.is_empty():
+		return
+	var slot: int = 0
+	# 1. Anggota skuad yang masih hidup (tampilkan peran, HP, XP & ikon senjata)
+	for info in alive_list:
+		if slot >= _squad_rows.size():
+			break
+		var lbl: Label = _squad_rows[slot]
+		var is_me: bool = bool(info.get("is_player", false))
+		var rname: String = "★ KAMU" if is_me else String(info.get("role", "UNIT")).to_upper().substr(0, 6)
+		var hp_c: int = int(roundf(float(info.get("hp", 0.0))))
+		var hp_m: int = maxi(1, int(roundf(float(info.get("max_hp", 100.0)))))
+		var uxp: int = int(info.get("xp", 0))
+		var w: String = String(info.get("weapon", "none"))
+		var w_ico: String = "🪖" if w == "tank" else ("🚀" if w == "bazooka" else ("🔫" if w != "none" else "✋"))
+		lbl.text = "%s %s · HP %d/%d · XP %d" % [w_ico, rname, hp_c, hp_m, uxp]
+		var low_hp: bool = (float(hp_c) / float(hp_m)) < 0.35
+		var col: Color = Color(0.95, 0.25, 0.25) if low_hp else (Color(1.0, 0.82, 0.20) if is_me else Color(0.24, 0.78, 1.0))
+		_restyle_pill(lbl, col)
+		lbl.visible = true
+		slot += 1
+	# 2. Anggota skuad yang mati & antre di queue respawn (tampilkan hitung mundur detik)
+	for qi in range(respawn_queue.size()):
+		if slot >= _squad_rows.size():
+			break
+		var lbl: Label = _squad_rows[slot]
+		var qrole: String = String(respawn_queue[qi]).to_upper().substr(0, 6)
+		var wait_s: int = maxi(1, int(ceilf(maxf(0.0, respawn_timer) + float(qi) * respawn_delay)))
+		var qtag: String = "RESPAWN" if qi == 0 else ("ANTRI #%d" % (qi + 1))
+		lbl.text = "⏳ %s %s · %ds" % [qtag, qrole, wait_s]
+		_restyle_pill(lbl, Color(0.95, 0.45, 0.14))
+		lbl.visible = true
+		slot += 1
+	while slot < _squad_rows.size():
+		(_squad_rows[slot] as Label).visible = false
+		slot += 1
 
 func set_ai_order(cid: String) -> void:
 	_ai_order_id = cid

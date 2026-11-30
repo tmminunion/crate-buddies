@@ -1331,6 +1331,22 @@ func _process(delta: float) -> void:
 		a_q,
 		w_q
 	)
+	if _hud.has_method("update_squad_status"):
+		var sq_alive: Array = []
+		for u in get_tree().get_nodes_in_group("units"):
+			if is_instance_valid(u) and not u.is_dead and int(u.team) == 0:
+				sq_alive.append({
+					"is_player": (u == _active_player),
+					"role": String(u.role) if String(u.role) != "" else "SOLDIER",
+					"hp": u.hp,
+					"max_hp": u.max_hp,
+					"xp": int(u.unit_xp) + (player_xp if u == _active_player else 0),
+					"weapon": String(u.weapon),
+				})
+		sq_alive.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return bool(a["is_player"]) and not bool(b["is_player"])
+		)
+		_hud.update_squad_status(sq_alive, _respawn_queues[0], float(_respawn_timers[0]), _respawn_delay())
 
 	_radar_timer -= delta
 	if _radar_timer <= 0.0:

@@ -12,6 +12,7 @@ var role: String = "soldier" # "soldier", "medic", "engineer"
 var _glow_color: Color = Color(0.25, 0.95, 1.0)
 var is_player_controlled: bool = false
 var is_dead: bool = false
+var unit_xp: int = 0
 var is_tank: bool = false
 
 var _in_water: bool = false
@@ -328,6 +329,8 @@ func _build_visual() -> void:
 
 func equip_weapon(kind: String) -> void:
 	weapon = kind
+	if kind != "none":
+		unit_xp += 15
 	is_tank = (kind == "tank")
 	if kind == "pistol":
 		ammo = 18
