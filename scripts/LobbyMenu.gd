@@ -261,6 +261,7 @@ class ModePosterArt extends Control:
 	var theme_id: String
 	var is_open: bool
 	var is_selected: bool = false
+	var has_poster_bg: bool = false
 	var _t: float = 0.0
 
 	func _init(tc: Color, bc: Color, ac: Color, tid: String, open_flag: bool) -> void:
@@ -297,6 +298,19 @@ class ModePosterArt extends Control:
 	func _draw() -> void:
 		var sz: Vector2 = size
 		if sz.x <= 2.0 or sz.y <= 2.0:
+			return
+		if has_poster_bg:
+			for i in range(6):
+				var yf2: float = 0.54 + float(i) * 0.078
+				var a2: float = float(i + 1) * 0.145
+				draw_rect(Rect2(0.0, sz.y * yf2, sz.x, sz.y * 0.09), Color(0.02, 0.04, 0.10, a2))
+			var poly2: PackedVector2Array = _chamfer_poly(Rect2(2.0, 2.0, sz.x - 4.0, sz.y - 4.0), 18.0)
+			var closed2 := PackedVector2Array(poly2)
+			closed2.append(poly2[0])
+			var glow_a2: float = 0.50 if is_selected else 0.28
+			var core_col2: Color = accent.lightened(0.35) if is_selected else accent
+			draw_polyline(closed2, Color(accent.r, accent.g, accent.b, glow_a2), 8.0 if is_selected else 5.0, true)
+			draw_polyline(closed2, core_col2, 3.0 if is_selected else 2.2, true)
 			return
 		# 1. Gradasi vertikal kaya warna per mode
 		var steps: int = 16
@@ -795,10 +809,23 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	layer.mouse_filter = Control.MOUSE_FILTER_STOP
 	card.add_child(layer)
 
+	var mid_key: String = String(m["id"])
+	var poster_path: String = "res://assets/modes/poster_%s.jpg" % mid_key
+	var has_custom_poster: bool = ResourceLoader.exists(poster_path)
+	if has_custom_poster:
+		var p_tex := TextureRect.new()
+		p_tex.texture = load(poster_path)
+		p_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		p_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		p_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		p_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(p_tex)
+
 	var art := ModePosterArt.new(m["top_col"], m["bot_col"], accent, String(m["theme"]), is_open)
+	art.has_poster_bg = has_custom_poster
 	layer.add_child(art)
 
-	# Dual Buddy Portraits besar di tengah atas
+	# Dual Buddy Portraits besar di tengah atas (otomatis sembunyi jika poster 3D kustom tersedia)
 	var hero_tex := TextureRect.new()
 	hero_tex.texture = UiTheme.PORTRAITS[int(m["portrait"])]
 	hero_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -812,6 +839,7 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 		hero_tex.offset_right = 16.0
 		hero_tex.offset_top = -118.0
 		hero_tex.offset_bottom = 34.0
+		hero_tex.visible = not has_custom_poster
 		layer.add_child(hero_tex)
 
 		rival_tex = TextureRect.new()
@@ -825,6 +853,7 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 		rival_tex.offset_right = 102.0
 		rival_tex.offset_top = -114.0
 		rival_tex.offset_bottom = 34.0
+		rival_tex.visible = not has_custom_poster
 		layer.add_child(rival_tex)
 	else:
 		hero_tex.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -832,6 +861,7 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 		hero_tex.offset_right = 74.0
 		hero_tex.offset_top = -120.0
 		hero_tex.offset_bottom = 34.0
+		hero_tex.visible = not has_custom_poster
 		layer.add_child(hero_tex)
 
 	var margin := MarginContainer.new()
