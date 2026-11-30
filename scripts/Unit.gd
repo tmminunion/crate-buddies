@@ -13,6 +13,7 @@ var _glow_color: Color = Color(0.25, 0.95, 1.0)
 var is_player_controlled: bool = false
 var is_remote_player: bool = false
 var remote_peer_id: int = 0
+var net_id: int = -1
 var _remote_target_pos: Vector3 = Vector3.ZERO
 var _remote_target_yaw: float = 0.0
 var _has_remote_pose: bool = false
@@ -535,12 +536,13 @@ func _animate_limbs(moving: bool, delta: float) -> void:
 		if _arm_r != null:
 			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, arm_swing, 10.0 * delta)
 
-func apply_remote_state(pos: Vector3, yaw: float, hp_val: float) -> void:
+func apply_remote_state(pos: Vector3, yaw: float, hp_val: float, alive: bool = true) -> void:
 	_remote_target_pos = pos
 	_remote_target_yaw = yaw
 	_has_remote_pose = true
-	if hp_val > 0.0:
-		hp = minf(max_hp, hp_val)
+	visible = alive
+	if alive:
+		hp = clampf(hp_val, 1.0, max_hp)
 
 func _physics_process(delta: float) -> void:
 	if is_dead:

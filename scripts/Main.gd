@@ -100,7 +100,9 @@ var _prop_body: StaticBody3D = null
 
 var _active_player: Node3D = null
 var _mabar_peers: Dictionary = {}
+var _net_units: Dictionary = {}
 var _mabar_sync_acc: float = 0.0
+var _mabar_world_acc: float = 0.0
 var _bases: Array = [null, null, null, null]
 var _pads: Array = [null, null, null, null]
 var _shake_strength: float = 0.0
@@ -1004,7 +1006,9 @@ func get_storm_center() -> Vector3:
 
 func _spawn_initial_teams() -> void:
 	_mabar_peers.clear()
+	_net_units.clear()
 	var mabar_on: bool = MabarNet.is_online()
+	var is_guest: bool = (mabar_on and not MabarNet.is_host)
 	var local_slot: int = clampi(MabarNet.peer_id - 1, 0, TEAM_SQUAD_SIZE - 1) if mabar_on else 0
 	var remote_slots: Dictionary = {}
 	if mabar_on:
@@ -1018,6 +1022,9 @@ func _spawn_initial_teams() -> void:
 			var u_role: String = String(SQUAD_ROLES[slot % SQUAD_ROLES.size()])
 			var is_player: bool = (t == 0 and slot == local_slot)
 			var u := spawn_unit(t, get_spawn_point(t, slot), is_player, u_role)
+			var nid: int = t * 10 + slot
+			u.net_id = nid
+			_net_units[nid] = u
 			if is_player:
 				_active_player = u
 			elif t == 0 and remote_slots.has(slot):
@@ -1025,6 +1032,9 @@ func _spawn_initial_teams() -> void:
 				u.is_remote_player = true
 				u.remote_peer_id = rpid
 				_mabar_peers[rpid] = u
+			elif is_guest:
+				# Di layar Tamu, seluruh AI dikendalikan langsung oleh snapshot dunia Host (1 universe sama!)
+				u.is_remote_player = true
 
 func spawn_unit(team_id: int, pos: Vector3, player_ctrl: bool, unit_role: String = "soldier") -> Node3D:
 	var unit := CharacterBody3D.new()
@@ -2065,15 +2075,47 @@ func _on_fire_pressed() -> void:
 func _update_mabar_sync(delta: float) -> void:
 	if not match_started or not MabarNet.is_online():
 		return
-	if _active_player == null or not is_instance_valid(_active_player) or _active_player.is_dead:
-		return
-	_mabar_sync_acc += delta
-	if _mabar_sync_acc >= 0.05:
-		_mabar_sync_acc = 0.0
-		MabarNet.send_state(_active_player.global_position, _active_player.rotation.y, _active_player.hp)
+	if _active_player != null and is_instance_valid(_active_player) and not _active_player.is_dead:
+		_mabar_sync_acc += delta
+		if _mabar_sync_acc >= 0.05:
+			_mabar_sync_acc = 0.0
+			MabarNet.send_state(_active_player.global_position, _active_player.rotation.y, _active_player.hp)
+	if MabarNet.is_host:
+		_mabar_world_acc += delta
+		if _mabar_world_acc >= 0.09:
+			_mabar_world_acc = 0.0
+			var arr: Array = []
+			for nid in _net_units.keys():
+				var u: Node3D = _net_units[nid]
+				if u == null or not is_instance_valid(u):
+					continue
+				var p: Vector3 = u.global_position
+				arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.rotation.y, 0.1), int(u.hp), 0 if u.is_dead else 1])
+			var b_arr: Array = [int(base_hp[0]), int(base_hp[1]), int(base_hp[2]), int(base_hp[3])]
+			MabarNet.send_packet({"t": "world", "u": arr, "b": b_arr})
 
 func _on_mabar_packet(pkt: Dictionary) -> void:
 	if not match_started:
+		return
+	var t: String = String(pkt.get("t", ""))
+	if t == "world" and not MabarNet.is_host:
+		var my_nid: int = _active_player.net_id if (_active_player != null and is_instance_valid(_active_player)) else -1
+		var ulist: Variant = pkt.get("u", [])
+		if ulist is Array:
+			for item in ulist:
+				if item is Array and item.size() >= 6:
+					var nid: int = int(item[0])
+					if nid == my_nid or not _net_units.has(nid):
+						continue
+					var u: Node3D = _net_units[nid]
+					if u != null and is_instance_valid(u):
+						var ux: float = float(item[1])
+						var uz: float = float(item[2])
+						u.apply_remote_state(Vector3(ux, get_ground_height(ux, uz), uz), float(item[3]), float(item[4]), int(item[5]) == 1)
+		var blist: Variant = pkt.get("b", [])
+		if blist is Array and blist.size() >= 4:
+			for i in range(4):
+				base_hp[i] = float(blist[i])
 		return
 	var from_id: int = int(pkt.get("from", 0))
 	if from_id <= 0 or not _mabar_peers.has(from_id):
@@ -2081,9 +2123,8 @@ func _on_mabar_packet(pkt: Dictionary) -> void:
 	var ru: Node3D = _mabar_peers[from_id]
 	if ru == null or not is_instance_valid(ru) or ru.is_dead:
 		return
-	var t: String = String(pkt.get("t", ""))
 	if t == "state":
-		ru.apply_remote_state(Vector3(float(pkt.get("x", 0.0)), float(pkt.get("y", 0.0)), float(pkt.get("z", 0.0))), float(pkt.get("r", 0.0)), float(pkt.get("hp", 100.0)))
+		ru.apply_remote_state(Vector3(float(pkt.get("x", 0.0)), float(pkt.get("y", 0.0)), float(pkt.get("z", 0.0))), float(pkt.get("r", 0.0)), float(pkt.get("hp", 100.0)), true)
 	elif t == "fire":
 		ru.action_fire()
 

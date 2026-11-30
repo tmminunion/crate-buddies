@@ -33,6 +33,15 @@ func _ready() -> void:
 	MabarNet.match_started.connect(func(opts: Dictionary):
 		if _mabar_modal != null:
 			_mabar_modal.visible = false
+		if opts.has("map"):
+			_state["map"] = String(opts["map"])
+		if opts.has("diff"):
+			_state["diff"] = String(opts["diff"])
+		if opts.has("pc"):
+			_state["pc"] = int(opts["pc"])
+			_state["ec"] = TeamColors.enemy_for(int(_state["pc"]))
+		sync_state(_state)
+		state_changed.emit(_state.duplicate())
 		start_mode_requested.emit("tdm", opts)
 	)
 	_build_ui()
@@ -127,7 +136,7 @@ func _build_ui() -> void:
 
 	var start := LobbyKit.cta("⚔ START PERTANDINGAN »", UiTheme.COL_GOLD, 78, 28)
 	start.pressed.connect(func():
-		var opts: Dictionary = {"mabar_room": MabarNet.room_code, "mabar_host": MabarNet.is_host} if (MabarNet.is_online()) else {}
+		var opts: Dictionary = {"mabar_room": MabarNet.room_code, "mabar_host": MabarNet.is_host, "map": _state["map"], "diff": _state["diff"], "pc": _state["pc"], "ec": _state["ec"]} if MabarNet.is_online() else {}
 		if MabarNet.is_online() and MabarNet.is_host:
 			MabarNet.send_start(opts)
 		start_mode_requested.emit("tdm", opts)
