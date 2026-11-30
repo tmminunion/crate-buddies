@@ -114,6 +114,7 @@ var _cam_mode: int = 0            # 0 = TPS (di belakang pemain + geser jempol k
 var _cam_yaw: float = 0.0
 var _cam_pitch: float = 0.34
 var _cam_drag_id: int = -1
+var _cam_idle: float = 0.0       # detik sejak geser kamera terakhir (untuk pemulihan otomatis)
 var _cam_btn: Button = null
 
 # Fase terjun: pesawat melintas pulau, tiap pemain lompat sendiri & turun dengan parasut
@@ -249,26 +250,40 @@ func start_mode(cfg: Dictionary) -> void:
 	_setup_flight()
 	_show_banner("BATTLE ROYALE %d PEMAIN — NAIK PESAWAT, TEKAN LOMPAT!" % (total_squads * SQUAD_SIZE))
 
+# Zona geser kamera TPS: sisi kanan layar, di luar tombol aksi kanan bawah & top bar.
+# Batas kiri 46% (sedikit di kanan area joystick 45%) supaya satu jari tidak dipakai dua kontrol sekaligus.
+func _cam_zone_ok(pos: Vector2, vp: Vector2) -> bool:
+	if pos.x < vp.x * 0.46 or pos.y < 76.0:
+		return false
+	return not (pos.x > vp.x - 410.0 and pos.y > vp.y - 310.0)
+
 func _input(event: InputEvent) -> void:
 	if _cam_mode != 0 or _match_over:
+		_cam_drag_id = -1   # jangan biarkan sentuhan "tersangkut" saat kamera ganti mode / pertandingan selesai
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	if event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
 		if st.pressed:
-			# Area geser kamera: sisi kanan layar, hindari tombol aksi kanan bawah & top bar
-			var in_right: bool = st.position.x >= vp.x * 0.42
-			var in_action_btns: bool = (st.position.x > vp.x - 410.0 and st.position.y > vp.y - 310.0)
-			var in_top: bool = (st.position.y < 76.0)
-			if _cam_drag_id == -1 and in_right and not in_action_btns and not in_top:
+			if _cam_drag_id == -1 and _cam_zone_ok(st.position, vp):
 				_cam_drag_id = st.index
+				_cam_idle = 0.0
 		elif st.index == _cam_drag_id:
-			_cam_drag_id = -1
+			_cam_drag_id = -1   # jari dilepas ATAU sentuhan dibatalkan sistem (mis. gestur tepi layar Android)
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
+		# Pemulihan: bila awal sentuhan terlewat / dicuri sistem tetapi jari tetap menggeser di zona kamera, adopsi sebagai kamera
+		if _cam_drag_id == -1 and _cam_zone_ok(sd.position, vp):
+			var owned: bool = _touch_pad != null and _touch_pad.has_method("owns_touch") and _touch_pad.owns_touch(sd.index)
+			if not owned:
+				_cam_drag_id = sd.index
 		if sd.index == _cam_drag_id:
-			_cam_yaw -= sd.relative.x * 0.0065
-			_cam_pitch = clampf(_cam_pitch + sd.relative.y * 0.0040, 0.20, 0.68)
+			# batasi lonjakan delta (mis. sesudah sentuhan terputus) agar pandangan tidak melompat
+			var rx: float = clampf(sd.relative.x, -60.0, 60.0)
+			var ry: float = clampf(sd.relative.y, -60.0, 60.0)
+			_cam_yaw -= rx * 0.0065
+			_cam_pitch = clampf(_cam_pitch + ry * 0.0040, 0.20, 0.68)
+			_cam_idle = 0.0
 
 func _play_sfx(sfx_name: String, vol: float = 0.0) -> void:
 	if _sfx_owner != null and _sfx_owner.has_method("play_sfx"):
@@ -1550,6 +1565,10 @@ func _process(delta: float) -> void:
 	_bullets = keep_b
 
 	# 6. Kamera & HUD (TPS di belakang pemain + geser jempol kanan, atau mode ATAS)
+	if _cam_drag_id != -1:
+		_cam_idle += delta
+		if _cam_idle > 0.6:
+			_cam_drag_id = -1   # jari tak bergerak / sentuhan hilang: lepas, geser berikutnya diadopsi ulang
 	var focus: Vector3 = _active_unit["pos"] if (not _active_unit.is_empty() and bool(_active_unit["alive"])) else Vector3(_cur_c.x, 0.0, _cur_c.y)
 	var cam_off := Vector3(0, 21.5, 18.0)
 	var look_tgt: Vector3 = focus + Vector3(0, 0.8, 0)
@@ -2052,7 +2071,7 @@ func _build_hud() -> void:
 	_cam_btn.pressed.connect(func():
 		_cam_mode = 1 - _cam_mode
 		_cam_btn.text = "📷 TPS" if _cam_mode == 0 else "📷 ATAS"
-		_show_banner("KAMERA TPS (GESER JEMPOL KANAN)" if _cam_mode == 0 else "KAMERA ATAS KLASIK")
+		_show_banner("KAMERA TPS · GESER JEMPOL KANAN (mulai dari tengah kanan, bukan tepi layar)" if _cam_mode == 0 else "KAMERA ATAS KLASIK")
 	)
 	top.add_child(_cam_btn)
 

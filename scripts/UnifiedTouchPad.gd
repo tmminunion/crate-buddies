@@ -322,3 +322,12 @@ func _draw_rocket(c: Vector2, s: float, w: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.26, -s * 0.40), c + Vector2(0, -s * 1.0), c + Vector2(s * 0.26, -s * 0.40)]), w)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.26, s * 0.15), c + Vector2(-s * 0.62, s * 0.80), c + Vector2(-s * 0.26, s * 0.55)]), w)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.26, s * 0.15), c + Vector2(s * 0.62, s * 0.80), c + Vector2(s * 0.26, s * 0.55)]), w)
+
+# true bila jari dengan indeks ini sedang dipakai joystick atau salah satu tombol (agar kamera tidak merebutnya)
+func owns_touch(idx: int) -> bool:
+	if idx == _joy_touch_id:
+		return true
+	for b in _buttons:
+		if int(b["touch_id"]) == idx:
+			return true
+	return false
