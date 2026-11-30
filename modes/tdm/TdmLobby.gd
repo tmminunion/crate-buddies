@@ -8,7 +8,6 @@ const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const SubWidgets = preload("res://scripts/SubLobbyWidgets.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
-const MabarNetScript = preload("res://scripts/MabarNet.gd")
 
 signal back_requested
 signal state_changed(state: Dictionary)
@@ -19,7 +18,6 @@ var _team_title: Label = null
 var _squad_stage: SubWidgets.SquadStage = null
 var _map_carousel: SubWidgets.MapCarousel = null
 var _diff_btns: Dictionary = {}
-var _mabar: Node = null
 var _mabar_btn: Button = null
 var _mabar_modal: Control = null
 var _mabar_status: Label = null
@@ -30,11 +28,9 @@ func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 10)
-	_mabar = MabarNetScript.new()
-	add_child(_mabar)
-	_mabar.status_changed.connect(_on_mabar_status)
-	_mabar.roster_updated.connect(_on_mabar_roster)
-	_mabar.match_started.connect(func(opts: Dictionary):
+	MabarNet.status_changed.connect(_on_mabar_status)
+	MabarNet.roster_updated.connect(_on_mabar_roster)
+	MabarNet.match_started.connect(func(opts: Dictionary):
 		if _mabar_modal != null:
 			_mabar_modal.visible = false
 		start_mode_requested.emit("tdm", opts)
@@ -131,9 +127,9 @@ func _build_ui() -> void:
 
 	var start := LobbyKit.cta("⚔ START PERTANDINGAN »", UiTheme.COL_GOLD, 78, 28)
 	start.pressed.connect(func():
-		var opts: Dictionary = {"mabar_room": _mabar.room_code, "mabar_host": _mabar.is_host} if (_mabar != null and _mabar.is_online()) else {}
-		if _mabar != null and _mabar.is_online() and _mabar.is_host:
-			_mabar.send_start(opts)
+		var opts: Dictionary = {"mabar_room": MabarNet.room_code, "mabar_host": MabarNet.is_host} if (MabarNet.is_online()) else {}
+		if MabarNet.is_online() and MabarNet.is_host:
+			MabarNet.send_start(opts)
 		start_mode_requested.emit("tdm", opts)
 	)
 	rcol.add_child(start)
@@ -185,15 +181,15 @@ func _toggle_mabar_modal() -> void:
 	var create_b := LobbyKit.btn("+ BUAT ROOM", Color(0.14, 0.76, 0.42), 16, Vector2(0, 48))
 	create_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	create_b.pressed.connect(func():
-		var code: String = _mabar.generate_room_code()
+		var code: String = MabarNet.generate_room_code()
 		_mabar_code_in.text = code
 		DisplayServer.clipboard_set(code)
-		_mabar.connect_room(code, "Cup Buddy", int(_state.get("pc", 0)))
+		MabarNet.connect_room(code, "Cup Buddy", int(_state.get("pc", 0)))
 	)
 	row1.add_child(create_b)
 
 	var leave_b := LobbyKit.btn("PUTUSKAN", Color(0.76, 0.22, 0.26), 15, Vector2(130, 48))
-	leave_b.pressed.connect(func(): _mabar.disconnect_room())
+	leave_b.pressed.connect(func(): MabarNet.disconnect_room())
 	row1.add_child(leave_b)
 
 	var row2 := HBoxContainer.new()
@@ -209,7 +205,7 @@ func _toggle_mabar_modal() -> void:
 
 	var join_b := LobbyKit.btn("GABUNG", Color(0.12, 0.56, 0.92), 16, Vector2(130, 46))
 	join_b.pressed.connect(func():
-		_mabar.connect_room(_mabar_code_in.text, "Cup Buddy", int(_state.get("pc", 0)))
+		MabarNet.connect_room(_mabar_code_in.text, "Cup Buddy", int(_state.get("pc", 0)))
 	)
 	row2.add_child(join_b)
 
@@ -226,7 +222,7 @@ func _on_mabar_status(txt: String, connected: bool) -> void:
 	if _mabar_status != null:
 		_mabar_status.text = "Status: " + txt
 	if _mabar_btn != null:
-		_mabar_btn.text = ("🌐 " + _mabar.room_code) if (connected and _mabar.room_code != "") else "🌐 MABAR"
+		_mabar_btn.text = ("🌐 " + MabarNet.room_code) if (connected and MabarNet.room_code != "") else "🌐 MABAR"
 
 func _on_mabar_roster(peers: Array) -> void:
 	if _mabar_roster == null:
