@@ -285,23 +285,30 @@ class SquadStage extends VBoxContainer:
 		stage_row.add_child(next_c)
 
 		# 4 label nama pemain / BOT AI di bawah karakter skuad
+		var name_mc := MarginContainer.new()
+		name_mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_mc.add_theme_constant_override("margin_left", 52)
+		name_mc.add_theme_constant_override("margin_right", 52)
+		add_child(name_mc)
 		var name_row := HBoxContainer.new()
 		name_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_row.add_theme_constant_override("separation", 6)
-		add_child(name_row)
+		name_row.add_theme_constant_override("separation", 8)
+		name_mc.add_child(name_row)
 		_slot_labels.clear()
 		for si in range(4):
 			var np := PanelContainer.new()
 			np.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var nsb := StyleBoxFlat.new()
-			nsb.bg_color = Color(0.03, 0.08, 0.20, 0.85)
-			nsb.border_color = UiTheme.COL_GOLD if si == 0 else Color(0.16, 0.72, 0.96, 0.55)
-			nsb.set_border_width_all(2 if si == 0 else 1)
-			nsb.set_corner_radius_all(8)
+			nsb.bg_color = Color(0.06, 0.14, 0.30, 0.95) if si != 0 else Color(0.20, 0.15, 0.03, 0.95)
+			nsb.border_color = UiTheme.COL_GOLD if si == 0 else Color(0.30, 0.84, 1.0, 0.85)
+			nsb.set_border_width_all(2)
+			nsb.set_corner_radius_all(10)
+			nsb.shadow_color = Color(nsb.border_color.r, nsb.border_color.g, nsb.border_color.b, 0.35)
+			nsb.shadow_size = 6
 			nsb.content_margin_left = 4; nsb.content_margin_right = 4
-			nsb.content_margin_top = 3; nsb.content_margin_bottom = 3
+			nsb.content_margin_top = 4; nsb.content_margin_bottom = 4
 			np.add_theme_stylebox_override("panel", nsb)
-			var nl := UiTheme.label("★ KAMU" if si == 0 else "🤖 BOT AI", 12, UiTheme.COL_GOLD if si == 0 else Color(0.68, 0.86, 0.98), 3)
+			var nl := UiTheme.label("★ KAMU" if si == 0 else "BOT AI", 15, Color(1.0, 0.88, 0.30) if si == 0 else Color(0.86, 0.96, 1.0), 5)
 			nl.clip_text = true
 			np.add_child(nl)
 			name_row.add_child(np)
@@ -357,9 +364,9 @@ class SquadStage extends VBoxContainer:
 
 	func set_slot_labels(entries: Array) -> void:
 		for i in range(mini(4, _slot_labels.size())):
-			var info: Dictionary = entries[i] if i < entries.size() else {"text": "🤖 BOT AI", "kind": "bot"}
+			var info: Dictionary = entries[i] if i < entries.size() else {"text": "BOT AI", "kind": "bot"}
 			var kind: String = String(info.get("kind", "bot"))
-			var txt: String = String(info.get("text", "🤖 BOT AI"))
+			var txt: String = String(info.get("text", "BOT AI"))
 			var lbl: Label = _slot_labels[i]["lbl"]
 			var pnl: PanelContainer = _slot_labels[i]["panel"]
 			lbl.text = txt

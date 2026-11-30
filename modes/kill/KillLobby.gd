@@ -151,7 +151,7 @@ func sync_state(state: Dictionary) -> void:
 	var pc: int = int(_state["pc"])
 	var pp: Dictionary = TeamColors.palette(pc)
 	if _team_title != null:
-		_team_title.add_theme_color_override("font_color", pp["glow"])
+		_team_title.add_theme_color_override("font_color", Color(pp["glow"]).lightened(0.6))
 	if _squad_stage != null:
 		_squad_stage.set_team_color(pc)
 	if _map_carousel != null:

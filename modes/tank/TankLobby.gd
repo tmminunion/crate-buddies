@@ -283,7 +283,7 @@ func sync_state(st: Dictionary) -> void:
 	var pp: Dictionary = TeamColors.palette(pc)
 	if _team_title != null:
 		_team_title.text = "TIM %s · BATTLE TANK" % TeamColors.color_name(pc).to_upper()
-		_team_title.add_theme_color_override("font_color", pp["glow"])
+		_team_title.add_theme_color_override("font_color", Color(pp["glow"]).lightened(0.6))
 	for av in _slot_avatars:
 		av.set_team_color_idx(pc)
 	for i in _swatches.keys():

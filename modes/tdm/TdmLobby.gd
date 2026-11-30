@@ -150,7 +150,7 @@ func sync_state(state: Dictionary) -> void:
 	var pc: int = int(_state["pc"])
 	var pp: Dictionary = TeamColors.palette(pc)
 	if _team_title != null:
-		_team_title.add_theme_color_override("font_color", pp["glow"])
+		_team_title.add_theme_color_override("font_color", Color(pp["glow"]).lightened(0.6))
 	if _squad_stage != null:
 		_squad_stage.set_team_color(pc)
 	if _map_carousel != null:
@@ -378,7 +378,7 @@ func _on_mabar_roster(peers: Array, specs: int) -> void:
 	# Perbarui 4 label nama di atas SquadStage (Player asli vs BOT AI)
 	var slots: Array = []
 	for i in range(4):
-		slots.append({"text": "★ KAMU" if (i == 0 and not MabarNet.is_online()) else "🤖 BOT AI", "kind": "you" if (i == 0 and not MabarNet.is_online()) else "bot"})
+		slots.append({"text": "★ KAMU" if (i == 0 and not MabarNet.is_online()) else "BOT AI", "kind": "you" if (i == 0 and not MabarNet.is_online()) else "bot"})
 	var summary: Array = []
 	for p in peers:
 		if p is Dictionary:

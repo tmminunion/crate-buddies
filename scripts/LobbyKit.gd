@@ -180,10 +180,10 @@ static func style_swatch(b: Button, col: Color, selected: bool, label_txt: Strin
 	if ResourceLoader.exists(tpath):
 		var sbt := StyleBoxTexture.new()
 		sbt.texture = load(tpath) as Texture2D
-		sbt.content_margin_left = 10.0
-		sbt.content_margin_right = 10.0
-		sbt.content_margin_top = 6.0
-		sbt.content_margin_bottom = 6.0
+		sbt.content_margin_left = 22.0
+		sbt.content_margin_right = 22.0
+		sbt.content_margin_top = 2.0
+		sbt.content_margin_bottom = 9.0
 		sbt.modulate_color = Color(1.18, 1.18, 1.18, 1.0) if selected else Color(0.68, 0.74, 0.84, 0.85)
 		var hovt := sbt.duplicate() as StyleBoxTexture
 		hovt.modulate_color = Color(1.24, 1.24, 1.24, 1.0)
@@ -200,7 +200,9 @@ static func style_swatch(b: Button, col: Color, selected: bool, label_txt: Strin
 		b.add_theme_stylebox_override("pressed", hov)
 	if label_txt != "":
 		b.text = ("★ " + label_txt) if selected else label_txt
-		b.add_theme_font_size_override("font_size", 18 if selected else 16)
+		b.add_theme_font_size_override("font_size", 15)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.clip_text = true
 	else:
 		b.text = "★" if selected else ""
 		b.add_theme_font_size_override("font_size", 24)
@@ -208,7 +210,16 @@ static func style_swatch(b: Button, col: Color, selected: bool, label_txt: Strin
 	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
 	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
 	b.add_theme_color_override("font_outline_color", INK)
-	b.add_theme_constant_override("outline_size", 6)
+	b.add_theme_constant_override("outline_size", 7)
+
+
+# Huruf tebal miring (oblique) untuk judul panel — gaya lobi utama
+static func slant(l: Label) -> void:
+	var fv := FontVariation.new()
+	fv.base_font = l.get_theme_default_font()
+	fv.variation_embolden = 0.55
+	fv.variation_transform = Transform2D(Vector2(1.0, 0.0), Vector2(-0.22, 1.0), Vector2.ZERO)
+	l.add_theme_font_override("font", fv)
 
 
 # ------------------------------------------------------------------ header bergaya menu utama
@@ -320,7 +331,8 @@ class HudPanel extends VBoxContainer:
 		tab = HudTab.new(ac)
 		tab.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		add_child(tab)
-		title_label = UiTheme.label(title_txt, 17, Color(1, 1, 1), 5)
+		title_label = UiTheme.label(title_txt, 20, Color(1, 1, 1), 8)
+		slant(title_label)
 		tab.row().add_child(title_label)
 		for e in extras:
 			tab.row().add_child(e)
