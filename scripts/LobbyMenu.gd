@@ -722,7 +722,7 @@ func show_home() -> void:
 	_set_lobby_music(true)
 
 func show_lobby() -> void:
-	_set_lobby_music(false)
+	_set_lobby_music(true)
 	_home.visible = false
 	if _profile_page != null:
 		_profile_page.visible = false
@@ -739,6 +739,7 @@ func show_lobby() -> void:
 	_refresh()
 	if _lobbies.has(_mode_id):
 		Loc.translate_tree(_lobbies[_mode_id])
+	_set_lobby_music(true)
 
 func show_br() -> void:
 	_mode_id = "br"

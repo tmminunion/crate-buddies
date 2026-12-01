@@ -2242,8 +2242,11 @@ func _on_menu_requested() -> void:
 	is_spectating = false
 	_player_eliminated_prompt = false
 	_spectate_target = null
-	if _sfx != null and _sfx.has_method("set_bgm_active"):
-		_sfx.set_bgm_active(false)
+	if _sfx != null:
+		if _sfx.has_method("set_bgm_active"):
+			_sfx.set_bgm_active(false)
+		if _sfx.has_method("set_lobby_bgm_active"):
+			_sfx.set_lobby_bgm_active(true)
 	_clear_node_children(_entities_root)
 	_hud.set_menu_visible(true)
 
