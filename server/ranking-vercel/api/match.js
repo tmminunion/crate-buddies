@@ -196,6 +196,7 @@ export default async function handler(req, res) {
         let inc = 0;
         if (metric === "wins" && won) inc = 1;
         else if (metric === "matches") inc = 1;
+        else if (metric === "podium_top3" && placement >= 1 && placement <= 3) inc = 1;
         else if (metric === "objectives" && objDelta > 0) inc = objDelta;
         else if (metric === "kills" && kills > 0) inc = kills;
         else if (metric === "bases" && basesDestroyed > 0) inc = basesDestroyed;

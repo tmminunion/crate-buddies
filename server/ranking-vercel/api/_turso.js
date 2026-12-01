@@ -43,6 +43,26 @@ const DEFAULT_DAILY_TEMPLATES = [
   { mission_id: "win_racing",    title: "Menangkan 1x Cup Racing (Podium 1)",       metric: "wins",       mode_filter: "racing",   slot_group: "win_mode",  target: 1, reward_xp: 85, reward_rp: 28, is_active: 1 },
   { mission_id: "win_survival",  title: "Menangkan 1x Survival Wave",               metric: "wins",       mode_filter: "survival", slot_group: "win_mode",  target: 1, reward_xp: 90, reward_rp: 30, is_active: 1 },
   { mission_id: "win_cupball",   title: "Menangkan 1x Cup Ball",                    metric: "wins",       mode_filter: "cupball",  slot_group: "win_mode",  target: 1, reward_xp: 85, reward_rp: 28, is_active: 1 },
+
+  // ---- TANTANGAN SPESIFIK GAMEPLAY (rotasi 2 per hari: cetak gol, podium balap, rebut bendera, hancurkan tank, dll) ----
+  { mission_id: "cupball_goals_3",  title: "Cup Ball: Cetak 3 Gol",                         metric: "objectives",  mode_filter: "cupball",  slot_group: "mode_challenge", target: 3, reward_xp: 80,  reward_rp: 26, is_active: 1 },
+  { mission_id: "cupball_wins_2",   title: "Cup Ball: Menangkan 2 Pertandingan",            metric: "wins",        mode_filter: "cupball",  slot_group: "mode_challenge", target: 2, reward_xp: 95,  reward_rp: 30, is_active: 1 },
+  { mission_id: "racing_podium_2",  title: "Cup Racing: Finis Podium (Top 3) 2x",           metric: "podium_top3", mode_filter: "racing",   slot_group: "mode_challenge", target: 2, reward_xp: 85,  reward_rp: 28, is_active: 1 },
+  { mission_id: "racing_wins_2",    title: "Cup Racing: Juara 1 Sebanyak 2x",               metric: "wins",        mode_filter: "racing",   slot_group: "mode_challenge", target: 2, reward_xp: 100, reward_rp: 34, is_active: 1 },
+  { mission_id: "br_top3",          title: "Battle Royale: Tembus Top 3",                   metric: "podium_top3", mode_filter: "br",       slot_group: "mode_challenge", target: 1, reward_xp: 80,  reward_rp: 26, is_active: 1 },
+  { mission_id: "br_kills_3",       title: "Battle Royale: Eliminasi 3 Lawan",              metric: "kills",       mode_filter: "br",       slot_group: "mode_challenge", target: 3, reward_xp: 85,  reward_rp: 28, is_active: 1 },
+  { mission_id: "survival_wave_5",  title: "Survival Wave: Tembus 5 Wave",                  metric: "objectives",  mode_filter: "survival", slot_group: "mode_challenge", target: 5, reward_xp: 85,  reward_rp: 28, is_active: 1 },
+  { mission_id: "flags_cap_3",      title: "Flags Battle: Rebut 3 Bendera",                 metric: "objectives",  mode_filter: "flags",    slot_group: "mode_challenge", target: 3, reward_xp: 80,  reward_rp: 26, is_active: 1 },
+  { mission_id: "bomb_obj_2",       title: "Bomb Mode: Pasang/Ledakkan 2 Bom",              metric: "objectives",  mode_filter: "bomb",     slot_group: "mode_challenge", target: 2, reward_xp: 80,  reward_rp: 26, is_active: 1 },
+  { mission_id: "fortress_ban_3",   title: "Fortress Siege: Kuasai 3 Benteng",              metric: "objectives",  mode_filter: "fortress", slot_group: "mode_challenge", target: 3, reward_xp: 85,  reward_rp: 28, is_active: 1 },
+  { mission_id: "tank_destroy_4",   title: "Tank War: Hancurkan 4 Tank Lawan",              metric: "objectives",  mode_filter: "tank",     slot_group: "mode_challenge", target: 4, reward_xp: 85,  reward_rp: 28, is_active: 1 },
+  { mission_id: "bossraid_slay_1",  title: "Boss Raid: Tumbangkan 1 Boss Raksasa",          metric: "bosses",      mode_filter: "bossraid", slot_group: "mode_challenge", target: 1, reward_xp: 90,  reward_rp: 30, is_active: 1 },
+  { mission_id: "koth_zone_6",      title: "King of the Hill: Kuasai Zona Bukit (60%+)",    metric: "objectives",  mode_filter: "koth",     slot_group: "mode_challenge", target: 6, reward_xp: 80,  reward_rp: 26, is_active: 1 },
+  { mission_id: "payload_push_4",   title: "Payload Escort: Kawal Truk hingga 100%",        metric: "objectives",  mode_filter: "payload",  slot_group: "mode_challenge", target: 4, reward_xp: 80,  reward_rp: 26, is_active: 1 },
+  { mission_id: "kill_elim_5",      title: "Kill Mode: Cetak 5 Eliminasi",                  metric: "kills",       mode_filter: "kill",     slot_group: "mode_challenge", target: 5, reward_xp: 80,  reward_rp: 26, is_active: 1 },
+  { mission_id: "tdm_bases_2",      title: "Team Deathmatch: Hancurkan 2 Markas Lawan",     metric: "bases",       mode_filter: "tdm",      slot_group: "mode_challenge", target: 2, reward_xp: 85,  reward_rp: 28, is_active: 1 },
+  { mission_id: "sumo_wins_2",      title: "Sumo Arena: Menangkan 2 Ronde Sumo",            metric: "wins",        mode_filter: "sumo",     slot_group: "mode_challenge", target: 2, reward_xp: 85,  reward_rp: 28, is_active: 1 },
+  { mission_id: "zombie_kills_5",   title: "Zombie Survival: Kalahkan 5 Zombie / Lawan",    metric: "kills",       mode_filter: "zombie",   slot_group: "mode_challenge", target: 5, reward_xp: 80,  reward_rp: 26, is_active: 1 },
 ];
 
 export function getDayKeyWib(date = new Date()) {
@@ -245,13 +265,14 @@ function daySeedHash(dayKey, salt = "") {
   return parseInt(hex, 16) >>> 0;
 }
 
-// Pilih 5 misi harian yang seimbang & variatif tiap hari (WIB) mencakup semua 15 mode gameplay:
-// 1 Core (wajib ada) + 2 Mainkan Mode (berbeda) + 1 Menangkan Mode (berbeda) + 1 Aksi/Objektif + semua misi 'pinned' dari Admin.
+// Pilih 6 misi harian yang seimbang & variatif tiap hari (WIB) mencakup semua 15 mode gameplay:
+// 1 Core + 1 Mainkan Mode + 1 Menangkan Mode + 2 Tantangan Spesifik Gameplay (Gol, Podium, Bendera, Tank, dll) + 1 Aksi/Objektif.
 function pickDailyTemplates(activeTemplates, dayKey) {
   const pinned = activeTemplates.filter((t) => String(t.slot_group || "") === "pinned");
   const cores = activeTemplates.filter((t) => String(t.slot_group || "") === "core");
   const playModes = activeTemplates.filter((t) => String(t.slot_group || "") === "play_mode");
   const winModes = activeTemplates.filter((t) => String(t.slot_group || "") === "win_mode");
+  const challenges = activeTemplates.filter((t) => String(t.slot_group || "") === "mode_challenge");
   const combats = activeTemplates.filter((t) => String(t.slot_group || "") === "combat");
 
   const picked = [];
@@ -272,32 +293,35 @@ function pickDailyTemplates(activeTemplates, dayKey) {
   for (const t of pinned) addTpl(t);
   for (const t of cores) addTpl(t);
 
-  // 2 misi "Mainkan 1x Mode X" dengan 2 mode berbeda tiap hari
+  // 1 misi "Mainkan 1x Mode A"
   if (playModes.length > 0) {
     const idx1 = daySeedHash(dayKey, "play1") % playModes.length;
     addTpl(playModes[idx1]);
-    if (playModes.length > 1) {
-      let idx2 = daySeedHash(dayKey, "play2") % playModes.length;
-      if (idx2 === idx1) idx2 = (idx1 + 1 + (daySeedHash(dayKey, "play2step") % (playModes.length - 1))) % playModes.length;
-      addTpl(playModes[idx2]);
-    }
   }
 
-  // 1 misi "Menangkan 1x Mode Y" yang modenya berbeda dari 2 mode di atas
+  // 1 misi "Menangkan 1x Mode B" (mode berbeda)
   if (winModes.length > 0) {
     const nonDupWin = winModes.filter((t) => !usedModes.has(String(t.mode_filter || "").trim()));
     const pool = nonDupWin.length > 0 ? nonDupWin : winModes;
-    const wIdx = daySeedHash(dayKey, "win1") % pool.length;
-    addTpl(pool[wIdx]);
+    addTpl(pool[daySeedHash(dayKey, "win1") % pool.length]);
   }
 
-  // 1 misi Aksi / Objektif harian (markas, kill, atau main 3x)
+  // 2 misi Tantangan Spesifik Gameplay (mis. Cup Ball Cetak 3 Gol, Cup Racing Podium 2x, Flags Rebut 3 Bendera, dll)
+  for (const salt of ["chal1", "chal2"]) {
+    if (challenges.length === 0) break;
+    const nonDup = challenges.filter((t) => !usedIds.has(String(t.mission_id)) && !usedModes.has(String(t.mode_filter || "").trim()));
+    const pool = nonDup.length > 0 ? nonDup : challenges.filter((t) => !usedIds.has(String(t.mission_id)));
+    if (pool.length > 0) {
+      addTpl(pool[daySeedHash(dayKey, salt) % pool.length]);
+    }
+  }
+
+  // 1 misi Aksi / Objektif harian umum (markas, kill, atau main 3x)
   if (combats.length > 0) {
-    const cIdx = daySeedHash(dayKey, "combat1") % combats.length;
-    addTpl(combats[cIdx]);
+    addTpl(combats[daySeedHash(dayKey, "combat1") % combats.length]);
   }
 
-  return picked.length > 0 ? picked : activeTemplates.slice(0, 5);
+  return picked.length > 0 ? picked : activeTemplates.slice(0, 6);
 }
 
 export async function ensureDailyMissions(playerId, dayKey = getDayKeyWib()) {
@@ -337,7 +361,8 @@ export async function ensureDailyMissions(playerId, dayKey = getDayKeyWib()) {
        WHEN 'core' THEN 1
        WHEN 'play_mode' THEN 2
        WHEN 'win_mode' THEN 3
-       WHEN 'combat' THEN 4
+       WHEN 'mode_challenge' THEN 4
+       WHEN 'combat' THEN 5
        ELSE 5
      END, pdm.mission_id ASC`,
     [dayKey, playerId]
