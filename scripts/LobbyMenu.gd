@@ -775,7 +775,7 @@ func show_home() -> void:
 	if _lobby_mission_btn != null:
 		var rc_m: Node = get_node_or_null("/root/RankingClient")
 		var claim_n: int = int(rc_m.claimable_missions_count()) if (rc_m != null and rc_m.has_method("claimable_missions_count")) else 0
-		_lobby_mission_btn.text = ("🎯 MISI (%d!)" % claim_n) if claim_n > 0 else "🎯 MISI"
+		_lobby_mission_btn.text = ("MISI (%d!)" % claim_n) if claim_n > 0 else "MISI"
 	_refresh()
 	_set_lobby_music(true)
 
@@ -933,7 +933,31 @@ func _build_home() -> Control:
 		_sec_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		ribbon.add_child(_sec_lbl)
 
-	# Kanan: pengaturan (heksagon) + koin + permata. Bahasa & status mode ada di panel pengaturan.
+	# Kiri bawah profil: barisan tombol seragam SHOP · MISI · RANK agar kanan tidak menumpuk
+	var left_nav := HBoxContainer.new()
+	left_nav.add_theme_constant_override("separation", 6)
+	left_nav.alignment = BoxContainer.ALIGNMENT_BEGIN
+	left_nav.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	header.add_child(left_nav)
+
+	var nav_size := Vector2(82, 34)
+	var shop_btn := UiTheme.btn("SHOP", Color(0.10, 0.34, 0.74), 12, nav_size)
+	shop_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	shop_btn.pressed.connect(show_workshop_page)
+	left_nav.add_child(shop_btn)
+
+	var mission_btn := UiTheme.btn("MISI", Color(0.10, 0.34, 0.74), 12, nav_size)
+	mission_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mission_btn.pressed.connect(show_missions_page)
+	left_nav.add_child(mission_btn)
+	_lobby_mission_btn = mission_btn
+
+	var season_btn := UiTheme.btn("RANK", Color(0.10, 0.34, 0.74), 12, nav_size)
+	season_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	season_btn.pressed.connect(show_season_progress)
+	left_nav.add_child(season_btn)
+
+	# Kanan: pengaturan + piala ranking + koin + permata saja
 	var right_pills := HBoxContainer.new()
 	right_pills.add_theme_constant_override("separation", 6)
 	right_pills.alignment = BoxContainer.ALIGNMENT_END
@@ -943,19 +967,6 @@ func _build_home() -> Control:
 	gear_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gear_btn.pressed.connect(func(): _toggle_settings())
 	right_pills.add_child(gear_btn)
-	var shop_btn := UiTheme.btn("🛠️ SHOP", Color(0.76, 0.42, 0.12), 14, Vector2(92, 44))
-	shop_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	shop_btn.pressed.connect(show_workshop_page)
-	right_pills.add_child(shop_btn)
-	var mission_btn := UiTheme.btn("🎯 MISI", Color(0.10, 0.56, 0.42), 14, Vector2(90, 44))
-	mission_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	mission_btn.pressed.connect(show_missions_page)
-	right_pills.add_child(mission_btn)
-	var season_btn := UiTheme.btn("📈 RANK", Color(0.16, 0.38, 0.76), 14, Vector2(88, 44))
-	season_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	season_btn.pressed.connect(show_season_progress)
-	right_pills.add_child(season_btn)
-	_lobby_mission_btn = mission_btn
 	var rank_btn := RankButton.new()
 	rank_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rank_btn.pressed.connect(show_ranking)
