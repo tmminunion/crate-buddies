@@ -11,6 +11,9 @@ var _my_nid: int = -1                # net id unit milik pemain lokal
 var _awaiting_death_ack: bool = false # Tamu: unit lokal mati, tunggu Host mengakui (snapshot alive=0) sebelum respawn
 var _pending_nids: Dictionary = {}   # team -> Array net id unit yang menunggu respawn (urut FIFO, sama dengan antrean Main)
 var _peer_nid: Dictionary = {}       # peer_id -> net id slot miliknya
+var _peer_stats: Dictionary = {}     # peer_id -> {kills, deaths, assists, bases_destroyed, damage_dealt, team_id}
+var _match_token: String = ""
+var _recorded_mabar_matches: Dictionary = {}
 var _crate_acc: float = 0.0
 var _sync_acc: float = 0.0
 var _world_acc: float = 0.0
@@ -36,6 +39,8 @@ func reset() -> void:
 	_awaiting_death_ack = false
 	_pending_nids.clear()
 	_peer_nid.clear()
+	_peer_stats.clear()
+	_match_token = "%s-%d" % [MabarNet.room_code if MabarNet.room_code != "" else "ROOM", Time.get_ticks_msec()]
 	_crate_acc = 0.0
 	_sync_acc = 0.0
 	_world_acc = 0.0
@@ -381,10 +386,116 @@ func _on_roster_live(peers_arr: Array, _specs: int) -> void:
 						_peer_teams[pid] = t_assign
 						_peer_nid[pid] = nid
 
+
+func _ensure_peer_stat(pid: int, team_id: int = 0) -> Dictionary:
+	if not _peer_stats.has(pid):
+		_peer_stats[pid] = {
+			"kills": 0,
+			"deaths": 0,
+			"assists": 0,
+			"bases_destroyed": 0,
+			"damage_dealt": 0.0,
+			"team_id": team_id,
+		}
+	return _peer_stats[pid]
+
+func record_host_kill(attacker_unit: Node3D, victim_unit: Node3D) -> void:
+	if not is_active() or not MabarNet.is_host:
+		return
+	if attacker_unit != null and is_instance_valid(attacker_unit) and int(attacker_unit.remote_peer_id) > 0:
+		var apid: int = int(attacker_unit.remote_peer_id)
+		var st: Dictionary = _ensure_peer_stat(apid, int(attacker_unit.team))
+		st["kills"] = int(st.get("kills", 0)) + 1
+	if victim_unit != null and is_instance_valid(victim_unit) and int(victim_unit.remote_peer_id) > 0:
+		var vpid: int = int(victim_unit.remote_peer_id)
+		var vst: Dictionary = _ensure_peer_stat(vpid, int(victim_unit.team))
+		st["deaths"] = int(vst.get("deaths", 0)) + 1
+
+func record_host_base_destroyed(team_id: int) -> void:
+	if not is_active() or not MabarNet.is_host:
+		return
+	for pid_k in _peer_teams.keys():
+		var pid: int = int(pid_k)
+		if int(_peer_teams[pid_k]) == team_id:
+			var st: Dictionary = _ensure_peer_stat(pid, team_id)
+			st["bases_destroyed"] = int(st.get("bases_destroyed", 0)) + 1
+
+func broadcast_host_match_result(winning_team: int, duration_s: int, difficulty: String, map_id: String, mode_id: String) -> Dictionary:
+	if not MabarNet.is_online() or not MabarNet.is_host or MabarNet.is_spectator:
+		return {}
+	var per_peer: Dictionary = {}
+	var best_score: float = -999999.0
+	var mvp_pid: int = -1
+	for p in MabarNet.peers:
+		if not (p is Dictionary) or bool(p.get("spectator", false)):
+			continue
+		var pid: int = int(p.get("peerId", 0))
+		if pid <= 0:
+			continue
+		var pteam: int = int(_peer_teams.get(pid, 1 if (int(p.get("isHost", false)) == 0 and MabarNet.mabar_role == "enemy") else 0))
+		var raw_s: Dictionary = _ensure_peer_stat(pid, pteam)
+		var k_n: int = int(raw_s.get("kills", 0))
+		var a_n: int = int(raw_s.get("assists", 0))
+		var b_n: int = int(raw_s.get("bases_destroyed", 0))
+		var d_n: int = int(raw_s.get("deaths", 0))
+		var dmg_f: float = float(raw_s.get("damage_dealt", 0.0))
+		var score: float = float(k_n) * 3.0 + float(a_n) * 1.0 + float(b_n) * 10.0 + (dmg_f / 100.0) - float(d_n) * 1.0
+		var won_p: bool = (pteam == winning_team)
+		per_peer[str(pid)] = {
+			"peer_id": pid,
+			"team_id": pteam,
+			"won": won_p,
+			"kills": k_n,
+			"deaths": d_n,
+			"assists": a_n,
+			"bases_destroyed": b_n,
+			"mvp_score": score,
+			"mvp": false,
+		}
+		if won_p and score > best_score:
+			best_score = score
+			mvp_pid = pid
+	if mvp_pid > 0 and per_peer.has(str(mvp_pid)):
+		(per_peer[str(mvp_pid)] as Dictionary)["mvp"] = true
+
+	var pkt: Dictionary = {
+		"t": "match_result",
+		"match_id": _match_token if _match_token != "" else "MABAR-%d" % Time.get_ticks_msec(),
+		"winning_team": winning_team,
+		"duration_s": duration_s,
+		"difficulty": difficulty,
+		"map_id": map_id,
+		"mode": mode_id,
+		"peers": per_peer,
+	}
+	MabarNet.send_packet(pkt)
+	return per_peer.get(str(MabarNet.peer_id), {})
+
+func apply_mabar_match_result(pkt: Dictionary) -> void:
+	if MabarNet.is_spectator or _main == null:
+		return
+	var mid: String = String(pkt.get("match_id", ""))
+	if mid == "" or _recorded_mabar_matches.has(mid):
+		return
+	_recorded_mabar_matches[mid] = true
+	var peers_map: Variant = pkt.get("peers", {})
+	if not (peers_map is Dictionary):
+		return
+	var my_key: String = str(MabarNet.peer_id)
+	if not (peers_map as Dictionary).has(my_key):
+		return
+	var mine: Dictionary = (peers_map as Dictionary)[my_key] as Dictionary
+	if _main.has_method("apply_authoritative_mabar_result"):
+		_main.apply_authoritative_mabar_result(mine, pkt)
+
 func _on_packet(pkt: Dictionary) -> void:
 	if not is_active():
 		return
 	var t: String = String(pkt.get("t", ""))
+
+	if t == "match_result" and is_guest():
+		apply_mabar_match_result(pkt)
+		return
 
 	# 1. Snapshot dunia tunggal dari Host (hanya diterapkan oleh Tamu & Spectator)
 	if t == "world" and is_guest():
