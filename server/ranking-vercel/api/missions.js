@@ -2,6 +2,7 @@ import {
   computeTier,
   ensureActiveSeason,
   ensureDailyMissions,
+  getActiveEvent,
   getDayKeyWib,
   queryTurso,
   setCors,
@@ -13,11 +14,13 @@ export default async function handler(req, res) {
 
   try {
     const dayKey = getDayKeyWib(new Date());
+    const activeEvent = await getActiveEvent();
+
     if (req.method === "GET") {
       const playerId = String(req.query?.player_id || "").trim();
       if (!playerId) return res.status(400).json({ ok: false, error: "player_id wajib diisi" });
       const missions = await ensureDailyMissions(playerId, dayKey);
-      return res.status(200).json({ ok: true, day_key: dayKey, missions });
+      return res.status(200).json({ ok: true, day_key: dayKey, active_event: activeEvent, missions });
     }
 
     if (req.method === "POST") {
@@ -91,6 +94,7 @@ export default async function handler(req, res) {
         reward_rp: rewardRp,
         rank_points: nextRp,
         tier: nextTier,
+        active_event: activeEvent,
         missions,
       });
     }

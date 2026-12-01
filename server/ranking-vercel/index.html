@@ -3,61 +3,261 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>The Cup Tip — Pusat Ranking & Season</title>
+  <title>The Cup Tip — Pusat Ranking, Misi & Event Admin</title>
   <style>
-    body { font-family: system-ui, sans-serif; background: #070d1a; color: #eef5ff; margin: 0; padding: 24px; }
-    .wrap { max-width: 920px; margin: 0 auto; }
-    h1 { margin: 0 0 6px; color: #38e8ff; }
-    .sub { color: #8ea5c8; margin-bottom: 20px; font-size: 14px; }
-    .bar { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
-    input, button { padding: 10px 14px; border-radius: 8px; border: 1px solid #243b61; font-size: 14px; }
-    input { background: #0e1a30; color: #fff; min-width: 220px; }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #070d1a; color: #eef5ff; margin: 0; padding: 20px; }
+    .wrap { max-width: 1020px; margin: 0 auto; }
+    .top-hdr { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    h1 { margin: 0 0 4px; color: #38e8ff; font-size: 24px; }
+    .sub { color: #8ea5c8; font-size: 13px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tab-btn { padding: 9px 16px; border-radius: 9px; border: 1px solid #243b61; background: #0d172b; color: #b8cde8; font-weight: 600; cursor: pointer; }
+    .tab-btn.active { background: #1494d8; color: #fff; border-color: #38e8ff; }
+    .bar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+    input, select, button { padding: 9px 12px; border-radius: 8px; border: 1px solid #243b61; font-size: 13px; }
+    input, select { background: #0e1a30; color: #fff; }
     button { background: #1494d8; color: #fff; font-weight: 600; cursor: pointer; border: none; }
     button:hover { background: #1ca8f2; }
-    .card { background: #0d172b; border: 1px solid #1d3254; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-    table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #182a48; }
-    th { color: #78d8ff; font-size: 12px; text-transform: uppercase; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #162b4d; color: #ffd15c; font-size: 12px; font-weight: 600; }
+    button.sec { background: #1c2c4a; border: 1px solid #2e4875; }
+    button.ok { background: #148c52; }
+    button.warn { background: #b84a1c; }
+    .card { background: #0d172b; border: 1px solid #1d3254; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9ab3d6; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #182a48; vertical-align: middle; }
+    th { color: #78d8ff; font-size: 11px; text-transform: uppercase; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #162b4d; color: #ffd15c; font-size: 11px; font-weight: 700; }
+    .badge.live { background: #113b29; color: #4ee89b; }
+    .badge.off { background: #262f42; color: #96a8c4; }
+    .msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; display: none; }
+    .msg.ok { display: block; background: #0f3324; border: 1px solid #248a5c; color: #8af5be; }
+    .msg.err { display: block; background: #38161a; border: 1px solid #b8424d; color: #ff9aa4; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <h1>THE CUP TIP — PUSAT RANKING</h1>
-    <div class="sub" id="seasonInfo">Memuat season aktif...</div>
-
-    <div class="bar">
-      <input id="pidInput" placeholder="Masukkan player_id (opsional untuk cek rival & misi)" />
-      <button id="refreshBtn">Muat Leaderboard</button>
+    <div class="top-hdr">
+      <div>
+        <h1>THE CUP TIP — PUSAT RANKING</h1>
+        <div class="sub" id="seasonInfo">Memuat season & event aktif...</div>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" id="tabLbBtn" onclick="switchView('lb')">Leaderboard & Rival</button>
+        <button class="tab-btn" id="tabAdminBtn" onclick="switchView('admin')">Admin Panel (Misi & Event)</button>
+      </div>
     </div>
 
-    <div class="card">
-      <h2 style="margin-top:0;font-size:17px;">Papan Peringkat Season</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Pemain</th>
-            <th>Tier</th>
-            <th>RP</th>
-            <th>Menang</th>
-            <th>Total XP</th>
-          </tr>
-        </thead>
-        <tbody id="lbBody">
-          <tr><td colspan="6">Memuat data...</td></tr>
-        </tbody>
-      </table>
+    <div id="eventBanner" class="card" style="display:none;border-color:#f5b935;background:#181b24;padding:11px 14px;"></div>
+
+    <!-- VIEW 1: LEADERBOARD, MISSIONS & RIVALS -->
+    <div id="viewLb">
+      <div class="bar">
+        <input id="pidInput" placeholder="Masukkan player_id (opsional untuk cek rival & misi)" style="min-width:250px;" />
+        <button id="refreshBtn">Muat Leaderboard</button>
+      </div>
+
+      <div class="card">
+        <h2 style="margin-top:0;font-size:17px;">Papan Peringkat Season</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Pemain</th>
+              <th>Tier</th>
+              <th>RP</th>
+              <th>Menang</th>
+              <th>Total XP</th>
+            </tr>
+          </thead>
+          <tbody id="lbBody">
+            <tr><td colspan="6">Memuat data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card" id="playerCard" style="display:none;">
+        <h2 style="margin-top:0;font-size:17px;">Rekam Jejak Rival & Misi Harian</h2>
+        <div id="missionsBox" style="margin-bottom:14px;"></div>
+        <div id="rivalsBox"></div>
+      </div>
     </div>
 
-    <div class="card" id="playerCard" style="display:none;">
-      <h2 style="margin-top:0;font-size:17px;">Rekam Jejak Rival & Misi Harian</h2>
-      <div id="missionsBox" style="margin-bottom:14px;"></div>
-      <div id="rivalsBox"></div>
+    <!-- VIEW 2: ADMIN PANEL -->
+    <div id="viewAdmin" style="display:none;">
+      <div class="card">
+        <div class="bar" style="margin-bottom:0;">
+          <input id="adminKeyInput" type="password" placeholder="Admin Key (opsional jika RANKING_ADMIN_KEY belum diset)" style="min-width:280px;" />
+          <button class="sec" onclick="loadAdminData()">Muat Data Admin</button>
+        </div>
+      </div>
+
+      <div id="adminMsg" class="msg"></div>
+
+      <div class="grid2">
+        <!-- Form Misi Harian & Hadiah -->
+        <div class="card">
+          <h2 style="margin-top:0;font-size:16px;color:#38e8ff;">Atur Misi Harian & Hadiah</h2>
+          <div class="form-grid">
+            <label>ID Misi
+              <input id="mId" placeholder="mis. win_tdm_2" />
+            </label>
+            <label>Judul Misi
+              <input id="mTitle" placeholder="Menang 2x di TDM" />
+            </label>
+            <label>Jenis Target
+              <select id="mMetric">
+                <option value="wins">Menang (wins)</option>
+                <option value="matches">Main Laga (matches)</option>
+                <option value="objectives">Markas + Boss (objectives)</option>
+                <option value="kills">Kalahkan Unit (kills)</option>
+                <option value="bases">Hancurkan Markas (bases)</option>
+                <option value="bosses">Kalahkan Boss (bosses)</option>
+              </select>
+            </label>
+            <label>Jumlah Target
+              <input id="mTarget" type="number" min="1" max="500" value="1" />
+            </label>
+            <label>Hadiah XP
+              <input id="mXp" type="number" min="0" max="5000" value="75" />
+            </label>
+            <label>Hadiah RP
+              <input id="mRp" type="number" min="0" max="2000" value="25" />
+            </label>
+            <label>Status
+              <select id="mActive">
+                <option value="1">Aktif</option>
+                <option value="0">Nonaktif</option>
+              </select>
+            </label>
+          </div>
+          <button class="ok" onclick="saveMission()">Simpan Misi Harian</button>
+        </div>
+
+        <!-- Form Event & Multiplier Hadiah -->
+        <div class="card">
+          <h2 style="margin-top:0;font-size:16px;color:#ffd15c;">Atur Event & Bonus Hadiah</h2>
+          <div class="form-grid">
+            <label>Kode Event
+              <input id="eId" placeholder="mis. WEEKEND_BOOST" />
+            </label>
+            <label>Nama Event
+              <input id="eTitle" placeholder="Double XP & RP Arena" />
+            </label>
+            <label>Pengali XP (xp_mult)
+              <input id="eXpMult" type="number" step="0.1" min="0.5" max="5" value="1.5" />
+            </label>
+            <label>Pengali RP (rp_mult)
+              <input id="eRpMult" type="number" step="0.1" min="0.5" max="5" value="1.5" />
+            </label>
+            <label>Bonus XP Menang
+              <input id="eBonusXp" type="number" min="0" max="500" value="30" />
+            </label>
+            <label>Bonus RP Menang
+              <input id="eBonusRp" type="number" min="0" max="200" value="10" />
+            </label>
+            <label>Aktifkan Event?
+              <select id="eActive">
+                <option value="1">Aktifkan Sekarang</option>
+                <option value="0">Simpan Nonaktif</option>
+              </select>
+            </label>
+            <label>Keterangan Singkat
+              <input id="eDesc" placeholder="Bonus akhir pekan" />
+            </label>
+          </div>
+          <button class="ok" onclick="saveEvent()">Simpan Event</button>
+        </div>
+      </div>
+
+      <!-- Tabel Template Misi Harian -->
+      <div class="card">
+        <h2 style="margin-top:0;font-size:16px;">Daftar Misi Harian Aktif</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Judul Misi</th>
+              <th>Target</th>
+              <th>Hadiah</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="adminMissionsBody">
+            <tr><td colspan="6">Klik "Muat Data Admin" untuk melihat misi.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Tabel Event -->
+      <div class="card">
+        <h2 style="margin-top:0;font-size:16px;">Daftar Event & Hadiah</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Kode</th>
+              <th>Nama Event</th>
+              <th>Pengali</th>
+              <th>Bonus</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="adminEventsBody">
+            <tr><td colspan="6">Klik "Muat Data Admin" untuk melihat event.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pengaturan Season -->
+      <div class="card">
+        <h2 style="margin-top:0;font-size:16px;">Atur Season Aktif</h2>
+        <div class="form-grid">
+          <label>Season ID
+            <input id="sId" value="S1-2026" />
+          </label>
+          <label>Judul Season
+            <input id="sTitle" value="Season 1: Cup Tip Awakening" />
+          </label>
+          <label>Jadikan Aktif?
+            <select id="sActive">
+              <option value="1">Ya (Aktif)</option>
+              <option value="0">Tidak</option>
+            </select>
+          </label>
+        </div>
+        <button onclick="saveSeason()">Simpan Season</button>
+      </div>
     </div>
   </div>
 
   <script>
+    function switchView(view) {
+      const isLb = view === "lb";
+      document.getElementById("viewLb").style.display = isLb ? "block" : "none";
+      document.getElementById("viewAdmin").style.display = isLb ? "none" : "block";
+      document.getElementById("tabLbBtn").classList.toggle("active", isLb);
+      document.getElementById("tabAdminBtn").classList.toggle("active", !isLb);
+      if (!isLb) loadAdminData();
+      else loadData();
+    }
+
+    function showAdminMsg(text, isOk = true) {
+      const el = document.getElementById("adminMsg");
+      el.textContent = text;
+      el.className = "msg " + (isOk ? "ok" : "err");
+    }
+
+    function adminHeaders() {
+      const key = document.getElementById("adminKeyInput").value.trim();
+      const h = { "Content-Type": "application/json" };
+      if (key) h["X-Admin-Key"] = key;
+      return h;
+    }
+
     async function loadData() {
       const pid = document.getElementById("pidInput").value.trim();
       const q = pid ? `?limit=25&player_id=${encodeURIComponent(pid)}` : "?limit=25";
@@ -91,6 +291,13 @@
         pCard.style.display = "block";
         const mRes = await fetch(`/api/missions?player_id=${encodeURIComponent(pid)}`);
         const mData = await mRes.json();
+        const evBanner = document.getElementById("eventBanner");
+        if (mData.active_event) {
+          evBanner.style.display = "block";
+          evBanner.innerHTML = `<strong>EVENT AKTIF: ${escapeHtml(mData.active_event.title)}</strong> — XP x${mData.active_event.xp_mult}, RP x${mData.active_event.rp_mult}, Bonus +${mData.active_event.bonus_xp} XP / +${mData.active_event.bonus_rp} RP`;
+        } else {
+          evBanner.style.display = "none";
+        }
         const missions = mData.missions || [];
         document.getElementById("missionsBox").innerHTML =
           `<strong>Misi Harian (${mData.day_key || ""}):</strong><br/>` +
@@ -109,6 +316,152 @@
       } else {
         pCard.style.display = "none";
       }
+    }
+
+    async function loadAdminData() {
+      const key = document.getElementById("adminKeyInput").value.trim();
+      const qs = key ? `?admin_key=${encodeURIComponent(key)}` : "";
+      const res = await fetch(`/api/admin${qs}`);
+      const data = await res.json();
+      if (!data.ok) {
+        showAdminMsg(data.error || "Gagal memuat data admin", false);
+        return;
+      }
+
+      if (data.season) {
+        document.getElementById("sId").value = data.season.season_id || "S1-2026";
+        document.getElementById("sTitle").value = data.season.title || "";
+        document.getElementById("sActive").value = String(data.season.is_active ?? 1);
+      }
+
+      const mb = document.getElementById("adminMissionsBody");
+      const ms = data.missions || [];
+      mb.innerHTML = ms.length === 0
+        ? `<tr><td colspan="6">Belum ada template misi.</td></tr>`
+        : ms.map((m) => `
+            <tr>
+              <td><code>${escapeHtml(m.mission_id)}</code></td>
+              <td>${escapeHtml(m.title)} <span style="color:#7da0cc;font-size:11px;">(${escapeHtml(m.metric)})</span></td>
+              <td>${m.target}</td>
+              <td>+${m.reward_xp} XP · +${m.reward_rp} RP</td>
+              <td><span class="badge ${m.is_active ? "live" : "off"}">${m.is_active ? "AKTIF" : "OFF"}</span></td>
+              <td>
+                <button class="sec" onclick="fillMissionForm(${JSON.stringify(String(m.mission_id))}, ${JSON.stringify(String(m.title))}, ${JSON.stringify(String(m.metric))}, ${Number(m.target)}, ${Number(m.reward_xp)}, ${Number(m.reward_rp)}, ${Number(m.is_active)})">Edit</button>
+                <button class="warn" onclick="deleteMission(${JSON.stringify(String(m.mission_id))})">Hapus</button>
+              </td>
+            </tr>
+          `).join("");
+
+      const eb = document.getElementById("adminEventsBody");
+      const evs = data.events || [];
+      eb.innerHTML = evs.length === 0
+        ? `<tr><td colspan="6">Belum ada event dibuat.</td></tr>`
+        : evs.map((e) => `
+            <tr>
+              <td><code>${escapeHtml(e.event_id)}</code></td>
+              <td><strong>${escapeHtml(e.title)}</strong><div style="color:#8ea5c8;font-size:11px;">${escapeHtml(e.description || "")}</div></td>
+              <td>XP x${e.xp_mult} · RP x${e.rp_mult}</td>
+              <td>+${e.bonus_xp} XP · +${e.bonus_rp} RP</td>
+              <td><span class="badge ${e.is_active ? "live" : "off"}">${e.is_active ? "AKTIF" : "OFF"}</span></td>
+              <td>
+                <button class="ok" onclick="toggleEvent(${JSON.stringify(String(e.event_id))}, ${e.is_active ? 0 : 1})">${e.is_active ? "Matikan" : "Aktifkan"}</button>
+                <button class="warn" onclick="deleteEvent(${JSON.stringify(String(e.event_id))})">Hapus</button>
+              </td>
+            </tr>
+          `).join("");
+    }
+
+    function fillMissionForm(id, title, metric, target, xp, rp, active) {
+      document.getElementById("mId").value = id;
+      document.getElementById("mTitle").value = title;
+      document.getElementById("mMetric").value = metric || "wins";
+      document.getElementById("mTarget").value = target;
+      document.getElementById("mXp").value = xp;
+      document.getElementById("mRp").value = rp;
+      document.getElementById("mActive").value = String(active);
+      showAdminMsg(`Form misi diisi: ${id}`, true);
+    }
+
+    async function saveMission() {
+      const payload = {
+        action: "upsert_mission",
+        mission_id: document.getElementById("mId").value.trim(),
+        title: document.getElementById("mTitle").value.trim(),
+        metric: document.getElementById("mMetric").value,
+        target: Number(document.getElementById("mTarget").value || 1),
+        reward_xp: Number(document.getElementById("mXp").value || 0),
+        reward_rp: Number(document.getElementById("mRp").value || 0),
+        is_active: Number(document.getElementById("mActive").value) === 1,
+        sync_today: true,
+      };
+      const res = await fetch("/api/admin", { method: "POST", headers: adminHeaders(), body: JSON.stringify(payload) });
+      const data = await res.json();
+      showAdminMsg(data.ok ? (data.message || "Misi disimpan.") : (data.error || "Gagal menyimpan misi."), !!data.ok);
+      if (data.ok) loadAdminData();
+    }
+
+    async function deleteMission(missionId) {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: adminHeaders(),
+        body: JSON.stringify({ action: "delete_mission", mission_id: missionId }),
+      });
+      const data = await res.json();
+      showAdminMsg(data.ok ? "Misi dihapus." : (data.error || "Gagal hapus misi."), !!data.ok);
+      if (data.ok) loadAdminData();
+    }
+
+    async function saveEvent() {
+      const payload = {
+        action: "upsert_event",
+        event_id: document.getElementById("eId").value.trim(),
+        title: document.getElementById("eTitle").value.trim(),
+        description: document.getElementById("eDesc").value.trim(),
+        xp_mult: Number(document.getElementById("eXpMult").value || 1),
+        rp_mult: Number(document.getElementById("eRpMult").value || 1),
+        bonus_xp: Number(document.getElementById("eBonusXp").value || 0),
+        bonus_rp: Number(document.getElementById("eBonusRp").value || 0),
+        is_active: Number(document.getElementById("eActive").value) === 1,
+      };
+      const res = await fetch("/api/admin", { method: "POST", headers: adminHeaders(), body: JSON.stringify(payload) });
+      const data = await res.json();
+      showAdminMsg(data.ok ? (data.message || "Event disimpan.") : (data.error || "Gagal menyimpan event."), !!data.ok);
+      if (data.ok) loadAdminData();
+    }
+
+    async function toggleEvent(eventId, isActive) {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: adminHeaders(),
+        body: JSON.stringify({ action: "set_event_active", event_id: eventId, is_active: isActive === 1 }),
+      });
+      const data = await res.json();
+      showAdminMsg(data.ok ? "Status event diperbarui." : (data.error || "Gagal update event."), !!data.ok);
+      if (data.ok) loadAdminData();
+    }
+
+    async function deleteEvent(eventId) {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: adminHeaders(),
+        body: JSON.stringify({ action: "delete_event", event_id: eventId }),
+      });
+      const data = await res.json();
+      showAdminMsg(data.ok ? "Event dihapus." : (data.error || "Gagal hapus event."), !!data.ok);
+      if (data.ok) loadAdminData();
+    }
+
+    async function saveSeason() {
+      const payload = {
+        action: "upsert_season",
+        season_id: document.getElementById("sId").value.trim(),
+        title: document.getElementById("sTitle").value.trim(),
+        is_active: Number(document.getElementById("sActive").value) === 1,
+      };
+      const res = await fetch("/api/admin", { method: "POST", headers: adminHeaders(), body: JSON.stringify(payload) });
+      const data = await res.json();
+      showAdminMsg(data.ok ? (data.message || "Season disimpan.") : (data.error || "Gagal simpan season."), !!data.ok);
+      if (data.ok) loadData();
     }
 
     function escapeHtml(s) {

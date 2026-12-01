@@ -1,0 +1,213 @@
+import {
+  ensureActiveSeason,
+  ensureMissionTemplates,
+  getDayKeyWib,
+  isAdminAuthorized,
+  listEvents,
+  queryTurso,
+  setCors,
+} from "./_turso.js";
+
+function clampNum(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function clampInt(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+export default async function handler(req, res) {
+  setCors(res);
+  if (req.method === "OPTIONS") return res.status(200).end();
+
+  const body = req.method === "GET"
+    ? {}
+    : (typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {}));
+
+  if (!isAdminAuthorized(req, body)) {
+    return res.status(401).json({ ok: false, error: "Akses admin ditolak: kirim X-Admin-Key yang valid." });
+  }
+
+  try {
+    if (req.method === "GET") {
+      const season = await ensureActiveSeason();
+      const missions = await ensureMissionTemplates();
+      const events = await listEvents(20);
+      return res.status(200).json({
+        ok: true,
+        day_key_wib: getDayKeyWib(new Date()),
+        season,
+        missions,
+        events,
+      });
+    }
+
+    if (req.method === "POST") {
+      const action = String(body.action || "").trim();
+      const nowIso = new Date().toISOString();
+
+      if (action === "upsert_mission") {
+        const missionId = String(body.mission_id || "")
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]+/g, "_")
+          .slice(0, 40);
+        const title = String(body.title || "").trim().slice(0, 120);
+        const metric = String(body.metric || "wins").trim().slice(0, 24);
+        const target = clampInt(body.target, 1, 1000, 1);
+        const rewardXp = clampInt(body.reward_xp, 0, 5000, 60);
+        const rewardRp = clampInt(body.reward_rp, 0, 2000, 20);
+        const isActive = body.is_active === false || Number(body.is_active) === 0 ? 0 : 1;
+        const syncToday = body.sync_today !== false;
+
+        if (!missionId || !title) {
+          return res.status(400).json({ ok: false, error: "mission_id dan title wajib diisi." });
+        }
+
+        await queryTurso(
+          `INSERT INTO mission_templates (mission_id, title, metric, target, reward_xp, reward_rp, is_active, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(mission_id) DO UPDATE SET
+             title = excluded.title,
+             metric = excluded.metric,
+             target = excluded.target,
+             reward_xp = excluded.reward_xp,
+             reward_rp = excluded.reward_rp,
+             is_active = excluded.is_active,
+             updated_at = excluded.updated_at`,
+          [missionId, title, metric, target, rewardXp, rewardRp, isActive, nowIso]
+        );
+
+        if (syncToday) {
+          const dayKey = getDayKeyWib(new Date());
+          await queryTurso(
+            `UPDATE player_daily_missions
+             SET title = ?, target = ?, reward_xp = ?, reward_rp = ?, updated_at = ?
+             WHERE day_key = ? AND mission_id = ? AND claimed = 0`,
+            [title, target, rewardXp, rewardRp, nowIso, dayKey, missionId]
+          );
+        }
+
+        const missions = await ensureMissionTemplates();
+        return res.status(200).json({ ok: true, message: "Misi harian tersimpan.", missions });
+      }
+
+      if (action === "delete_mission") {
+        const missionId = String(body.mission_id || "").trim();
+        if (!missionId) {
+          return res.status(400).json({ ok: false, error: "mission_id wajib diisi." });
+        }
+        await queryTurso("DELETE FROM mission_templates WHERE mission_id = ?", [missionId]);
+        const missions = await ensureMissionTemplates();
+        return res.status(200).json({ ok: true, message: "Misi dihapus.", missions });
+      }
+
+      if (action === "upsert_event") {
+        const eventId = String(body.event_id || `EVT-${Date.now().toString(36).toUpperCase()}`)
+          .trim()
+          .replace(/[^A-Za-z0-9_-]+/g, "_")
+          .slice(0, 40);
+        const title = String(body.title || "").trim().slice(0, 100);
+        const description = String(body.description || "").trim().slice(0, 240);
+        const xpMult = clampNum(body.xp_mult, 0.5, 5.0, 1.5);
+        const rpMult = clampNum(body.rp_mult, 0.5, 5.0, 1.5);
+        const bonusXp = clampInt(body.bonus_xp, 0, 500, 25);
+        const bonusRp = clampInt(body.bonus_rp, 0, 200, 10);
+        const isActive = body.is_active === true || Number(body.is_active) === 1 ? 1 : 0;
+        const startsAt = String(body.starts_at || nowIso).slice(0, 40);
+        const endsAt = String(body.ends_at || "").slice(0, 40);
+
+        if (!title) {
+          return res.status(400).json({ ok: false, error: "Judul event wajib diisi." });
+        }
+
+        if (isActive === 1) {
+          await queryTurso("UPDATE live_events SET is_active = 0, updated_at = ?", [nowIso]);
+        }
+
+        await queryTurso(
+          `INSERT INTO live_events
+           (event_id, title, description, xp_mult, rp_mult, bonus_xp, bonus_rp, is_active, starts_at, ends_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(event_id) DO UPDATE SET
+             title = excluded.title,
+             description = excluded.description,
+             xp_mult = excluded.xp_mult,
+             rp_mult = excluded.rp_mult,
+             bonus_xp = excluded.bonus_xp,
+             bonus_rp = excluded.bonus_rp,
+             is_active = excluded.is_active,
+             starts_at = excluded.starts_at,
+             ends_at = excluded.ends_at,
+             updated_at = excluded.updated_at`,
+          [eventId, title, description, xpMult, rpMult, bonusXp, bonusRp, isActive, startsAt, endsAt, nowIso]
+        );
+
+        const events = await listEvents(20);
+        return res.status(200).json({ ok: true, message: "Event & hadiah tersimpan.", events });
+      }
+
+      if (action === "set_event_active") {
+        const eventId = String(body.event_id || "").trim();
+        const activate = body.is_active === true || Number(body.is_active) === 1 ? 1 : 0;
+        if (!eventId) {
+          return res.status(400).json({ ok: false, error: "event_id wajib diisi." });
+        }
+        if (activate === 1) {
+          await queryTurso("UPDATE live_events SET is_active = 0, updated_at = ?", [nowIso]);
+        }
+        await queryTurso("UPDATE live_events SET is_active = ?, updated_at = ? WHERE event_id = ?", [activate, nowIso, eventId]);
+        const events = await listEvents(20);
+        return res.status(200).json({ ok: true, message: "Status event diperbarui.", events });
+      }
+
+      if (action === "delete_event") {
+        const eventId = String(body.event_id || "").trim();
+        if (!eventId) {
+          return res.status(400).json({ ok: false, error: "event_id wajib diisi." });
+        }
+        await queryTurso("DELETE FROM live_events WHERE event_id = ?", [eventId]);
+        const events = await listEvents(20);
+        return res.status(200).json({ ok: true, message: "Event dihapus.", events });
+      }
+
+      if (action === "upsert_season") {
+        const seasonId = String(body.season_id || "").trim().slice(0, 32);
+        const title = String(body.title || "").trim().slice(0, 100);
+        const startsAt = String(body.starts_at || nowIso).slice(0, 40);
+        const endsAt = String(body.ends_at || "").slice(0, 40);
+        const setActive = body.is_active === true || Number(body.is_active) === 1 ? 1 : 0;
+
+        if (!seasonId || !title) {
+          return res.status(400).json({ ok: false, error: "season_id dan title wajib diisi." });
+        }
+
+        if (setActive === 1) {
+          await queryTurso("UPDATE seasons SET is_active = 0");
+        }
+        await queryTurso(
+          `INSERT INTO seasons (season_id, title, starts_at, ends_at, is_active)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(season_id) DO UPDATE SET
+             title = excluded.title,
+             starts_at = excluded.starts_at,
+             ends_at = excluded.ends_at,
+             is_active = excluded.is_active`,
+          [seasonId, title, startsAt, endsAt, setActive]
+        );
+        const season = await ensureActiveSeason();
+        return res.status(200).json({ ok: true, message: "Season diperbarui.", season });
+      }
+
+      return res.status(400).json({ ok: false, error: "Action admin tidak dikenal." });
+    }
+
+    return res.status(405).json({ ok: false, error: "Method not allowed" });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+}

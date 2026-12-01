@@ -2,6 +2,7 @@ import {
   computeTier,
   ensureActiveSeason,
   ensureDailyMissions,
+  getActiveEvent,
   getDayKeyWib,
   queryTurso,
   setCors,
@@ -37,14 +38,20 @@ export default async function handler(req, res) {
     const mapId = String(body.map_id || "island").trim().slice(0, 24);
     const won = body.won ? 1 : 0;
 
-    // Batas wajar per pertandingan agar anti-cheat dasar terjaga
-    const xpDelta = clampInt(body.xp_delta, -250, 1000, won ? 60 : 15);
+    const rawXpDelta = clampInt(body.xp_delta, -250, 1000, won ? 60 : 15);
     const kills = clampInt(body.kills, 0, 100, 0);
     const basesDestroyed = clampInt(body.bases_destroyed, 0, 10, 0);
     const bossKills = clampInt(body.boss_kills, 0, 10, 0);
     const matchId = String(body.match_id || `${playerId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 80);
 
     const season = await ensureActiveSeason();
+    const activeEvent = await getActiveEvent();
+    const xpMult = activeEvent ? Math.max(0.5, Math.min(5.0, Number(activeEvent.xp_mult) || 1.0)) : 1.0;
+    const rpMult = activeEvent ? Math.max(0.5, Math.min(5.0, Number(activeEvent.rp_mult) || 1.0)) : 1.0;
+    const bonusXp = activeEvent ? clampInt(activeEvent.bonus_xp, 0, 500, 0) : 0;
+    const bonusRp = activeEvent ? clampInt(activeEvent.bonus_rp, 0, 200, 0) : 0;
+
+    const finalXpDelta = Math.round(rawXpDelta * xpMult) + (won ? bonusXp : Math.floor(bonusXp * 0.25));
     const nowIso = new Date().toISOString();
     const dayKey = getDayKeyWib(new Date());
 
@@ -59,13 +66,14 @@ export default async function handler(req, res) {
          lifetime_wins = players.lifetime_wins + excluded.lifetime_wins,
          lifetime_matches = players.lifetime_matches + 1,
          updated_at = excluded.updated_at`,
-      [playerId, nickname, avatarColor, xpDelta, won, nowIso]
+      [playerId, nickname, avatarColor, finalXpDelta, won, nowIso]
     );
 
-    // 2. Hitung perubahan Rank Points (RP) musim aktif
-    const rpGain = won
+    // 2. Hitung perubahan Rank Points (RP) musim aktif + event multiplier/bonus
+    const baseRpGain = won
       ? 25 + kills * 3 + basesDestroyed * 10 + bossKills * 12
       : Math.max(-15, -10 + kills * 2 + basesDestroyed * 5);
+    const rpGain = Math.round(baseRpGain * rpMult) + (won ? bonusRp : 0);
 
     const existingSeason = await queryTurso(
       `SELECT rank_points, wins, matches_played FROM season_ranks
@@ -95,7 +103,7 @@ export default async function handler(req, res) {
       `INSERT OR IGNORE INTO match_history
        (match_id, player_id, season_id, mode, map_id, won, xp_delta, rp_delta, kills, bases_destroyed, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [matchId, playerId, season.season_id, mode, mapId, won, xpDelta, rpGain, kills, basesDestroyed, nowIso]
+      [matchId, playerId, season.season_id, mode, mapId, won, finalXpDelta, rpGain, kills, basesDestroyed, nowIso]
     );
 
     // 4. Update rekam jejak Head-to-Head terhadap rival player lain (jika ada)
@@ -125,32 +133,30 @@ export default async function handler(req, res) {
       );
     }
 
-    // 5. Update progres misi harian
-    await ensureDailyMissions(playerId, dayKey);
-    if (won) {
-      await queryTurso(
-        `UPDATE player_daily_missions
-         SET progress = MIN(target, progress + 1), updated_at = ?
-         WHERE day_key = ? AND player_id = ? AND mission_id = 'win_any'`,
-        [nowIso, dayKey, playerId]
-      );
-    }
+    // 5. Update progres misi harian berdasarkan template aktif
+    const missionsList = await ensureDailyMissions(playerId, dayKey);
     const objDelta = basesDestroyed + bossKills;
-    if (objDelta > 0) {
-      await queryTurso(
-        `UPDATE player_daily_missions
-         SET progress = MIN(target, progress + ?), updated_at = ?
-         WHERE day_key = ? AND player_id = ? AND mission_id = 'destroy_obj'`,
-        [objDelta, nowIso, dayKey, playerId]
-      );
-    }
-    if (kills > 0) {
-      await queryTurso(
-        `UPDATE player_daily_missions
-         SET progress = MIN(target, progress + ?), updated_at = ?
-         WHERE day_key = ? AND player_id = ? AND mission_id = 'elim_rivals'`,
-        [kills, nowIso, dayKey, playerId]
-      );
+    for (const m of missionsList) {
+      const metric = String(m.metric || "wins");
+      let inc = 0;
+      if (metric === "wins" && won) inc = 1;
+      else if (metric === "matches") inc = 1;
+      else if (metric === "objectives" && objDelta > 0) inc = objDelta;
+      else if (metric === "kills" && kills > 0) inc = kills;
+      else if (metric === "bases" && basesDestroyed > 0) inc = basesDestroyed;
+      else if (metric === "bosses" && bossKills > 0) inc = bossKills;
+      else if (String(m.mission_id) === "win_any" && won) inc = 1;
+      else if (String(m.mission_id) === "destroy_obj" && objDelta > 0) inc = objDelta;
+      else if (String(m.mission_id) === "elim_rivals" && kills > 0) inc = kills;
+
+      if (inc > 0) {
+        await queryTurso(
+          `UPDATE player_daily_missions
+           SET progress = MIN(target, progress + ?), updated_at = ?
+           WHERE day_key = ? AND player_id = ? AND mission_id = ?`,
+          [inc, nowIso, dayKey, playerId, String(m.mission_id)]
+        );
+      }
     }
 
     const missions = await ensureDailyMissions(playerId, dayKey);
@@ -158,6 +164,8 @@ export default async function handler(req, res) {
       ok: true,
       match_id: matchId,
       season: season.season_id,
+      active_event: activeEvent,
+      xp_delta: finalXpDelta,
       rank_points: nextRp,
       rp_delta: rpGain,
       tier: nextTier,
