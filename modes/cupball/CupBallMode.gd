@@ -17,6 +17,7 @@ const MapLoader = preload("res://scripts/MapLoader.gd")
 const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 
 const MatchStatsScript = preload("res://scripts/MatchStats.gd")
 signal exit_requested
@@ -27,7 +28,8 @@ const HALF_Z: float = 19.5
 const GOAL_HALF_Z: float = 5.6
 const BALL_RADIUS: float = 0.78
 const BALL_GRAVITY: float = 28.0
-const MATCH_SECONDS: float = 120.0
+const HALF_SECONDS: float = 150.0   # 2 menit 30 detik per babak (2 babak = 5 menit total!)
+const MATCH_SECONDS: float = HALF_SECONDS
 const SAVE_PATH: String = "user://cup_progress.json"
 
 const ROUND_NAMES: Array = ["", "PEREMPAT FINAL", "SEMIFINAL", "FINAL PIALA EMAS"]
@@ -79,10 +81,14 @@ var _crowd_t: float = 0.0
 var _match_t: float = 0.0
 var _score_a: int = 0
 var _score_b: int = 0
-var _time_left: float = MATCH_SECONDS
+var _half: int = 1
+var _halftime_pause: float = 0.0
+var _time_left: float = HALF_SECONDS
 var _goal_pause: float = 0.0
 var _goal_team: int = -1
 var _goal_confetti: Array = []
+var _goal_mat_l: StandardMaterial3D = null
+var _goal_mat_r: StandardMaterial3D = null
 var _match_over: bool = false
 
 # Kontrol sentuh
@@ -90,6 +96,7 @@ var _last_move_in: Vector2 = Vector2.ZERO
 
 # HUD
 var _canvas: CanvasLayer
+var _score_hud: HexScoreboardHud = null
 var _score_lbl: Label
 var _score_a_lbl: Label
 var _score_b_lbl: Label
@@ -115,6 +122,9 @@ func start_mode(cfg: Dictionary) -> void:
 	cup_round = clampi(int(opts.get("round", 1)), 1, 3)
 	_sfx_owner = cfg.get("sfx_owner", null)
 
+	_half = 1
+	_halftime_pause = 0.0
+	_time_left = HALF_SECONDS
 	_build_stadium()
 	_build_ball()
 	_spawn_teams()
@@ -122,7 +132,13 @@ func start_mode(cfg: Dictionary) -> void:
 	_setup_camera()
 	_build_hud()
 	_reset_kickoff()
-	_show_banner(("%s — FUTSAL 5v5 KICK OFF!" % String(ROUND_NAMES[cup_round])) if is_tournament else "FUTSAL 5v5 — KICK OFF!")
+	_show_banner(("%s · BABAK 1 — KICK OFF!" % String(ROUND_NAMES[cup_round])) if is_tournament else "FUTSAL 5v5 · BABAK 1 — KICK OFF!")
+
+func _team_atk_dir(team_id: int) -> float:
+	# Babak 1: tim 0 (KAMU) serang ke kanan (+1), tim 1 (LAWAN) ke kiri (-1)
+	# Babak 2: TUKAR SISI & POSISI KIPER! tim 0 serang ke kiri (-1), tim 1 ke kanan (+1)
+	var base: float = 1.0 if team_id == 0 else -1.0
+	return base if _half == 1 else -base
 
 func _play_sfx(sfx_name: String, vol: float = 0.0) -> void:
 	if _sfx_owner != null and _sfx_owner.has_method("play_sfx"):
@@ -167,12 +183,13 @@ func _switch_to_best_teammate() -> void:
 	if _players.is_empty():
 		return
 	var pred_b: Vector3 = _pred_ball_xz(0.25)
+	var own_gx0: float = -HALF_X * _team_atk_dir(0)
 	var candidates: Array = []
 	for i in range(_players.size()):
 		var p: Dictionary = _players[i]
 		if int(p["team"]) != 0:
 			continue
-		if String(p["role"]) == "gk" and _ball_pos.x > -17.0:
+		if String(p["role"]) == "gk" and absf(_ball_pos.x - own_gx0) > 15.0:
 			continue
 		var d: float = (p["pos"] as Vector3).distance_to(pred_b)
 		candidates.append({"idx": i, "d": d})
@@ -220,6 +237,7 @@ func _auto_switch_closest_to_ball() -> void:
 	if act.is_empty():
 		return
 	var pred_b: Vector3 = _pred_ball_xz(0.25)
+	var own_gx0: float = -HALF_X * _team_atk_dir(0)
 	var act_d: float = (act["pos"] as Vector3).distance_to(pred_b)
 	if act_d < 2.6:
 		return
@@ -232,7 +250,7 @@ func _auto_switch_closest_to_ball() -> void:
 			continue
 		var d: float = (p["pos"] as Vector3).distance_to(pred_b)
 		if String(p["role"]) == "gk":
-			if not (_ball_pos.x < -19.0 and d < 4.5):
+			if not (absf(_ball_pos.x - own_gx0) < 13.0 and d < 4.5):
 				continue
 		if d < best_d:
 			best_d = d
@@ -334,11 +352,11 @@ func _build_stadium() -> void:
 	banner_txt.modulate = Color(1.0, 0.88, 0.20)
 	add_child(banner_txt)
 
-	# Gawang Kiri & Kanan lengkap dengan jaring 3D
+	# Gawang Kiri & Kanan lengkap dengan jaring 3D (warna neon ikut bertukar di Babak 2)
 	var pal_a: Dictionary = TeamColors.palette(player_color_idx)
 	var pal_b: Dictionary = TeamColors.palette(enemy_color_idx)
-	_build_goal(-HALF_X, pal_a["glow"], -1.0)
-	_build_goal(HALF_X, pal_b["glow"], 1.0)
+	_goal_mat_l = _build_goal(-HALF_X, pal_a["glow"], -1.0)
+	_goal_mat_r = _build_goal(HALF_X, pal_b["glow"], 1.0)
 
 	# Tribun Penonton 4 Tingkat + Penonton Bersorak + 4 Menara Lampu Sorot Stadion
 	_build_grandstands_and_crowd(pal_a["main"], pal_b["main"])
@@ -474,7 +492,7 @@ func _add_line_box(pos: Vector3, sz: Vector3, mat: Material) -> void:
 	mi.material_override = mat
 	add_child(mi)
 
-func _build_goal(gx: float, glow_col: Color, out_dir: float) -> void:
+func _build_goal(gx: float, glow_col: Color, out_dir: float) -> StandardMaterial3D:
 	var gmat := StandardMaterial3D.new()
 	gmat.albedo_color = glow_col
 	gmat.emission_enabled = true
@@ -508,6 +526,19 @@ func _build_goal(gx: float, glow_col: Color, out_dir: float) -> void:
 	nmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	net.material_override = nmat
 	add_child(net)
+	return gmat
+
+func _refresh_goal_colors() -> void:
+	var pal_a: Dictionary = TeamColors.palette(player_color_idx)
+	var pal_b: Dictionary = TeamColors.palette(enemy_color_idx)
+	var col_l: Color = pal_a["glow"] if _half == 1 else pal_b["glow"]
+	var col_r: Color = pal_b["glow"] if _half == 1 else pal_a["glow"]
+	if _goal_mat_l != null:
+		_goal_mat_l.albedo_color = col_l
+		_goal_mat_l.emission = col_l
+	if _goal_mat_r != null:
+		_goal_mat_r.albedo_color = col_r
+		_goal_mat_r.emission = col_r
 
 func _build_ball() -> void:
 	_ball_node = Node3D.new()
@@ -657,12 +688,15 @@ func _reset_kickoff() -> void:
 	_last_pass_target = -1
 	_last_pass_t = 0.0
 	_auto_switch_cd = 0.0
+	_aim_dir = Vector2(_team_atk_dir(0), 0.0)
 	_ball_node.position = _ball_pos
+	var side_mul: float = 1.0 if _half == 1 else -1.0
 	for i in range(_players.size()):
 		var p: Dictionary = _players[i]
-		p["pos"] = p["home"]
+		var hp: Vector3 = p["home"]
+		p["pos"] = Vector3(hp.x * side_mul, 0.0, hp.z * side_mul)
 		p["vel"] = Vector3.ZERO
-		p["yaw"] = PI * 0.5 if int(p["team"]) == 0 else -PI * 0.5
+		p["yaw"] = PI * 0.5 * _team_atk_dir(int(p["team"]))
 		p["dash_cd"] = 0.0
 		p["dash_t"] = 0.0
 		p["dash_dir"] = Vector3.ZERO
@@ -674,6 +708,7 @@ func _reset_kickoff() -> void:
 		var nd: Node3D = p["node"]
 		nd.position = p["pos"]
 		nd.rotation = Vector3(0.0, float(p["yaw"]), 0.0)
+	_refresh_goal_colors()
 	_set_active_player(0, false)
 
 func _launch_ball(dir2: Vector2, power: float, loft_y: float = 3.0) -> void:
@@ -704,10 +739,13 @@ func _kick_ball_from(p: Dictionary, power: float, aim_override: Vector2 = Vector
 		# Aim-assist cerdas untuk user: oper halus ke rekan searah bidikan, atau tembak tajam ke mulut gawang
 		if bool(p["is_player"]):
 			var pos3: Vector3 = p["pos"]
+			var atk0: float = _team_atk_dir(0)
+			var enemy_gx: float = HALF_X * atk0
+			var dist_enemy_g: float = absf(enemy_gx - pos3.x)
 			var best_mate_idx: int = -1
 			var best_dot: float = 0.88
 			var best_lead2 := Vector2.ZERO
-			if pos3.x < 14.0:
+			if dist_enemy_g > 18.0:
 				for i in range(_players.size()):
 					var m: Dictionary = _players[i]
 					if int(m["team"]) != 0 or i == p_idx or String(m["role"]) == "gk":
@@ -731,13 +769,13 @@ func _kick_ball_from(p: Dictionary, power: float, aim_override: Vector2 = Vector
 				loft = 2.0
 				_last_pass_target = best_mate_idx
 				_last_pass_t = 1.25
-			elif pos3.x > 10.0 and dir2.x > 0.45:
-				# Dekat gawang lawan & membidik ke kanan -> bantu jaga bidikan masuk area tiang gawang
-				var t_goal: float = (HALF_X - p2.x) / maxf(dir2.x, 0.25)
+			elif dist_enemy_g < 22.0 and dir2.x * atk0 > 0.45:
+				# Dekat gawang lawan & membidik ke gawang -> bantu jaga bidikan masuk area tiang gawang
+				var t_goal: float = absf(enemy_gx - p2.x) / maxf(absf(dir2.x), 0.25)
 				var pred_z: float = p2.y + dir2.y * t_goal
 				if absf(pred_z) > GOAL_HALF_Z * 0.88 and absf(pred_z) < GOAL_HALF_Z + 4.5:
 					var clamped_z: float = clampf(pred_z, -GOAL_HALF_Z * 0.86, GOAL_HALF_Z * 0.86)
-					var to_goal2 := (Vector2(HALF_X, clamped_z) - p2).normalized()
+					var to_goal2 := (Vector2(enemy_gx, clamped_z) - p2).normalized()
 					dir2 = dir2.lerp(to_goal2, 0.52).normalized()
 				loft = 4.4
 
@@ -786,7 +824,7 @@ func _is_pass_lane_clear(from_p: Vector3, to_p: Vector3, team_id: int) -> bool:
 
 func _find_open_teammate(passer: Dictionary, allow_lateral: bool = false) -> Dictionary:
 	var t: int = int(passer["team"])
-	var dir_x: float = 1.0 if t == 0 else -1.0
+	var dir_x: float = _team_atk_dir(t)
 	var p_pos: Vector3 = passer["pos"]
 	var best: Dictionary = {}
 	var best_score: float = -999.0
@@ -826,7 +864,7 @@ func _update_ai_carrier(idx: int, p: Dictionary, spd: float, delta: float) -> Ve
 	p["ai_dec_t"] = maxf(0.0, float(p["ai_dec_t"]) - delta)
 	var team: int = int(p["team"])
 	var role: String = String(p["role"])
-	var atk_dir: float = 1.0 if team == 0 else -1.0
+	var atk_dir: float = _team_atk_dir(team)
 	var enemy_goal_x: float = HALF_X * atk_dir
 	var pos: Vector3 = p["pos"]
 	var b_xz := Vector3(_ball_pos.x, 0.0, _ball_pos.z)
@@ -993,7 +1031,7 @@ func _team_has_initiative(team_id: int, b_xz: Vector3) -> bool:
 	return min_own <= min_opp
 
 func _find_dangerous_opponent(team_id: int, b_xz: Vector3, exclude_closest: bool = true) -> Dictionary:
-	var own_goal_x: float = -HALF_X if team_id == 0 else HALF_X
+	var own_goal_x: float = -HALF_X * _team_atk_dir(team_id)
 	var best: Dictionary = {}
 	var best_score: float = -999.0
 	var closest_opp: Dictionary = {}
@@ -1092,8 +1130,28 @@ func _process(delta: float) -> void:
 			_reset_kickoff()
 		return
 
+	if _halftime_pause > 0.0:
+		_halftime_pause -= delta
+		_cam.position = _cam.position.lerp(Vector3(0.0, 27.5, 29.0), minf(1.0, 4.0 * delta))
+		_cam.look_at(Vector3.ZERO, Vector3.UP)
+		_update_hud()
+		if _halftime_pause <= 0.0:
+			_time_left = HALF_SECONDS
+			_reset_kickoff()
+			_show_banner("BABAK 2 DIMULAI! (TUKAR SISI & KIPER)", 2.6)
+		return
+
 	_time_left = maxf(0.0, _time_left - delta)
 	if _time_left <= 0.0:
+		if _half == 1:
+			_half = 2
+			_halftime_pause = 2.6
+			_ball_carrier = -1
+			_ball_vel = Vector3.ZERO
+			_play_sfx("victory", 0.4)
+			_show_banner("BABAK 1 SELESAI (%d - %d) · TUKAR SISI & KIPER!" % [_score_a, _score_b], 2.6)
+			_update_hud()
+			return
 		_finish_match()
 		return
 
@@ -1153,7 +1211,7 @@ func _process(delta: float) -> void:
 		var cur_vel: Vector3 = p["vel"]
 		var desired_vel := Vector3.ZERO
 		var team: int = int(p["team"])
-		var atk_dir: float = 1.0 if team == 0 else -1.0
+		var atk_dir: float = _team_atk_dir(team)
 		var enemy_goal_x: float = HALF_X * atk_dir
 		var own_goal_x: float = -HALF_X * atk_dir
 		var is_carrier: bool = (_ball_carrier == idx)
@@ -1385,7 +1443,7 @@ func _process(delta: float) -> void:
 			var grab_r: float = BALL_RADIUS + (1.28 if is_gk else 0.88)
 			if p2.distance_to(b2f) < grab_r:
 				# Kiper menepis bola super keras ke sisi aman, atau menangkap bola terkendali
-				var atk_dir_gk: float = 1.0 if int(p["team"]) == 0 else -1.0
+				var atk_dir_gk: float = _team_atk_dir(int(p["team"]))
 				if is_gk and _ball_vel.length() > 21.0 and _ball_vel.x * (-atk_dir_gk) > 10.0:
 					var parry_dir := Vector2(atk_dir_gk * 0.85, (1.0 if _ball_pos.z >= 0.0 else -1.0) * 0.52).normalized()
 					_launch_ball(parry_dir, 18.5, 3.6)
@@ -1426,7 +1484,8 @@ func _process(delta: float) -> void:
 			if absf(_ball_pos.z) < GOAL_HALF_Z - BALL_RADIUS * 0.25:
 				# Gol hanya sah setelah SELURUH bola melewati garis gawang!
 				if absf(_ball_pos.x) > HALF_X + BALL_RADIUS * 0.55:
-					if _ball_pos.x > 0.0:
+					var team0_scored: bool = (_ball_pos.x * _team_atk_dir(0) > 0.0)
+					if team0_scored:
 						_score_a += 1
 						_goal_team = 0
 						_show_banner("GOOOAL!! TIM KAMU MENCETAK GOL! (%d - %d)" % [_score_a, _score_b], 2.4)
@@ -1436,7 +1495,7 @@ func _process(delta: float) -> void:
 						_goal_team = 1
 						_show_banner("LAWAN MENCETAK GOL! (%d - %d)" % [_score_a, _score_b], 2.2)
 						_play_sfx("explosion", 0.3)
-					_spawn_goal_celebration(Vector3((HALF_X + 1.4) * (1.0 if _goal_team == 0 else -1.0), 1.6, _ball_pos.z))
+					_spawn_goal_celebration(Vector3((HALF_X + 1.4) * (1.0 if _ball_pos.x > 0.0 else -1.0), 1.6, _ball_pos.z))
 					_goal_pause = 2.35
 			else:
 				_ball_pos.x = signf(_ball_pos.x) * (HALF_X - BALL_RADIUS)
@@ -1500,15 +1559,171 @@ func _finish_match() -> void:
 		VictoryShowcase.launch(self, Color(0.14, 0.56, 1.0), Color(1.0, 0.84, 0.18), 4)
 	_end_overlay.visible = true
 
+# =========================================================================
+# PAPAN SKOR ATAS AAA CYBER-ESPORTS HEXAGON HUD
+# =========================================================================
+class HexScoreboardHud extends Control:
+	var col_a: Color = Color(0.16, 0.78, 1.0)
+	var col_b: Color = Color(1.0, 0.32, 0.34)
+	var score_a: int = 0
+	var score_b: int = 0
+	var timer_txt: String = "02:30"
+	var half_txt: String = "BABAK 1 / 2"
+	var round_txt: String = "FUTSAL 5v5"
+
+	func _init(ca: Color, cb: Color) -> void:
+		col_a = ca
+		col_b = cb
+		custom_minimum_size = Vector2(528, 76)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_data(sa: int, sb: int, t_txt: String, h_txt: String, r_txt: String) -> void:
+		if score_a == sa and score_b == sb and timer_txt == t_txt and half_txt == h_txt and round_txt == r_txt:
+			return
+		score_a = sa
+		score_b = sb
+		timer_txt = t_txt
+		half_txt = h_txt
+		round_txt = r_txt
+		queue_redraw()
+
+	func _hex_box(cx: float, cy: float, hw: float, hh: float, tip: float) -> PackedVector2Array:
+		return PackedVector2Array([
+			Vector2(cx - hw, cy),
+			Vector2(cx - hw + tip, cy - hh),
+			Vector2(cx + hw - tip, cy - hh),
+			Vector2(cx + hw, cy),
+			Vector2(cx + hw - tip, cy + hh),
+			Vector2(cx - hw + tip, cy + hh),
+		])
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 120.0 or h < 36.0:
+			return
+		var cx: float = w * 0.5
+		var gold := Color(1.0, 0.80, 0.18)
+		var cyan := Color(0.16, 0.88, 1.0)
+		var font: Font = ThemeDB.fallback_font
+
+		# 1. Rangka utama trapezoid-hexagon cyber gelap
+		var wing_y0: float = 10.0
+		var wing_y1: float = h - 10.0
+		var chassis := PackedVector2Array([
+			Vector2(22.0, wing_y0),
+			Vector2(w - 22.0, wing_y0),
+			Vector2(w - 4.0, h * 0.5),
+			Vector2(w - 26.0, wing_y1),
+			Vector2(26.0, wing_y1),
+			Vector2(4.0, h * 0.5),
+		])
+		draw_colored_polygon(chassis, Color(0.022, 0.052, 0.13, 0.94))
+
+		# Pendaran sayap tim kiri & kanan
+		var left_glow := PackedVector2Array([
+			Vector2(22.0, wing_y0),
+			Vector2(cx - 82.0, wing_y0),
+			Vector2(cx - 94.0, wing_y1),
+			Vector2(26.0, wing_y1),
+			Vector2(4.0, h * 0.5),
+		])
+		draw_colored_polygon(left_glow, Color(col_a.r, col_a.g, col_a.b, 0.16))
+		var right_glow := PackedVector2Array([
+			Vector2(cx + 82.0, wing_y0),
+			Vector2(w - 22.0, wing_y0),
+			Vector2(w - 4.0, h * 0.5),
+			Vector2(w - 26.0, wing_y1),
+			Vector2(cx + 94.0, wing_y1),
+		])
+		draw_colored_polygon(right_glow, Color(col_b.r, col_b.g, col_b.b, 0.16))
+
+		# Garis vent diagonal cyber di kiri & kanan luar
+		for vi in range(3):
+			var lx: float = 28.0 + float(vi) * 8.0
+			draw_line(Vector2(lx, wing_y0 + 7.0), Vector2(lx - 6.0, wing_y0 + 17.0), Color(col_a.r, col_a.g, col_a.b, 0.55), 2.0, true)
+			var rx: float = w - 28.0 - float(vi) * 8.0
+			draw_line(Vector2(rx, wing_y0 + 7.0), Vector2(rx + 6.0, wing_y0 + 17.0), Color(col_b.r, col_b.g, col_b.b, 0.55), 2.0, true)
+
+		# Rim neon rangka utama (kiri warna tim A, kanan warna tim B)
+		var cloop := chassis.duplicate()
+		cloop.append(chassis[0])
+		draw_polyline(cloop, Color(cyan.r, cyan.g, cyan.b, 0.28), 6.0, true)
+		draw_line(chassis[5], chassis[0], col_a.lightened(0.32), 2.4, true)
+		draw_line(chassis[0], Vector2(cx, wing_y0), col_a.lightened(0.28), 2.2, true)
+		draw_line(Vector2(cx, wing_y0), chassis[1], col_b.lightened(0.28), 2.2, true)
+		draw_line(chassis[1], chassis[2], col_b.lightened(0.32), 2.4, true)
+		draw_line(chassis[2], chassis[3], col_b.lightened(0.24), 2.2, true)
+		draw_line(chassis[3], Vector2(cx, wing_y1), col_b.lightened(0.20), 2.0, true)
+		draw_line(Vector2(cx, wing_y1), chassis[4], col_a.lightened(0.20), 2.0, true)
+		draw_line(chassis[4], chassis[5], col_a.lightened(0.24), 2.2, true)
+
+		# 2. Pod Skor Heksagon Kiri (KAMU) & Kanan (LAWAN)
+		var sc_l_cx: float = cx - 122.0
+		var sc_r_cx: float = cx + 122.0
+		var sc_cy: float = h * 0.5
+		var hex_l := _hex_box(sc_l_cx, sc_cy, 36.0, 22.0, 11.0)
+		var hex_r := _hex_box(sc_r_cx, sc_cy, 36.0, 22.0, 11.0)
+		var hl_loop := hex_l.duplicate(); hl_loop.append(hex_l[0])
+		var hr_loop := hex_r.duplicate(); hr_loop.append(hex_r[0])
+
+		draw_colored_polygon(hex_l, col_a.darkened(0.55))
+		draw_polyline(hl_loop, Color(col_a.r, col_a.g, col_a.b, 0.45), 5.0, true)
+		draw_polyline(hl_loop, col_a.lightened(0.38), 2.2, true)
+
+		draw_colored_polygon(hex_r, col_b.darkened(0.55))
+		draw_polyline(hr_loop, Color(col_b.r, col_b.g, col_b.b, 0.45), 5.0, true)
+		draw_polyline(hr_loop, col_b.lightened(0.38), 2.2, true)
+
+		# 3. Core Heksagon Tengah (BABAK + TIMER + FORMAT) berbingkai emas
+		var core := PackedVector2Array([
+			Vector2(cx - 78.0, 4.0),
+			Vector2(cx + 78.0, 4.0),
+			Vector2(cx + 90.0, h * 0.5),
+			Vector2(cx + 74.0, h - 4.0),
+			Vector2(cx - 74.0, h - 4.0),
+			Vector2(cx - 90.0, h * 0.5),
+		])
+		var core_loop := core.duplicate(); core_loop.append(core[0])
+		draw_colored_polygon(core, Color(0.032, 0.068, 0.165, 0.98))
+		draw_polyline(core_loop, Color(gold.r, gold.g, gold.b, 0.36), 6.0, true)
+		draw_polyline(core_loop, gold, 2.3, true)
+		draw_line(Vector2(cx - 48.0, 6.0), Vector2(cx + 48.0, 6.0), Color(1.0, 0.95, 0.65), 2.2, true)
+
+		# 4. Teks Label Tim, Skor, Babak, & Waktu (dengan bayangan gelap agar kontras 100%)
+		var sh := Color(0.02, 0.04, 0.10, 0.95)
+		# Label KAMU (kiri luar)
+		draw_string(font, Vector2(20.0, sc_cy + 5.0) + Vector2(1.5, 1.5), "KAMU", HORIZONTAL_ALIGNMENT_CENTER, 92.0, 14, sh)
+		draw_string(font, Vector2(20.0, sc_cy + 5.0), "KAMU", HORIZONTAL_ALIGNMENT_CENTER, 92.0, 14, col_a.lightened(0.45))
+		# Label LAWAN (kanan luar)
+		draw_string(font, Vector2(w - 112.0, sc_cy + 5.0) + Vector2(1.5, 1.5), "LAWAN", HORIZONTAL_ALIGNMENT_CENTER, 92.0, 14, sh)
+		draw_string(font, Vector2(w - 112.0, sc_cy + 5.0), "LAWAN", HORIZONTAL_ALIGNMENT_CENTER, 92.0, 14, col_b.lightened(0.45))
+
+		# Angka Skor Kiri & Kanan
+		var sa_s: String = "%02d" % score_a
+		var sb_s: String = "%02d" % score_b
+		draw_string(font, Vector2(sc_l_cx - 34.0, sc_cy + 9.0) + Vector2(1.5, 1.8), sa_s, HORIZONTAL_ALIGNMENT_CENTER, 68.0, 26, sh)
+		draw_string(font, Vector2(sc_l_cx - 34.0, sc_cy + 9.0), sa_s, HORIZONTAL_ALIGNMENT_CENTER, 68.0, 26, Color(1.0, 0.96, 0.72))
+		draw_string(font, Vector2(sc_r_cx - 34.0, sc_cy + 9.0) + Vector2(1.5, 1.8), sb_s, HORIZONTAL_ALIGNMENT_CENTER, 68.0, 26, sh)
+		draw_string(font, Vector2(sc_r_cx - 34.0, sc_cy + 9.0), sb_s, HORIZONTAL_ALIGNMENT_CENTER, 68.0, 26, Color(1.0, 0.96, 0.72))
+
+		# Tengah: BABAK 1/2 (atas) + TIMER (tengah) + ROUND (bawah)
+		draw_string(font, Vector2(cx - 70.0, 21.0) + Vector2(1.0, 1.2), half_txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 11, sh)
+		draw_string(font, Vector2(cx - 70.0, 21.0), half_txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 11, gold)
+		draw_string(font, Vector2(cx - 70.0, 47.0) + Vector2(1.5, 1.8), timer_txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 24, sh)
+		draw_string(font, Vector2(cx - 70.0, 47.0), timer_txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 24, Color(0.98, 0.99, 1.0))
+		draw_string(font, Vector2(cx - 70.0, 64.0) + Vector2(1.0, 1.0), round_txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 10, sh)
+		draw_string(font, Vector2(cx - 70.0, 64.0), round_txt, HORIZONTAL_ALIGNMENT_CENTER, 140.0, 10, cyan.lightened(0.25))
+
+
 func _update_hud() -> void:
-	if _score_a_lbl != null:
-		_score_a_lbl.text = "%02d" % _score_a
-	if _score_b_lbl != null:
-		_score_b_lbl.text = "%02d" % _score_b
 	var mins: int = int(_time_left) / 60
 	var secs: int = int(_time_left) % 60
-	_timer_lbl.text = "%02d:%02d" % [mins, secs]
-	_round_lbl.text = String(ROUND_NAMES[cup_round]) if is_tournament else "STREET 5v5"
+	var t_txt: String = "%02d:%02d" % [mins, secs]
+	var h_txt: String = "BABAK %d / 2" % _half
+	var r_txt: String = String(ROUND_NAMES[cup_round]) if is_tournament else "FUTSAL 5v5"
+	if _score_hud != null:
+		_score_hud.set_data(_score_a, _score_b, t_txt, h_txt, r_txt)
 
 func _make_box(bg: Color, r: int, border: Color = Color(0.05, 0.08, 0.14), bw: int = 4) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -1538,71 +1753,31 @@ func _build_hud() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_PASS
 	_canvas.add_child(root)
 
-	# Papan Skor Digital LED di Tengah Atas
-	var board := PanelContainer.new()
-	board.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	board.offset_left = -230
-	board.offset_right = 230
-	board.offset_top = 10
-	board.offset_bottom = 68
-	var b_style := _make_box(Color(0.04, 0.06, 0.12, 0.94), 16, Color(0.20, 0.88, 1.0), 2)
-	b_style.content_margin_left = 14
-	b_style.content_margin_right = 14
-	b_style.content_margin_top = 4
-	b_style.content_margin_bottom = 4
-	board.add_theme_stylebox_override("panel", b_style)
-	root.add_child(board)
+	# Papan Skor AAA Cyber-Esports Hexagon HUD di Tengah Atas
+	var pal_a: Dictionary = TeamColors.palette(player_color_idx)
+	var pal_b: Dictionary = TeamColors.palette(enemy_color_idx)
+	_score_hud = HexScoreboardHud.new(pal_a["main"], pal_b["main"])
+	_score_hud.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_score_hud.offset_left = -264
+	_score_hud.offset_right = 264
+	_score_hud.offset_top = 8
+	_score_hud.offset_bottom = 84
+	root.add_child(_score_hud)
 
-	var bh := HBoxContainer.new()
-	bh.alignment = BoxContainer.ALIGNMENT_CENTER
-	bh.add_theme_constant_override("separation", 12)
-	board.add_child(bh)
-
-	var tag_a := _hud_lbl("KAMU", 13, Color(0.38, 0.78, 1.0))
-	var box_a := PanelContainer.new()
-	var sba := _make_box(Color(0.08, 0.24, 0.56), 10, Color(0.30, 0.75, 1.0), 2)
-	sba.content_margin_left = 10; sba.content_margin_right = 10
-	box_a.add_theme_stylebox_override("panel", sba)
-	_score_a_lbl = _hud_lbl("00", 26, Color(1.0, 0.96, 0.70))
-	box_a.add_child(_score_a_lbl)
-
-	var mid_v := VBoxContainer.new()
-	mid_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	mid_v.add_theme_constant_override("separation", 0)
-	_timer_lbl = _hud_lbl("02:00", 20, Color(0.96, 0.98, 1.0))
-	_round_lbl = _hud_lbl("STREET 5v5", 10, Color(0.24, 0.94, 1.0))
-	mid_v.add_child(_timer_lbl)
-	mid_v.add_child(_round_lbl)
-
-	var box_b := PanelContainer.new()
-	var sbb := _make_box(Color(0.52, 0.10, 0.14), 10, Color(1.0, 0.36, 0.34), 2)
-	sbb.content_margin_left = 10; sbb.content_margin_right = 10
-	box_b.add_theme_stylebox_override("panel", sbb)
-	_score_b_lbl = _hud_lbl("00", 26, Color(1.0, 0.96, 0.70))
-	box_b.add_child(_score_b_lbl)
-	var tag_b := _hud_lbl("LAWAN", 13, Color(1.0, 0.45, 0.42))
-
-	for w in [tag_a, box_a, mid_v, box_b, tag_b]:
-		bh.add_child(w)
-
-	var exit_btn := Button.new()
-	exit_btn.text = "◀ Lobi"
-	exit_btn.focus_mode = Control.FOCUS_NONE
+	var exit_btn := LobbyKit.hex_btn("◀ LOBI", Color(0.18, 0.72, 0.96), 15, Vector2(122, 44))
 	exit_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	exit_btn.offset_left = -126
+	exit_btn.offset_left = -138
 	exit_btn.offset_right = -16
-	exit_btn.offset_top = 12
+	exit_btn.offset_top = 14
 	exit_btn.offset_bottom = 58
-	exit_btn.add_theme_font_size_override("font_size", 17)
-	exit_btn.add_theme_stylebox_override("normal", _make_box(Color(0.24, 0.30, 0.44, 0.92), 16))
 	exit_btn.pressed.connect(func(): exit_requested.emit())
 	root.add_child(exit_btn)
 
 	_banner_lbl = _hud_lbl("", 28, Color(1.0, 0.86, 0.18))
 	_banner_lbl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_banner_lbl.offset_left = -320
-	_banner_lbl.offset_right = 320
-	_banner_lbl.offset_top = 80
+	_banner_lbl.offset_left = -360
+	_banner_lbl.offset_right = 360
+	_banner_lbl.offset_top = 92
 	_banner_lbl.visible = false
 	root.add_child(_banner_lbl)
 
@@ -1705,11 +1880,13 @@ func _build_hud() -> void:
 		cup_round = mini(3, cup_round + 1)
 		_score_a = 0
 		_score_b = 0
-		_time_left = MATCH_SECONDS
+		_half = 1
+		_halftime_pause = 0.0
+		_time_left = HALF_SECONDS
 		_match_over = false
 		_end_overlay.visible = false
 		_reset_kickoff()
-		_show_banner("%s — FUTSAL 5v5 KICK OFF!" % String(ROUND_NAMES[cup_round]))
+		_show_banner("%s · BABAK 1 — KICK OFF!" % String(ROUND_NAMES[cup_round]))
 	)
 	ebtns.add_child(_next_btn)
 

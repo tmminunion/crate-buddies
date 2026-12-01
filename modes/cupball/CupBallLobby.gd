@@ -31,7 +31,7 @@ func _ready() -> void:
 	sync_state(_state)
 
 func _build_ui() -> void:
-	var _hdr_right: Array = [LobbyKit.pill("5 vs 5 STADION", UiTheme.COL_GREEN, Color(1, 1, 1)), LobbyKit.pill("2 MENIT", UiTheme.COL_CYAN, Color(1, 1, 1))]
+	var _hdr_right: Array = [LobbyKit.pill("5 vs 5 STADION", UiTheme.COL_GREEN, Color(1, 1, 1)), LobbyKit.pill("2 BABAK · 5 MENIT", UiTheme.COL_CYAN, Color(1, 1, 1))]
 	var head := LobbyKit.sub_header("cupball", "CUP BALL · 5v5", 28, _hdr_right, func(): back_requested.emit())
 	add_child(head)
 	var body := HBoxContainer.new()
