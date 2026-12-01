@@ -170,8 +170,8 @@ Aturan umum: server yang menentukan angka (klien hanya melapor), semua klaim ide
 - **Gift** = (a) *hadiah sistem*: login harian, peti kemenangan, naik tier, akhir musim; (b) *gift antar pemain*: kirim "Cup Gift" kecil ke rival/teman setelah match sebagai sportivitas.
 
 **Urutan pengerjaan (satu per satu)**
-- [ ] **V1 — Rumus & skema VP.** VP menang = dasar per mode (TDM 20, BR 30, Racing 15 …) + 5/kill (maks 25) + 10/markas + bonus MVP 10 + streak (3 menang: +10, 5: +25). Kalah = 3 VP (agar tetap terasa). Batas 300 VP/hari. Tabel baru: `player_vp(season_id, player_id, vp, vp_spent)` + kolom `vp_delta` di `match_history`.
-- [ ] **V2 — API.** `/api/match` mengembalikan `vp_delta`, `vp_total`, `streak`; `GET /api/profile?player_id=` ringkas (RP, tier, VP, streak, peringkat).
+- [x] **V1 — Rumus & skema VP.** (selesai, diuji lewat curl di server produksi) VP menang = dasar per mode (TDM 20, BR 30, Racing 15 …) + 5/kill (maks 25) + 10/markas + bonus MVP 10 + streak (3 menang: +10, 5: +25). Kalah = 3 VP (agar tetap terasa). Batas 300 VP/hari. Tabel baru: `player_vp(season_id, player_id, vp, vp_spent)` + kolom `vp_delta` di `match_history`.
+- [x] **V2 — API.** (selesai: `/api/match` memberi vp_delta/vp_total/streak, `/api/profile` baru, match_id ganda tidak dihitung ulang) `/api/match` mengembalikan `vp_delta`, `vp_total`, `streak`; `GET /api/profile?player_id=` ringkas (RP, tier, VP, streak, peringkat).
 - [ ] **V3 — Tampilan selebrasi.** Layar menang/kalah menampilkan +RP, +VP, +XP, progres misi, naik tier (animasi). Pil VP di profil HUD & `RankingPanel`.
 - [ ] **V4 — Victory Shop.** Barang dibeli dengan VP: tema warna lencana, trail/jejak, emote, banner nama, efek selebrasi (`VictoryShowcase`). Tabel `shop_items`, `player_inventory`; item hanya kosmetik (tidak mempengaruhi gameplay).
 - [ ] **V5 — Hadiah akhir musim.** Cron/endpoint penutupan musim: hadiah menurut tier akhir + posisi 1–100 (koin, permata, lencana musim); musim baru: RP di-"soft reset" (mis. RP = 100 + 0,25 × RP lama), VP sisa dikonversi ke koin.
