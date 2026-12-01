@@ -640,6 +640,11 @@ func show_profile() -> void:
 		if _profile_page.has_method("refresh"):
 			_profile_page.refresh(int(_state["pc"]))
 
+func _set_lobby_music(active: bool) -> void:
+	var main_n: Node = get_parent()
+	if main_n != null and "_sfx" in main_n and main_n._sfx != null and main_n._sfx.has_method("set_lobby_bgm_active"):
+		main_n._sfx.set_lobby_bgm_active(active)
+
 func show_home() -> void:
 	_home.visible = true
 	if _profile_page != null:
@@ -656,8 +661,10 @@ func show_home() -> void:
 		(_lobbies[k] as Control).visible = false
 	_apply_language()
 	_refresh()
+	_set_lobby_music(true)
 
 func show_lobby() -> void:
+	_set_lobby_music(false)
 	_home.visible = false
 	if _profile_page != null:
 		_profile_page.visible = false

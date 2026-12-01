@@ -7,6 +7,8 @@ var _streams: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _bgm_player: AudioStreamPlayer
 var _bgm_stream: AudioStreamWAV
+var _lobby_player: AudioStreamPlayer
+var _lobby_stream: AudioStream
 var _next_idx: int = 0
 
 const SAMPLE_RATE: int = 22050
@@ -26,6 +28,14 @@ func _ready() -> void:
 	_generate_all_sfx()
 	_bgm_stream = _make_retro_bgm()
 	_bgm_player.stream = _bgm_stream
+
+	_lobby_player = AudioStreamPlayer.new()
+	_lobby_player.volume_db = -12.0
+	_lobby_player.finished.connect(_on_lobby_finished)
+	add_child(_lobby_player)
+	_lobby_stream = _load_lobby_music()
+	if _lobby_stream != null:
+		_lobby_player.stream = _lobby_stream
 
 func _generate_all_sfx() -> void:
 	_streams["pistol"] = _make_sweep(0.11, 780.0, 220.0, 0.25, 0.55)
@@ -53,9 +63,40 @@ func play(sfx_name: String, volume_offset_db: float = 0.0) -> void:
 	p.pitch_scale = randf_range(0.95, 1.06)
 	p.play()
 
+func _load_lobby_music() -> AudioStream:
+	var paths: Array = [
+		"res://assets/audio/lobby_theme.mp3",
+		"res://assets/audio/lobby_theme.ogg",
+	]
+	for p in paths:
+		if ResourceLoader.exists(p):
+			var res: Resource = load(p)
+			if res is AudioStream:
+				var st: AudioStream = res as AudioStream
+				if st is AudioStreamMP3:
+					(st as AudioStreamMP3).loop = true
+				return st
+	return null
+
+func _on_lobby_finished() -> void:
+	if not bgm_muted and _lobby_player != null and _lobby_player.stream != null:
+		_lobby_player.play()
+
+func set_lobby_bgm_active(active: bool) -> void:
+	if _lobby_player == null:
+		return
+	if active and not bgm_muted and _lobby_player.stream != null:
+		if not _lobby_player.playing:
+			_lobby_player.play()
+	else:
+		if _lobby_player.playing:
+			_lobby_player.stop()
+
 func set_bgm_active(active: bool) -> void:
 	if _bgm_player == null:
 		return
+	if active:
+		set_lobby_bgm_active(false)
 	if active and not bgm_muted:
 		if not _bgm_player.playing:
 			_bgm_player.play()
@@ -66,6 +107,7 @@ func set_bgm_active(active: bool) -> void:
 func toggle_bgm_mute(match_active: bool) -> bool:
 	bgm_muted = not bgm_muted
 	set_bgm_active(match_active)
+	set_lobby_bgm_active(not match_active)
 	return bgm_muted
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
