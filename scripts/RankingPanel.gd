@@ -3,6 +3,8 @@ extends VBoxContainer
 # Memakai gaya visual neon gelap yang selaras dengan LobbyMenu / ProfilePage & terhubung ke RankingClient.
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
+const CyberPageKit = preload("res://scripts/CyberPageKit.gd")
 const NEON: Color = Color(0.18, 0.88, 1.0)
 const GOLD: Color = Color(1.0, 0.82, 0.22)
 
@@ -56,21 +58,8 @@ func _panel_sb(bg: Color, border: Color, pad: int = 12) -> StyleBoxFlat:
 	return sb
 
 func _build_ui() -> void:
-	# Header bar
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
-	add_child(head)
-
-	var back_b := UiTheme.btn("◀ Kembali", Color(0.22, 0.30, 0.46), 16, Vector2(134, 44))
-	back_b.pressed.connect(func(): back_requested.emit())
-	head.add_child(back_b)
-
-	var title_l := UiTheme.label("🏆 RANKING · MISI · RIVAL", 24, GOLD, 6)
-	title_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title_l)
-
-	var sync_b := UiTheme.btn("🔄 SYNC", Color(0.10, 0.56, 0.88), 15, Vector2(114, 44))
+	# Header Futuristik Pita Heksagon
+	var sync_b := LobbyKit.plate("SYNC", NEON, 14, Vector2(96, 44))
 	sync_b.pressed.connect(func():
 		var rc: Node = get_node_or_null("/root/RankingClient")
 		if rc != null:
@@ -83,11 +72,17 @@ func _build_ui() -> void:
 			if rc.has_method("fetch_missions"):
 				rc.fetch_missions()
 	)
-	head.add_child(sync_b)
+	var head := CyberPageKit.page_header(
+		"LEADERBOARD & RIVAL",
+		"PERINGKAT GLOBAL MUSIM AKTIF",
+		GOLD,
+		[sync_b],
+		func(): back_requested.emit()
+	)
+	add_child(head)
 
-	# Info Season & Ringkasan Pemain (padat 2 baris + progress bar agar daftar lebih lega)
-	var info_card := PanelContainer.new()
-	info_card.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.08, 0.19, 0.94), Color(NEON.r, NEON.g, NEON.b, 0.72), 10))
+	# Info Season & Ringkasan Pemain (panel kaca bersiku HUD, padat 2 baris + cyber bar)
+	var info_card := CyberPageKit.CyberGlassPanel.new(NEON, 10, 14, 0.36, 0.76)
 	add_child(info_card)
 
 	var info_vb := VBoxContainer.new()
@@ -101,9 +96,10 @@ func _build_ui() -> void:
 	_season_lbl = UiTheme.label("Season: S1-2026", 14, GOLD, 3)
 	_season_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_season_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	LobbyKit.slant(_season_lbl)
 	r1.add_child(_season_lbl)
 
-	_status_lbl = UiTheme.label("Data lokal siap · Klik SYNC untuk memperbarui", 11, Color(0.62, 0.88, 1.0), 2)
+	_status_lbl = UiTheme.label("Data lokal siap · Klik SYNC untuk memperbarui", 11, Color(0.68, 0.90, 1.0), 2)
 	r1.add_child(_status_lbl)
 
 	var r2 := HBoxContainer.new()
@@ -118,52 +114,38 @@ func _build_ui() -> void:
 	_next_tier_lbl = UiTheme.label("Target berikutnya: memuat...", 12, Color(0.32, 0.96, 0.68), 2)
 	r2.add_child(_next_tier_lbl)
 
-	_tier_prog_bar = ProgressBar.new()
-	_tier_prog_bar.min_value = 0.0
-	_tier_prog_bar.max_value = 100.0
-	_tier_prog_bar.value = 0.0
-	_tier_prog_bar.show_percentage = false
-	_tier_prog_bar.custom_minimum_size = Vector2(0, 9)
-	var pb_bg := StyleBoxFlat.new()
-	pb_bg.bg_color = Color(0.05, 0.12, 0.25, 0.95)
-	pb_bg.set_corner_radius_all(5)
-	var pb_fill := StyleBoxFlat.new()
-	pb_fill.bg_color = Color(0.18, 0.90, 0.62, 0.95)
-	pb_fill.set_corner_radius_all(5)
-	_tier_prog_bar.add_theme_stylebox_override("background", pb_bg)
-	_tier_prog_bar.add_theme_stylebox_override("fill", pb_fill)
+	_tier_prog_bar = CyberPageKit.cyber_bar(9.0, Color(0.18, 0.92, 0.62))
 	info_vb.add_child(_tier_prog_bar)
 
-	# Tab switcher: Leaderboard | Misi Harian | Rival
+	# Tab switcher: Leaderboard | Misi Harian | Rival | Riwayat
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	add_child(tabs)
 
-	_tab_lb_btn = UiTheme.btn("🏆 LEADERBOARD", Color(0.12, 0.48, 0.84), 14, Vector2(0, 40))
+	_tab_lb_btn = LobbyKit.btn("LEADERBOARD", Color(0.12, 0.56, 0.90), 14, Vector2(0, 40))
 	_tab_lb_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tab_lb_btn.pressed.connect(func(): _set_tab("lb"))
 	tabs.add_child(_tab_lb_btn)
 
-	_tab_mis_btn = UiTheme.btn("🎯 MISI HARIAN", Color(0.14, 0.62, 0.48), 14, Vector2(0, 40))
+	_tab_mis_btn = LobbyKit.btn("MISI HARIAN", Color(0.14, 0.68, 0.52), 14, Vector2(0, 40))
 	_tab_mis_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tab_mis_btn.pressed.connect(func(): _set_tab("missions"))
 	tabs.add_child(_tab_mis_btn)
 
-	_tab_riv_btn = UiTheme.btn("⚔ RIVAL (H2H)", Color(0.76, 0.34, 0.18), 14, Vector2(0, 40))
+	_tab_riv_btn = LobbyKit.btn("RIVAL (H2H)", Color(0.84, 0.42, 0.16), 14, Vector2(0, 40))
 	_tab_riv_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tab_riv_btn.pressed.connect(func(): _set_tab("rivals"))
 	tabs.add_child(_tab_riv_btn)
 
-	_tab_hist_btn = UiTheme.btn("📜 RIWAYAT", Color(0.42, 0.28, 0.78), 14, Vector2(0, 40))
+	_tab_hist_btn = LobbyKit.btn("RIWAYAT", Color(0.54, 0.34, 0.92), 14, Vector2(0, 40))
 	_tab_hist_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tab_hist_btn.pressed.connect(func(): _set_tab("history"))
 	tabs.add_child(_tab_hist_btn)
 
-	# Scrollable content area
-	var list_card := PanelContainer.new()
+	# Scrollable content area (panel kaca bersiku HUD)
+	var list_card := CyberPageKit.CyberGlassPanel.new(NEON, 10, 16, 0.32, 0.74)
 	list_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	list_card.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.07, 0.16, 0.95), Color(0.24, 0.46, 0.76, 0.65), 10))
 	add_child(list_card)
 
 	var sc := ScrollContainer.new()
@@ -264,13 +246,13 @@ func _update_me_label() -> void:
 
 func _render_active_tab() -> void:
 	if _tab_lb_btn != null:
-		UiTheme.style_segment(_tab_lb_btn, _active_tab == "lb", Color(0.12, 0.48, 0.84))
+		LobbyKit.style_segment(_tab_lb_btn, _active_tab == "lb", Color(0.12, 0.56, 0.90))
 	if _tab_mis_btn != null:
-		UiTheme.style_segment(_tab_mis_btn, _active_tab == "missions", Color(0.14, 0.62, 0.48))
+		LobbyKit.style_segment(_tab_mis_btn, _active_tab == "missions", Color(0.14, 0.68, 0.52))
 	if _tab_riv_btn != null:
-		UiTheme.style_segment(_tab_riv_btn, _active_tab == "rivals", Color(0.76, 0.34, 0.18))
+		LobbyKit.style_segment(_tab_riv_btn, _active_tab == "rivals", Color(0.84, 0.42, 0.16))
 	if _tab_hist_btn != null:
-		UiTheme.style_segment(_tab_hist_btn, _active_tab == "history", Color(0.46, 0.30, 0.82))
+		LobbyKit.style_segment(_tab_hist_btn, _active_tab == "history", Color(0.54, 0.34, 0.92))
 
 	if _list_box == null:
 		return
@@ -289,7 +271,7 @@ func _render_active_tab() -> void:
 func _make_row_card(border_col: Color) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	p.add_theme_stylebox_override("panel", _panel_sb(Color(0.05, 0.11, 0.24, 0.92), border_col, 8))
+	p.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.19, 0.80), 12, border_col, 2, 0.20, 8))
 	return p
 
 func _render_leaderboard() -> void:
@@ -304,27 +286,33 @@ func _render_leaderboard() -> void:
 		var d: Dictionary = r as Dictionary
 		var rank_num: int = int(d.get("rank", i + 1))
 		var nm: String = String(d.get("nickname", d.get("player_id", "Player")))
-		var tr: String = String(d.get("tier", "Bronze"))
+		var tr: String = String(d.get("tier", "Rookie C"))
 		var rp: int = int(d.get("rank_points", 100))
 		var w: int = int(d.get("wins", 0))
 		var m_cnt: int = int(d.get("matches_played", 0))
 		var xp: int = int(d.get("total_xp", 0))
+		var m_idx: int = CyberPageKit.major_index_for_rp(rp)
 
 		var card := _make_row_card(GOLD if rank_num <= 3 else Color(NEON.r, NEON.g, NEON.b, 0.55))
 		_list_box.add_child(card)
 		var hb := HBoxContainer.new()
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
 		hb.add_theme_constant_override("separation", 10)
 		card.add_child(hb)
 
-		var rk_l := UiTheme.label("#%d" % rank_num, 16, GOLD if rank_num <= 3 else NEON, 5)
+		var rk_l := UiTheme.label("#%d" % rank_num, 17, GOLD if rank_num <= 3 else NEON, 5)
 		rk_l.custom_minimum_size = Vector2(44, 0)
+		LobbyKit.slant(rk_l)
 		hb.add_child(rk_l)
 
-		var badge_s: String = ""
-		var rc_b: Node = get_node_or_null("/root/RankingClient")
-		if rc_b != null and rc_b.has_method("tier_badge"):
-			badge_s = str(rc_b.tier_badge(tr)) + " "
-		var name_l := UiTheme.label("%s [%s%s]" % [nm, badge_s, tr], 15, Color(1, 1, 1), 4)
+		var emb_ico := TextureRect.new()
+		emb_ico.texture = CyberPageKit.rank_texture(m_idx)
+		emb_ico.custom_minimum_size = Vector2(36, 36)
+		emb_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		emb_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		hb.add_child(emb_ico)
+
+		var name_l := UiTheme.label("%s  ·  %s (%d★)" % [nm, tr, m_idx + 1], 15, Color(1, 1, 1), 4)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(name_l)

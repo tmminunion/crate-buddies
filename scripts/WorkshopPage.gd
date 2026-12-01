@@ -3,6 +3,8 @@ extends VBoxContainer
 # Menggunakan pratinjau vektor 2D berlapis (Control._draw) agar 100% stabil & ringan di GL Compatibility Android.
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
+const CyberPageKit = preload("res://scripts/CyberPageKit.gd")
 const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
 const NEON: Color = Color(0.18, 0.88, 1.0)
 const GOLD: Color = Color(1.0, 0.82, 0.22)
@@ -171,29 +173,19 @@ func _panel_sb(bg: Color, border: Color, pad: int = 12) -> StyleBoxFlat:
 	return sb
 
 func _build_ui() -> void:
-	# Header atas
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 10)
-	add_child(head)
-
-	var back_b := UiTheme.btn("◀ Kembali", Color(0.22, 0.30, 0.46), 16, Vector2(134, 44))
-	back_b.pressed.connect(func(): back_requested.emit())
-	head.add_child(back_b)
-
-	var title_l := UiTheme.label("🛠️ BENGKEL BUDDY & VICTORY SHOP", 24, GOLD, 6)
-	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	head.add_child(title_l)
-
-	var vp_box := PanelContainer.new()
-	vp_box.add_theme_stylebox_override("panel", _panel_sb(Color(0.18, 0.11, 0.03, 0.96), Color(GOLD.r, GOLD.g, GOLD.b, 0.90), 8))
-	head.add_child(vp_box)
-	_vp_lbl = UiTheme.label("🏆 0 VP", 17, GOLD, 4)
-	vp_box.add_child(_vp_lbl)
-
-	var sync_b := UiTheme.btn("↻ Sinkron", Color(0.10, 0.42, 0.62), 14, Vector2(110, 44))
+	# Header Futuristik Pita Heksagon
+	_vp_lbl = LobbyKit.pill("0 VP", Color(0.84, 0.56, 0.10), GOLD)
+	var sync_b := LobbyKit.plate("SINKRON", NEON, 14, Vector2(106, 44))
 	sync_b.pressed.connect(_on_sync_pressed)
-	head.add_child(sync_b)
+
+	var head := CyberPageKit.page_header(
+		"VICTORY SHOP",
+		"BENGKEL KUSTOMISASI CUP TIP BUDDY",
+		COPPER,
+		[_vp_lbl, sync_b],
+		func(): back_requested.emit()
+	)
+	add_child(head)
 
 	# Body 2 kolom: kiri pratinjau Buddy + loadout aktif, kanan tab & katalog shop
 	var body := HBoxContainer.new()
@@ -202,11 +194,10 @@ func _build_ui() -> void:
 	body.add_theme_constant_override("separation", 12)
 	add_child(body)
 
-	# Kolom Kiri — Pratinjau Buddy
-	var left_card := PanelContainer.new()
+	# Kolom Kiri — Pratinjau Buddy (panel kaca bersiku HUD)
+	var left_card := CyberPageKit.CyberGlassPanel.new(NEON, 12, 16, 0.42, 0.76)
 	left_card.custom_minimum_size = Vector2(335, 0)
 	left_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_card.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.08, 0.19, 0.95), Color(NEON.r, NEON.g, NEON.b, 0.72), 12))
 	body.add_child(left_card)
 
 	var left_vb := VBoxContainer.new()
@@ -215,8 +206,7 @@ func _build_ui() -> void:
 	left_vb.add_theme_constant_override("separation", 8)
 	left_card.add_child(left_vb)
 
-	var prev_hdr := UiTheme.label("PRATINJAU BUDDY AKTIF", 15, NEON, 4)
-	left_vb.add_child(prev_hdr)
+	left_vb.add_child(CyberPageKit.sec_title("PRATINJAU BUDDY AKTIF", NEON))
 
 	_preview = BuddyPreviewCanvas.new()
 	left_vb.add_child(_preview)
@@ -228,15 +218,14 @@ func _build_ui() -> void:
 	_loadout_box.add_theme_constant_override("separation", 4)
 	left_vb.add_child(_loadout_box)
 
-	var tip_l := UiTheme.label("💡 Semua item murni kosmetik · Beli pakai VP hasil menang!", 11, Color(0.70, 0.84, 0.98), 2)
+	var tip_l := UiTheme.label("Semua item murni kosmetik · Beli pakai VP hasil menang!", 11, Color(0.70, 0.84, 0.98), 2)
 	tip_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left_vb.add_child(tip_l)
 
-	# Kolom Kanan — Tab Kategori + Katalog
-	var right_card := PanelContainer.new()
+	# Kolom Kanan — Tab Kategori + Katalog (panel kaca bersiku HUD)
+	var right_card := CyberPageKit.CyberGlassPanel.new(COPPER, 12, 16, 0.40, 0.76)
 	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_card.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.07, 0.16, 0.95), Color(COPPER.r, COPPER.g, COPPER.b, 0.72), 12))
 	body.add_child(right_card)
 
 	var right_vb := VBoxContainer.new()
@@ -337,21 +326,13 @@ func _redraw_all() -> void:
 	if _preview != null and _preview.has_method("set_loadout"):
 		_preview.set_loadout(ld)
 
-	# Update gaya tombol tab
+	# Update gaya tombol tab memakai LobbyKit.style_segment agar seragam Main Menu
 	for s_key in _tab_btns.keys():
 		var tb: Button = _tab_btns[s_key] as Button
 		if tb == null:
 			continue
 		var active: bool = (String(s_key) == _active_slot)
-		var bg_c: Color = Color(0.78, 0.44, 0.12) if active else Color(0.10, 0.20, 0.38)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = bg_c
-		sb.set_corner_radius_all(12)
-		sb.border_color = GOLD if active else Color(0.24, 0.42, 0.72, 0.65)
-		sb.set_border_width_all(2)
-		tb.add_theme_stylebox_override("normal", sb)
-		tb.add_theme_stylebox_override("hover", sb)
-		tb.add_theme_stylebox_override("pressed", sb)
+		LobbyKit.style_segment(tb, active, COPPER)
 
 	# Update ringkasan loadout aktif di kiri
 	if _loadout_box != null:
