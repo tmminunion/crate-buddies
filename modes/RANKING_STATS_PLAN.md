@@ -37,7 +37,7 @@ API: `begin(mode, map, diff)`, `add(kind, n=1)`, `snapshot()`, `finish(won, extr
 - [x] **M6 — Server.** Validasi & batas, bobot per mode + pengali kesulitan, VP berbasis posisi, kolom baru `match_history` (migrasi otomatis), respons berisi rincian `vp_parts`; uji lewat curl pada pemain uji.
 - [x] **M7 — Mabar.** Host mengumpulkan statistik per peer, paket `result`, pencatatan satu kali per klien, kasus keluar di tengah match (tidak dihitung menang).
 - [x] **M8 — UI.** Layar hasil menampilkan rincian (kill/mati/assist, markas, MVP badge) di bawah baris hadiah; `RankingPanel` memakai riwayat baru.
-- [ ] **M9 — Uji menyeluruh.** Matriks 15 mode × {menang, kalah, keluar di tengah, offline→sinkron} + 2 HP Mabar; bersihkan data uji (`zz_smoketest`, `test`) dari Turso.
+- [x] **M9 — Uji menyeluruh.** Matriks 15 mode × {menang, kalah, keluar di tengah, offline→sinkron} + 2 HP Mabar; bersihkan data uji (`zz_smoketest`, `test`) dari Turso.
 
 ## 4. Risiko / catatan
 - Menyentuh banyak file gameplay (`Unit.gd`, `Projectile.gd`, semua controller): kerjakan per langkah, parser (`tools/check_gd.py`) tiap commit, jangan ubah logika gameplay — hanya menambah pencatatan.

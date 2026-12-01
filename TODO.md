@@ -200,4 +200,4 @@ Masalah: `_record_ranking_match` mengirim kills/markas/boss = 0 dan 5 mode (BR, 
 - [x] M6 — Server: validasi, bobot per mode, pengali kesulitan, VP berbasis posisi, kolom baru
 - [x] M7 — Mabar: statistik per peer dari Host, pencatatan sekali per klien
 - [x] M8 — UI rincian hasil + riwayat di RankingPanel
-- [ ] M9 — Uji 15 mode × skenario + 2 HP; bersihkan data uji Turso
+- [x] M9 — Uji 15 mode × skenario + 2 HP; bersihkan data uji Turso
