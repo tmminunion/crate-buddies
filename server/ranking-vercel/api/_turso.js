@@ -1,33 +1,48 @@
 import crypto from "node:crypto";
 
 const DEFAULT_DAILY_TEMPLATES = [
-  {
-    mission_id: "win_any",
-    title: "Menangkan 1 Pertandingan",
-    metric: "wins",
-    target: 1,
-    reward_xp: 60,
-    reward_rp: 20,
-    is_active: 1,
-  },
-  {
-    mission_id: "destroy_obj",
-    title: "Hancurkan 2 Markas atau 1 Boss Tengah",
-    metric: "objectives",
-    target: 2,
-    reward_xp: 75,
-    reward_rp: 25,
-    is_active: 1,
-  },
-  {
-    mission_id: "elim_rivals",
-    title: "Kalahkan 4 Unit Lawan",
-    metric: "kills",
-    target: 4,
-    reward_xp: 55,
-    reward_rp: 18,
-    is_active: 1,
-  },
+  // ---- CORE (selalu ada setiap hari) ----
+  { mission_id: "win_any",      title: "Menangkan 1 Pertandingan di Mode Apa Saja", metric: "wins",       mode_filter: "",         slot_group: "core",      target: 1, reward_xp: 60, reward_rp: 20, is_active: 1 },
+
+  // ---- COMBAT / OBJEKTIF (rotasi 1 per hari) ----
+  { mission_id: "destroy_obj",  title: "Hancurkan 2 Markas atau 1 Boss Tengah",     metric: "objectives", mode_filter: "",         slot_group: "combat",    target: 2, reward_xp: 75, reward_rp: 25, is_active: 1 },
+  { mission_id: "elim_rivals",  title: "Kalahkan 4 Unit Lawan",                     metric: "kills",      mode_filter: "",         slot_group: "combat",    target: 4, reward_xp: 55, reward_rp: 18, is_active: 1 },
+  { mission_id: "play_any_3",   title: "Mainkan 3 Pertandingan di Mode Apa Saja",   metric: "matches",    mode_filter: "",         slot_group: "combat",    target: 3, reward_xp: 70, reward_rp: 22, is_active: 1 },
+  { mission_id: "elim_pro",     title: "Kalahkan 8 Unit Lawan Hari Ini",            metric: "kills",      mode_filter: "",         slot_group: "combat",    target: 8, reward_xp: 85, reward_rp: 28, is_active: 1 },
+
+  // ---- MAINKAN MODE (rotasi 2 mode berbeda tiap hari, mencakup semua 15 mode) ----
+  { mission_id: "play_tdm",      title: "Mainkan 1x Team Deathmatch",               metric: "matches",    mode_filter: "tdm",      slot_group: "play_mode", target: 1, reward_xp: 45, reward_rp: 15, is_active: 1 },
+  { mission_id: "play_bomb",     title: "Mainkan 1x Bomb Mode",                     metric: "matches",    mode_filter: "bomb",     slot_group: "play_mode", target: 1, reward_xp: 45, reward_rp: 15, is_active: 1 },
+  { mission_id: "play_flags",    title: "Mainkan 1x Flags Battle",                  metric: "matches",    mode_filter: "flags",    slot_group: "play_mode", target: 1, reward_xp: 45, reward_rp: 15, is_active: 1 },
+  { mission_id: "play_kill",     title: "Mainkan 1x Kill Mode",                     metric: "matches",    mode_filter: "kill",     slot_group: "play_mode", target: 1, reward_xp: 45, reward_rp: 15, is_active: 1 },
+  { mission_id: "play_fortress", title: "Mainkan 1x Fortress Siege",                metric: "matches",    mode_filter: "fortress", slot_group: "play_mode", target: 1, reward_xp: 50, reward_rp: 16, is_active: 1 },
+  { mission_id: "play_koth",     title: "Mainkan 1x King of the Hill",              metric: "matches",    mode_filter: "koth",     slot_group: "play_mode", target: 1, reward_xp: 45, reward_rp: 15, is_active: 1 },
+  { mission_id: "play_zombie",   title: "Mainkan 1x Zombie Survival",               metric: "matches",    mode_filter: "zombie",   slot_group: "play_mode", target: 1, reward_xp: 50, reward_rp: 16, is_active: 1 },
+  { mission_id: "play_payload",  title: "Mainkan 1x Payload Escort",                metric: "matches",    mode_filter: "payload",  slot_group: "play_mode", target: 1, reward_xp: 50, reward_rp: 16, is_active: 1 },
+  { mission_id: "play_bossraid", title: "Mainkan 1x Boss Raid",                     metric: "matches",    mode_filter: "bossraid", slot_group: "play_mode", target: 1, reward_xp: 55, reward_rp: 18, is_active: 1 },
+  { mission_id: "play_sumo",     title: "Mainkan 1x Sumo Arena",                    metric: "matches",    mode_filter: "sumo",     slot_group: "play_mode", target: 1, reward_xp: 45, reward_rp: 15, is_active: 1 },
+  { mission_id: "play_tank",     title: "Mainkan 1x Tank War",                      metric: "matches",    mode_filter: "tank",     slot_group: "play_mode", target: 1, reward_xp: 50, reward_rp: 16, is_active: 1 },
+  { mission_id: "play_br",       title: "Mainkan 1x Battle Royale",                 metric: "matches",    mode_filter: "br",       slot_group: "play_mode", target: 1, reward_xp: 55, reward_rp: 18, is_active: 1 },
+  { mission_id: "play_racing",   title: "Mainkan 1x Cup Racing",                    metric: "matches",    mode_filter: "racing",   slot_group: "play_mode", target: 1, reward_xp: 50, reward_rp: 16, is_active: 1 },
+  { mission_id: "play_survival", title: "Mainkan 1x Survival Wave",                 metric: "matches",    mode_filter: "survival", slot_group: "play_mode", target: 1, reward_xp: 55, reward_rp: 18, is_active: 1 },
+  { mission_id: "play_cupball",  title: "Mainkan 1x Cup Ball",                      metric: "matches",    mode_filter: "cupball",  slot_group: "play_mode", target: 1, reward_xp: 50, reward_rp: 16, is_active: 1 },
+
+  // ---- MENANGKAN MODE (rotasi 1 mode tiap hari, mencakup semua 15 mode) ----
+  { mission_id: "win_tdm",       title: "Menangkan 1x Team Deathmatch",             metric: "wins",       mode_filter: "tdm",      slot_group: "win_mode",  target: 1, reward_xp: 75, reward_rp: 25, is_active: 1 },
+  { mission_id: "win_bomb",      title: "Menangkan 1x Bomb Mode",                   metric: "wins",       mode_filter: "bomb",     slot_group: "win_mode",  target: 1, reward_xp: 80, reward_rp: 26, is_active: 1 },
+  { mission_id: "win_flags",     title: "Menangkan 1x Flags Battle",                metric: "wins",       mode_filter: "flags",    slot_group: "win_mode",  target: 1, reward_xp: 80, reward_rp: 26, is_active: 1 },
+  { mission_id: "win_kill",      title: "Menangkan 1x Kill Mode",                   metric: "wins",       mode_filter: "kill",     slot_group: "win_mode",  target: 1, reward_xp: 75, reward_rp: 25, is_active: 1 },
+  { mission_id: "win_fortress",  title: "Menangkan 1x Fortress Siege",              metric: "wins",       mode_filter: "fortress", slot_group: "win_mode",  target: 1, reward_xp: 85, reward_rp: 28, is_active: 1 },
+  { mission_id: "win_koth",      title: "Menangkan 1x King of the Hill",            metric: "wins",       mode_filter: "koth",     slot_group: "win_mode",  target: 1, reward_xp: 80, reward_rp: 26, is_active: 1 },
+  { mission_id: "win_zombie",    title: "Menangkan 1x Zombie Survival",             metric: "wins",       mode_filter: "zombie",   slot_group: "win_mode",  target: 1, reward_xp: 85, reward_rp: 28, is_active: 1 },
+  { mission_id: "win_payload",   title: "Menangkan 1x Payload Escort",              metric: "wins",       mode_filter: "payload",  slot_group: "win_mode",  target: 1, reward_xp: 85, reward_rp: 28, is_active: 1 },
+  { mission_id: "win_bossraid",  title: "Menangkan 1x Boss Raid",                   metric: "wins",       mode_filter: "bossraid", slot_group: "win_mode",  target: 1, reward_xp: 90, reward_rp: 30, is_active: 1 },
+  { mission_id: "win_sumo",      title: "Menangkan 1x Sumo Arena",                  metric: "wins",       mode_filter: "sumo",     slot_group: "win_mode",  target: 1, reward_xp: 75, reward_rp: 25, is_active: 1 },
+  { mission_id: "win_tank",      title: "Menangkan 1x Tank War",                    metric: "wins",       mode_filter: "tank",     slot_group: "win_mode",  target: 1, reward_xp: 85, reward_rp: 28, is_active: 1 },
+  { mission_id: "win_br",        title: "Menangkan 1x Battle Royale",               metric: "wins",       mode_filter: "br",       slot_group: "win_mode",  target: 1, reward_xp: 95, reward_rp: 32, is_active: 1 },
+  { mission_id: "win_racing",    title: "Menangkan 1x Cup Racing (Podium 1)",       metric: "wins",       mode_filter: "racing",   slot_group: "win_mode",  target: 1, reward_xp: 85, reward_rp: 28, is_active: 1 },
+  { mission_id: "win_survival",  title: "Menangkan 1x Survival Wave",               metric: "wins",       mode_filter: "survival", slot_group: "win_mode",  target: 1, reward_xp: 90, reward_rp: 30, is_active: 1 },
+  { mission_id: "win_cupball",   title: "Menangkan 1x Cup Ball",                    metric: "wins",       mode_filter: "cupball",  slot_group: "win_mode",  target: 1, reward_xp: 85, reward_rp: 28, is_active: 1 },
 ];
 
 export function getDayKeyWib(date = new Date()) {
@@ -81,7 +96,7 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS season_ranks (season_id TEXT NOT NULL, player_id TEXT NOT NULL, rank_points INTEGER NOT NULL DEFAULT 100, tier TEXT NOT NULL DEFAULT 'Rookie C', wins INTEGER NOT NULL DEFAULT 0, matches_played INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (season_id, player_id))`,
   `CREATE INDEX IF NOT EXISTS idx_season_ranks_points ON season_ranks (season_id, rank_points DESC, wins DESC)`,
   `CREATE TABLE IF NOT EXISTS player_rivals (player_id TEXT NOT NULL, opponent_id TEXT NOT NULL, opponent_name TEXT NOT NULL DEFAULT 'Rival', wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, kills_on_opp INTEGER NOT NULL DEFAULT 0, deaths_by_opp INTEGER NOT NULL DEFAULT 0, last_match_at TEXT NOT NULL, PRIMARY KEY (player_id, opponent_id))`,
-  `CREATE TABLE IF NOT EXISTS mission_templates (mission_id TEXT PRIMARY KEY, title TEXT NOT NULL, metric TEXT NOT NULL DEFAULT 'wins', target INTEGER NOT NULL DEFAULT 1, reward_xp INTEGER NOT NULL DEFAULT 60, reward_rp INTEGER NOT NULL DEFAULT 20, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS mission_templates (mission_id TEXT PRIMARY KEY, title TEXT NOT NULL, metric TEXT NOT NULL DEFAULT 'wins', mode_filter TEXT NOT NULL DEFAULT '', slot_group TEXT NOT NULL DEFAULT 'general', target INTEGER NOT NULL DEFAULT 1, reward_xp INTEGER NOT NULL DEFAULT 60, reward_rp INTEGER NOT NULL DEFAULT 20, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS player_daily_missions (day_key TEXT NOT NULL, player_id TEXT NOT NULL, mission_id TEXT NOT NULL, title TEXT NOT NULL, target INTEGER NOT NULL, progress INTEGER NOT NULL DEFAULT 0, reward_xp INTEGER NOT NULL DEFAULT 50, reward_rp INTEGER NOT NULL DEFAULT 15, claimed INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (day_key, player_id, mission_id))`,
   `CREATE TABLE IF NOT EXISTS live_events (event_id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', xp_mult REAL NOT NULL DEFAULT 1.0, rp_mult REAL NOT NULL DEFAULT 1.0, bonus_xp INTEGER NOT NULL DEFAULT 0, bonus_rp INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 0, starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS match_history (match_id TEXT PRIMARY KEY, player_id TEXT NOT NULL, season_id TEXT NOT NULL, mode TEXT NOT NULL DEFAULT 'tdm', map_id TEXT NOT NULL DEFAULT 'island', won INTEGER NOT NULL DEFAULT 0, xp_delta INTEGER NOT NULL DEFAULT 0, rp_delta INTEGER NOT NULL DEFAULT 0, kills INTEGER NOT NULL DEFAULT 0, bases_destroyed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`,
@@ -121,6 +136,8 @@ const MATCH_HISTORY_MIGRATIONS = [
   "ALTER TABLE match_history ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'normal'",
   "ALTER TABLE players ADD COLUMN avatar_id TEXT NOT NULL DEFAULT 'av_01'",
   "ALTER TABLE players ADD COLUMN frame_id TEXT NOT NULL DEFAULT 'cyan'",
+  "ALTER TABLE mission_templates ADD COLUMN mode_filter TEXT NOT NULL DEFAULT ''",
+  "ALTER TABLE mission_templates ADD COLUMN slot_group TEXT NOT NULL DEFAULT 'general'",
 ];
 
 let migrationsApplied = false;
@@ -147,10 +164,10 @@ async function ensureSchema() {
 }
 
 export async function queryTurso(sql, args = [], retried = false) {
-  const results = await pipeline([{ type: "execute", stmt: { sql, args: args.map(encodeArg) } }]);
-  if (/\b(match_history|players)\b/i.test(sql) && !migrationsApplied) {
+  if (/\b(match_history|players|mission_templates)\b/i.test(sql) && !migrationsApplied) {
     await ensureMatchHistoryColumns();
   }
+  const results = await pipeline([{ type: "execute", stmt: { sql, args: args.map(encodeArg) } }]);
   const execRes = results[0];
   if (execRes?.type === "error") {
     const msg = execRes.error?.message || "unknown";
@@ -185,30 +202,111 @@ export async function ensureActiveSeason() {
   return fallback;
 }
 
+let templatesSeeded = false;
 export async function ensureMissionTemplates() {
-  const existing = await queryTurso(
-    "SELECT mission_id, title, metric, target, reward_xp, reward_rp, is_active, updated_at FROM mission_templates ORDER BY mission_id ASC"
-  );
-  if (existing.length > 0) return existing;
-  const nowIso = new Date().toISOString();
-  for (const tpl of DEFAULT_DAILY_TEMPLATES) {
-    await queryTurso(
-      `INSERT OR IGNORE INTO mission_templates
-       (mission_id, title, metric, target, reward_xp, reward_rp, is_active, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [tpl.mission_id, tpl.title, tpl.metric, tpl.target, tpl.reward_xp, tpl.reward_rp, tpl.is_active, nowIso]
+  if (!templatesSeeded) {
+    await ensureMatchHistoryColumns();
+    const nowIso = new Date().toISOString();
+    const stmts = DEFAULT_DAILY_TEMPLATES.map((tpl) => ({
+      type: "execute",
+      stmt: {
+        sql: `INSERT OR IGNORE INTO mission_templates
+              (mission_id, title, metric, mode_filter, slot_group, target, reward_xp, reward_rp, is_active, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        args: [
+          tpl.mission_id,
+          tpl.title,
+          tpl.metric,
+          tpl.mode_filter || "",
+          tpl.slot_group || "general",
+          tpl.target,
+          tpl.reward_xp,
+          tpl.reward_rp,
+          tpl.is_active,
+          nowIso,
+        ].map(encodeArg),
+      },
+    }));
+    // Pastikan 3 misi lama ikut masuk grup rotasi yang tepat bila sebelumnya masih 'general'
+    stmts.push(
+      { type: "execute", stmt: { sql: "UPDATE mission_templates SET slot_group = 'core' WHERE mission_id = 'win_any' AND slot_group = 'general'", args: [] } },
+      { type: "execute", stmt: { sql: "UPDATE mission_templates SET slot_group = 'combat' WHERE mission_id IN ('destroy_obj', 'elim_rivals') AND slot_group = 'general'", args: [] } }
     );
+    await pipeline(stmts);
+    templatesSeeded = true;
   }
   return queryTurso(
-    "SELECT mission_id, title, metric, target, reward_xp, reward_rp, is_active, updated_at FROM mission_templates ORDER BY mission_id ASC"
+    "SELECT mission_id, title, metric, mode_filter, slot_group, target, reward_xp, reward_rp, is_active, updated_at FROM mission_templates ORDER BY slot_group ASC, mission_id ASC"
   );
+}
+
+function daySeedHash(dayKey, salt = "") {
+  const hex = crypto.createHash("sha256").update(`${dayKey}:${salt}`).digest("hex").slice(0, 8);
+  return parseInt(hex, 16) >>> 0;
+}
+
+// Pilih 5 misi harian yang seimbang & variatif tiap hari (WIB) mencakup semua 15 mode gameplay:
+// 1 Core (wajib ada) + 2 Mainkan Mode (berbeda) + 1 Menangkan Mode (berbeda) + 1 Aksi/Objektif + semua misi 'pinned' dari Admin.
+function pickDailyTemplates(activeTemplates, dayKey) {
+  const pinned = activeTemplates.filter((t) => String(t.slot_group || "") === "pinned");
+  const cores = activeTemplates.filter((t) => String(t.slot_group || "") === "core");
+  const playModes = activeTemplates.filter((t) => String(t.slot_group || "") === "play_mode");
+  const winModes = activeTemplates.filter((t) => String(t.slot_group || "") === "win_mode");
+  const combats = activeTemplates.filter((t) => String(t.slot_group || "") === "combat");
+
+  const picked = [];
+  const usedIds = new Set();
+  const usedModes = new Set();
+
+  const addTpl = (tpl) => {
+    if (!tpl) return false;
+    const id = String(tpl.mission_id);
+    if (usedIds.has(id)) return false;
+    usedIds.add(id);
+    const mf = String(tpl.mode_filter || "").trim();
+    if (mf) usedModes.add(mf);
+    picked.push(tpl);
+    return true;
+  };
+
+  for (const t of pinned) addTpl(t);
+  for (const t of cores) addTpl(t);
+
+  // 2 misi "Mainkan 1x Mode X" dengan 2 mode berbeda tiap hari
+  if (playModes.length > 0) {
+    const idx1 = daySeedHash(dayKey, "play1") % playModes.length;
+    addTpl(playModes[idx1]);
+    if (playModes.length > 1) {
+      let idx2 = daySeedHash(dayKey, "play2") % playModes.length;
+      if (idx2 === idx1) idx2 = (idx1 + 1 + (daySeedHash(dayKey, "play2step") % (playModes.length - 1))) % playModes.length;
+      addTpl(playModes[idx2]);
+    }
+  }
+
+  // 1 misi "Menangkan 1x Mode Y" yang modenya berbeda dari 2 mode di atas
+  if (winModes.length > 0) {
+    const nonDupWin = winModes.filter((t) => !usedModes.has(String(t.mode_filter || "").trim()));
+    const pool = nonDupWin.length > 0 ? nonDupWin : winModes;
+    const wIdx = daySeedHash(dayKey, "win1") % pool.length;
+    addTpl(pool[wIdx]);
+  }
+
+  // 1 misi Aksi / Objektif harian (markas, kill, atau main 3x)
+  if (combats.length > 0) {
+    const cIdx = daySeedHash(dayKey, "combat1") % combats.length;
+    addTpl(combats[cIdx]);
+  }
+
+  return picked.length > 0 ? picked : activeTemplates.slice(0, 5);
 }
 
 export async function ensureDailyMissions(playerId, dayKey = getDayKeyWib()) {
   const nowIso = new Date().toISOString();
   const templates = await ensureMissionTemplates();
   const activeTemplates = templates.filter((t) => Number(t.is_active) === 1);
-  for (const tpl of activeTemplates) {
+  const dailySelection = pickDailyTemplates(activeTemplates, dayKey);
+
+  for (const tpl of dailySelection) {
     await queryTurso(
       `INSERT OR IGNORE INTO player_daily_missions
        (day_key, player_id, mission_id, title, target, progress, reward_xp, reward_rp, claimed, updated_at)
@@ -228,11 +326,20 @@ export async function ensureDailyMissions(playerId, dayKey = getDayKeyWib()) {
   return queryTurso(
     `SELECT pdm.day_key, pdm.player_id, pdm.mission_id, pdm.title, pdm.target, pdm.progress,
             pdm.reward_xp, pdm.reward_rp, pdm.claimed, pdm.updated_at,
-            COALESCE(mt.metric, 'wins') AS metric
+            COALESCE(mt.metric, 'wins') AS metric,
+            COALESCE(mt.mode_filter, '') AS mode_filter,
+            COALESCE(mt.slot_group, 'general') AS slot_group
      FROM player_daily_missions pdm
      LEFT JOIN mission_templates mt ON mt.mission_id = pdm.mission_id
      WHERE pdm.day_key = ? AND pdm.player_id = ?
-     ORDER BY pdm.mission_id ASC`,
+     ORDER BY CASE COALESCE(mt.slot_group, 'general')
+       WHEN 'pinned' THEN 0
+       WHEN 'core' THEN 1
+       WHEN 'play_mode' THEN 2
+       WHEN 'win_mode' THEN 3
+       WHEN 'combat' THEN 4
+       ELSE 5
+     END, pdm.mission_id ASC`,
     [dayKey, playerId]
   );
 }

@@ -184,11 +184,14 @@ export default async function handler(req, res) {
       );
     }
 
-    // 5. Update progres misi harian berdasarkan template aktif (match >= 60s agar sah)
+    // 5. Update progres misi harian berdasarkan template aktif (cek mode_filter agar misi per-mode akurat)
     const missionsList = await ensureDailyMissions(playerId, dayKey);
-    if (!isShortMatch) {
+    const validForMission = durationS === 0 || durationS >= 15;
+    if (validForMission) {
       const objDelta = effectiveObj;
       for (const m of missionsList) {
+        const modeFilter = String(m.mode_filter || "").trim().toLowerCase();
+        if (modeFilter && modeFilter !== mode) continue;
         const metric = String(m.metric || "wins");
         let inc = 0;
         if (metric === "wins" && won) inc = 1;

@@ -58,6 +58,8 @@ export default async function handler(req, res) {
           .slice(0, 40);
         const title = String(body.title || "").trim().slice(0, 120);
         const metric = String(body.metric || "wins").trim().slice(0, 24);
+        const modeFilter = String(body.mode_filter || "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "").slice(0, 20);
+        const slotGroup = String(body.slot_group || "pinned").trim().toLowerCase().slice(0, 20) || "pinned";
         const target = clampInt(body.target, 1, 1000, 1);
         const rewardXp = clampInt(body.reward_xp, 0, 5000, 60);
         const rewardRp = clampInt(body.reward_rp, 0, 2000, 20);
@@ -69,17 +71,19 @@ export default async function handler(req, res) {
         }
 
         await queryTurso(
-          `INSERT INTO mission_templates (mission_id, title, metric, target, reward_xp, reward_rp, is_active, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO mission_templates (mission_id, title, metric, mode_filter, slot_group, target, reward_xp, reward_rp, is_active, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(mission_id) DO UPDATE SET
              title = excluded.title,
              metric = excluded.metric,
+             mode_filter = excluded.mode_filter,
+             slot_group = excluded.slot_group,
              target = excluded.target,
              reward_xp = excluded.reward_xp,
              reward_rp = excluded.reward_rp,
              is_active = excluded.is_active,
              updated_at = excluded.updated_at`,
-          [missionId, title, metric, target, rewardXp, rewardRp, isActive, nowIso]
+          [missionId, title, metric, modeFilter, slotGroup, target, rewardXp, rewardRp, isActive, nowIso]
         );
 
         if (syncToday) {
