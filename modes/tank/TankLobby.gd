@@ -184,6 +184,21 @@ func _build_config_col() -> Control:
 		_diff_btns[key] = b
 
 	var start := LobbyKit.cta("🛡 START BATTLE TANK »", Color(0.92, 0.70, 0.14), 68.0, 25)
+	if ResourceLoader.exists("res://assets/ui/btn_tank_start.png"):
+		var t_sbt := StyleBoxTexture.new()
+		var t_tex := load("res://assets/ui/btn_tank_start.png") as Texture2D
+		t_sbt.texture = t_tex
+		t_sbt.content_margin_left = 24.0
+		t_sbt.content_margin_right = 24.0
+		t_sbt.content_margin_top = 8.0
+		t_sbt.content_margin_bottom = 8.0
+		var t_hov := t_sbt.duplicate() as StyleBoxTexture
+		t_hov.modulate_color = Color(1.15, 1.15, 1.15, 1.0)
+		var t_prs := t_sbt.duplicate() as StyleBoxTexture
+		t_prs.modulate_color = Color(0.85, 0.85, 0.85, 1.0)
+		start.add_theme_stylebox_override("normal", t_sbt)
+		start.add_theme_stylebox_override("hover", t_hov)
+		start.add_theme_stylebox_override("pressed", t_prs)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func():
 		var opts: Dictionary = {"rule": "siege", "target": 20} if _sub_rule == "siege" else {"rule": "duel", "target": 30 if _sub_rule == "duel30" else 20}
@@ -209,6 +224,29 @@ func _build_squad_col() -> Control:
 	_team_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(_team_title)
 	top_bar.add_child(UiTheme.pill("AUTO-RELOAD", Color(0.24, 0.64, 0.36), Color(1, 1, 1)))
+
+	if ResourceLoader.exists("res://assets/sub/tank_banner.png"):
+		var art_frame := PanelContainer.new()
+		art_frame.custom_minimum_size = Vector2(0, 128)
+		art_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		art_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 14, ACCENT, 2, 0.45, 2))
+		col.add_child(art_frame)
+		var art_clip := PanelContainer.new()
+		art_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+		art_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		art_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color(0.04, 0.08, 0.18, 1.0)
+		csb.set_corner_radius_all(12)
+		art_clip.add_theme_stylebox_override("panel", csb)
+		art_frame.add_child(art_clip)
+		var art_tex := TextureRect.new()
+		art_tex.texture = load("res://assets/sub/tank_banner.png") as Texture2D
+		art_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		art_tex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		art_tex.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		art_clip.add_child(art_tex)
 
 	var grid := GridContainer.new()
 	grid.columns = 2
