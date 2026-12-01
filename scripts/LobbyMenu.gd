@@ -266,6 +266,107 @@ class CyberNavBtn extends Control:
 			draw_string(font, Vector2(bc.x - 9.0, bc.y + 4.0), str(badge_count), HORIZONTAL_ALIGNMENT_CENTER, 18.0, 11, Color(1, 1, 1))
 
 
+# Tombol panah carousel futuristik lancip ke luar (kiri lancip ke kiri, kanan lancip ke kanan) + HUD glow
+class CyberArrowBtn extends Control:
+	signal pressed
+	var dir: int = -1   # -1 = kiri, +1 = kanan
+	var accent: Color = Color(0.18, 0.88, 1.0)
+	var _down: bool = false
+	var _hover: bool = false
+
+	func _init(d: int, col: Color = Color(0.18, 0.88, 1.0)) -> void:
+		dir = -1 if d < 0 else 1
+		accent = col
+		custom_minimum_size = Vector2(56, 138)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_entered.connect(func(): _hover = true; queue_redraw())
+		mouse_exited.connect(func(): _hover = false; _down = false; queue_redraw())
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			var mb := ev as InputEventMouseButton
+			_down = mb.pressed
+			if not _down and Rect2(Vector2.ZERO, size).has_point(mb.position):
+				pressed.emit()
+			queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 10.0 or h < 20.0:
+			return
+		var pad: float = 3.0
+		var cut: float = 11.0
+		var tip_y: float = h * 0.5
+		var shoulder_x: float = 20.0
+		var poly: PackedVector2Array
+		if dir < 0:
+			# Lancip ke KIRI, sudut miring HUD di sisi kanan
+			poly = PackedVector2Array([
+				Vector2(pad, tip_y),
+				Vector2(pad + shoulder_x, pad + 6.0),
+				Vector2(w - pad - cut, pad + 6.0),
+				Vector2(w - pad, pad + 6.0 + cut),
+				Vector2(w - pad, h - pad - 6.0 - cut),
+				Vector2(w - pad - cut, h - pad - 6.0),
+				Vector2(pad + shoulder_x, h - pad - 6.0),
+			])
+		else:
+			# Lancip ke KANAN, sudut miring HUD di sisi kiri
+			poly = PackedVector2Array([
+				Vector2(w - pad, tip_y),
+				Vector2(w - pad - shoulder_x, pad + 6.0),
+				Vector2(pad + cut, pad + 6.0),
+				Vector2(pad, pad + 6.0 + cut),
+				Vector2(pad, h - pad - 6.0 - cut),
+				Vector2(pad + cut, h - pad - 6.0),
+				Vector2(w - pad - shoulder_x, h - pad - 6.0),
+			])
+
+		var bg_col: Color = Color(0.03, 0.08, 0.20, 0.92)
+		if _down:
+			bg_col = Color(0.09, 0.22, 0.44, 0.98)
+		elif _hover:
+			bg_col = Color(0.06, 0.15, 0.32, 0.96)
+		draw_colored_polygon(poly, bg_col)
+
+		# Kilau kaca cyber di bagian atas
+		var sheen := PackedVector2Array([
+			poly[0], poly[1], poly[2],
+			Vector2(w * 0.5, tip_y),
+		])
+		draw_colored_polygon(sheen, Color(accent.r, accent.g, accent.b, 0.12 if not _hover else 0.22))
+
+		# Garis energi neon vertikal di sisi dalam
+		var bar_x: float = (w - pad - 3.5) if dir < 0 else (pad + 3.5)
+		draw_line(Vector2(bar_x, pad + 20.0), Vector2(bar_x, h - pad - 20.0), accent, 2.8, true)
+
+		# HUD glow + outline neon tajam
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		draw_polyline(loop, Color(accent.r, accent.g, accent.b, 0.30 if not _hover else 0.48), 6.0, true)
+		draw_polyline(loop, accent.lightened(0.22) if (_hover or _down) else accent, 2.2, true)
+
+		# Ikon panah tajam ganda (chevron + segitiga menyala) di tengah
+		var cx: float = w * (0.56 if dir < 0 else 0.44)
+		var cy: float = tip_y
+		var s: float = 12.0
+		var tri := PackedVector2Array([
+			Vector2(cx + float(dir) * s, cy),
+			Vector2(cx - float(dir) * (s * 0.65), cy - s * 0.95),
+			Vector2(cx - float(dir) * (s * 0.65), cy + s * 0.95),
+		])
+		draw_colored_polygon(tri, Color(0.96, 0.99, 1.0))
+		# Garis chevron tipis di belakang segitiga
+		var bx: float = cx - float(dir) * (s * 1.15)
+		var ch_pts := PackedVector2Array([
+			Vector2(bx - float(dir) * 4.0, cy - s * 0.72),
+			Vector2(bx + float(dir) * 3.5, cy),
+			Vector2(bx - float(dir) * 4.0, cy + s * 0.72),
+		])
+		draw_polyline(ch_pts, accent.lightened(0.30), 2.2, true)
+
+
 class RankButton extends Control:
 	signal pressed
 	var _down: bool = false
@@ -1120,7 +1221,7 @@ func _build_home() -> Control:
 	car_row.add_theme_constant_override("separation", 8)
 	root.add_child(car_row)
 
-	var prev_btn := _fx_btn("◀", Color(0.04, 0.11, 0.26), 34, Vector2(54, 132), NEON)
+	var prev_btn := CyberArrowBtn.new(-1, NEON)
 	prev_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	prev_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx - 1))
 	car_row.add_child(prev_btn)
@@ -1145,7 +1246,7 @@ func _build_home() -> Control:
 		_mode_cards.append(entry)
 		track.add_child(entry["holder"])
 
-	var next_btn := _fx_btn("▶", Color(0.04, 0.11, 0.26), 34, Vector2(54, 132), NEON)
+	var next_btn := CyberArrowBtn.new(1, NEON)
 	next_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	next_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx + 1))
 	car_row.add_child(next_btn)
