@@ -160,3 +160,32 @@ Semua belum dites di Godot/HP (Godot tidak ada di Termux; verifikasi lewat `tool
 - [x] **Opsi Peran Co-op vs Musuh di Mabar TDM (`TdmLobby.gd`, `MabarNet.gd`, `MabarSync.gd`, `Main.gd`)**: pilih masuk satu tim (`CO-OP`) atau beda tim/rival (`MUSUH`) saat buat/gabung room Mabar
 - [x] **Alur Mulai & Tombol Mabar Tanpa Race Condition (`TdmLobby.gd`, `LobbyMenu.gd`, `Main.gd`)**:
   - Pastikan transisi mulai pertandingan di Host, Guest, dan Spectator berjalan bersih serta modal Mabar tertutup otomatis saat masuk arena.
+
+## Phase 14: Ranking Lanjutan — Victory Point (VP), Gift & Hadiah Musim (RENCANA, belum dikerjakan)
+Dasar yang sudah ada: Vercel + Turso (`server/ranking-vercel`, tabel players/season_ranks/player_rivals/player_daily_missions/match_history), `RankingClient.gd`, `RankingPanel.gd`, `PlayerWallet.gd` (koin & permata lokal).
+Aturan umum: server yang menentukan angka (klien hanya melapor), semua klaim idempoten (`match_id` / `gift_id`), batas harian anti-farming, tiap fitur = satu commit + push, tandai "belum dites di Godot/HP".
+
+**Konsep**
+- **Victory Point (VP)** = mata uang prestasi *musiman*, terpisah dari RP (rank points naik-turun) dan koin. Didapat dari menang, MVP, streak, misi. Dipakai di *Victory Shop* dan menentukan hadiah akhir musim. Reset/dikonversi tiap musim.
+- **Gift** = (a) *hadiah sistem*: login harian, peti kemenangan, naik tier, akhir musim; (b) *gift antar pemain*: kirim "Cup Gift" kecil ke rival/teman setelah match sebagai sportivitas.
+
+**Urutan pengerjaan (satu per satu)**
+- [ ] **V1 — Rumus & skema VP.** VP menang = dasar per mode (TDM 20, BR 30, Racing 15 …) + 5/kill (maks 25) + 10/markas + bonus MVP 10 + streak (3 menang: +10, 5: +25). Kalah = 3 VP (agar tetap terasa). Batas 300 VP/hari. Tabel baru: `player_vp(season_id, player_id, vp, vp_spent)` + kolom `vp_delta` di `match_history`.
+- [ ] **V2 — API.** `/api/match` mengembalikan `vp_delta`, `vp_total`, `streak`; `GET /api/profile?player_id=` ringkas (RP, tier, VP, streak, peringkat).
+- [ ] **V3 — Tampilan selebrasi.** Layar menang/kalah menampilkan +RP, +VP, +XP, progres misi, naik tier (animasi). Pil VP di profil HUD & `RankingPanel`.
+- [ ] **V4 — Victory Shop.** Barang dibeli dengan VP: tema warna lencana, trail/jejak, emote, banner nama, efek selebrasi (`VictoryShowcase`). Tabel `shop_items`, `player_inventory`; item hanya kosmetik (tidak mempengaruhi gameplay).
+- [ ] **V5 — Hadiah akhir musim.** Cron/endpoint penutupan musim: hadiah menurut tier akhir + posisi 1–100 (koin, permata, lencana musim); musim baru: RP di-"soft reset" (mis. RP = 100 + 0,25 × RP lama), VP sisa dikonversi ke koin.
+- [ ] **G1 — Login harian 7 hari.** Streak login; hari ke-7 peti besar. Tabel `login_streak`; klaim idempoten per `day_key` WIB.
+- [ ] **G2 — Peti kemenangan.** Setiap 3 menang = 1 peti (isi acak: koin/permata/VP/item kosmetik); tampil di lobi, dibuka dengan animasi.
+- [ ] **G3 — Hadiah naik tier.** Sekali per tier (Silver … Master): koin + lencana; riwayat di `RankingPanel`.
+- [ ] **G4 — Gift antar pemain.** Setelah match, tombol "Kirim Gift" ke rival/rekan online (isi kecil: 50 koin atau emote). Batas 3 gift/hari, tidak bisa ke diri sendiri/akun baru <1 hari. Tabel `gifts(gift_id, from_id, to_id, kind, amount, created_at, claimed)`; asal koin dari sistem (bukan memindah saldo) agar tidak bisa diperjualbelikan.
+- [ ] **G5 — Kotak masuk (inbox).** Daftar gift & hadiah belum diklaim, tombol "Klaim semua", notifikasi titik merah di menu utama.
+- [ ] **K1 — Anti-curang.** Aktifkan `RANKING_SIGNING_SECRET` (HMAC) + validasi durasi match minimal, batas kill/menit, `match_id` unik; log pola mencurigakan.
+- [ ] **K2 — Papan peringkat lebih kaya.** Filter per mode, "teman/rival", hari ini/musim/seumur hidup, posisi sendiri selalu terlihat.
+- [ ] **K3 — Sinkron dompet.** Pindahkan saldo koin/permata penting ke server (atau cermin) agar tidak hilang saat ganti HP; migrasi dari `PlayerWallet.gd` lokal.
+- [ ] **K4 — Tes & polesan.** Uji dua HP (menang/kalah/offline lalu sinkron), antrean offline `RankingClient`, hapus data uji (`zz_smoketest`, `test`) dari Turso.
+
+**Ide tambahan (opsional, nilai belakangan)**
+- Misi mingguan + misi khusus mode; "Rival of the Week" (hadiah bila mengalahkan rival terkuat).
+- Lencana pencapaian (100 kill, 10 menang beruntun, juara musim) tampil di profil.
+- Peringkat klan/skuad (jumlah VP gabungan) — butuh sistem tim persisten, jadi terakhir.
