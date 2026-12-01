@@ -408,3 +408,7 @@ func _render_history() -> void:
 		var sl := UiTheme.label(sub_s, 12, GOLD, 2)
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		vb.add_child(sl)
+
+func open_missions_tab() -> void:
+	_set_tab("missions")
+	refresh_all()

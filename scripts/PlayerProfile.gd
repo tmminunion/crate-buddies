@@ -26,12 +26,31 @@ static func set_player_name(n: String) -> void:
 	c.save(PATH)
 
 static func level() -> int:
-	return maxi(1, int(_cfg().get_value("profile", "level", DEFAULT_LEVEL)))
+	var base_lv: int = maxi(1, int(_cfg().get_value("profile", "level", DEFAULT_LEVEL)))
+	var main_loop: MainLoop = Engine.get_main_loop()
+	if main_loop is SceneTree:
+		var root: Window = (main_loop as SceneTree).root
+		if root != null:
+			var rc: Node = root.get_node_or_null("/root/RankingClient")
+			if rc != null and rc.has_method("get_player_level"):
+				return maxi(base_lv, int(rc.get_player_level()))
+	return base_lv
 
 static func rank_title() -> String:
+	var main_loop: MainLoop = Engine.get_main_loop()
+	if main_loop is SceneTree:
+		var root: Window = (main_loop as SceneTree).root
+		if root != null:
+			var rc: Node = root.get_node_or_null("/root/RankingClient")
+			if rc != null and ("tier" in rc):
+				var t_str: String = String(rc.tier).strip_edges()
+				if t_str != "":
+					return t_str
 	var lv: int = level()
-	if lv < 20:
-		return "Rookie Player"
-	if lv < 40:
-		return "Veteran"
-	return "Legend"
+	if lv < 15:
+		return "Rocky"
+	if lv < 30:
+		return "Master C"
+	if lv < 50:
+		return "Epic C"
+	return "Legendary C"

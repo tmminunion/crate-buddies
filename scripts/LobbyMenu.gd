@@ -642,6 +642,17 @@ func _toggle_settings() -> void:
 	_modes_pill = UiTheme.pill(Loc.f("menu.modes_pill", [ModeRegistry.MODES.size()], "%d MODE"), Color(0.08, 0.16, 0.34), UiTheme.COL_GOLD)
 	row.add_child(_modes_pill)
 
+func show_missions() -> void:
+	show_ranking()
+	if _ranking_overlay != null:
+		for ch in _ranking_overlay.get_children():
+			if ch is VBoxContainer and ch.has_method("open_missions_tab"):
+				ch.open_missions_tab()
+			elif ch is MarginContainer:
+				for sub in ch.get_children():
+					if sub.has_method("open_missions_tab"):
+						sub.open_missions_tab()
+
 func show_ranking() -> void:
 	if _ranking_overlay != null:
 		_ranking_overlay.visible = true
@@ -885,6 +896,10 @@ func _build_home() -> Control:
 	gear_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gear_btn.pressed.connect(func(): _toggle_settings())
 	right_pills.add_child(gear_btn)
+	var mission_btn := UiTheme.btn("🎯 MISI", Color(0.10, 0.56, 0.42), 14, Vector2(86, 44))
+	mission_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mission_btn.pressed.connect(show_missions)
+	right_pills.add_child(mission_btn)
 	var rank_btn := RankButton.new()
 	rank_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rank_btn.pressed.connect(show_ranking)

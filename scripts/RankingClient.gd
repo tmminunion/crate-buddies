@@ -16,7 +16,7 @@ var local_xp: int = 0
 var local_wins: int = 0
 var local_matches: int = 0
 var rank_points: int = 100
-var tier: String = "Bronze"
+var tier: String = "Rocky"
 var active_season: String = "S1-2026"
 var vp_total: int = 0        # Victory Point musim ini (server yang menentukan; lokal = perkiraan)
 var streak: int = 0          # menang beruntun
@@ -213,7 +213,12 @@ func record_match_result(report: Dictionary) -> Dictionary:
 	return history_item
 
 func _tier_rank(t: String) -> int:
-	return ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master"].find(t)
+	return [
+		"Rocky",
+		"Master C", "Master B", "Master A",
+		"Epic C", "Epic B", "Epic A",
+		"Legendary C", "Legendary B", "Legendary A"
+	].find(t)
 
 func flush_queue() -> void:
 	_ensure_http_nodes()
@@ -368,17 +373,38 @@ func _on_claim_done(result: int, code: int, _headers: PackedStringArray, body: P
 		mission_claimed.emit(false, "", 0, 0)
 
 static func _compute_tier(rp: int) -> String:
+	if rp >= 2200:
+		return "Legendary A"
+	if rp >= 1950:
+		return "Legendary B"
+	if rp >= 1700:
+		return "Legendary C"
+	if rp >= 1450:
+		return "Epic A"
 	if rp >= 1200:
-		return "Master"
-	if rp >= 850:
-		return "Diamond"
-	if rp >= 550:
-		return "Platinum"
+		return "Epic B"
+	if rp >= 950:
+		return "Epic C"
+	if rp >= 700:
+		return "Master A"
+	if rp >= 500:
+		return "Master B"
 	if rp >= 300:
-		return "Gold"
-	if rp >= 150:
-		return "Silver"
-	return "Bronze"
+		return "Master C"
+	return "Rocky"
+
+static func _compute_level(xp: int) -> int:
+	var lv: int = 1
+	var req: int = 100
+	var rem: int = maxi(0, xp)
+	while rem >= req and lv < 999:
+		rem -= req
+		lv += 1
+		req += 50
+	return lv
+
+func get_player_level() -> int:
+	return _compute_level(local_xp)
 
 func _save_local() -> void:
 	var data: Dictionary = {
@@ -428,7 +454,7 @@ func _load_local() -> void:
 	local_wins = int(d.get("local_wins", 0))
 	local_matches = int(d.get("local_matches", 0))
 	rank_points = int(d.get("rank_points", 100))
-	tier = String(d.get("tier", "Bronze"))
+	tier = String(d.get("tier", "Rocky"))
 	active_season = String(d.get("active_season", "S1-2026"))
 	vp_total = int(d.get("vp_total", 0))
 	streak = int(d.get("streak", 0))
