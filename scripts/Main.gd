@@ -1837,6 +1837,8 @@ func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 		ftw.parallel().tween_property(fp, "rotation:z", -0.22 * (1.0 - hp_ratio), 0.25)
 
 	if float(base_hp[team_id]) <= 0.0:
+		if _mabar_sync != null and _mabar_sync.has_method("record_host_base_destroyed"):
+			_mabar_sync.record_host_base_destroyed(team_id)
 		if attacker_team == 0 and team_id != 0:
 			stats.add("bases_destroyed")
 			add_player_xp(100, base_pos + Vector3(0, 1.5, 0))
@@ -2117,6 +2119,13 @@ func on_unit_died(unit: Node3D) -> void:
 	var team_id: int = unit.team
 	if _mabar_sync != null:
 		_mabar_sync.on_unit_died(unit)
+		if _mabar_sync.has_method("record_host_kill"):
+			var k_att: Node3D = null
+			if "_last_attacker_ref" in unit and unit._last_attacker_ref is WeakRef:
+				var obj: Variant = (unit._last_attacker_ref as WeakRef).get_ref()
+				if obj is Node3D and is_instance_valid(obj):
+					k_att = obj as Node3D
+			_mabar_sync.record_host_kill(k_att, unit)
 	if unit == _active_player:
 		stats.add("deaths")
 		_active_player = null
@@ -2296,6 +2305,69 @@ func _on_rank_synced(ok: bool, info: Dictionary) -> void:
 		_last_match_reward["tier"] = String(info["tier"])
 	_last_match_reward["confirmed"] = true
 	if _hud.has_method("set_match_rewards"):
+		_hud.set_match_rewards(_last_match_reward)
+
+func apply_authoritative_mabar_result(mine: Dictionary, pkt: Dictionary) -> void:
+	if MabarNet.is_spectator or _ranking_recorded:
+		return
+	_ranking_recorded = true
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc == null or not rc.has_method("record_match_result"):
+		return
+	if rc.has_signal("sync_completed") and not rc.sync_completed.is_connected(_on_rank_synced):
+		rc.sync_completed.connect(_on_rank_synced)
+	var won_m: bool = bool(mine.get("won", false))
+	var k_m: int = maxi(0, int(mine.get("kills", 0)))
+	var d_m: int = maxi(0, int(mine.get("deaths", 0)))
+	var a_m: int = maxi(0, int(mine.get("assists", 0)))
+	var b_m: int = maxi(0, int(mine.get("bases_destroyed", 0)))
+	var mvp_m: bool = bool(mine.get("mvp", false))
+	var score_m: float = float(mine.get("mvp_score", 0.0))
+	var mid_s: String = String(pkt.get("match_id", "%s-%d" % [rc.player_id, Time.get_ticks_msec()]))
+	var match_id_val: String = "%s-%d" % [rc.player_id, Time.get_ticks_msec()]
+	if MabarNet.is_online() and MabarNet.is_host and _mabar_sync != null and _mabar_sync.has_method("broadcast_host_match_result"):
+		var host_mine: Dictionary = _mabar_sync.broadcast_host_match_result(winning_team, int(st["duration_s"]), String(st["difficulty"]), current_map, match_mode)
+		if not host_mine.is_empty():
+			_last_match_reward = rc.record_match_result({
+				"match_id": (_mabar_sync._match_token if "_match_token" in _mabar_sync and String(_mabar_sync._match_token) != "" else match_id_val),
+				"mode": match_mode,
+				"map_id": current_map,
+				"won": bool(host_mine.get("won", won_match)),
+				"xp_delta": player_xp + (35 if bool(host_mine.get("won", won_match)) else 10),
+				"kills": int(host_mine.get("kills", 0)),
+				"team_kills": int(host_mine.get("kills", 0)),
+				"deaths": int(host_mine.get("deaths", 0)),
+				"assists": int(host_mine.get("assists", 0)),
+				"bases_destroyed": int(host_mine.get("bases_destroyed", 0)),
+				"boss_kills": 0,
+				"objectives": int(host_mine.get("bases_destroyed", 0)),
+				"mvp": bool(host_mine.get("mvp", false)),
+				"mvp_score": float(host_mine.get("mvp_score", 0.0)),
+				"difficulty": String(st["difficulty"]),
+				"duration_s": int(st["duration_s"]),
+				"rivals": rivals_arr,
+			})
+			return
+	_last_match_reward = rc.record_match_result({
+		"match_id": mid_s,
+		"mode": String(pkt.get("mode", match_mode)),
+		"map_id": String(pkt.get("map_id", current_map)),
+		"won": won_m,
+		"xp_delta": player_xp + (35 if won_m else 10),
+		"kills": k_m,
+		"team_kills": k_m,
+		"deaths": d_m,
+		"assists": a_m,
+		"bases_destroyed": b_m,
+		"boss_kills": 0,
+		"objectives": b_m,
+		"mvp": mvp_m,
+		"mvp_score": score_m,
+		"difficulty": String(pkt.get("difficulty", current_difficulty)),
+		"duration_s": int(pkt.get("duration_s", 0)),
+		"rivals": [],
+	})
+	if _hud != null and not _last_match_reward.is_empty() and _hud.has_method("set_match_rewards"):
 		_hud.set_match_rewards(_last_match_reward)
 
 func _record_ranking_match(winning_team: int) -> void:

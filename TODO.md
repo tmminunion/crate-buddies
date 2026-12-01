@@ -198,6 +198,6 @@ Masalah: `_record_ranking_match` mengirim kills/markas/boss = 0 dan 5 mode (BR, 
 - [x] M4 — 9 mode berbasis `_finish_match` (kode selesai, belum dites di Godot/HP: `stats.mode_result(objektif, extra)` di Flags, Fortress, Kill, KOTH, Zombie, Payload, Boss Raid, Sumo, Tank; boss_kills di Boss Raid)
 - [x] M5 — BR, Survival, Racing, Cup Ball terhubung ke ranking lewat `MatchStats.report` / `Main.report_mode_finish`; Bomb sudah lewat `_finish_match` (+ markas/defuse tercatat) (kode selesai, belum dites di Godot/HP)
 - [x] M6 — Server: validasi, bobot per mode, pengali kesulitan, VP berbasis posisi, kolom baru
-- [ ] M7 — Mabar: statistik per peer dari Host, pencatatan sekali per klien
+- [x] M7 — Mabar: statistik per peer dari Host, pencatatan sekali per klien
 - [ ] M8 — UI rincian hasil + riwayat di RankingPanel
 - [ ] M9 — Uji 15 mode × skenario + 2 HP; bersihkan data uji Turso
