@@ -4,6 +4,7 @@ extends VBoxContainer
 # pilih warna tim favorit, serta lihat saldo Dompet & Statistik bermain.
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
 const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
@@ -88,7 +89,7 @@ func _build_ui() -> void:
 	head.add_theme_constant_override("separation", 12)
 	add_child(head)
 
-	var back := UiTheme.btn("◀ Kembali", Color(0.24, 0.30, 0.46), 17, Vector2(142, 46))
+	var back := LobbyKit.cyber_back("KEMBALI", NEON, Vector2(154, 48))
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
 

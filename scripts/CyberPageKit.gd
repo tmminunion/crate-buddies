@@ -170,7 +170,7 @@ static func page_header(title_txt: String, sub_txt: String, accent: Color, right
 	head.add_theme_constant_override("separation", 10)
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
 
-	var back_b := LobbyKit.plate("◀ KEMBALI", accent, 15, Vector2(132, 46))
+	var back_b := LobbyKit.cyber_back("KEMBALI", Color(0.18, 0.88, 1.0), Vector2(154, 48))
 	back_b.pressed.connect(on_back)
 	head.add_child(back_b)
 

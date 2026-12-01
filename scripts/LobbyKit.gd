@@ -293,7 +293,7 @@ static func sub_header(mode_key: String, title_txt: String, fs: int, right_contr
 	head.add_theme_constant_override("separation", 12)
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
 
-	var back := plate("◀ BACK", Color(0.16, 0.46, 0.80))
+	var back := cyber_back("KEMBALI", Color(0.18, 0.88, 1.0), Vector2(152, 48))
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(on_back)
 	head.add_child(back)
@@ -319,10 +319,108 @@ static func sub_header(mode_key: String, title_txt: String, fs: int, right_contr
 
 	return head
 
+# Tombol KEMBALI futuristik bersudut lancip kiri + ikon panah berpendar + HUD glow (gaya referensi)
+class CyberBackButton extends Control:
+	signal pressed
+	var label_text: String = "KEMBALI"
+	var accent: Color = Color(0.18, 0.88, 1.0)
+	var _down: bool = false
+	var _hover: bool = false
+
+	func _init(txt: String = "KEMBALI", col: Color = Color(0.18, 0.88, 1.0), min_sz: Vector2 = Vector2(154, 48)) -> void:
+		label_text = txt
+		accent = col
+		custom_minimum_size = min_sz
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_entered.connect(func(): _hover = true; queue_redraw())
+		mouse_exited.connect(func(): _hover = false; _down = false; queue_redraw())
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			var mb := ev as InputEventMouseButton
+			_down = mb.pressed
+			if not _down and Rect2(Vector2.ZERO, size).has_point(mb.position):
+				pressed.emit()
+			queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 20.0 or h < 16.0:
+			return
+		var pad: float = 3.0
+		var nose: float = 15.0
+		var cut_r: float = 10.0
+		var mid_y: float = h * 0.5
+		# Poligon lancip ke kiri (chevron nose) + sudut chamfered di kanan
+		var poly := PackedVector2Array([
+			Vector2(pad, mid_y),
+			Vector2(pad + nose, pad),
+			Vector2(w - pad - cut_r, pad),
+			Vector2(w - pad, pad + cut_r),
+			Vector2(w - pad, h - pad - cut_r),
+			Vector2(w - pad - cut_r, h - pad),
+			Vector2(pad + nose, h - pad),
+		])
+		var bg: Color = Color(0.03, 0.11, 0.28, 0.94)
+		if _down:
+			bg = Color(0.08, 0.24, 0.50, 0.98)
+		elif _hover:
+			bg = Color(0.06, 0.18, 0.40, 0.96)
+		draw_colored_polygon(poly, bg)
+
+		# Kilau kaca cyber di separuh atas
+		var sheen := PackedVector2Array([
+			Vector2(pad, mid_y),
+			Vector2(pad + nose, pad),
+			Vector2(w - pad - cut_r, pad),
+			Vector2(w - pad, pad + cut_r),
+			Vector2(w - pad, mid_y),
+		])
+		draw_colored_polygon(sheen, Color(accent.r, accent.g, accent.b, 0.16 if not _hover else 0.26))
+
+		# Garis flare terang di tepi atas & bawah
+		draw_line(Vector2(pad + nose + 10.0, pad + 2.0), Vector2(w - pad - cut_r - 10.0, pad + 2.0), accent.lightened(0.35), 2.4, true)
+		draw_line(Vector2(pad + nose + 18.0, h - pad - 2.0), Vector2(w - pad - cut_r - 18.0, h - pad - 2.0), Color(accent.r, accent.g, accent.b, 0.72), 2.0, true)
+
+		# HUD glow luar + bingkai neon tajam
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		draw_polyline(loop, Color(accent.r, accent.g, accent.b, 0.34 if not _hover else 0.52), 6.0, true)
+		draw_polyline(loop, accent.lightened(0.24) if (_hover or _down) else accent, 2.3, true)
+
+		# Lencana panah kiri berpendar di sisi kiri
+		var ic := Vector2(pad + nose + 17.0, mid_y)
+		var ir: float = minf(13.5, h * 0.29)
+		draw_circle(ic, ir + 2.5, Color(accent.r, accent.g, accent.b, 0.28))
+		draw_circle(ic, ir, Color(accent.r * 0.32, accent.g * 0.52, accent.b * 0.76, 0.95))
+		draw_arc(ic, ir, 0.0, TAU, 24, accent.lightened(0.35), 2.0, true)
+		# Panah putih tajam ke kiri (chevron + batang)
+		var a_pts := PackedVector2Array([
+			ic + Vector2(2.0, -5.5),
+			ic + Vector2(-4.8, 0.0),
+			ic + Vector2(2.0, 5.5),
+		])
+		draw_polyline(a_pts, Color(1, 1, 1), 2.8, true)
+		draw_line(ic + Vector2(-3.8, 0.0), ic + Vector2(5.8, 0.0), Color(1, 1, 1), 2.4, true)
+
+		# Teks KEMBALI tegas berwarna putih + shadow tipis
+		var font := ThemeDB.fallback_font
+		var tx_x: float = ic.x + ir + 8.0
+		var tx_w: float = maxf(20.0, w - tx_x - pad - 8.0)
+		var fs: int = 16 if h >= 44.0 else 14
+		var ty: float = mid_y + float(fs) * 0.36
+		draw_string(font, Vector2(tx_x, ty + 1.5), label_text, HORIZONTAL_ALIGNMENT_CENTER, tx_w, fs, Color(0.02, 0.04, 0.10, 0.95))
+		draw_string(font, Vector2(tx_x, ty), label_text, HORIZONTAL_ALIGNMENT_CENTER, tx_w, fs, Color(0.97, 0.99, 1.0))
+
+static func cyber_back(txt: String = "KEMBALI", col: Color = Color(0.18, 0.88, 1.0), min_sz: Vector2 = Vector2(154, 48)) -> CyberBackButton:
+	return CyberBackButton.new(txt, col, min_sz)
+
 static func header(title: String, sub: String, accent: Color, pills: Array, on_back: Callable) -> Control:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
-	var back := btn("◀  KEMBALI", Color(0.16, 0.46, 0.80), 18, Vector2(168, 56))
+	var back := cyber_back("KEMBALI", accent, Vector2(158, 50))
 	back.pressed.connect(on_back)
 	head.add_child(back)
 	head.add_child(ModeBanner.new(title, sub, accent))
