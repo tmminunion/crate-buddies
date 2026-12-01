@@ -44,7 +44,32 @@ func _ready() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 10)
 	_build_ui()
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc != null and rc.has_signal("profile_synced") and not rc.profile_synced.is_connected(_on_server_profile_synced):
+		rc.profile_synced.connect(_on_server_profile_synced)
 	refresh(_color_idx)
+
+func _sync_profile_online() -> void:
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc == null:
+		return
+	if rc.has_method("set_profile"):
+		rc.set_profile(PlayerProfile.player_name(), _color_idx, _sel_avatar, _sel_frame)
+	if rc.has_method("sync_profile_to_server"):
+		if _save_status != null:
+			_save_status.text = "Menyinkronkan profil ke server..."
+			_save_status.add_theme_color_override("font_color", NEON)
+		rc.sync_profile_to_server()
+
+func _on_server_profile_synced(ok: bool, _pl: Dictionary) -> void:
+	if _save_status == null:
+		return
+	if ok:
+		_save_status.text = "✓ Tersimpan & tersinkron ke server!"
+		_save_status.add_theme_color_override("font_color", UiTheme.COL_GREEN)
+	else:
+		_save_status.text = "✓ Tersimpan lokal (offline · akan sync saat online)"
+		_save_status.add_theme_color_override("font_color", UiTheme.COL_GOLD)
 
 func _neon_panel(bg: Color, radius: int, border: Color, bw: int = 2, pad: int = 12) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -207,6 +232,7 @@ func _build_ui() -> void:
 			_color_idx = idx_cap
 			_refresh_colors()
 			color_selected.emit(idx_cap)
+			_sync_profile_online()
 		)
 		color_bar.add_child(sw)
 		_swatches[i] = sw
@@ -257,6 +283,7 @@ func _build_ui() -> void:
 			_refresh_avatar_preview()
 			_refresh_frame_btns()
 			profile_updated.emit()
+			_sync_profile_online()
 		)
 		frame_hdr.add_child(fb)
 		_frame_btns[fid] = {"btn": fb, "col": fcol}
@@ -348,6 +375,7 @@ func _rebuild_avatar_grid() -> void:
 			_refresh_avatar_preview()
 			_refresh_avatar_tiles()
 			profile_updated.emit()
+			_sync_profile_online()
 		)
 		_avatar_tiles[aid] = {"tile": tile, "rcol": rcol}
 
@@ -416,6 +444,7 @@ func _on_save_name() -> void:
 	_save_status.text = "✓ Disimpan: %s" % saved
 	_save_status.add_theme_color_override("font_color", UiTheme.COL_GREEN)
 	profile_updated.emit()
+	_sync_profile_online()
 
 func _refresh_colors() -> void:
 	for i in _swatches.keys():

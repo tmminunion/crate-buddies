@@ -3,6 +3,7 @@ extends VBoxContainer
 # Memakai gaya visual neon gelap yang selaras dengan LobbyMenu / ProfilePage & terhubung ke RankingClient.
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const AvatarCatalog = preload("res://scripts/AvatarCatalog.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const CyberPageKit = preload("res://scripts/CyberPageKit.gd")
 const NEON: Color = Color(0.18, 0.88, 1.0)
@@ -304,6 +305,25 @@ func _render_leaderboard() -> void:
 		rk_l.custom_minimum_size = Vector2(44, 0)
 		LobbyKit.slant(rk_l)
 		hb.add_child(rk_l)
+
+		var av_id: String = String(d.get("avatar_id", "av_01"))
+		var fr_id: String = String(d.get("frame_id", "cyan"))
+		var av_ring := PanelContainer.new()
+		av_ring.custom_minimum_size = Vector2(40, 40)
+		av_ring.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		var av_sb := StyleBoxFlat.new()
+		av_sb.bg_color = Color(0.05, 0.10, 0.22)
+		av_sb.set_corner_radius_all(20)
+		av_sb.border_color = AvatarCatalog.frame_color(fr_id)
+		av_sb.set_border_width_all(2)
+		av_ring.add_theme_stylebox_override("panel", av_sb)
+		hb.add_child(av_ring)
+		var av_tex := TextureRect.new()
+		av_tex.texture = AvatarCatalog.load_avatar(av_id)
+		av_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		av_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		av_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		av_ring.add_child(av_tex)
 
 		var emb_ico := TextureRect.new()
 		emb_ico.texture = CyberPageKit.rank_texture(m_idx)

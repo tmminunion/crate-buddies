@@ -2,17 +2,62 @@ import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
 import { getVpSummary, VP_DAILY_CAP } from "./_vp.js";
 import { ensureShopCatalog, getPlayerShopState } from "./_shop.js";
 
-// GET /api/profile?player_id=<id> — ringkasan: XP, RP/tier, VP, streak, peringkat musim
+function cleanId(val, fallback) {
+  const s = String(val || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24);
+  return s || fallback;
+}
+
+// GET /api/profile?player_id=<id> — ringkasan profil + avatar/frame + XP/RP/VP/peringkat musim
+// POST /api/profile — simpan perubahan nickname, avatar_color, avatar_id, frame_id ke Turso
 export default async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(200).end();
-  if (req.method !== "GET") return res.status(405).json({ ok: false, error: "Method not allowed" });
+
   try {
+    if (req.method === "POST") {
+      const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+      const playerId = String(body.player_id || "").trim().slice(0, 64);
+      if (!playerId) return res.status(400).json({ ok: false, error: "player_id wajib diisi" });
+      const nickname = String(body.nickname || "Cup Buddy").trim().slice(0, 20) || "Cup Buddy";
+      const avatarColor = Math.max(0, Math.min(3, parseInt(body.avatar_color ?? 0, 10) || 0));
+      const avatarId = cleanId(body.avatar_id, "av_01");
+      const frameId = cleanId(body.frame_id, "cyan");
+      const nowIso = new Date().toISOString();
+
+      await queryTurso(
+        `INSERT INTO players (player_id, nickname, avatar_color, avatar_id, frame_id, total_xp, lifetime_wins, lifetime_matches, updated_at)
+         VALUES (?, ?, ?, ?, ?, 0, 0, 0, ?)
+         ON CONFLICT(player_id) DO UPDATE SET
+           nickname = excluded.nickname,
+           avatar_color = excluded.avatar_color,
+           avatar_id = excluded.avatar_id,
+           frame_id = excluded.frame_id,
+           updated_at = excluded.updated_at`,
+        [playerId, nickname, avatarColor, avatarId, frameId, nowIso]
+      );
+
+      return res.status(200).json({
+        ok: true,
+        player: {
+          player_id: playerId,
+          nickname,
+          avatar_color: avatarColor,
+          avatar_id: avatarId,
+          frame_id: frameId,
+          updated_at: nowIso,
+        },
+      });
+    }
+
+    if (req.method !== "GET") return res.status(405).json({ ok: false, error: "Method not allowed" });
+
     const playerId = String(req.query?.player_id || "").trim().slice(0, 64);
     if (!playerId) return res.status(400).json({ ok: false, error: "player_id wajib diisi" });
     const season = await ensureActiveSeason();
     const p = await queryTurso(
-      `SELECT nickname, avatar_color, total_xp, lifetime_wins, lifetime_matches FROM players WHERE player_id = ? LIMIT 1`,
+      `SELECT nickname, avatar_color, COALESCE(avatar_id, 'av_01') AS avatar_id, COALESCE(frame_id, 'cyan') AS frame_id,
+              total_xp, lifetime_wins, lifetime_matches
+       FROM players WHERE player_id = ? LIMIT 1`,
       [playerId]
     );
     const s = await queryTurso(
@@ -38,6 +83,8 @@ export default async function handler(req, res) {
         player_id: playerId,
         nickname: p[0]?.nickname || playerId,
         avatar_color: p[0]?.avatar_color ?? 0,
+        avatar_id: p[0]?.avatar_id || "av_01",
+        frame_id: p[0]?.frame_id || "cyan",
         total_xp: p[0]?.total_xp ?? 0,
         lifetime_wins: p[0]?.lifetime_wins ?? 0,
         lifetime_matches: p[0]?.lifetime_matches ?? 0,

@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS players (
   player_id TEXT PRIMARY KEY,
   nickname TEXT NOT NULL,
   avatar_color INTEGER NOT NULL DEFAULT 0,
+  avatar_id TEXT NOT NULL DEFAULT 'av_01',
+  frame_id TEXT NOT NULL DEFAULT 'cyan',
   total_xp INTEGER NOT NULL DEFAULT 0,
   lifetime_wins INTEGER NOT NULL DEFAULT 0,
   lifetime_matches INTEGER NOT NULL DEFAULT 0,

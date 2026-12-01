@@ -7,6 +7,7 @@ signal mission_claimed(ok: bool, mission_id: String, reward_xp: int, reward_rp: 
 signal shop_loaded(ok: bool, data: Dictionary)
 signal item_purchased(ok: bool, item_id: String, message: String)
 signal cosmetics_changed(loadout: Dictionary)
+signal profile_synced(ok: bool, player: Dictionary)
 
 const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
 const SAVE_PATH: String = "user://ranking_state.json"
@@ -15,6 +16,8 @@ var base_url: String = "https://" + "thecuptip-ranking" + ".vercel.app"
 var player_id: String = ""
 var nickname: String = "Cup Buddy"
 var avatar_color: int = 0
+var avatar_id: String = "av_01"
+var frame_id: String = "cyan"
 
 var local_xp: int = 0
 var local_wins: int = 0
@@ -53,6 +56,7 @@ var _http_missions: HTTPRequest = null
 var _http_claim: HTTPRequest = null
 var _http_shop: HTTPRequest = null
 var _http_shop_act: HTTPRequest = null
+var _http_profile: HTTPRequest = null
 var _pending_shop_action: Dictionary = {}
 var _is_flushing: bool = false
 
@@ -88,6 +92,10 @@ func _ensure_http_nodes() -> void:
 		_http_shop_act = HTTPRequest.new()
 		add_child(_http_shop_act)
 		_http_shop_act.request_completed.connect(_on_shop_act_done)
+	if _http_profile == null:
+		_http_profile = HTTPRequest.new()
+		add_child(_http_profile)
+		_http_profile.request_completed.connect(_on_profile_sync_done)
 
 func _ensure_player_id() -> void:
 	if player_id.strip_edges() == "":
@@ -95,12 +103,49 @@ func _ensure_player_id() -> void:
 		player_id = "cup-%d-%d" % [Time.get_unix_time_from_system(), rnd]
 		_save_local()
 
-func set_profile(new_name: String, color_idx: int) -> void:
+func set_profile(new_name: String, color_idx: int, new_avatar_id: String = "", new_frame_id: String = "") -> void:
 	var clean: String = new_name.strip_edges().substr(0, 20)
 	if clean != "":
 		nickname = clean
 	avatar_color = clampi(color_idx, 0, 3)
+	if new_avatar_id.strip_edges() != "":
+		avatar_id = new_avatar_id.strip_edges().substr(0, 24)
+	if new_frame_id.strip_edges() != "":
+		frame_id = new_frame_id.strip_edges().substr(0, 24)
 	_save_local()
+
+func sync_profile_to_server() -> void:
+	_ensure_http_nodes()
+	_ensure_player_id()
+	if _http_profile == null:
+		return
+	_http_profile.cancel_request()
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	var body_str: String = JSON.stringify({
+		"player_id": player_id,
+		"nickname": nickname,
+		"avatar_color": avatar_color,
+		"avatar_id": avatar_id,
+		"frame_id": frame_id,
+		"avatar_id": avatar_id,
+		"frame_id": frame_id,
+		"avatar_id": avatar_id,
+		"frame_id": frame_id,
+	})
+	var err: int = _http_profile.request(base_url + "/api/profile", headers, HTTPClient.METHOD_POST, body_str)
+	if err != OK:
+		profile_synced.emit(false, {})
+
+func _on_profile_sync_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300:
+		profile_synced.emit(false, {})
+		return
+	var parsed = JSON.parse_string(body.get_string_from_utf8())
+	if typeof(parsed) == TYPE_DICTIONARY and bool((parsed as Dictionary).get("ok", false)):
+		var pl: Dictionary = (parsed as Dictionary).get("player", {})
+		profile_synced.emit(true, pl)
+	else:
+		profile_synced.emit(false, {})
 
 func _get_day_key_wib() -> String:
 	var wib_unix: int = int(Time.get_unix_time_from_system()) + 7 * 3600
@@ -821,6 +866,8 @@ func _load_local() -> void:
 	player_id = String(d.get("player_id", ""))
 	nickname = String(d.get("nickname", "Cup Buddy"))
 	avatar_color = int(d.get("avatar_color", 0))
+	avatar_id = String(d.get("avatar_id", "av_01"))
+	frame_id = String(d.get("frame_id", "cyan"))
 	local_xp = int(d.get("local_xp", 0))
 	local_wins = int(d.get("local_wins", 0))
 	local_matches = int(d.get("local_matches", 0))

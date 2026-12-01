@@ -98,17 +98,21 @@ export default async function handler(req, res) {
     }
 
     // 1. Upsert profil pemain & akumulasi XP/win
+    const avatarId = String(body.avatar_id || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "av_01";
+    const frameId = String(body.frame_id || "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24) || "cyan";
     await queryTurso(
-      `INSERT INTO players (player_id, nickname, avatar_color, total_xp, lifetime_wins, lifetime_matches, updated_at)
-       VALUES (?, ?, ?, MAX(0, ?), ?, 1, ?)
+      `INSERT INTO players (player_id, nickname, avatar_color, avatar_id, frame_id, total_xp, lifetime_wins, lifetime_matches, updated_at)
+       VALUES (?, ?, ?, ?, ?, MAX(0, ?), ?, 1, ?)
        ON CONFLICT(player_id) DO UPDATE SET
          nickname = excluded.nickname,
          avatar_color = excluded.avatar_color,
+         avatar_id = CASE WHEN ? != '' THEN excluded.avatar_id ELSE players.avatar_id END,
+         frame_id = CASE WHEN ? != '' THEN excluded.frame_id ELSE players.frame_id END,
          total_xp = MAX(0, players.total_xp + excluded.total_xp),
          lifetime_wins = players.lifetime_wins + excluded.lifetime_wins,
          lifetime_matches = players.lifetime_matches + 1,
          updated_at = excluded.updated_at`,
-      [playerId, nickname, avatarColor, finalXpDelta, won, nowIso]
+      [playerId, nickname, avatarColor, avatarId, frameId, finalXpDelta, won, nowIso, String(body.avatar_id || "").trim(), String(body.frame_id || "").trim()]
     );
 
     // 2. Hitung perubahan Rank Points (RP) dengan bobot mode, posisi, kesulitan AI & event

@@ -163,6 +163,8 @@ export class GameRoom extends DurableObject {
         color: Math.max(0, Math.min(3, parseInt(data.color ?? meta.color ?? 0, 10) || 0)),
         role: data.role === "enemy" ? "enemy" : (data.role === "coop" ? "coop" : (meta.role || "coop")),
         uid: String(data.uid ?? meta.uid ?? "").trim().slice(0, 64),
+        avatar_id: String(data.avatar_id ?? meta.avatar_id ?? "av_01").trim().slice(0, 24),
+        frame_id: String(data.frame_id ?? meta.frame_id ?? "cyan").trim().slice(0, 24),
       };
       ws.serializeAttachment(next);
       await this._broadcastRoster();

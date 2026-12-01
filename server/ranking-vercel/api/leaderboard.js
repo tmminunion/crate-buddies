@@ -16,6 +16,8 @@ export default async function handler(req, res) {
          sr.player_id,
          COALESCE(p.nickname, sr.player_id) AS nickname,
          COALESCE(p.avatar_color, 0) AS avatar_color,
+         COALESCE(p.avatar_id, 'av_01') AS avatar_id,
+         COALESCE(p.frame_id, 'cyan') AS frame_id,
          sr.rank_points,
          sr.tier,
          sr.wins,
@@ -38,7 +40,7 @@ export default async function handler(req, res) {
     let rivals = [];
     if (playerId) {
       const pRows = await queryTurso(
-        `SELECT player_id, nickname, avatar_color, total_xp, lifetime_wins, lifetime_matches
+        `SELECT player_id, nickname, avatar_color, avatar_id, frame_id, total_xp, lifetime_wins, lifetime_matches
          FROM players WHERE player_id = ? LIMIT 1`,
         [playerId]
       );
@@ -61,6 +63,8 @@ export default async function handler(req, res) {
           player_id: playerId,
           nickname: pRows[0]?.nickname || playerId,
           avatar_color: pRows[0]?.avatar_color ?? 0,
+          avatar_id: pRows[0]?.avatar_id || 'av_01',
+          frame_id: pRows[0]?.frame_id || 'cyan',
           total_xp: pRows[0]?.total_xp ?? 0,
           lifetime_wins: pRows[0]?.lifetime_wins ?? 0,
           lifetime_matches: pRows[0]?.lifetime_matches ?? 0,

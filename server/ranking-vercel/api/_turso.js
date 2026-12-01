@@ -76,7 +76,7 @@ function decodeRow(cols, row) {
 }
 
 const SCHEMA_STATEMENTS = [
-  `CREATE TABLE IF NOT EXISTS players (player_id TEXT PRIMARY KEY, nickname TEXT NOT NULL, avatar_color INTEGER NOT NULL DEFAULT 0, total_xp INTEGER NOT NULL DEFAULT 0, lifetime_wins INTEGER NOT NULL DEFAULT 0, lifetime_matches INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS players (player_id TEXT PRIMARY KEY, nickname TEXT NOT NULL, avatar_color INTEGER NOT NULL DEFAULT 0, avatar_id TEXT NOT NULL DEFAULT 'av_01', frame_id TEXT NOT NULL DEFAULT 'cyan', total_xp INTEGER NOT NULL DEFAULT 0, lifetime_wins INTEGER NOT NULL DEFAULT 0, lifetime_matches INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS seasons (season_id TEXT PRIMARY KEY, title TEXT NOT NULL, starts_at TEXT NOT NULL, ends_at TEXT NOT NULL, is_active INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS season_ranks (season_id TEXT NOT NULL, player_id TEXT NOT NULL, rank_points INTEGER NOT NULL DEFAULT 100, tier TEXT NOT NULL DEFAULT 'Rookie C', wins INTEGER NOT NULL DEFAULT 0, matches_played INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (season_id, player_id))`,
   `CREATE INDEX IF NOT EXISTS idx_season_ranks_points ON season_ranks (season_id, rank_points DESC, wins DESC)`,
@@ -119,6 +119,8 @@ const MATCH_HISTORY_MIGRATIONS = [
   "ALTER TABLE match_history ADD COLUMN deaths INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE match_history ADD COLUMN duration_s INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE match_history ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'normal'",
+  "ALTER TABLE players ADD COLUMN avatar_id TEXT NOT NULL DEFAULT 'av_01'",
+  "ALTER TABLE players ADD COLUMN frame_id TEXT NOT NULL DEFAULT 'cyan'",
 ];
 
 let migrationsApplied = false;
@@ -146,13 +148,13 @@ async function ensureSchema() {
 
 export async function queryTurso(sql, args = [], retried = false) {
   const results = await pipeline([{ type: "execute", stmt: { sql, args: args.map(encodeArg) } }]);
-  if (/\bmatch_history\b/i.test(sql) && !migrationsApplied) {
+  if (/\b(match_history|players)\b/i.test(sql) && !migrationsApplied) {
     await ensureMatchHistoryColumns();
   }
   const execRes = results[0];
   if (execRes?.type === "error") {
     const msg = execRes.error?.message || "unknown";
-    if (!retried && /no such table/i.test(msg)) {
+    if (!retried && /no such (table|column)/i.test(msg)) {
       await ensureSchema();
       return queryTurso(sql, args, true);
     }
