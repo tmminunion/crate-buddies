@@ -191,6 +191,7 @@ func _toggle_mabar_modal() -> void:
 	_mabar_name_in.max_length = 16
 	_mabar_name_in.custom_minimum_size = Vector2(150, 42)
 	_mabar_name_in.add_theme_font_size_override("font_size", 16)
+	LobbyKit.style_input(_mabar_name_in, LobbyKit.NEON)
 	top.add_child(_mabar_name_in)
 
 	_role_coop_btn = LobbyKit.btn("🤝 CO-OP", Color(0.12, 0.72, 0.48), 14, Vector2(114, 42))
@@ -243,6 +244,7 @@ func _toggle_mabar_modal() -> void:
 	_mabar_code_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mabar_code_in.custom_minimum_size = Vector2(0, 44)
 	_mabar_code_in.add_theme_font_size_override("font_size", 16)
+	LobbyKit.style_input(_mabar_code_in, LobbyKit.GOLD)
 	bot.add_child(_mabar_code_in)
 
 	var join_b := LobbyKit.btn("GABUNG MAIN", Color(0.12, 0.56, 0.92), 15, Vector2(142, 44))

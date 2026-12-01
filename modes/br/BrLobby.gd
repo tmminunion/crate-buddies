@@ -77,7 +77,8 @@ class ZonePreview extends Control:
 
 		var bg := StyleBoxFlat.new()
 		bg.bg_color = Color(0.05, 0.09, 0.17, 1.0)
-		bg.set_corner_radius_all(18)
+		bg.corner_detail = 1
+		bg.set_corner_radius_all(12)
 		bg.border_color = Color(0.05, 0.08, 0.14, 1.0)
 		bg.set_border_width_all(3)
 		draw_style_box(bg, Rect2(Vector2.ZERO, sz))
@@ -90,7 +91,8 @@ class ZonePreview extends Control:
 		var arena := Rect2(ctr - Vector2(hx, hz) * k, Vector2(hx, hz) * 2.0 * k)
 		var gsb := StyleBoxFlat.new()
 		gsb.bg_color = ground
-		gsb.set_corner_radius_all(10)
+		gsb.corner_detail = 1
+		gsb.set_corner_radius_all(8)
 		gsb.border_color = ground.darkened(0.45)
 		gsb.set_border_width_all(3)
 		draw_style_box(gsb, arena)

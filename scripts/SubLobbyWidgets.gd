@@ -99,6 +99,7 @@ class MapCarousel extends VBoxContainer:
 				chk_sb.bg_color = UiTheme.COL_GOLD
 				chk_sb.border_color = Color(0.12, 0.08, 0.02)
 				chk_sb.set_border_width_all(2)
+				chk_sb.corner_detail = 1
 				chk_sb.set_corner_radius_all(6)
 				chk.add_theme_stylebox_override("panel", chk_sb)
 				var cl := UiTheme.label("✓", 17, Color(0.08, 0.06, 0.02), 2)
@@ -179,7 +180,8 @@ class MapCarousel extends VBoxContainer:
 			d.custom_minimum_size = Vector2(22 if on else 10, 10)
 			var dsb := StyleBoxFlat.new()
 			dsb.bg_color = UiTheme.COL_GOLD if on else Color(0.26, 0.48, 0.78, 0.55)
-			dsb.set_corner_radius_all(5)
+			dsb.corner_detail = 1
+			dsb.set_corner_radius_all(4)
 			d.add_theme_stylebox_override("panel", dsb)
 
 # ---------------------------------------------------------------- FUTURISTIC 4-BUDDY SQUAD STAGE

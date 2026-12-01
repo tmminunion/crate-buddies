@@ -237,7 +237,8 @@ func _build_squad_col() -> Control:
 		art_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		var csb := StyleBoxFlat.new()
 		csb.bg_color = Color(0.04, 0.08, 0.18, 1.0)
-		csb.set_corner_radius_all(12)
+		csb.corner_detail = 1
+		csb.set_corner_radius_all(10)
 		art_clip.add_theme_stylebox_override("panel", csb)
 		art_frame.add_child(art_clip)
 		var art_tex := TextureRect.new()

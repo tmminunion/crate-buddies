@@ -33,11 +33,12 @@ static func clean_text(t: String) -> String:
 	return out.strip_edges()
 
 
-# ------------------------------------------------------------------ kotak neon
+# ------------------------------------------------------------------ kotak neon (chamfered octagon futuristik, bebas kapsul)
 static func neon_box(bg: Color, radius: int, border: Color, bw: int, glow: float = 0.0, margin: int = 0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
-	sb.set_corner_radius_all(radius)
+	sb.corner_detail = 1
+	sb.set_corner_radius_all(mini(radius, 12))
 	sb.border_color = border
 	sb.set_border_width_all(bw)
 	if glow > 0.0:
@@ -67,18 +68,7 @@ static func label(txt: String, fs: int, col: Color, outline: int = 0) -> Label:
 	return UiTheme.label(txt, fs, col, outline)
 
 static func btn(txt: String, col: Color, fs: int, min_size: Vector2) -> Button:
-	var b := Button.new()
-	b.text = txt
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = min_size
-	b.add_theme_font_size_override("font_size", fs)
-	b.add_theme_color_override("font_color", Color(1, 1, 1))
-	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
-	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
-	b.add_theme_color_override("font_outline_color", INK)
-	b.add_theme_constant_override("outline_size", 5)
-	restyle_btn(b, col)
-	return b
+	return HexButton.new(txt, col, fs, min_size, false)
 
 static func restyle_btn(b: Button, col: Color) -> void:
 	if b is HexButton:
@@ -86,49 +76,43 @@ static func restyle_btn(b: Button, col: Color) -> void:
 		return
 	var bg: Color = col.darkened(0.30)
 	var rim: Color = col.lightened(0.38)
-	b.add_theme_stylebox_override("normal", neon_box(bg, 14, rim, 2, 0.55))
-	b.add_theme_stylebox_override("hover", neon_box(bg.lightened(0.14), 14, rim.lightened(0.2), 3, 0.85))
-	b.add_theme_stylebox_override("pressed", neon_box(bg.darkened(0.16), 14, rim, 2, 0.30))
+	b.add_theme_stylebox_override("normal", neon_box(bg, 10, rim, 2, 0.55))
+	b.add_theme_stylebox_override("hover", neon_box(bg.lightened(0.14), 10, rim.lightened(0.2), 3, 0.85))
+	b.add_theme_stylebox_override("pressed", neon_box(bg.darkened(0.16), 10, rim, 2, 0.30))
 
-# Tombol aksi utama (MULAI / MAIN) berpendar sesuai warna aksen mode
+# Tombol aksi utama (MULAI / MAIN) heksagonal berpendar sesuai warna aksen mode
 static func cta(txt: String, accent: Color, min_h: float = 78.0, fs: int = 26) -> Button:
-	var b := btn(clean_text(txt), accent, fs + 2, Vector2(0, min_h * 1.3))
+	var b := HexButton.new(clean_text(txt), accent, fs, Vector2(0, maxf(54.0, min_h * 0.92)), true)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if ResourceLoader.exists("res://assets/ui/btn_start.png"):
-		var sbt := StyleBoxTexture.new()
-		sbt.texture = load("res://assets/ui/btn_start.png") as Texture2D
-		sbt.content_margin_left = 24.0
-		sbt.content_margin_right = 24.0
-		sbt.content_margin_top = 8.0
-		sbt.content_margin_bottom = 8.0
-		var hovt := sbt.duplicate() as StyleBoxTexture
-		hovt.modulate_color = Color(1.14, 1.14, 1.14, 1.0)
-		var prst := sbt.duplicate() as StyleBoxTexture
-		prst.modulate_color = Color(0.86, 0.86, 0.86, 1.0)
-		b.add_theme_stylebox_override("normal", sbt)
-		b.add_theme_stylebox_override("hover", hovt)
-		b.add_theme_stylebox_override("pressed", prst)
-		b.add_theme_font_size_override("font_size", fs + 2)
-		return b
-	var bg: Color = accent.darkened(0.10)
-	var rim: Color = accent.lightened(0.55)
-	b.add_theme_stylebox_override("normal", neon_box(bg, 12, rim, 3, 0.75))
-	b.add_theme_stylebox_override("hover", neon_box(bg.lightened(0.12), 12, Color(1, 1, 1, 0.95), 3, 0.95))
-	b.add_theme_stylebox_override("pressed", neon_box(bg.darkened(0.15), 12, rim, 3, 0.4))
-	b.add_theme_font_size_override("font_size", fs)
 	return b
 
-# Pelat neon seragam untuk tombol sekunder (BACK, MABAR, dst): rim terang berpendar, tinggi seragam, teks tebal berkontur
+# Pelat neon heksagonal seragam untuk tombol sekunder (BACK, MABAR, SYNC, dst)
 static func plate(txt: String, col: Color, fs: int = 17, min_size: Vector2 = Vector2(132, 48)) -> Button:
-	var b := btn(txt, col, fs, min_size)
-	var bg: Color = col.darkened(0.42)
-	var rim: Color = col.lightened(0.50)
-	b.add_theme_stylebox_override("normal", neon_box(bg, 12, rim, 3, 0.70, 6))
-	b.add_theme_stylebox_override("hover", neon_box(bg.lightened(0.14), 12, Color(1, 1, 1, 0.95), 3, 0.95, 6))
-	b.add_theme_stylebox_override("pressed", neon_box(bg.darkened(0.15), 12, rim, 3, 0.35, 6))
-	b.add_theme_constant_override("outline_size", 6)
-	return b
+	return HexButton.new(txt, col, fs, min_size, false)
+
+# Gaya input teks chamfered cyber-futuristik (menggantikan kotak/kapsul default LineEdit)
+static func style_input(le: LineEdit, col: Color = NEON) -> void:
+	var nsb := StyleBoxFlat.new()
+	nsb.bg_color = Color(0.02, 0.06, 0.14, 0.94)
+	nsb.corner_detail = 1
+	nsb.set_corner_radius_all(8)
+	nsb.border_color = Color(col.r, col.g, col.b, 0.78)
+	nsb.set_border_width_all(2)
+	nsb.content_margin_left = 12.0
+	nsb.content_margin_right = 12.0
+	nsb.content_margin_top = 6.0
+	nsb.content_margin_bottom = 6.0
+	var fsb := nsb.duplicate() as StyleBoxFlat
+	fsb.bg_color = Color(0.03, 0.09, 0.20, 0.98)
+	fsb.border_color = GOLD if col.is_equal_approx(NEON) else col.lightened(0.35)
+	fsb.shadow_color = Color(fsb.border_color.r, fsb.border_color.g, fsb.border_color.b, 0.42)
+	fsb.shadow_size = 8
+	le.add_theme_stylebox_override("normal", nsb)
+	le.add_theme_stylebox_override("focus", fsb)
+	le.add_theme_stylebox_override("read_only", nsb)
+	le.add_theme_color_override("font_color", Color(0.96, 0.99, 1.0))
+	le.add_theme_color_override("font_placeholder_color", Color(0.54, 0.70, 0.88, 0.82))
+	le.add_theme_color_override("caret_color", col.lightened(0.30))
 
 # Tombol navigasi panah lancip futuristik (◀ lancip ke kiri, ▶ lancip ke kanan) + HUD glow
 class CyberNavArrow extends Button:
@@ -279,18 +263,21 @@ class HexPill extends Label:
 static func pill(txt: String, bg: Color, fg: Color) -> Label:
 	return HexPill.new(txt, bg, fg)
 
-# Tombol HUD Heksagonal Futuristik (menggantikan tombol kapsul di header sub-menu, mis. MABAR)
+# Tombol HUD Heksagonal Futuristik (menggantikan tombol kapsul di seluruh sub-menu, popup, dan CTA)
 class HexButton extends Button:
 	var hex_col: Color = Color(0.18, 0.88, 1.0)
 	var font_sz: int = 16
+	var is_cta: bool = false
 	var _hover: bool = false
 	var _down: bool = false
 
-	func _init(txt: String, col: Color, fs: int = 16, min_sz: Vector2 = Vector2(148, 48)) -> void:
+	func _init(txt: String, col: Color, fs: int = 16, min_sz: Vector2 = Vector2(148, 48), cta_mode: bool = false) -> void:
 		text = txt
 		hex_col = col
 		font_sz = fs
+		is_cta = cta_mode
 		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		custom_minimum_size = min_sz
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -302,8 +289,9 @@ class HexButton extends Button:
 		add_theme_color_override("font_disabled_color", Color(0, 0, 0, 0))
 		add_theme_constant_override("outline_size", 0)
 		var empty := StyleBoxEmpty.new()
-		empty.content_margin_left = 22
-		empty.content_margin_right = 22
+		var hm: float = 24.0 if is_cta else 18.0
+		empty.content_margin_left = hm
+		empty.content_margin_right = hm
 		empty.content_margin_top = 6
 		empty.content_margin_bottom = 6
 		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
@@ -323,7 +311,7 @@ class HexButton extends Button:
 		if w < 18.0 or h < 14.0:
 			return
 		var pad: float = 2.5
-		var tip: float = minf(14.0, h * 0.38)
+		var tip: float = minf(16.0 if is_cta else 13.0, minf(h * 0.40, w * 0.20))
 		var my: float = h * 0.5
 		var poly := PackedVector2Array([
 			Vector2(pad, my),
@@ -333,37 +321,74 @@ class HexButton extends Button:
 			Vector2(w - pad - tip, h - pad),
 			Vector2(pad + tip, h - pad),
 		])
-		var fill_c: Color = Color(hex_col.r * 0.28, hex_col.g * 0.34, hex_col.b * 0.44, 0.94)
-		if _down:
-			fill_c = fill_c.lightened(0.22)
-		elif _hover:
-			fill_c = fill_c.lightened(0.12)
-		var rim_c: Color = hex_col.lightened(0.42 if (_hover or _down) else 0.28)
+		var a_mul: float = 0.48 if disabled else 1.0
+		var fill_c: Color
+		var rim_c: Color
+		if is_cta:
+			fill_c = hex_col.darkened(0.08)
+			if not disabled:
+				if _down:
+					fill_c = fill_c.darkened(0.14)
+				elif _hover:
+					fill_c = fill_c.lightened(0.14)
+			else:
+				fill_c = fill_c.darkened(0.45)
+			fill_c.a = 0.96 * a_mul
+			rim_c = hex_col.lightened(0.55 if (_hover and not disabled) else 0.38)
+			rim_c.a = a_mul
+		else:
+			fill_c = Color(hex_col.r * 0.28, hex_col.g * 0.34, hex_col.b * 0.44, 0.94 * a_mul)
+			if not disabled:
+				if _down:
+					fill_c = fill_c.lightened(0.22)
+				elif _hover:
+					fill_c = fill_c.lightened(0.12)
+			rim_c = hex_col.lightened(0.42 if ((_hover or _down) and not disabled) else 0.28)
+			rim_c.a = a_mul
+
 		draw_colored_polygon(poly, fill_c)
-		var sheen := PackedVector2Array([
-			Vector2(pad, my),
-			Vector2(pad + tip, pad),
-			Vector2(w - pad - tip, pad),
-			Vector2(w - pad, my),
-		])
-		draw_colored_polygon(sheen, Color(rim_c.r, rim_c.g, rim_c.b, 0.24 if _hover else 0.16))
+		if is_cta:
+			# Gradasi bawah hangat/gelap + kilau diagonal metalik untuk CTA utama
+			var bot := PackedVector2Array([
+				Vector2(pad, my),
+				Vector2(w - pad, my),
+				Vector2(w - pad - tip, h - pad),
+				Vector2(pad + tip, h - pad),
+			])
+			draw_colored_polygon(bot, Color(0.04, 0.02, 0.08, 0.24 * a_mul))
+			var band := PackedVector2Array([
+				Vector2(w * 0.16, pad + 1.0),
+				Vector2(w * 0.28, pad + 1.0),
+				Vector2(w * 0.20, h - pad - 1.0),
+				Vector2(w * 0.08, h - pad - 1.0),
+			])
+			draw_colored_polygon(band, Color(1.0, 1.0, 1.0, (0.24 if _hover else 0.16) * a_mul))
+		else:
+			var sheen := PackedVector2Array([
+				Vector2(pad, my),
+				Vector2(pad + tip, pad),
+				Vector2(w - pad - tip, pad),
+				Vector2(w - pad, my),
+			])
+			draw_colored_polygon(sheen, Color(rim_c.r, rim_c.g, rim_c.b, (0.24 if _hover else 0.16) * a_mul))
 		# Flare garis atas & bawah agar senada dengan CyberBackButton
-		draw_line(Vector2(pad + tip + 8.0, pad + 2.0), Vector2(w - pad - tip - 8.0, pad + 2.0), rim_c.lightened(0.25), 2.2, true)
-		draw_line(Vector2(pad + tip + 14.0, h - pad - 2.0), Vector2(w - pad - tip - 14.0, h - pad - 2.0), Color(rim_c.r, rim_c.g, rim_c.b, 0.70), 1.8, true)
+		draw_line(Vector2(pad + tip + 8.0, pad + 2.0), Vector2(w - pad - tip - 8.0, pad + 2.0), rim_c.lightened(0.25), 2.4 if is_cta else 2.0, true)
+		draw_line(Vector2(pad + tip + 14.0, h - pad - 2.0), Vector2(w - pad - tip - 14.0, h - pad - 2.0), Color(rim_c.r, rim_c.g, rim_c.b, 0.70 * a_mul), 1.8, true)
 		var loop := poly.duplicate()
 		loop.append(poly[0])
-		draw_polyline(loop, Color(rim_c.r, rim_c.g, rim_c.b, 0.48 if _hover else 0.32), 6.0, true)
-		draw_polyline(loop, rim_c, 2.3, true)
-		# Gambar teks putih tegas + outline gelap DI ATAS poligon heksagon
+		draw_polyline(loop, Color(rim_c.r, rim_c.g, rim_c.b, (0.56 if is_cta else 0.44 if _hover else 0.30) * a_mul), 7.5 if is_cta else 5.5, true)
+		draw_polyline(loop, rim_c, 2.6 if is_cta else 2.2, true)
+		# Gambar teks tegas + outline gelap DI ATAS poligon heksagon
 		var font := get_theme_font("font")
 		var ty: float = my + float(font_sz) * 0.36
-		var outline_c := Color(0.02, 0.04, 0.10, 0.96)
+		var txt_col: Color = Color(0.75, 0.80, 0.88, 0.72) if disabled else Color(1, 1, 1)
+		var outline_c := Color(0.02, 0.04, 0.10, 0.96 * a_mul)
 		for off in [Vector2(-1.4, 0), Vector2(1.4, 0), Vector2(0, -1.4), Vector2(0, 1.8)]:
 			draw_string(font, Vector2(0.0, ty) + off, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_sz, outline_c)
-		draw_string(font, Vector2(0.0, ty), text, HORIZONTAL_ALIGNMENT_CENTER, w, font_sz, Color(1, 1, 1))
+		draw_string(font, Vector2(0.0, ty), text, HORIZONTAL_ALIGNMENT_CENTER, w, font_sz, txt_col)
 
 static func hex_btn(txt: String, col: Color, fs: int = 16, min_sz: Vector2 = Vector2(148, 48)) -> Button:
-	return HexButton.new(txt, col, fs, min_sz)
+	return HexButton.new(txt, col, fs, min_sz, false)
 
 # Bingkai media HUD Heksagon / Chamfered-Octagon futuristik untuk foto Skuad & kartu Map
 class _HexClipMask extends Control:
@@ -905,7 +930,8 @@ class KartPortrait extends Control:
 		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var fsb := StyleBoxFlat.new()   # inline: kelas dalam tidak bisa memanggil static neon_box() milik kelas luar
 		fsb.bg_color = Color(0.03, 0.09, 0.22, 0.90)
-		fsb.set_corner_radius_all(16)
+		fsb.corner_detail = 1
+		fsb.set_corner_radius_all(12)
 		fsb.border_color = Color(0.18, 0.88, 1.0)
 		fsb.set_border_width_all(2)
 		fsb.shadow_color = Color(0.18, 0.88, 1.0, 0.45)
@@ -921,7 +947,8 @@ class KartPortrait extends Control:
 		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var csb := StyleBoxFlat.new()
 		csb.bg_color = Color(0.02, 0.05, 0.12, 1.0)
-		csb.set_corner_radius_all(12)
+		csb.corner_detail = 1
+		csb.set_corner_radius_all(10)
 		clip.add_theme_stylebox_override("panel", csb)
 		frame.add_child(clip)
 
@@ -964,7 +991,8 @@ class ProfileHud extends PanelContainer:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.03, 0.09, 0.20, 0.92)
-		sb.set_corner_radius_all(16)
+		sb.corner_detail = 1
+		sb.set_corner_radius_all(12)
 		var empty_ph := StyleBoxEmpty.new()
 		empty_ph.content_margin_left = 18
 		empty_ph.content_margin_right = 18
