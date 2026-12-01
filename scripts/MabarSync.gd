@@ -134,6 +134,21 @@ func queue_respawn_nid(team_id: int, nid: int) -> void:
 		_pending_nids[team_id] = []
 	(_pending_nids[team_id] as Array).append(nid)
 
+# Host: unit tambahan (mis. engineer/medic dari pad) diberi net id slot kosong agar muncul di semua pemain
+func register_extra_unit(team_id: int, u: Node3D) -> void:
+	if not MabarNet.is_online() or not MabarNet.is_host:
+		return
+	var reserved: Array = _pending_nids.get(team_id, [])
+	for slot in range(4):
+		var nid: int = team_id * 10 + slot
+		if reserved.has(nid):
+			continue
+		var prev: Node3D = _net_units.get(nid, null)
+		if prev == null or not is_instance_valid(prev) or prev.is_dead:
+			u.net_id = nid
+			_net_units[nid] = u
+			return
+
 func on_unit_died(unit: Node3D) -> void:
 	if not MabarNet.is_online():
 		return

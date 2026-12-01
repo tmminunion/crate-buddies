@@ -432,7 +432,10 @@ func _finish_build() -> void:
 					if is_instance_valid(u) and not u.is_dead and u.team == team and u.role == "engineer":
 						has_eng = true
 				var role_pick := "medic" if has_eng else "engineer"
-				main_node.spawn_unit(team, global_position + Vector3(2.4, 0, 2.4), false, role_pick)
+				var buddy: Node3D = main_node.spawn_unit(team, global_position + Vector3(2.4, 0, 2.4), false, role_pick)
+				var msync: Variant = main_node.get("_mabar_sync")
+				if msync != null and buddy != null and msync.has_method("register_extra_unit"):
+					msync.register_extra_unit(team, buddy)
 			if main_node.has_method("ensure_team_turret"):
 				main_node.ensure_team_turret(team)
 		if main_node.has_method("play_sfx"):
