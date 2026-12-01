@@ -193,16 +193,16 @@ func _spawn_hit_fx() -> void:
 	# Core fireball sphere
 	var fx := MeshInstance3D.new()
 	var sph := SphereMesh.new()
-	var rad := 2.2 if is_tank_shell else (1.6 if splash_radius > 0.1 else 0.45)
+	var rad := 2.0 if is_tank_shell else (1.4 if splash_radius > 0.1 else 0.45)
 	sph.radius = rad
 	sph.height = rad * 2.0
 	fx.mesh = sph
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(1.0, 0.6, 0.12, 0.9)
+	mat.albedo_color = Color(1.0, 0.55, 0.10, 0.78)
 	mat.emission_enabled = true
 	mat.emission = Color(1.0, 0.45, 0.05)
-	mat.emission_energy_multiplier = 1.35
+	mat.emission_energy_multiplier = 0.8
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fx.material_override = mat
 
@@ -210,7 +210,7 @@ func _spawn_hit_fx() -> void:
 	fx.global_position = global_position
 
 	var tw := fx.create_tween()
-	tw.tween_property(fx, "scale", Vector3(1.65, 1.65, 1.65), 0.22)
+	tw.tween_property(fx, "scale", Vector3(1.5, 1.5, 1.5), 0.22)
 	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.22)
 	tw.tween_callback(fx.queue_free)
 
@@ -225,7 +225,7 @@ func _spawn_hit_fx() -> void:
 		rmat.albedo_color = Color(1.0, 0.85, 0.3, 0.85)
 		rmat.emission_enabled = true
 		rmat.emission = Color(1.0, 0.65, 0.1)
-		rmat.emission_energy_multiplier = 1.0
+		rmat.emission_energy_multiplier = 0.8
 		rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		ring.material_override = rmat
 		root.add_child(ring)
@@ -248,7 +248,7 @@ func _spawn_hit_fx() -> void:
 			dmat.albedo_color = Color(1.0, randf_range(0.35, 0.85), 0.1)
 			dmat.emission_enabled = true
 			dmat.emission = dmat.albedo_color
-			dmat.emission_energy_multiplier = 1.4
+			dmat.emission_energy_multiplier = 1.0
 			d.material_override = dmat
 			root.add_child(d)
 			d.global_position = global_position
