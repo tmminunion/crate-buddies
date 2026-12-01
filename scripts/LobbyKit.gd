@@ -88,8 +88,9 @@ static func restyle_btn(b: Button, col: Color) -> void:
 
 # Tombol aksi utama (MULAI / MAIN) berpendar sesuai warna aksen mode
 static func cta(txt: String, accent: Color, min_h: float = 78.0, fs: int = 26) -> Button:
-	var b := btn(clean_text(txt), accent, fs, Vector2(0, min_h))
+	var b := btn(clean_text(txt), accent, fs + 2, Vector2(0, min_h * 1.3))
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if ResourceLoader.exists("res://assets/ui/btn_start.png"):
 		var sbt := StyleBoxTexture.new()
 		sbt.texture = load("res://assets/ui/btn_start.png") as Texture2D
@@ -104,7 +105,7 @@ static func cta(txt: String, accent: Color, min_h: float = 78.0, fs: int = 26) -
 		b.add_theme_stylebox_override("normal", sbt)
 		b.add_theme_stylebox_override("hover", hovt)
 		b.add_theme_stylebox_override("pressed", prst)
-		b.add_theme_font_size_override("font_size", fs)
+		b.add_theme_font_size_override("font_size", fs + 2)
 		return b
 	var bg: Color = accent.darkened(0.10)
 	var rim: Color = accent.lightened(0.55)
@@ -194,10 +195,11 @@ static func style_swatch(b: Button, col: Color, selected: bool, label_txt: Strin
 	if ResourceLoader.exists(tpath):
 		var sbt := StyleBoxTexture.new()
 		sbt.texture = load(tpath) as Texture2D
+		sbt.region_rect = UiTheme.team_btn_region(tidx)
 		sbt.content_margin_left = 12.0
 		sbt.content_margin_right = 12.0
-		sbt.content_margin_top = 2.0
-		sbt.content_margin_bottom = 9.0
+		sbt.content_margin_top = 4.0
+		sbt.content_margin_bottom = 4.0
 		sbt.modulate_color = Color(1.18, 1.18, 1.18, 1.0) if selected else Color(0.68, 0.74, 0.84, 0.85)
 		var hovt := sbt.duplicate() as StyleBoxTexture
 		hovt.modulate_color = Color(1.24, 1.24, 1.24, 1.0)
@@ -214,7 +216,7 @@ static func style_swatch(b: Button, col: Color, selected: bool, label_txt: Strin
 		b.add_theme_stylebox_override("pressed", hov)
 	if label_txt != "":
 		b.text = ("★ " + label_txt) if selected else label_txt
-		b.add_theme_font_size_override("font_size", 14 if selected else 15)
+		b.add_theme_font_size_override("font_size", 17 if selected else 16)
 		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
 		b.text = "★" if selected else ""

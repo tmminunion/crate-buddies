@@ -250,16 +250,25 @@ static func _team_idx_from_color(col: Color) -> int:
 			best_i = i
 	return best_i
 
+# Area gambar tombol tim yang benar-benar terisi (sisanya transparan) -> dipotong agar teks tepat di tengah
+static func team_btn_region(tidx: int) -> Rect2:
+	match tidx:
+		0: return Rect2(1, 1, 389, 121)
+		1: return Rect2(2, 3, 397, 123)
+		2: return Rect2(2, 2, 384, 103)
+		_: return Rect2(1, 1, 377, 111)
+
 static func style_swatch(b: Button, col: Color, selected: bool, label_txt: String = "") -> void:
 	var tidx: int = _team_idx_from_color(col)
 	var tpath: String = "res://assets/ui/btn_team_%d.png" % tidx
 	if ResourceLoader.exists(tpath):
 		var sbt := StyleBoxTexture.new()
 		sbt.texture = load(tpath) as Texture2D
+		sbt.region_rect = team_btn_region(tidx)
 		sbt.content_margin_left = 10.0
 		sbt.content_margin_right = 10.0
-		sbt.content_margin_top = 6.0
-		sbt.content_margin_bottom = 6.0
+		sbt.content_margin_top = 4.0
+		sbt.content_margin_bottom = 4.0
 		sbt.modulate_color = Color(1.16, 1.16, 1.16, 1.0) if selected else Color(0.68, 0.74, 0.84, 0.88)
 		var hovt := sbt.duplicate() as StyleBoxTexture
 		hovt.modulate_color = Color(1.22, 1.22, 1.22, 1.0)
@@ -281,7 +290,8 @@ static func style_swatch(b: Button, col: Color, selected: bool, label_txt: Strin
 	if label_txt != "":
 		var short_nm: String = label_txt.split(" ")[0]
 		b.text = ("⚑ " + short_nm) if selected else short_nm
-		b.add_theme_font_size_override("font_size", 15 if selected else 14)
+		b.add_theme_font_size_override("font_size", 17 if selected else 16)
+		b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	else:
 		b.text = "⚑" if selected else ""
 		b.add_theme_font_size_override("font_size", 20)

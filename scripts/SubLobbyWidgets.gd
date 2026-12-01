@@ -39,14 +39,14 @@ class MapCarousel extends VBoxContainer:
 	func _init(map_keys: Array) -> void:
 		_keys = map_keys.duplicate()
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER   # kartu peta tidak melar ke atas-bawah (lebih kotak)
 		add_theme_constant_override("separation", 8)
 		_build()
 
 	func _build() -> void:
 		var row := HBoxContainer.new()
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.alignment = BoxContainer.ALIGNMENT_CENTER
 		row.add_theme_constant_override("separation", 8)
 		add_child(row)
@@ -58,7 +58,7 @@ class MapCarousel extends VBoxContainer:
 
 		var stage := HBoxContainer.new()
 		stage.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		stage.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		stage.alignment = BoxContainer.ALIGNMENT_CENTER
 		stage.add_theme_constant_override("separation", 10)
 		stage.gui_input.connect(_on_stage_input)
@@ -71,6 +71,7 @@ class MapCarousel extends VBoxContainer:
 			wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			wrap.size_flags_stretch_ratio = 1.65 if is_center else 0.78
+			wrap.custom_minimum_size = Vector2(0, 330)
 			wrap.add_theme_constant_override("margin_top", 0 if is_center else 22)
 			wrap.add_theme_constant_override("margin_bottom", 0 if is_center else 22)
 			stage.add_child(wrap)
@@ -335,7 +336,7 @@ class SquadStage extends VBoxContainer:
 			var sw := Button.new()
 			sw.focus_mode = Control.FOCUS_NONE
 			sw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			sw.custom_minimum_size = Vector2(0, 50)
+			sw.custom_minimum_size = Vector2(0, 72)
 			var idx_cap: int = i
 			sw.pressed.connect(func(): _pick(idx_cap))
 			bar.add_child(sw)
