@@ -2280,6 +2280,8 @@ func show_banner(msg: String) -> void:
 		_hud.show_banner(msg)
 
 func _finish_match(title: String, player_won: bool) -> void:
+	if not match_over:
+		_record_ranking_match(0 if player_won else 1)
 	match_over = true
 	is_spectating = false
 	_player_eliminated_prompt = false
