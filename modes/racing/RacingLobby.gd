@@ -142,7 +142,7 @@ func _build_ui() -> void:
 	rcol.add_theme_constant_override("separation", 8)
 	right.body.add_child(rcol)
 
-	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids(), 250.0)
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())

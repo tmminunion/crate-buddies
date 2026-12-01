@@ -45,7 +45,7 @@ class ZonePreview extends Control:
 	var _t: float = 0.0
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(0, 170)
+		custom_minimum_size = Vector2(0, 140)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		size_flags_vertical = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -163,7 +163,7 @@ func _build_ui() -> void:
 	_br_preview_note = UiTheme.label("", 12, UiTheme.COL_MUTED)
 	lv.add_child(_br_preview_note)
 
-	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids(), 230.0)
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())
@@ -178,7 +178,7 @@ func _build_ui() -> void:
 	var rv := VBoxContainer.new()
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rv.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rv.add_theme_constant_override("separation", 12)
+	rv.add_theme_constant_override("separation", 8)
 	right.body.add_child(rv)
 
 	rv.add_child(UiTheme.label("ATURAN BATTLE ROYALE", 17, UiTheme.COL_GOLD, 6))
@@ -206,7 +206,7 @@ func _build_ui() -> void:
 		var sw := Button.new()
 		sw.focus_mode = Control.FOCUS_NONE
 		sw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sw.custom_minimum_size = Vector2(0, 72)
+		sw.custom_minimum_size = Vector2(0, 56)
 		var idx_cap: int = i
 		sw.pressed.connect(func():
 			_state["pc"] = idx_cap
@@ -224,7 +224,7 @@ func _build_ui() -> void:
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rv.add_child(note)
 
-	var start := LobbyKit.cta("🔥 START BATTLE ROYALE »", Color(0.96, 0.50, 0.14), 76.0, 25)
+	var start := LobbyKit.cta("🔥 START BATTLE ROYALE »", Color(0.96, 0.50, 0.14), 68.0, 25)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("br", _br_opts.duplicate()))
 	rv.add_child(start)

@@ -3,6 +3,7 @@ extends VBoxContainer
 # logo THE CUP TIP bersayap emas + mahkota, profil avatar kiri, dock bawah futuristik) + Router 15 Mode + 8 Bahasa.
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const ModeRegistry = preload("res://scripts/ModeRegistry.gd")
 const Loc = preload("res://scripts/Loc.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
@@ -458,12 +459,14 @@ func _build_registered_lobbies() -> void:
 		if script_res == null:
 			continue
 		var lob: Control = script_res.new()
-		lob.visible = false
-		add_child(lob)
+		# FitBox: bila isi lobi lebih tinggi dari layar, otomatis dikecilkan agar tombol START tidak pernah terpotong
+		var fit: Control = LobbyKit.fit_box(lob)
+		fit.visible = false
+		add_child(fit)
 		lob.back_requested.connect(show_home)
 		lob.state_changed.connect(_on_lobby_state_changed)
 		lob.start_mode_requested.connect(_on_lobby_start_requested)
-		_lobbies[mid] = lob
+		_lobbies[mid] = fit
 
 func _on_lobby_state_changed(new_state: Dictionary) -> void:
 	var old_pc: int = int(_state["pc"])

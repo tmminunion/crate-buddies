@@ -501,3 +501,56 @@ class ProfileHud extends PanelContainer:
 
 static func profile_hud() -> Control:
 	return ProfileHud.new()
+
+
+# ------------------------------------------------------------------ pembungkus "muat layar"
+# Bila isi lobi lebih tinggi/lebar dari ruang yang tersedia, seluruh isi dikecilkan proporsional (minimal 55%)
+# sehingga tombol START dan opsi paling bawah SELALU terlihat. Bila muat, skala = 1 (tidak ada efek).
+class FitBox extends Control:
+	var _child: Control = null
+	var _pending: bool = false
+	var _frame: int = -1
+	var _cnt: int = 0
+
+	func _init(c: Control) -> void:
+		_child = c
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(c)
+		c.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+		resized.connect(_queue)
+		c.minimum_size_changed.connect(_queue)
+
+	# LobbyMenu memanggil sync_state() pada objek yang tersimpan di _lobbies (kini FitBox): teruskan ke lobi asli
+	func sync_state(state: Dictionary) -> void:
+		if _child != null and _child.has_method("sync_state"):
+			_child.sync_state(state)
+
+	func _queue() -> void:
+		if _pending:
+			return
+		_pending = true
+		call_deferred("_relayout")
+
+	func _relayout() -> void:
+		_pending = false
+		if _child == null or size.x < 2.0 or size.y < 2.0:
+			return
+		var f: int = Engine.get_process_frames()
+		if f == _frame:
+			_cnt += 1
+			if _cnt > 4:
+				return   # cegah osilasi (label autowrap): maksimal beberapa kali per frame
+		else:
+			_frame = f
+			_cnt = 0
+		var need: Vector2 = _child.get_combined_minimum_size()
+		var s: float = minf(1.0, minf(size.x / maxf(need.x, 1.0), size.y / maxf(need.y, 1.0)))
+		s = maxf(s, 0.55)
+		_child.scale = Vector2(s, s)
+		_child.position = Vector2.ZERO
+		_child.size = Vector2(maxf(size.x / s, need.x), maxf(size.y / s, need.y))
+
+static func fit_box(c: Control) -> Control:
+	return FitBox.new(c)

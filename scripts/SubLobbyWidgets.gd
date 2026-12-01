@@ -35,8 +35,10 @@ class MapCarousel extends VBoxContainer:
 	var _dots: Array = []
 	var _drag_x: float = 0.0
 	var _dragging: bool = false
+	var _card_h: float = 330.0
 
-	func _init(map_keys: Array) -> void:
+	func _init(map_keys: Array, card_h: float = 330.0) -> void:
+		_card_h = card_h
 		_keys = map_keys.duplicate()
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER   # kartu peta tidak melar ke atas-bawah (lebih kotak)
@@ -71,7 +73,7 @@ class MapCarousel extends VBoxContainer:
 			wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			wrap.size_flags_stretch_ratio = 1.65 if is_center else 0.78
-			wrap.custom_minimum_size = Vector2(0, 330)
+			wrap.custom_minimum_size = Vector2(0, _card_h)
 			wrap.add_theme_constant_override("margin_top", 0 if is_center else 22)
 			wrap.add_theme_constant_override("margin_bottom", 0 if is_center else 22)
 			stage.add_child(wrap)

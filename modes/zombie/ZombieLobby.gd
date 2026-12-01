@@ -71,7 +71,7 @@ func _build_config_col() -> Control:
 	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rcol.add_child(UiTheme.label("PILIH ARENA KARANTINA", 18, Color(0.45, 1.0, 0.50), 6))
 
-	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
+	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids(), 250.0)
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())
@@ -133,7 +133,7 @@ func _build_config_col() -> Control:
 		drow.add_child(b)
 		_diff_btns[key] = b
 
-	var start := LobbyKit.cta("☣ START ZOMBIE INFECTION »", Color(0.14, 0.80, 0.36), 76.0, 25)
+	var start := LobbyKit.cta("☣ START ZOMBIE INFECTION »", Color(0.14, 0.80, 0.36), 68.0, 25)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func():
 		start_mode_requested.emit("zombie", {"duration_sec": _duration_sec})
