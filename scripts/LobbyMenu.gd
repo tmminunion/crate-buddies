@@ -10,6 +10,7 @@ const MapLoader = preload("res://scripts/MapLoader.gd")
 const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
 const ProfilePageScript = preload("res://scripts/ProfilePage.gd")
+const RankingPanelScript = preload("res://scripts/RankingPanel.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
 const CARD_W: float = 310.0   # kartu lebar & datar (poster 2:3 hanya terpotong ~7%)
@@ -71,6 +72,7 @@ var _state: Dictionary = {
 var _mode_id: String = "tdm"
 var _home: Control
 var _profile_page: Control = null
+var _ranking_overlay: Control = null
 var _hint: Label
 var _home_color_label: Label
 var _avatar_tex: TextureRect = null
@@ -587,6 +589,41 @@ func _toggle_settings() -> void:
 	_modes_pill = UiTheme.pill(Loc.f("menu.modes_pill", [ModeRegistry.MODES.size()], "%d MODE"), Color(0.08, 0.16, 0.34), UiTheme.COL_GOLD)
 	row.add_child(_modes_pill)
 
+func show_ranking() -> void:
+	if _ranking_overlay != null:
+		_ranking_overlay.visible = true
+		for ch in _ranking_overlay.get_children():
+			if ch is VBoxContainer and ch.has_method("refresh_all"):
+				ch.refresh_all()
+			elif ch is MarginContainer:
+				for sub in ch.get_children():
+					if sub.has_method("refresh_all"):
+						sub.refresh_all()
+		return
+
+	_ranking_overlay = Control.new()
+	_ranking_overlay.top_level = true
+	_ranking_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ranking_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_ranking_overlay)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.01, 0.03, 0.09, 0.82)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ranking_overlay.add_child(dim)
+
+	var mc := MarginContainer.new()
+	mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mc.add_theme_constant_override("margin_left", 36)
+	mc.add_theme_constant_override("margin_right", 36)
+	mc.add_theme_constant_override("margin_top", 22)
+	mc.add_theme_constant_override("margin_bottom", 22)
+	_ranking_overlay.add_child(mc)
+
+	var panel := RankingPanelScript.new()
+	panel.back_requested.connect(func(): _ranking_overlay.visible = false)
+	mc.add_child(panel)
+
 func show_profile() -> void:
 	_home.visible = false
 	if _settings_layer != null:
@@ -779,6 +816,9 @@ func _build_home() -> Control:
 	gear_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gear_btn.pressed.connect(func(): _toggle_settings())
 	right_pills.add_child(gear_btn)
+	var rank_btn := _fx_btn("🏆 RANK", Color(0.10, 0.24, 0.48), 14, Vector2(0, 42), Color(1.0, 0.82, 0.22))
+	rank_btn.pressed.connect(show_ranking)
+	right_pills.add_child(rank_btn)
 	right_pills.add_child(_currency_pill("coin", PlayerWallet.coins()))
 	right_pills.add_child(_currency_pill("gem", PlayerWallet.gems()))
 
