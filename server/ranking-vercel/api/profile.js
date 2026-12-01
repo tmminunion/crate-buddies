@@ -1,5 +1,6 @@
 import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
 import { getVpSummary, VP_DAILY_CAP } from "./_vp.js";
+import { ensureShopCatalog, getPlayerShopState } from "./_shop.js";
 
 // GET /api/profile?player_id=<id> — ringkasan: XP, RP/tier, VP, streak, peringkat musim
 export default async function handler(req, res) {
@@ -27,6 +28,8 @@ export default async function handler(req, res) {
       rank = Number(r[0]?.higher || 0) + 1;
     }
     const vp = await getVpSummary(queryTurso, season.season_id, playerId);
+    await ensureShopCatalog(queryTurso);
+    const shopState = await getPlayerShopState(queryTurso, season.season_id, playerId);
     return res.status(200).json({
       ok: true,
       season,
@@ -43,6 +46,7 @@ export default async function handler(req, res) {
         season_wins: s[0]?.wins ?? 0,
         season_matches: s[0]?.matches_played ?? 0,
         season_rank: rank,
+        loadout: shopState.loadout,
         ...vp,
       },
     });

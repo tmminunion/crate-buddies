@@ -4,6 +4,7 @@ extends Node3D
 # piala emas berputar, lampu sorot, kembang api & konfeti 3D, serta kamera orbit sinematik!
 
 const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
+const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
 
 const STAGE_ORIGIN := Vector3(0.0, 620.0, 0.0)
 
@@ -12,9 +13,14 @@ var _buddies: Array = []       # {node, base_pos, phase, base_yaw}
 var _trophy: Node3D = null
 var _confetti: Array = []      # {node, vel, rot_v, life, max_life}
 var _burst_t: float = 0.0
+var _pulse_t: float = 0.0
 var _t: float = 0.0
 var _team_col: Color = Color(0.14, 0.52, 1.0)
 var _accent_col: Color = Color(1.0, 0.84, 0.18)
+var _rim_col: Color = Color(0.24, 0.90, 1.0)
+var _firework_cols: Array = []
+var _spin_boost: bool = false
+var _pulse_rings: bool = false
 
 static func launch(host: Node, team_col: Color = Color(0.14, 0.52, 1.0), accent_col: Color = Color(1.0, 0.84, 0.18), count: int = 4) -> Node3D:
 	var vs: Node3D = load("res://scripts/VictoryShowcase.gd").new()
@@ -26,6 +32,17 @@ static func launch(host: Node, team_col: Color = Color(0.14, 0.52, 1.0), accent_
 
 func _build_stage(squad_count: int) -> void:
 	position = STAGE_ORIGIN
+
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	var player_loadout: Dictionary = rc.get_equipped_cosmetics() if (rc != null and rc.has_method("get_equipped_cosmetics")) else BuddyCosmetics.DEFAULT_LOADOUT
+	var celeb_id: String = String(player_loadout.get("celeb", "celeb_classic"))
+	var ctheme: Dictionary = BuddyCosmetics.celeb_theme(celeb_id)
+	if celeb_id != "celeb_classic":
+		_accent_col = ctheme.get("accent", _accent_col)
+	_rim_col = ctheme.get("rim", _rim_col)
+	_firework_cols = ctheme.get("firework_cols", [])
+	_spin_boost = bool(ctheme.get("spin_boost", false))
+	_pulse_rings = bool(ctheme.get("pulse_rings", false))
 
 	# Panggung podium gelap metalik + cincin neon emas & cyan
 	var base := MeshInstance3D.new()
@@ -85,7 +102,7 @@ func _build_stage(squad_count: int) -> void:
 
 	var rim_l := OmniLight3D.new()
 	rim_l.position = Vector3(0, 5.5, -5.5)
-	rim_l.light_color = Color(0.24, 0.90, 1.0); rim_l.light_energy = 3.6; rim_l.omni_range = 24.0
+	rim_l.light_color = _rim_col; rim_l.light_energy = 3.6; rim_l.omni_range = 24.0
 	add_child(rim_l)
 
 	# Piala Emas 3D melayang di belakang atas skuad
@@ -110,6 +127,8 @@ func _build_stage(squad_count: int) -> void:
 		var sc: float = float(sd["sc"])
 		m.scale = Vector3(sc, sc, sc)
 		_tint_buddy(m, _team_col if i == 0 else _team_col.lightened(0.08 * float(i)), _accent_col)
+		if i == 0:
+			BuddyCosmetics.apply_to_buddy(m, m.find_child("Head", true, false) as Node3D, player_loadout)
 		holder.add_child(m)
 		add_child(holder)
 		_buddies.append({
@@ -182,7 +201,7 @@ func _tint_buddy(node: Node, tcol: Color, gcol: Color) -> void:
 		_tint_buddy(ch, tcol, gcol)
 
 func _spawn_firework_burst(origin: Vector3) -> void:
-	var cols: Array = [
+	var cols: Array = _firework_cols if not _firework_cols.is_empty() else [
 		Color(1.0, 0.84, 0.16), Color(0.20, 0.94, 1.0),
 		Color(1.0, 0.32, 0.58), Color(0.24, 0.96, 0.48), Color(1.0, 0.56, 0.14)
 	]
@@ -204,6 +223,27 @@ func _spawn_firework_burst(origin: Vector3) -> void:
 			"life": randf_range(1.6, 2.8),
 		})
 
+func _spawn_pulse_ring() -> void:
+	var ring := MeshInstance3D.new()
+	var tor := TorusMesh.new()
+	tor.inner_radius = 1.6
+	tor.outer_radius = 1.85
+	tor.rings = 32
+	ring.mesh = tor
+	ring.position = Vector3(0.0, 0.62, 0.0)
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(_accent_col.r, _accent_col.g, _accent_col.b, 0.85)
+	rmat.emission_enabled = true
+	rmat.emission = _accent_col
+	rmat.emission_energy_multiplier = 2.4
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring.material_override = rmat
+	add_child(ring)
+	var tw := ring.create_tween()
+	tw.tween_property(ring, "scale", Vector3(4.2, 1.0, 4.2), 0.95).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.95)
+	tw.tween_callback(ring.queue_free)
+
 func _process(delta: float) -> void:
 	_t += delta
 	_burst_t -= delta
@@ -211,14 +251,24 @@ func _process(delta: float) -> void:
 		_burst_t = 0.85
 		_spawn_firework_burst(Vector3(randf_range(-4.0, 4.0), randf_range(3.6, 5.6), randf_range(-2.2, 1.0)))
 
+	if _pulse_rings:
+		_pulse_t -= delta
+		if _pulse_t <= 0.0:
+			_pulse_t = 1.1
+			_spawn_pulse_ring()
+
 	# Animasi selebrasi lompat & goyang skuad
-	for b in _buddies:
+	for bi in range(_buddies.size()):
+		var b: Dictionary = _buddies[bi]
 		var nd: Node3D = b["node"]
 		var bp: Vector3 = b["base_pos"]
 		var ph: float = float(b["phase"])
 		var jump_y: float = absf(sin(_t * 4.6 + ph)) * 0.95
 		nd.position = Vector3(bp.x, bp.y + jump_y, bp.z)
-		nd.rotation.y = float(b["base_yaw"]) + sin(_t * 3.2 + ph) * 0.42
+		if _spin_boost and bi == 0:
+			nd.rotation.y = float(b["base_yaw"]) + _t * 2.2
+		else:
+			nd.rotation.y = float(b["base_yaw"]) + sin(_t * 3.2 + ph) * 0.42
 		nd.rotation.z = sin(_t * 4.6 + ph) * 0.14
 
 	# Piala berputar & melayang

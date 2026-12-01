@@ -14,6 +14,7 @@ const ProfilePageScript = preload("res://scripts/ProfilePage.gd")
 const RankingPanelScript = preload("res://scripts/RankingPanel.gd")
 const MissionsPageScript = preload("res://scripts/MissionsPage.gd")
 const SeasonProgressPageScript = preload("res://scripts/SeasonProgressPage.gd")
+const WorkshopPageScript = preload("res://scripts/WorkshopPage.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
 const CARD_W: float = 310.0   # kartu lebar & datar (poster 2:3 hanya terpotong ~7%)
@@ -78,6 +79,7 @@ var _profile_page: Control = null
 var _ranking_overlay: Control = null
 var _missions_overlay: Control = null
 var _season_overlay: Control = null
+var _workshop_overlay: Control = null
 var _hint: Label
 var _home_color_label: Label
 var _lobby_mission_btn: Button = null
@@ -690,6 +692,9 @@ func show_missions_page() -> void:
 func show_season_progress() -> void:
 	_open_standalone_page("_season_overlay", SeasonProgressPageScript)
 
+func show_workshop_page() -> void:
+	_open_standalone_page("_workshop_overlay", WorkshopPageScript)
+
 
 func show_ranking() -> void:
 	if _ranking_overlay != null:
@@ -930,7 +935,7 @@ func _build_home() -> Control:
 
 	# Kanan: pengaturan (heksagon) + koin + permata. Bahasa & status mode ada di panel pengaturan.
 	var right_pills := HBoxContainer.new()
-	right_pills.add_theme_constant_override("separation", 8)
+	right_pills.add_theme_constant_override("separation", 6)
 	right_pills.alignment = BoxContainer.ALIGNMENT_END
 	right_pills.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	header.add_child(right_pills)
@@ -938,11 +943,15 @@ func _build_home() -> Control:
 	gear_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gear_btn.pressed.connect(func(): _toggle_settings())
 	right_pills.add_child(gear_btn)
-	var mission_btn := UiTheme.btn("🎯 MISI", Color(0.10, 0.56, 0.42), 14, Vector2(96, 44))
+	var shop_btn := UiTheme.btn("🛠️ SHOP", Color(0.76, 0.42, 0.12), 14, Vector2(92, 44))
+	shop_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	shop_btn.pressed.connect(show_workshop_page)
+	right_pills.add_child(shop_btn)
+	var mission_btn := UiTheme.btn("🎯 MISI", Color(0.10, 0.56, 0.42), 14, Vector2(90, 44))
 	mission_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mission_btn.pressed.connect(show_missions_page)
 	right_pills.add_child(mission_btn)
-	var season_btn := UiTheme.btn("📈 RANK", Color(0.16, 0.38, 0.76), 14, Vector2(92, 44))
+	var season_btn := UiTheme.btn("📈 RANK", Color(0.16, 0.38, 0.76), 14, Vector2(88, 44))
 	season_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	season_btn.pressed.connect(show_season_progress)
 	right_pills.add_child(season_btn)

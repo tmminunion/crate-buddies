@@ -6,6 +6,7 @@ const BazookaModel: PackedScene = preload("res://assets/models/bazooka.glb")
 const MiniTankModel: PackedScene = preload("res://assets/models/mini_tank.glb")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const StackingPadScript = preload("res://scripts/StackingPad.gd")
+const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
 
 var team: int = 0 # 0 = tim pemain, 1 = tim lawan (warna ditentukan Main.get_team_palette)
 var role: String = "soldier" # "soldier", "medic", "engineer"
@@ -93,7 +94,11 @@ var _leg_r: Node3D = null
 var _arm_l: Node3D = null
 var _arm_r: Node3D = null
 var _head_node: Node3D = null
+var _buddy_inst: Node3D = null
 var _tank_barrel: Node3D = null
+var _trail_acc: float = 0.0
+var _active_trail_id: String = "trail_none"
+var _cosmetics_applied: bool = false
 
 func _ready() -> void:
 	add_to_group("units")
@@ -158,11 +163,13 @@ func _build_visual() -> void:
 		var buddy_inst := BuddyModel.instantiate()
 		_apply_team_materials(buddy_inst, team_col, plate_col)
 		_soldier_group.add_child(buddy_inst)
+		_buddy_inst = buddy_inst
 		_leg_l = buddy_inst.find_child("LegL", true, false) as Node3D
 		_leg_r = buddy_inst.find_child("LegR", true, false) as Node3D
 		_arm_l = buddy_inst.find_child("ArmL", true, false) as Node3D
 		_arm_r = buddy_inst.find_child("ArmR", true, false) as Node3D
 		_head_node = buddy_inst.find_child("Head", true, false) as Node3D
+		refresh_player_cosmetics()
 
 	# Weapon holder on right side (oversized stylized 3D so clearly visible from top-down camera)
 	_weapon_holder = Node3D.new()
@@ -494,7 +501,18 @@ func _spawn_skill_ring(col: Color) -> void:
 	tw.parallel().tween_property(rmat, "albedo_color:a", 0.0, 0.35)
 	tw.tween_callback(ring.queue_free)
 
+func refresh_player_cosmetics() -> void:
+	if not is_player_controlled or is_remote_player:
+		return
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	var ld: Dictionary = rc.get_equipped_cosmetics() if (rc != null and rc.has_method("get_equipped_cosmetics")) else BuddyCosmetics.DEFAULT_LOADOUT
+	BuddyCosmetics.apply_to_buddy(_buddy_inst, _head_node, ld)
+	_active_trail_id = String(ld.get("trail", "trail_none"))
+	_cosmetics_applied = true
+
 func _update_visual_state() -> void:
+	if is_player_controlled and not is_remote_player and not _cosmetics_applied:
+		refresh_player_cosmetics()
 	if _select_ring != null:
 		_select_ring.visible = is_player_controlled
 		var rscale := 1.55 if is_tank else 1.0
@@ -670,6 +688,12 @@ func _physics_process(delta: float) -> void:
 
 	var prev_pos: Vector3 = global_position
 	move_and_slide()
+
+	if is_player_controlled and not is_remote_player and not is_tank and not is_dead and _active_trail_id != "trail_none" and _vel_smooth.length_squared() > 2.2:
+		_trail_acc += delta
+		if _trail_acc >= 0.11:
+			_trail_acc = 0.0
+			BuddyCosmetics.spawn_trail_step(get_parent(), global_position, _active_trail_id)
 
 	# batas arena, danau tidak bisa dimasuki, tinggi badan mengikuti kontur tanah
 	var nx: float = global_position.x

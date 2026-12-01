@@ -4,7 +4,11 @@ signal sync_completed(ok: bool, info: Dictionary)
 signal leaderboard_loaded(ok: bool, data: Dictionary)
 signal missions_loaded(ok: bool, missions: Array, day_key: String)
 signal mission_claimed(ok: bool, mission_id: String, reward_xp: int, reward_rp: int)
+signal shop_loaded(ok: bool, data: Dictionary)
+signal item_purchased(ok: bool, item_id: String, message: String)
+signal cosmetics_changed(loadout: Dictionary)
 
+const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
 const SAVE_PATH: String = "user://ranking_state.json"
 
 var base_url: String = "https://" + "thecuptip-ranking" + ".vercel.app"
@@ -33,11 +37,22 @@ var rivals_local: Dictionary = {}
 var daily_missions: Array = []
 var day_key_wib: String = ""
 var cached_leaderboard: Array = []
+var owned_cosmetics: Array = ["finish_copper", "hat_none", "trail_none", "celeb_classic"]
+var equipped_cosmetics: Dictionary = {
+	"finish": "finish_copper",
+	"hat": "hat_none",
+	"trail": "trail_none",
+	"celeb": "celeb_classic",
+}
+var shop_catalog: Array = []
 
 var _http_sync: HTTPRequest = null
 var _http_lb: HTTPRequest = null
 var _http_missions: HTTPRequest = null
 var _http_claim: HTTPRequest = null
+var _http_shop: HTTPRequest = null
+var _http_shop_act: HTTPRequest = null
+var _pending_shop_action: Dictionary = {}
 var _is_flushing: bool = false
 
 func _ready() -> void:
@@ -64,6 +79,14 @@ func _ensure_http_nodes() -> void:
 		_http_claim = HTTPRequest.new()
 		add_child(_http_claim)
 		_http_claim.request_completed.connect(_on_claim_done)
+	if _http_shop == null:
+		_http_shop = HTTPRequest.new()
+		add_child(_http_shop)
+		_http_shop.request_completed.connect(_on_shop_done)
+	if _http_shop_act == null:
+		_http_shop_act = HTTPRequest.new()
+		add_child(_http_shop_act)
+		_http_shop_act.request_completed.connect(_on_shop_act_done)
 
 func _ensure_player_id() -> void:
 	if player_id.strip_edges() == "":
@@ -575,7 +598,144 @@ func claimable_missions_count() -> int:
 func get_player_level() -> int:
 	return _compute_level(local_xp)
 
+func _ensure_default_owned() -> void:
+	for fid in BuddyCosmetics.default_owned():
+		if not owned_cosmetics.has(fid):
+			owned_cosmetics.append(fid)
+	equipped_cosmetics = BuddyCosmetics.sanitize_loadout(equipped_cosmetics)
+
+func is_cosmetic_owned(item_id: String) -> bool:
+	_ensure_default_owned()
+	return owned_cosmetics.has(item_id)
+
+func get_equipped_cosmetics() -> Dictionary:
+	_ensure_default_owned()
+	return equipped_cosmetics.duplicate(true)
+
+func fetch_shop() -> void:
+	_ensure_http_nodes()
+	_ensure_player_id()
+	_ensure_default_owned()
+	if _http_shop == null:
+		shop_loaded.emit(false, {"vp_total": vp_total, "owned": owned_cosmetics, "loadout": equipped_cosmetics, "catalog": shop_catalog})
+		return
+	_http_shop.cancel_request()
+	var s_url: String = "%s/api/shop?player_id=%s" % [base_url, player_id.uri_encode()]
+	var err: int = _http_shop.request(s_url)
+	if err != OK:
+		shop_loaded.emit(false, {"vp_total": vp_total, "owned": owned_cosmetics, "loadout": equipped_cosmetics, "catalog": shop_catalog})
+
+func _on_shop_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		shop_loaded.emit(false, {"vp_total": vp_total, "owned": owned_cosmetics, "loadout": equipped_cosmetics, "catalog": shop_catalog})
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if parsed is Dictionary:
+		var d: Dictionary = parsed as Dictionary
+		if d.has("vp_total"):
+			vp_total = maxi(0, int(d["vp_total"]))
+		if d.has("catalog") and d["catalog"] is Array:
+			shop_catalog = d["catalog"]
+		if d.has("owned") and d["owned"] is Array:
+			owned_cosmetics = []
+			for oid in (d["owned"] as Array):
+				var s_oid: String = String(oid).strip_edges()
+				if s_oid != "" and not owned_cosmetics.has(s_oid):
+					owned_cosmetics.append(s_oid)
+		_ensure_default_owned()
+		if d.has("loadout") and d["loadout"] is Dictionary:
+			equipped_cosmetics = BuddyCosmetics.sanitize_loadout(d["loadout"])
+		_save_local()
+		cosmetics_changed.emit(get_equipped_cosmetics())
+		shop_loaded.emit(true, d)
+	else:
+		shop_loaded.emit(false, {"vp_total": vp_total, "owned": owned_cosmetics, "loadout": equipped_cosmetics, "catalog": shop_catalog})
+
+func buy_cosmetic(item_id: String) -> void:
+	_ensure_http_nodes()
+	_ensure_player_id()
+	_ensure_default_owned()
+	var clean_id: String = item_id.strip_edges()
+	if clean_id == "" or _http_shop_act == null:
+		item_purchased.emit(false, clean_id, "Item tidak valid")
+		return
+	_http_shop_act.cancel_request()
+	_pending_shop_action = {"action": "buy", "item_id": clean_id}
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	var body_str: String = JSON.stringify({
+		"action": "buy",
+		"player_id": player_id,
+		"item_id": clean_id,
+		"auto_equip": true,
+	})
+	var err: int = _http_shop_act.request(base_url + "/api/shop", headers, HTTPClient.METHOD_POST, body_str)
+	if err != OK:
+		_pending_shop_action = {}
+		item_purchased.emit(false, clean_id, "Gagal menghubungi server Victory Shop")
+
+func equip_cosmetic(slot: String, item_id: String) -> bool:
+	_ensure_default_owned()
+	var clean_slot: String = slot.strip_edges().to_lower()
+	var clean_id: String = item_id.strip_edges()
+	var info: Dictionary = BuddyCosmetics.get_item(clean_id)
+	if info.is_empty() or String(info["slot"]) != clean_slot:
+		return false
+	if not is_cosmetic_owned(clean_id):
+		return false
+	equipped_cosmetics[clean_slot] = clean_id
+	_save_local()
+	cosmetics_changed.emit(get_equipped_cosmetics())
+
+	_ensure_http_nodes()
+	_ensure_player_id()
+	if _http_shop_act != null:
+		_http_shop_act.cancel_request()
+		_pending_shop_action = {"action": "equip", "slot": clean_slot, "item_id": clean_id}
+		var headers := PackedStringArray(["Content-Type: application/json"])
+		var body_str: String = JSON.stringify({
+			"action": "equip",
+			"player_id": player_id,
+			"slot": clean_slot,
+			"item_id": clean_id,
+		})
+		_http_shop_act.request(base_url + "/api/shop", headers, HTTPClient.METHOD_POST, body_str)
+	return true
+
+func _on_shop_act_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var act_info: Dictionary = _pending_shop_action.duplicate(true)
+	_pending_shop_action = {}
+	var act: String = String(act_info.get("action", "buy"))
+	var target_id: String = String(act_info.get("item_id", ""))
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300:
+		var err_msg: String = "Transaksi gagal (HTTP %d)" % code
+		if parsed is Dictionary and String((parsed as Dictionary).get("error", "")) != "":
+			err_msg = String((parsed as Dictionary)["error"])
+		if act == "buy":
+			item_purchased.emit(false, target_id, err_msg)
+		return
+	if parsed is Dictionary:
+		var d: Dictionary = parsed as Dictionary
+		if d.has("vp_total"):
+			vp_total = maxi(0, int(d["vp_total"]))
+		if d.has("owned") and d["owned"] is Array:
+			owned_cosmetics = []
+			for oid in (d["owned"] as Array):
+				var s_oid: String = String(oid).strip_edges()
+				if s_oid != "" and not owned_cosmetics.has(s_oid):
+					owned_cosmetics.append(s_oid)
+		_ensure_default_owned()
+		if d.has("loadout") and d["loadout"] is Dictionary:
+			equipped_cosmetics = BuddyCosmetics.sanitize_loadout(d["loadout"])
+		_save_local()
+		cosmetics_changed.emit(get_equipped_cosmetics())
+		if act == "buy":
+			var bought_id: String = String(d.get("bought_item", target_id))
+			var msg: String = "Sudah dimiliki & langsung dipasang!" if bool(d.get("already_owned", false)) else "Berhasil dibeli & dipasang!"
+			item_purchased.emit(true, bought_id, msg)
+
 func _save_local() -> void:
+	_ensure_default_owned()
 	var data: Dictionary = {
 		"base_url": base_url,
 		"player_id": player_id,
@@ -596,6 +756,9 @@ func _save_local() -> void:
 		"daily_missions": daily_missions,
 		"day_key_wib": day_key_wib,
 		"cached_leaderboard": cached_leaderboard,
+		"owned_cosmetics": owned_cosmetics,
+		"equipped_cosmetics": equipped_cosmetics,
+		"shop_catalog": shop_catalog,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
@@ -604,14 +767,17 @@ func _save_local() -> void:
 
 func _load_local() -> void:
 	if not FileAccess.file_exists(SAVE_PATH):
+		_ensure_default_owned()
 		return
 	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
 	if f == null:
+		_ensure_default_owned()
 		return
 	var raw: String = f.get_as_text()
 	f.close()
 	var parsed: Variant = JSON.parse_string(raw)
 	if not (parsed is Dictionary):
+		_ensure_default_owned()
 		return
 	var d: Dictionary = parsed as Dictionary
 	if String(d.get("base_url", "")).strip_edges() != "":
@@ -639,3 +805,10 @@ func _load_local() -> void:
 	day_key_wib = String(d.get("day_key_wib", ""))
 	if d.get("cached_leaderboard") is Array:
 		cached_leaderboard = d["cached_leaderboard"]
+	if d.get("owned_cosmetics") is Array:
+		owned_cosmetics = d["owned_cosmetics"]
+	if d.get("equipped_cosmetics") is Dictionary:
+		equipped_cosmetics = BuddyCosmetics.sanitize_loadout(d["equipped_cosmetics"])
+	if d.get("shop_catalog") is Array:
+		shop_catalog = d["shop_catalog"]
+	_ensure_default_owned()

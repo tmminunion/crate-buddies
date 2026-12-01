@@ -87,6 +87,35 @@ CREATE TABLE IF NOT EXISTS player_vp (
   PRIMARY KEY (season_id, player_id)
 );
 
+-- Victory Shop (V4): katalog kosmetik, inventaris pemain, & loadout aktif
+CREATE TABLE IF NOT EXISTS shop_items (
+  item_id TEXT PRIMARY KEY,
+  slot TEXT NOT NULL,
+  title TEXT NOT NULL,
+  subtitle TEXT NOT NULL DEFAULT '',
+  cost_vp INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS player_inventory (
+  player_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  cost_paid INTEGER NOT NULL DEFAULT 0,
+  purchased_at TEXT NOT NULL,
+  PRIMARY KEY (player_id, item_id)
+);
+
+CREATE TABLE IF NOT EXISTS player_loadout (
+  player_id TEXT PRIMARY KEY,
+  finish_id TEXT NOT NULL DEFAULT 'finish_copper',
+  hat_id TEXT NOT NULL DEFAULT 'hat_none',
+  trail_id TEXT NOT NULL DEFAULT 'trail_none',
+  celeb_id TEXT NOT NULL DEFAULT 'celeb_classic',
+  updated_at TEXT NOT NULL
+);
+
 -- Seed Season aktif awal (ubah/tambah baris saat pergantian musim)
 INSERT OR IGNORE INTO seasons (season_id, title, starts_at, ends_at, is_active)
 VALUES ('S1-2026', 'Season 1: Cup Tip Awakening', '2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z', 1);
