@@ -131,6 +131,55 @@ class GearButton extends Control:
 		draw_arc(c, R * 0.46, 0.0, TAU, 28, Color(1, 1, 1), 5.0, true)
 		draw_circle(c, R * 0.18, Color(0.05, 0.13, 0.30))
 
+# ---------------------------------------------------------------- Tombol ikon heksagon piala/ranking (selaras GearButton)
+class RankButton extends Control:
+	signal pressed
+	var _down: bool = false
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(56, 56)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			_down = (ev as InputEventMouseButton).pressed
+			if not _down:
+				pressed.emit()
+			queue_redraw()
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var R: float = minf(size.x, size.y) * 0.5 - 3.0
+		var hex := PackedVector2Array()
+		for i in range(6):
+			var a: float = deg_to_rad(60.0 * float(i) + 30.0)
+			hex.append(c + Vector2(cos(a), sin(a)) * R)
+		draw_colored_polygon(hex, Color(0.08, 0.14, 0.28, 0.95) if not _down else Color(0.16, 0.24, 0.44, 0.98))
+		var loop := hex.duplicate()
+		loop.append(hex[0])
+		draw_polyline(loop, Color(1.0, 0.82, 0.22, 0.95), 3.0, true)
+
+		# Piala emas di tengah heksagon
+		var gold := Color(1.0, 0.82, 0.22)
+		var gold_hi := Color(1.0, 0.95, 0.62)
+		var cup := PackedVector2Array([
+			c + Vector2(-8.5, -8.5),
+			c + Vector2(8.5, -8.5),
+			c + Vector2(6.2, 1.8),
+			c + Vector2(0.0, 5.2),
+			c + Vector2(-6.2, 1.8),
+		])
+		draw_colored_polygon(cup, gold)
+		var cup_loop := cup.duplicate()
+		cup_loop.append(cup[0])
+		draw_polyline(cup_loop, gold_hi, 1.5, true)
+		# Pegangan kiri & kanan piala
+		draw_arc(c + Vector2(-8.8, -4.5), 3.4, deg_to_rad(90.0), deg_to_rad(270.0), 12, gold, 2.0, true)
+		draw_arc(c + Vector2(8.8, -4.5), 3.4, deg_to_rad(-90.0), deg_to_rad(90.0), 12, gold, 2.0, true)
+		# Tangkai & alas piala
+		draw_line(c + Vector2(0.0, 5.2), c + Vector2(0.0, 9.2), gold, 2.6, true)
+		draw_line(c + Vector2(-6.5, 9.8), c + Vector2(6.5, 9.8), gold_hi, 2.8, true)
+
 # ---------------------------------------------------------------- Ikon koin / permata
 class CurrencyIcon extends Control:
 	var kind: String = "coin"
@@ -835,7 +884,8 @@ func _build_home() -> Control:
 	gear_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gear_btn.pressed.connect(func(): _toggle_settings())
 	right_pills.add_child(gear_btn)
-	var rank_btn := _fx_btn("🏆 RANK", Color(0.10, 0.24, 0.48), 14, Vector2(0, 42), Color(1.0, 0.82, 0.22))
+	var rank_btn := RankButton.new()
+	rank_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rank_btn.pressed.connect(show_ranking)
 	right_pills.add_child(rank_btn)
 	right_pills.add_child(_currency_pill("coin", PlayerWallet.coins()))
