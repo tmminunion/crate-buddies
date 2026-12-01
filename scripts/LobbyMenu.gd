@@ -478,6 +478,7 @@ class HexBulletButton extends Button:
 	var bg_col: Color = Color(0.14, 0.72, 0.44)
 	var rim_col: Color = Color(0.55, 1.0, 0.76)
 	var selected_glow: bool = true
+	var _lbl: Label = null
 
 	func _init(txt: String = "MAIN ▷", bg: Color = Color(0.14, 0.72, 0.44), fs: int = 21, min_sz: Vector2 = Vector2(232, 52), rim: Color = Color(0.55, 1.0, 0.76)) -> void:
 		text = txt
@@ -486,18 +487,36 @@ class HexBulletButton extends Button:
 		focus_mode = Control.FOCUS_NONE
 		custom_minimum_size = min_sz
 		flat = true
+		# Sembunyikan teks bawaan Button (yang tergambar di bawah _draw) dan pakai child Label di atas poligon 3D
 		add_theme_font_size_override("font_size", fs)
-		add_theme_color_override("font_color", Color(1, 1, 1))
-		add_theme_color_override("font_hover_color", Color(1, 1, 1))
-		add_theme_color_override("font_pressed_color", Color(0.92, 0.98, 1.0))
-		add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.14, 0.96))
-		add_theme_constant_override("outline_size", 6)
+		add_theme_color_override("font_color", Color(0, 0, 0, 0))
+		add_theme_color_override("font_hover_color", Color(0, 0, 0, 0))
+		add_theme_color_override("font_pressed_color", Color(0, 0, 0, 0))
+		add_theme_color_override("font_focus_color", Color(0, 0, 0, 0))
+		add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
+		add_theme_constant_override("outline_size", 0)
 		var empty_sb := StyleBoxEmpty.new()
-		empty_sb.content_margin_bottom = 4
 		add_theme_stylebox_override("normal", empty_sb)
 		add_theme_stylebox_override("hover", empty_sb)
 		add_theme_stylebox_override("pressed", empty_sb)
 		add_theme_stylebox_override("focus", empty_sb)
+
+		_lbl = Label.new()
+		_lbl.text = txt
+		_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_lbl.offset_top = -3.0
+		_lbl.offset_bottom = -3.0
+		_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_lbl.add_theme_font_size_override("font_size", fs)
+		_lbl.add_theme_color_override("font_color", Color(1, 1, 1))
+		_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.14, 0.96))
+		_lbl.add_theme_constant_override("outline_size", 6)
+		_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
+		_lbl.add_theme_constant_override("shadow_offset_y", 2)
+		add_child(_lbl)
+
 		mouse_entered.connect(queue_redraw)
 		mouse_exited.connect(queue_redraw)
 		button_down.connect(queue_redraw)
@@ -526,6 +545,12 @@ class HexBulletButton extends Button:
 			return
 		var pressed_now: bool = is_pressed()
 		var hovered_now: bool = is_hovered()
+		if _lbl != null:
+			if _lbl.text != text:
+				_lbl.text = text
+			var ty: float = 0.0 if pressed_now else -3.0
+			_lbl.offset_top = ty
+			_lbl.offset_bottom = ty
 		var depth: float = 2.0 if pressed_now else 5.0
 		var y_off: float = 3.0 if pressed_now else 0.0
 		var body_h: float = maxf(14.0, h - 6.0)
