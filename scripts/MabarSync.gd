@@ -300,6 +300,7 @@ func tick(delta: float) -> void:
 				"r": snappedf(ap.get_facing_yaw(), 0.05),
 				"hp": int(ap.hp),
 				"w": String(ap.weapon),
+				"am": int(ap.ammo),
 			})
 
 	# Host: daftar peti lepas ~2 Hz agar jumlah & posisi peti 1:1 di semua pemain
@@ -322,7 +323,7 @@ func tick(delta: float) -> void:
 					continue
 				var p: Vector3 = u.global_position
 				var xp_total: int = int(u.unit_xp) + (int(_main.player_xp) if u == _main.get_active_player() else 0)
-				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.get_facing_yaw(), 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon), xp_total, String(u.role), _carry_kind(u)])
+				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.get_facing_yaw(), 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon), xp_total, String(u.role), _carry_kind(u), int(u.ammo)])
 			var b_arr: Array = [int(_main.base_hp[0]), int(_main.base_hp[1]), int(_main.base_hp[2]), int(_main.base_hp[3])]
 			var n_arr: Array = []
 			var npcs: Array = _main.get_tree().get_nodes_in_group("neutral_npcs")
@@ -429,6 +430,8 @@ func _on_packet(pkt: Dictionary) -> void:
 						u.global_position = tgt   # baru respawn: langsung pindah, jangan meluncur dari tempat matinya
 					u.apply_remote_state(tgt, float(item[3]), float(item[4]), true, w_str)
 					_sync_carry_mirror(nid, u, String(item[9]) if item.size() >= 10 else "")
+					if item.size() >= 11 and w_str != "" and w_str != "none":
+						u.ammo = int(item[10])   # peluru unit lain ikut Host (apply_remote_state mengisi ulang saat ganti senjata)
 		var blist: Variant = pkt.get("b", [])
 		if blist is Array and blist.size() >= 4:
 			for i in range(4):
@@ -519,6 +522,8 @@ func _on_packet(pkt: Dictionary) -> void:
 			true,
 			String(pkt.get("w", ""))
 		)
+		if pkt.has("am"):
+			ru.ammo = int(pkt["am"])   # proksi pemain Tamu di Host memakai jumlah peluru yang sama dengan miliknya
 	elif t == "act":
 		var a: String = String(pkt.get("a", ""))
 		if a == "crate":
