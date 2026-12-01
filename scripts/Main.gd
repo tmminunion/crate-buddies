@@ -101,6 +101,8 @@ var _prop_body: StaticBody3D = null
 
 var _active_player: Node3D = null
 var _mabar_sync: Node = null
+const MatchStatsScript = preload("res://scripts/MatchStats.gd")
+var stats = MatchStatsScript.new()   # statistik pertandingan berjalan (untuk ranking/VP)
 var _bases: Array = [null, null, null, null]
 var _pads: Array = [null, null, null, null]
 var _shake_strength: float = 0.0
@@ -810,6 +812,7 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	_assign_team_colors()
 	current_map = map_key
 	current_difficulty = difficulty
+	stats.begin(match_mode, map_key, difficulty)
 	var game_script_path: String = ModeRegistry.get_game_script(match_mode)
 	if game_script_path != "":
 		var mode_res := load(game_script_path)
@@ -1667,6 +1670,7 @@ func on_neutral_npc_died(ntype: String, pos: Vector3, killer_team: int) -> void:
 			var kname := TeamColors.short_name(int(team_color_idx[killer_team])).to_upper()
 			show_banner("BOSS KALAH! TIM %s DAPAT 2 GOLDEN CRATE + SHIELD!" % kname)
 		if killer_team == 0:
+			stats.add("boss_kills")
 			add_player_xp(80, pos + Vector3(0, 3.2, 0))
 	elif ntype == "thief":
 		_spawn_crate_at(Vector2(pos.x, pos.z), "health")
@@ -1827,6 +1831,7 @@ func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 
 	if float(base_hp[team_id]) <= 0.0:
 		if attacker_team == 0 and team_id != 0:
+			stats.add("bases_destroyed")
 			add_player_xp(100, base_pos + Vector3(0, 1.5, 0))
 		_eliminate_team(team_id)
 
@@ -2106,6 +2111,7 @@ func on_unit_died(unit: Node3D) -> void:
 	if _mabar_sync != null:
 		_mabar_sync.on_unit_died(unit)
 	if unit == _active_player:
+		stats.add("deaths")
 		_active_player = null
 		_assign_next_blue_player()
 	if _is_net_guest():
@@ -2285,15 +2291,22 @@ func _record_ranking_match(winning_team: int) -> void:
 					"kills_on_opp": 0,
 					"deaths_by_opp": 0,
 				})
+	var st: Dictionary = stats.snapshot()
 	_last_match_reward = rc.record_match_result({
 		"match_id": "%s-%d" % [rc.player_id, Time.get_ticks_msec()],
 		"mode": match_mode,
 		"map_id": current_map,
 		"won": won_match,
 		"xp_delta": player_xp + (35 if won_match else 10),
-		"kills": 0,
-		"bases_destroyed": 0,
-		"boss_kills": 0,
+		"kills": int(st["kills"]),               # kill pemain lokal (terisi penuh di M2)
+		"team_kills": int(st["team_kills"]),
+		"deaths": int(st["deaths"]),
+		"assists": int(st["assists"]),
+		"bases_destroyed": int(st["bases_destroyed"]),
+		"boss_kills": int(st["boss_kills"]),
+		"objectives": int(st["objectives"]),
+		"difficulty": String(st["difficulty"]),
+		"duration_s": int(st["duration_s"]),
 		"rivals": rivals_arr,
 	})
 

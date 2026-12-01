@@ -192,7 +192,7 @@ Aturan umum: server yang menentukan angka (klien hanya melapor), semua klaim ide
 
 ## Phase 15: Statistik Pertandingan Akurat untuk Ranking/VP di Semua Mode (RENCANA — detail di `modes/RANKING_STATS_PLAN.md`)
 Masalah: `_record_ranking_match` mengirim kills/markas/boss = 0 dan 5 mode (BR, Survival, Racing, Cup Ball, Bomb) belum tercatat ke ranking; atribusi kill hanya per tim; kesulitan AI tidak dilaporkan.
-- [ ] M1 — `MatchStats` + wiring dasar (`Main.stats`, kirim kills/deaths/duration/difficulty)
+- [x] M1 — `MatchStats` + wiring dasar (kode selesai, belum dites di Godot/HP: `Main.stats`, markas/boss/deaths/team_kills nyata, kirim difficulty+duration_s; `kills` pribadi menunggu M2)
 - [ ] M2 — Atribusi penyerang (`take_damage(..., attacker)`, kill/assist 6 dtk)
 - [ ] M3 — TDM penuh (markas, kill/death, skor MVP)
 - [ ] M4 — 10 mode berbasis `_finish_match` (statistik khas tiap mode)

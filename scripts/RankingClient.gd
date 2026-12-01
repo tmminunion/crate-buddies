@@ -192,6 +192,12 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		"kills": kills,
 		"bases_destroyed": bases_destroyed,
 		"boss_kills": boss_kills,
+		"team_kills": maxi(0, int(report.get("team_kills", 0))),
+		"deaths": maxi(0, int(report.get("deaths", 0))),
+		"assists": maxi(0, int(report.get("assists", 0))),
+		"objectives": maxi(0, int(report.get("objectives", 0))),
+		"difficulty": String(report.get("difficulty", "normal")),
+		"duration_s": maxi(0, int(report.get("duration_s", 0))),
 		"rivals": r_list if r_list is Array else [],
 	}
 	pending_queue.append(payload)

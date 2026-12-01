@@ -29,7 +29,7 @@ API: `begin(mode, map, diff)`, `add(kind, n=1)`, `snapshot()`, `finish(won, extr
 **Mabar:** Host adalah sumber statistik untuk semua manusia: Host menghitung kill/mati per peer (lewat atribusi di atas) dan mengirim paket `result` berisi statistik tiap peer + pemenang; tiap klien mencatat hasilnya sendiri sekali (cek `match_id` = kode ruang + ronde). Spektator tidak mencatat.
 
 ## 3. Urutan pengerjaan
-- [ ] **M1 — `MatchStats` + wiring dasar.** Buat kelas, `Main.stats`, `begin()` di `_start_new_match`, `snapshot()` di `_record_ranking_match` (ganti nilai 0 tetap); kirim juga `difficulty`, `duration_s`, `deaths`.
+- [x] **M1 — `MatchStats` + wiring dasar.** Buat kelas, `Main.stats`, `begin()` di `_start_new_match`, `snapshot()` di `_record_ranking_match` (ganti nilai 0 tetap); kirim juga `difficulty`, `duration_s`, `deaths`.
 - [ ] **M2 — Atribusi penyerang.** Argumen `attacker` di `Unit.take_damage`; teruskan dari `Projectile.gd`, tembakan langsung, turret, tank, ledakan; `_last_attacker` + jendela 6 dtk; hitung kill/assist/death/damage ke `MatchStats` (hanya unit milik pemain lokal).
 - [ ] **M3 — TDM penuh.** Markas yang dihancurkan oleh tim pemain → `bases_destroyed`; kill/death/assist; skor MVP (kill×3 + assist + markas×10 + damage/100 − death×1) dan `mvp` bila tertinggi di tim.
 - [ ] **M4 — Mode yang sudah memakai `_finish_match`.** Tambahkan statistik khas: Flags (bendera), Kill (kill/streak), Fortress (benteng), KOTH (detik zona), Zombie (selamat/infeksi), Payload (jarak), Boss Raid (`boss_kills`, damage ke boss), Sumo (knockback/ring-out), Tank (tank hancur).

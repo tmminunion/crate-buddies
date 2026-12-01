@@ -1509,6 +1509,8 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: 
 			carried_crate = null
 		if _last_attacker_team == 0 and team != 0 and main_node != null and main_node.has_method("add_player_xp"):
 			main_node.add_player_xp(25, global_position + Vector3(0, 2.6, 0))
+			if "stats" in main_node:
+				main_node.stats.add("team_kills")
 		if main_node != null and main_node.has_method("on_unit_died"):
 			main_node.on_unit_died(self)
 		queue_free()
