@@ -473,6 +473,138 @@ class CurrencyIcon extends Control:
 			draw_arc(c, R * 0.66, 0.0, TAU, 28, Color(0.80, 0.50, 0.06), 2.2, true)
 			draw_arc(c, R * 0.82, deg_to_rad(200.0), deg_to_rad(300.0), 10, Color(1, 1, 1, 0.7), 2.0, true)
 
+# ---------------------------------------------------------------- Tombol MAIN Hexagon-Bullet 3D Futuristik
+class HexBulletButton extends Button:
+	var bg_col: Color = Color(0.14, 0.72, 0.44)
+	var rim_col: Color = Color(0.55, 1.0, 0.76)
+	var selected_glow: bool = true
+
+	func _init(txt: String = "MAIN ▷", bg: Color = Color(0.14, 0.72, 0.44), fs: int = 21, min_sz: Vector2 = Vector2(232, 52), rim: Color = Color(0.55, 1.0, 0.76)) -> void:
+		text = txt
+		bg_col = bg
+		rim_col = rim
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = min_sz
+		flat = true
+		add_theme_font_size_override("font_size", fs)
+		add_theme_color_override("font_color", Color(1, 1, 1))
+		add_theme_color_override("font_hover_color", Color(1, 1, 1))
+		add_theme_color_override("font_pressed_color", Color(0.92, 0.98, 1.0))
+		add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.14, 0.96))
+		add_theme_constant_override("outline_size", 6)
+		var empty_sb := StyleBoxEmpty.new()
+		empty_sb.content_margin_bottom = 4
+		add_theme_stylebox_override("normal", empty_sb)
+		add_theme_stylebox_override("hover", empty_sb)
+		add_theme_stylebox_override("pressed", empty_sb)
+		add_theme_stylebox_override("focus", empty_sb)
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+		button_down.connect(queue_redraw)
+		button_up.connect(queue_redraw)
+
+	func set_palette(bg: Color, rim: Color, is_sel: bool) -> void:
+		bg_col = bg
+		rim_col = rim
+		selected_glow = is_sel
+		queue_redraw()
+
+	func _hex_poly(x0: float, y0: float, w: float, h: float, ch_l: float, ch_r: float) -> PackedVector2Array:
+		return PackedVector2Array([
+			Vector2(x0, y0 + h * 0.5),
+			Vector2(x0 + ch_l, y0),
+			Vector2(x0 + w - ch_r, y0),
+			Vector2(x0 + w, y0 + h * 0.5),
+			Vector2(x0 + w - ch_r, y0 + h),
+			Vector2(x0 + ch_l, y0 + h),
+		])
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 24.0 or h < 16.0:
+			return
+		var pressed_now: bool = is_pressed()
+		var hovered_now: bool = is_hovered()
+		var depth: float = 2.0 if pressed_now else 5.0
+		var y_off: float = 3.0 if pressed_now else 0.0
+		var body_h: float = maxf(14.0, h - 6.0)
+		var pad_x: float = 3.0
+		var body_w: float = w - pad_x * 2.0
+		var ch_l: float = body_h * 0.40
+		var ch_r: float = body_h * 0.48
+
+		# 1. Outer futuristic neon aura
+		if selected_glow or hovered_now:
+			var glow_a: float = 0.26 if hovered_now else 0.18
+			var glow_poly := _hex_poly(pad_x - 2.5, y_off - 1.5, body_w + 5.0, body_h + depth + 3.0, ch_l + 2.0, ch_r + 2.0)
+			draw_colored_polygon(glow_poly, Color(rim_col.r, rim_col.g, rim_col.b, glow_a))
+
+		# 2. 3D extruded dark metallic base (memberi efek tebal 3D)
+		var base_poly := _hex_poly(pad_x, y_off + depth, body_w, body_h, ch_l, ch_r)
+		draw_colored_polygon(base_poly, bg_col.darkened(0.58))
+		var base_loop := base_poly.duplicate()
+		base_loop.append(base_poly[0])
+		draw_polyline(base_loop, rim_col.darkened(0.38), 1.8, true)
+
+		# 3. Main hexagon-bullet face
+		var face_col: Color = bg_col.lightened(0.14) if hovered_now else (bg_col.darkened(0.10) if pressed_now else bg_col)
+		var face_poly := _hex_poly(pad_x, y_off, body_w, body_h, ch_l, ch_r)
+		draw_colored_polygon(face_poly, face_col)
+
+		# 4. 3D top specular gloss half (efek bevel kaca/logam futuristik)
+		var mid_y: float = y_off + body_h * 0.46
+		var top_gloss := PackedVector2Array([
+			Vector2(pad_x + 3.0, mid_y),
+			Vector2(pad_x + ch_l + 1.0, y_off + 2.0),
+			Vector2(pad_x + body_w - ch_r - 1.0, y_off + 2.0),
+			Vector2(pad_x + body_w - 3.0, mid_y),
+		])
+		draw_colored_polygon(top_gloss, Color(1.0, 1.0, 1.0, 0.26 if selected_glow else 0.15))
+
+		# 5. 3D bottom metallic shading strip
+		var bot_y: float = y_off + body_h * 0.56
+		var bot_shade := PackedVector2Array([
+			Vector2(pad_x + 4.0, bot_y),
+			Vector2(pad_x + body_w - 4.0, bot_y),
+			Vector2(pad_x + body_w - ch_r - 1.0, y_off + body_h - 2.0),
+			Vector2(pad_x + ch_l + 1.0, y_off + body_h - 2.0),
+		])
+		draw_colored_polygon(bot_shade, Color(0.0, 0.02, 0.08, 0.28))
+
+		# 6. Inner cyber frame & left/right tactical chevrons
+		var inner_poly := _hex_poly(pad_x + 5.0, y_off + 4.0, body_w - 10.0, body_h - 8.0, ch_l - 3.0, ch_r - 3.0)
+		var inner_loop := inner_poly.duplicate()
+		inner_loop.append(inner_poly[0])
+		draw_polyline(inner_loop, Color(1.0, 1.0, 1.0, 0.24 if selected_glow else 0.12), 1.2, true)
+
+		var cy: float = y_off + body_h * 0.5
+		var chev_col := Color(1.0, 1.0, 1.0, 0.58 if selected_glow else 0.30)
+		draw_polyline(PackedVector2Array([
+			Vector2(pad_x + 12.0, cy - 6.0),
+			Vector2(pad_x + 18.0, cy),
+			Vector2(pad_x + 12.0, cy + 6.0),
+		]), chev_col, 2.0, true)
+		draw_polyline(PackedVector2Array([
+			Vector2(pad_x + body_w - 14.0, cy - 6.0),
+			Vector2(pad_x + body_w - 8.0, cy),
+			Vector2(pad_x + body_w - 14.0, cy + 6.0),
+		]), chev_col, 2.0, true)
+
+		# 7. Crisp top specular highlight line + outer neon rim
+		draw_line(
+			Vector2(pad_x + ch_l + 6.0, y_off + 2.5),
+			Vector2(pad_x + body_w - ch_r - 6.0, y_off + 2.5),
+			Color(1.0, 1.0, 1.0, 0.78 if selected_glow else 0.42),
+			2.0,
+			true
+		)
+		var rim_loop := face_poly.duplicate()
+		rim_loop.append(face_poly[0])
+		var rim_w: float = 2.8 if (selected_glow or hovered_now) else 1.9
+		var draw_rim: Color = rim_col.lightened(0.20) if hovered_now else rim_col
+		draw_polyline(rim_loop, draw_rim, rim_w, true)
+
 # ---------------------------------------------------------------- Pita heksagon "GAME MODES"
 class HexBanner extends Control:
 	func _init() -> void:
@@ -1453,9 +1585,9 @@ func _make_poster_card(m: Dictionary, idx: int) -> Dictionary:
 	var mode_clean_name: String = String(m["name"]).replace("\n", " ")
 	var cta_btn: Button
 	if is_open:
-		cta_btn = _fx_btn(Loc.t("menu.play", "PLAY ▶"), accent.darkened(0.18), 22, Vector2(230, 50), accent.lightened(0.45))
+		cta_btn = HexBulletButton.new(Loc.t("menu.play", "PLAY ▶"), accent.darkened(0.14), 21, Vector2(232, 52), accent.lightened(0.48))
 	else:
-		cta_btn = _fx_btn(Loc.t("menu.soon", "SEGERA HADIR"), Color(0.12, 0.15, 0.24), 16, Vector2(230, 46), Color(0.40, 0.46, 0.60))
+		cta_btn = HexBulletButton.new(Loc.t("menu.soon", "SEGERA HADIR"), Color(0.12, 0.15, 0.24), 15, Vector2(232, 48), Color(0.40, 0.46, 0.60))
 	cta_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cta_btn.pressed.connect(func():
 		_select_mode_card(idx)
@@ -1539,7 +1671,10 @@ func _refresh_carousel() -> void:
 		card.add_theme_stylebox_override("panel", sb)
 		var cta: Button = entry.get("cta_btn", null)
 		if cta != null and is_open:
-			_restyle_fx_btn(cta, acc.darkened(0.10) if sel else acc.darkened(0.24), acc.lightened(0.48))
+			if cta.has_method("set_palette"):
+				cta.set_palette(acc.darkened(0.08) if sel else acc.darkened(0.28), acc.lightened(0.50) if sel else acc.lightened(0.22), sel)
+			else:
+				_restyle_fx_btn(cta, acc.darkened(0.10) if sel else acc.darkened(0.24), acc.lightened(0.48))
 		if i == 0:
 			(entry["hero_tex"] as TextureRect).texture = UiTheme.PORTRAITS[pc]
 			if entry["rival_tex"] != null:
