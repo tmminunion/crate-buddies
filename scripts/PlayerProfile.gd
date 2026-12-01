@@ -45,18 +45,18 @@ static func rank_title() -> String:
 			if rc != null and ("tier" in rc):
 				var t_str: String = String(rc.tier).strip_edges()
 				if t_str != "":
-					return t_str
+					return rc.format_tier_badge(t_str) if rc.has_method("format_tier_badge") else t_str
 	var lv: int = level()
 	if lv < 5:
-		return "Rookie"
+		return "🌱 Rookie C"
 	if lv < 10:
-		return "Veteran"
+		return "🛡️ Veteran C"
 	if lv < 16:
-		return "Elite"
+		return "🔥 Elite C"
 	if lv < 22:
-		return "Pro"
+		return "💎 Pro C"
 	if lv < 30:
-		return "Master"
+		return "⚔️ Master C"
 	if lv < 40:
-		return "Grand Master"
-	return "Legendary"
+		return "🔱 Grand Master C"
+	return "👑 Legendary"

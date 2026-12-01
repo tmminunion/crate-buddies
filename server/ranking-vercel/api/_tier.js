@@ -1,22 +1,50 @@
-// Tangga 7 Rank & Level standar untuk The Cup Tip:
-// 1. Rookie (0 - 199 RP)
-// 2. Veteran (200 - 449 RP)
-// 3. Elite (450 - 749 RP)
-// 4. Pro (750 - 1099 RP)
-// 5. Master (1100 - 1499 RP)
-// 6. Grand Master (1500 - 1999 RP)
-// 7. Legendary (2000+ RP)
-// Level (berbasis XP akun): naik bertahap dari akumulasi XP
+// Tangga Rank & Level The Cup Tip:
+// Sub-rank C -> B -> A untuk Rookie s.d. Grand Master, lalu puncak tunggal: Legendary.
+// Level (berbasis XP akun): naik bertahap dari akumulasi XP.
+
+export const TIER_ORDER = [
+  "Rookie C",
+  "Rookie B",
+  "Rookie A",
+  "Veteran C",
+  "Veteran B",
+  "Veteran A",
+  "Elite C",
+  "Elite B",
+  "Elite A",
+  "Pro C",
+  "Pro B",
+  "Pro A",
+  "Master C",
+  "Master B",
+  "Master A",
+  "Grand Master C",
+  "Grand Master B",
+  "Grand Master A",
+  "Legendary",
+];
 
 export function computeTier(rp) {
   const pts = Number(rp) || 0;
-  if (pts >= 2000) return "Legendary";
-  if (pts >= 1500) return "Grand Master";
-  if (pts >= 1100) return "Master";
-  if (pts >= 750) return "Pro";
-  if (pts >= 450) return "Elite";
-  if (pts >= 200) return "Veteran";
-  return "Rookie";
+  if (pts >= 2200) return "Legendary";
+  if (pts >= 2050) return "Grand Master A";
+  if (pts >= 1900) return "Grand Master B";
+  if (pts >= 1750) return "Grand Master C";
+  if (pts >= 1600) return "Master A";
+  if (pts >= 1450) return "Master B";
+  if (pts >= 1300) return "Master C";
+  if (pts >= 1150) return "Pro A";
+  if (pts >= 1000) return "Pro B";
+  if (pts >= 850) return "Pro C";
+  if (pts >= 700) return "Elite A";
+  if (pts >= 560) return "Elite B";
+  if (pts >= 420) return "Elite C";
+  if (pts >= 300) return "Veteran A";
+  if (pts >= 200) return "Veteran B";
+  if (pts >= 120) return "Veteran C";
+  if (pts >= 60) return "Rookie A";
+  if (pts >= 25) return "Rookie B";
+  return "Rookie C";
 }
 
 export function computeLevelFromXp(xp) {

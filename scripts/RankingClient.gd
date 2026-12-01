@@ -16,7 +16,7 @@ var local_xp: int = 0
 var local_wins: int = 0
 var local_matches: int = 0
 var rank_points: int = 100
-var tier: String = "Rookie"
+var tier: String = "Rookie C"
 var active_season: String = "S1-2026"
 var vp_total: int = 0        # Victory Point musim ini (server yang menentukan; lokal = perkiraan)
 var streak: int = 0          # menang beruntun
@@ -243,12 +243,12 @@ func record_match_result(report: Dictionary) -> Dictionary:
 
 func _tier_rank(t: String) -> int:
 	return [
-		"Rookie",
-		"Veteran",
-		"Elite",
-		"Pro",
-		"Master",
-		"Grand Master",
+		"Rookie C", "Rookie B", "Rookie A",
+		"Veteran C", "Veteran B", "Veteran A",
+		"Elite C", "Elite B", "Elite A",
+		"Pro C", "Pro B", "Pro A",
+		"Master C", "Master B", "Master A",
+		"Grand Master C", "Grand Master B", "Grand Master A",
 		"Legendary"
 	].find(t)
 
@@ -442,19 +442,65 @@ static func _placement_bonus_vp(mode_s: String, placement: int) -> int:
 	return 0
 
 static func _compute_tier(rp: int) -> String:
-	if rp >= 2000:
+	if rp >= 2200:
 		return "Legendary"
-	if rp >= 1500:
-		return "Grand Master"
-	if rp >= 1100:
-		return "Master"
-	if rp >= 750:
-		return "Pro"
-	if rp >= 450:
-		return "Elite"
+	if rp >= 2050:
+		return "Grand Master A"
+	if rp >= 1900:
+		return "Grand Master B"
+	if rp >= 1750:
+		return "Grand Master C"
+	if rp >= 1600:
+		return "Master A"
+	if rp >= 1450:
+		return "Master B"
+	if rp >= 1300:
+		return "Master C"
+	if rp >= 1150:
+		return "Pro A"
+	if rp >= 1000:
+		return "Pro B"
+	if rp >= 850:
+		return "Pro C"
+	if rp >= 700:
+		return "Elite A"
+	if rp >= 560:
+		return "Elite B"
+	if rp >= 420:
+		return "Elite C"
+	if rp >= 300:
+		return "Veteran A"
 	if rp >= 200:
-		return "Veteran"
-	return "Rookie"
+		return "Veteran B"
+	if rp >= 120:
+		return "Veteran C"
+	if rp >= 60:
+		return "Rookie A"
+	if rp >= 25:
+		return "Rookie B"
+	return "Rookie C"
+
+static func tier_badge(t_name: String) -> String:
+	var s: String = t_name.strip_edges()
+	if s.begins_with("Legendary"):
+		return "👑"
+	if s.begins_with("Grand Master"):
+		return "🔱"
+	if s.begins_with("Master"):
+		return "⚔️"
+	if s.begins_with("Pro"):
+		return "💎"
+	if s.begins_with("Elite"):
+		return "🔥"
+	if s.begins_with("Veteran"):
+		return "🛡️"
+	return "🌱"
+
+static func format_tier_badge(t_name: String) -> String:
+	var s: String = t_name.strip_edges()
+	if s == "":
+		s = "Rookie C"
+	return "%s %s" % [tier_badge(s), s]
 
 static func _compute_level(xp: int) -> int:
 	var lv: int = 1
@@ -517,7 +563,7 @@ func _load_local() -> void:
 	local_wins = int(d.get("local_wins", 0))
 	local_matches = int(d.get("local_matches", 0))
 	rank_points = int(d.get("rank_points", 100))
-	tier = String(d.get("tier", "Rookie"))
+	tier = String(d.get("tier", "Rookie C"))
 	active_season = String(d.get("active_season", "S1-2026"))
 	vp_total = int(d.get("vp_total", 0))
 	streak = int(d.get("streak", 0))

@@ -158,7 +158,7 @@ func refresh_all() -> void:
 		if _me_lbl != null:
 			var q_cnt: int = rc.pending_queue.size() if ("pending_queue" in rc and rc.pending_queue is Array) else 0
 			_me_lbl.text = "%s · Tier %s (%d RP) · XP: %d · Antrean: %d" % [
-				String(rc.nickname), String(rc.tier), int(rc.rank_points), int(rc.local_xp), q_cnt
+				String(rc.nickname), rc.format_tier_badge(String(rc.tier)), int(rc.rank_points), int(rc.local_xp), q_cnt
 			]
 		if "cached_leaderboard" in rc and rc.cached_leaderboard is Array:
 			_last_lb_rows = rc.cached_leaderboard
@@ -219,7 +219,7 @@ func _update_me_label() -> void:
 	if rc != null and _me_lbl != null:
 		var q_cnt: int = rc.pending_queue.size() if ("pending_queue" in rc and rc.pending_queue is Array) else 0
 		_me_lbl.text = "%s · Tier %s (%d RP) · XP: %d · Antrean: %d" % [
-			String(rc.nickname), String(rc.tier), int(rc.rank_points), int(rc.local_xp), q_cnt
+			String(rc.nickname), rc.format_tier_badge(String(rc.tier)), int(rc.rank_points), int(rc.local_xp), q_cnt
 		]
 
 func _render_active_tab() -> void:
@@ -271,7 +271,11 @@ func _render_leaderboard() -> void:
 		rk_l.custom_minimum_size = Vector2(44, 0)
 		hb.add_child(rk_l)
 
-		var name_l := UiTheme.label("%s [%s]" % [nm, tr], 15, Color(1, 1, 1), 4)
+		var badge_s: String = ""
+		var rc_b: Node = get_node_or_null("/root/RankingClient")
+		if rc_b != null and rc_b.has_method("tier_badge"):
+			badge_s = str(rc_b.tier_badge(tr)) + " "
+		var name_l := UiTheme.label("%s [%s%s]" % [nm, badge_s, tr], 15, Color(1, 1, 1), 4)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(name_l)
