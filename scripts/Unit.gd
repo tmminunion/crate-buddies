@@ -27,6 +27,10 @@ var _ripple_timer: float = 0.0
 var _drown_banner_cd: float = 0.0
 var _role_cd: float = 1.5
 var _last_attacker_team: int = -1
+var _last_attacker_id: int = 0          # statistik ranking: penyerang terakhir (instance id) + waktunya
+var _last_attacker_t: float = -99.0
+var _hit_by: Dictionary = {}            # instance id penyerang -> waktu (detik) pukulan terakhir, untuk assist
+const KILL_CREDIT_WINDOW: float = 6.0
 
 const BASE_MAX_HP: float = 200.0
 const HEAVY_MAX_HP: float = 260.0
@@ -332,6 +336,32 @@ func _build_visual() -> void:
 		gear.position = Vector3(0.0, 3.38, 0.0)
 		gear.material_override = e_mat
 		add_child(gear)
+
+# ---- statistik ranking (hanya mencatat; tidak mengubah gameplay) ----
+func _is_local_human(u: Object) -> bool:
+	return u != null and is_instance_valid(u) and u is Node3D and bool(u.get("is_player_controlled")) and not bool(u.get("is_remote_player"))
+
+func _stat_damage(main_node: Node, attacker: Node3D, dealt: float) -> void:
+	if main_node == null or not ("stats" in main_node):
+		return
+	if _is_local_human(attacker) and int(attacker.get("team")) != team:
+		main_node.stats.add("damage", int(round(dealt)))
+
+func _stat_credit_kill(main_node: Node) -> void:
+	if main_node == null or not ("stats" in main_node) or _last_attacker_id == 0:
+		return
+	var now_s: float = float(Time.get_ticks_msec()) / 1000.0
+	var killer_id: int = 0
+	var killer: Object = instance_from_id(_last_attacker_id)
+	if now_s - _last_attacker_t <= KILL_CREDIT_WINDOW and _is_local_human(killer) and int(killer.get("team")) != team:
+		killer_id = _last_attacker_id
+		main_node.stats.add("kills")
+	for hid in _hit_by.keys():
+		if int(hid) == killer_id or now_s - float(_hit_by[hid]) > KILL_CREDIT_WINDOW:
+			continue
+		var helper: Object = instance_from_id(int(hid))
+		if _is_local_human(helper) and int(helper.get("team")) != team:
+			main_node.stats.add("assists")
 
 func equip_weapon(kind: String) -> void:
 	weapon = kind
@@ -1340,7 +1370,7 @@ func action_fire() -> void:
 		_spawn_muzzle_flash(punch_pos, Color(0.75, 0.95, 1.0, 0.85), 0.34)
 		var enemy := _find_nearest_enemy_unit()
 		if enemy != null and global_position.distance_to(enemy.global_position) < 3.2:
-			enemy.take_damage(18.0, _facing * 5.5, team)
+			enemy.take_damage(18.0, _facing * 5.5, team, self)
 			if main_node != null and main_node.has_method("play_sfx"):
 				main_node.play_sfx("hit")
 			return
@@ -1359,6 +1389,7 @@ func action_fire() -> void:
 	var proj := Node3D.new()
 	proj.set_script(ProjectileScript)
 	proj.team = team
+	proj.shooter_id = get_instance_id()
 	proj.direction = _facing.normalized()
 
 	var flash_col := Color(1.0, 0.85, 0.25)
@@ -1440,13 +1471,18 @@ func eliminate() -> void:
 		carried_crate = null
 	queue_free()
 
-func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: int = -1) -> void:
+func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: int = -1, attacker: Node3D = null) -> void:
 	if is_dead:
 		return
 	# Mabar: unit "boneka" di perangkat Tamu tidak boleh mati sendiri — hidup/mati ditentukan snapshot Host
 	if is_remote_player and MabarNet.is_online() and not MabarNet.is_host:
 		return
 	var main_node := get_tree().current_scene
+	if attacker != null and is_instance_valid(attacker) and attacker != self and int(attacker.get("team")) != team:
+		var now_s: float = float(Time.get_ticks_msec()) / 1000.0
+		_last_attacker_id = attacker.get_instance_id()
+		_last_attacker_t = now_s
+		_hit_by[_last_attacker_id] = now_s
 	if attacker_team >= 0 and attacker_team != team:
 		_last_attacker_team = attacker_team
 		if main_node != null and main_node.has_method("record_aggro"):
@@ -1473,6 +1509,7 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: 
 		remaining *= TANK_ARMOR
 	hp -= remaining
 	_knockback += impulse * (0.25 if is_tank else 1.0)
+	_stat_damage(main_node, attacker, remaining)
 
 	if main_node != null and main_node.has_method("spawn_damage_popup"):
 		main_node.spawn_damage_popup(
@@ -1511,6 +1548,7 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: 
 			main_node.add_player_xp(25, global_position + Vector3(0, 2.6, 0))
 			if "stats" in main_node:
 				main_node.stats.add("team_kills")
+		_stat_credit_kill(main_node)
 		if main_node != null and main_node.has_method("on_unit_died"):
 			main_node.on_unit_died(self)
 		queue_free()

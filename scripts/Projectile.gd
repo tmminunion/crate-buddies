@@ -8,11 +8,18 @@ var splash_radius: float = 0.0
 var lifetime: float = 2.2
 var color: Color = Color(1.0, 0.9, 0.2)
 var is_tank_shell: bool = false
+var shooter_id: int = 0   # instance id penembak (atribusi kill/assist untuk ranking)
 
 var _age: float = 0.0
 
 func _ready() -> void:
 	_build_visual()
+
+func _shooter() -> Node3D:
+	if shooter_id == 0:
+		return null
+	var o: Object = instance_from_id(shooter_id)
+	return o as Node3D if (o != null and is_instance_valid(o)) else null
 
 func _build_visual() -> void:
 	var mesh := MeshInstance3D.new()
@@ -147,7 +154,7 @@ func _explode_and_damage(direct_target: Node3D = null) -> void:
 			if d <= splash_radius:
 				var falloff := 1.0 - clampf(d / (splash_radius + 0.5), 0.0, 0.55)
 				var kb := 11.0 if is_tank_shell else 8.0
-				unit.take_damage(damage * falloff, direction * kb, team)
+				unit.take_damage(damage * falloff, direction * kb, team, _shooter())
 		if team >= 0:
 			for npc in get_tree().get_nodes_in_group("neutral_npcs"):
 				if not is_instance_valid(npc) or npc.is_dead:
@@ -168,7 +175,10 @@ func _explode_and_damage(direct_target: Node3D = null) -> void:
 		if main_node != null and main_node.has_method("add_camera_shake"):
 			main_node.add_camera_shake(0.65 if is_tank_shell else 0.38)
 	elif direct_target != null:
-		direct_target.take_damage(damage, direction * 3.5, team)
+		if direct_target.is_in_group("units"):
+			direct_target.take_damage(damage, direction * 3.5, team, _shooter())
+		else:
+			direct_target.take_damage(damage, direction * 3.5, team)
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("hit", -2.0)
 
