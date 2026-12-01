@@ -502,7 +502,7 @@ func _sync_zone_visuals() -> void:
 	_safe_ring_mesh.scale = Vector3(_tgt_r, 1.0, _tgt_r)
 	_safe_ring_mesh.visible = (_phase <= _total_phases and _cur_r > _tgt_r + 0.5)
 
-func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 42.0) -> void:
+func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 42.0, ammo_amt: int = -1) -> void:
 	var is_mine: bool = (kind == "mine")
 	var gy: float = _gh(p.x, p.y) + (0.14 if is_mine else 0.52)
 	var start_y: float = gy + sky_h if from_sky else gy
@@ -660,6 +660,7 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 		"falling": from_sky,
 		"is_drop": from_sky,
 		"kind": kind,
+		"ammo_amt": ammo_amt,   # sisa peluru senjata yang dijatuhkan (-1 = penuh)
 		"active": true,
 		"fall": 9.0 if sky_h > 60.0 else 7.5,
 	})
@@ -1298,6 +1299,8 @@ func _damage_unit(u: Dictionary, amount: float, attacker_from_player: bool = fal
 		(u["node"] as Node3D).visible = false
 		if attacker_from_player and int(u["squad"]) != 0:
 			_kills += 1
+		if int(u["air"]) == AIR_LAND:
+			_drop_death_weapons(u)
 		if int(u["squad"]) != 0 and int(u["air"]) == AIR_LAND:
 			var dp3: Vector3 = u["pos"]
 			_spawn_loot_item(Vector2(dp3.x, dp3.z), "medkit" if randf() < 0.65 else "ammo", false)
@@ -1719,7 +1722,7 @@ func _process(delta: float) -> void:
 				elif k == "ammo" and _refill_ammo(u):
 					taken = true
 				elif WEAPON_STATS.has(k) and _can_take_weapon(u, k, bool(lt["is_drop"])):
-					_give_weapon(u, k)
+					_give_weapon(u, k, int(lt.get("ammo_amt", -1)))
 					taken = true
 				elif WEAPON_STATS.has(k) and bool(u["is_player"]) and _no_gun_warn_cd <= 0.0:
 					_no_gun_warn_cd = 2.0
@@ -2464,13 +2467,14 @@ func _can_take_weapon(u: Dictionary, k: String, is_drop: bool) -> bool:
 	var cur: String = String(slots[int(u["slot"])])
 	return int(WEAPON_TIER.get(k, 1)) > int(WEAPON_TIER.get(cur, 0))
 
-func _give_weapon(u: Dictionary, k: String) -> void:
+func _give_weapon(u: Dictionary, k: String, amount: int = -1) -> void:
 	var slots: Array = u["slots"]
 	var ammo: Array = u["ammo"]
 	var cap: int = int(AMMO_MAX.get(k, 60))
+	var gain: int = cap if amount < 0 else clampi(amount, 1, cap)   # senjata jatuhan membawa sisa pelurunya
 	for i in range(2):
 		if String(slots[i]) == k:
-			ammo[i] = cap
+			ammo[i] = cap if amount < 0 else mini(cap, int(ammo[i]) + gain)
 			u["pick_slot"] = i
 			return
 	var idx: int = int(u["slot"])
@@ -2479,7 +2483,7 @@ func _give_weapon(u: Dictionary, k: String) -> void:
 			idx = i
 			break
 	slots[idx] = k
-	ammo[idx] = cap
+	ammo[idx] = gain
 	u["slot"] = idx
 	u["pick_slot"] = idx
 	_apply_slot(u)
@@ -2757,3 +2761,20 @@ func _update_squad_hud() -> void:
 			(panel as PanelContainer).add_theme_stylebox_override("panel", _sb_row_me if is_me else _sb_row)
 	if _squad_title != null:
 		_squad_title.text = "SKUAD KAMU  %d/%d" % [alive_n, members.size()]
+
+# Unit yang tewas menjatuhkan senjata di kedua slotnya beserta sisa peluru (minimal 35% isi penuh agar tetap berguna)
+func _drop_death_weapons(u: Dictionary) -> void:
+	var dp: Vector3 = u["pos"]
+	var slots: Array = u["slots"]
+	var ammo: Array = u["ammo"]
+	for i in range(2):
+		var k: String = String(slots[i])
+		if k == "none" or not WEAPON_STATS.has(k):
+			continue
+		var cap: int = int(AMMO_MAX.get(k, 60))
+		var amt: int = maxi(int(ceilf(float(cap) * 0.35)), int(ammo[i]))
+		var ang: float = randf() * TAU + float(i) * PI
+		var off: Vector2 = Vector2(cos(ang), sin(ang)) * 1.6
+		_spawn_loot_item(Vector2(dp.x, dp.z) + off, k, false, 42.0, amt)
+		slots[i] = "none"
+		ammo[i] = 0
