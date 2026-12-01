@@ -1,19 +1,22 @@
-// Tangga Rank & Level standar untuk The Cup Tip:
-// Rank (berbasis RP musim): Rocky -> Master (C / B / A) -> Epic (C / B / A) -> Legendary (C / B / A)
+// Tangga 7 Rank & Level standar untuk The Cup Tip:
+// 1. Rookie (0 - 199 RP)
+// 2. Veteran (200 - 449 RP)
+// 3. Elite (450 - 749 RP)
+// 4. Pro (750 - 1099 RP)
+// 5. Master (1100 - 1499 RP)
+// 6. Grand Master (1500 - 1999 RP)
+// 7. Legendary (2000+ RP)
 // Level (berbasis XP akun): naik bertahap dari akumulasi XP
 
 export function computeTier(rp) {
   const pts = Number(rp) || 0;
-  if (pts >= 2200) return "Legendary A";
-  if (pts >= 1950) return "Legendary B";
-  if (pts >= 1700) return "Legendary C";
-  if (pts >= 1450) return "Epic A";
-  if (pts >= 1200) return "Epic B";
-  if (pts >= 950) return "Epic C";
-  if (pts >= 700) return "Master A";
-  if (pts >= 500) return "Master B";
-  if (pts >= 300) return "Master C";
-  return "Rocky";
+  if (pts >= 2000) return "Legendary";
+  if (pts >= 1500) return "Grand Master";
+  if (pts >= 1100) return "Master";
+  if (pts >= 750) return "Pro";
+  if (pts >= 450) return "Elite";
+  if (pts >= 200) return "Veteran";
+  return "Rookie";
 }
 
 export function computeLevelFromXp(xp) {

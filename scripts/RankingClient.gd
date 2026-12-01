@@ -16,7 +16,7 @@ var local_xp: int = 0
 var local_wins: int = 0
 var local_matches: int = 0
 var rank_points: int = 100
-var tier: String = "Rocky"
+var tier: String = "Rookie"
 var active_season: String = "S1-2026"
 var vp_total: int = 0        # Victory Point musim ini (server yang menentukan; lokal = perkiraan)
 var streak: int = 0          # menang beruntun
@@ -214,10 +214,13 @@ func record_match_result(report: Dictionary) -> Dictionary:
 
 func _tier_rank(t: String) -> int:
 	return [
-		"Rocky",
-		"Master C", "Master B", "Master A",
-		"Epic C", "Epic B", "Epic A",
-		"Legendary C", "Legendary B", "Legendary A"
+		"Rookie",
+		"Veteran",
+		"Elite",
+		"Pro",
+		"Master",
+		"Grand Master",
+		"Legendary"
 	].find(t)
 
 func flush_queue() -> void:
@@ -373,25 +376,19 @@ func _on_claim_done(result: int, code: int, _headers: PackedStringArray, body: P
 		mission_claimed.emit(false, "", 0, 0)
 
 static func _compute_tier(rp: int) -> String:
-	if rp >= 2200:
-		return "Legendary A"
-	if rp >= 1950:
-		return "Legendary B"
-	if rp >= 1700:
-		return "Legendary C"
-	if rp >= 1450:
-		return "Epic A"
-	if rp >= 1200:
-		return "Epic B"
-	if rp >= 950:
-		return "Epic C"
-	if rp >= 700:
-		return "Master A"
-	if rp >= 500:
-		return "Master B"
-	if rp >= 300:
-		return "Master C"
-	return "Rocky"
+	if rp >= 2000:
+		return "Legendary"
+	if rp >= 1500:
+		return "Grand Master"
+	if rp >= 1100:
+		return "Master"
+	if rp >= 750:
+		return "Pro"
+	if rp >= 450:
+		return "Elite"
+	if rp >= 200:
+		return "Veteran"
+	return "Rookie"
 
 static func _compute_level(xp: int) -> int:
 	var lv: int = 1
@@ -454,7 +451,7 @@ func _load_local() -> void:
 	local_wins = int(d.get("local_wins", 0))
 	local_matches = int(d.get("local_matches", 0))
 	rank_points = int(d.get("rank_points", 100))
-	tier = String(d.get("tier", "Rocky"))
+	tier = String(d.get("tier", "Rookie"))
 	active_season = String(d.get("active_season", "S1-2026"))
 	vp_total = int(d.get("vp_total", 0))
 	streak = int(d.get("streak", 0))

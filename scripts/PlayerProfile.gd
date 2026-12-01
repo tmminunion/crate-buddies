@@ -47,10 +47,16 @@ static func rank_title() -> String:
 				if t_str != "":
 					return t_str
 	var lv: int = level()
-	if lv < 15:
-		return "Rocky"
+	if lv < 5:
+		return "Rookie"
+	if lv < 10:
+		return "Veteran"
+	if lv < 16:
+		return "Elite"
+	if lv < 22:
+		return "Pro"
 	if lv < 30:
-		return "Master C"
-	if lv < 50:
-		return "Epic C"
-	return "Legendary C"
+		return "Master"
+	if lv < 40:
+		return "Grand Master"
+	return "Legendary"
