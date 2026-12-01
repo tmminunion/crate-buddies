@@ -14,6 +14,7 @@ const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
 const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
 
+const MatchStatsScript = preload("res://scripts/MatchStats.gd")
 signal exit_requested
 signal restart_requested
 
@@ -1334,12 +1335,14 @@ func _check_br_winner() -> void:
 		_play_sfx("defeat", 0.8)
 		_end_title.text = "%s TERELIMINASI (#%d/%d)" % ["KAMU" if squad_size == 1 else _team_noun().to_upper(), alive_squads.size() + 1, total_squads]
 		_end_sub.text = "Eliminasi: %d lawan  ·  Sisa %s: %d" % [_kills, "Pemain" if squad_size == 1 else _team_noun(), alive_squads.size()]
+		_end_sub.text += "\n" + MatchStatsScript.report(self, false, 0, {"placement": alive_squads.size() + 1, "total_squads": total_squads, "squad_size": squad_size}, _kills)
 		_end_overlay.visible = true
 	elif alive_squads.size() == 1 and alive_squads.has(0):
 		_match_over = true
 		_play_sfx("victory", 1.2)
 		_end_title.text = "🏆 BOOYAH! JUARA BATTLE ROYALE!"
 		_end_sub.text = "%s bertahan terakhir dari %d pemain!\nTotal Eliminasi: %d" % ["Kamu" if squad_size == 1 else (_team_noun() + " kamu"), total_squads * squad_size, _kills]
+		_end_sub.text += "\n" + MatchStatsScript.report(self, true, 0, {"placement": 1, "total_squads": total_squads, "squad_size": squad_size}, _kills)
 		_end_overlay.anchor_top = 0.58
 		_end_overlay.visible = true
 		VictoryShowcase.launch(self, SQUAD_COLORS[0], Color(1.0, 0.84, 0.18), squad_size)

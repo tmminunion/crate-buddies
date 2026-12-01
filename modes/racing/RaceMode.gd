@@ -11,6 +11,8 @@ const KartRacerScript = preload("res://modes/racing/KartRacer.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 
+const MatchStatsScript = preload("res://scripts/MatchStats.gd")
+var _reward_txt: String = ""   # ringkasan hadiah ranking untuk layar finis
 signal exit_requested
 signal restart_requested
 
@@ -1331,6 +1333,7 @@ func on_racer_finished(racer: Node3D) -> void:
 		var standings: Array = _get_sorted_standings()
 		var rank: int = standings.find(_player) + 1
 		_play_sfx("victory" if rank <= 3 else "defeat", 1.0)
+		_reward_txt = MatchStatsScript.report(self, rank == 1, maxi(0, 4 - rank), {"placement": rank, "racers": standings.size()})
 		_show_finish_screen(rank, standings)
 
 func _show_finish_screen(rank: int, standings: Array) -> void:
@@ -1346,6 +1349,9 @@ func _show_finish_screen(rank: int, standings: Array) -> void:
 		var tag: String = " ◀ KAMU" if r.is_player else ""
 		var t_str: String = "%05.2fs" % r.finish_time if r.finished else "Berjalan..."
 		lines.append("#%d  %s%s   (%s)" % [i + 1, r.racer_name, tag, t_str])
+	if _reward_txt != "":
+		lines.append("")
+		lines.append(_reward_txt)
 	_finish_list.text = "\n".join(lines)
 	_finish_overlay.visible = true
 

@@ -12,6 +12,7 @@ const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
 const FLOOR_TEX: Texture2D = preload("res://assets/arenas/survival_floor.png")
 const ArenaEvents = preload("res://modes/survival/ArenaEvents.gd")
 
+const MatchStatsScript = preload("res://scripts/MatchStats.gd")
 signal exit_requested
 signal restart_requested
 
@@ -1328,6 +1329,7 @@ func _trigger_game_over() -> void:
 	var rk: Dictionary = SurvivalLobby.rank_for_wave(int(prog["best_wave"]))
 	_end_title.text = "REKOR BARU! WAVE %d" % _wave if new_rec else "SURVIVAL BERAKHIR · WAVE %d" % _wave
 	_end_stats.text = "Skor: %d   ·   Rekor Wave: %d\nPeringkat Saat Ini: %s" % [_score, int(prog["best_wave"]), String(rk["name"])]
+	_end_stats.text += "\n" + MatchStatsScript.report(self, _wave >= 5, _wave, {"wave": _wave, "score": _score})
 	if new_rec or _wave >= 5:
 		_end_overlay.anchor_top = 0.58
 		VictoryShowcase.launch(self, Color(0.16, 0.84, 0.56), Color(0.22, 0.92, 1.0), 4)

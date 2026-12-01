@@ -813,6 +813,7 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	current_map = map_key
 	current_difficulty = difficulty
 	stats.begin(match_mode, map_key, difficulty)
+	_ranking_recorded = false
 	var game_script_path: String = ModeRegistry.get_game_script(match_mode)
 	if game_script_path != "":
 		var mode_res := load(game_script_path)
@@ -2257,6 +2258,24 @@ func _on_menu_requested() -> void:
 	_hud.set_menu_visible(true)
 
 var _last_match_reward: Dictionary = {}
+var _ranking_recorded: bool = false   # cegah pencatatan ganda dalam satu pertandingan
+
+# Cup Ball turnamen: babak berikutnya dimulai tanpa lewat _start_new_match -> mulai statistik baru
+func begin_next_round() -> void:
+	stats.begin(match_mode, current_map, current_difficulty)
+	_ranking_recorded = false
+
+# Mode mandiri (BR, Survival, Racing, Cup Ball) memanggil ini saat selesai; kembalikan ringkasan hadiah
+func report_mode_finish(won: bool, objectives_n: int = 0, extras: Dictionary = {}, kills_n: int = 0) -> Dictionary:
+	if _ranking_recorded:
+		return _last_match_reward
+	_ranking_recorded = true
+	if kills_n > 0:
+		stats.add("kills", kills_n)
+	stats.mode_result(objectives_n, extras)
+	_last_match_reward = {}
+	_record_ranking_match(0 if won else 1)
+	return _last_match_reward
 
 # Server mengonfirmasi hasil: perbarui angka di layar hasil bila match_id cocok
 func _on_rank_synced(ok: bool, info: Dictionary) -> void:
@@ -2317,7 +2336,8 @@ func show_banner(msg: String) -> void:
 		_hud.show_banner(msg)
 
 func _finish_match(title: String, player_won: bool) -> void:
-	if not match_over:
+	if not match_over and not _ranking_recorded:
+		_ranking_recorded = true
 		_last_match_reward = {}
 		_record_ranking_match(0 if player_won else 1)
 	match_over = true

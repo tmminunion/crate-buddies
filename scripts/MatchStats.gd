@@ -69,6 +69,28 @@ func mode_result(objectives_n: int, extras: Dictionary) -> void:
 	for k in extras.keys():
 		extra[String(k)] = extras[k]
 
+# Pintu laporan untuk mode mandiri (BR, Survival, Racing, Cup Ball): catat hasil ke ranking sekali & kembalikan teks hadiah
+static func report(mode_node: Node, won: bool, objectives_n: int, extras: Dictionary, kills_n: int = 0) -> String:
+	var main: Node = mode_node.get_tree().current_scene if mode_node != null and mode_node.is_inside_tree() else null
+	if main == null or not main.has_method("report_mode_finish"):
+		return ""
+	var info: Dictionary = main.report_mode_finish(won, objectives_n, extras, kills_n)
+	return format_reward(info)
+
+static func format_reward(info: Dictionary) -> String:
+	if info.is_empty():
+		return ""
+	var rp: int = int(info.get("rp_delta", 0))
+	var parts: Array = ["+%d XP" % int(info.get("xp_delta", 0)), ("+%d RP" if rp >= 0 else "%d RP") % rp, "+%d VP" % int(info.get("vp_delta", 0))]
+	var txt: String = "  ·  ".join(parts)
+	if int(info.get("streak", 0)) >= 2:
+		txt += "  ·  🔥 x%d" % int(info.get("streak", 0))
+	if bool(info.get("mvp", false)):
+		txt += "  ·  ⭐ MVP"
+	if bool(info.get("tier_up", false)):
+		txt += "  ·  ⬆ %s" % String(info.get("tier", "")).to_upper()
+	return txt
+
 func set_extra(key: String, value: Variant) -> void:
 	extra[key] = value
 

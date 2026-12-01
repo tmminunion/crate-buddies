@@ -353,6 +353,8 @@ func _defuse_bomb() -> void:
 	var tn: String = TeamColors.short_name(int(_main.team_color_idx[_planted_team])).to_upper()
 	_main.play_sfx("victory", 0.3)
 	_main.show_banner("🛡 BOM BERHASIL DIJINAKKAN OLEH TIM %s!" % tn)
+	if _planted_team == 0 and "stats" in _main:
+		_main.stats.add("objectives")
 	_state = STATE_RESPAWN
 	_respawn_t = _respawn_delay
 	_bomb_root.visible = false
@@ -375,4 +377,6 @@ func _detonate_bomb() -> void:
 		# attacker_team == -99 menandakan ledakan bom sah yang menembus kekebalan peluru markas
 		_main.damage_base(tgt, 9999.0, -99)
 		if plt == 0 and tgt != 0:
+			if "stats" in _main:
+				_main.stats.add("bases_destroyed")
 			_main.add_player_xp(150, _bomb_pos + Vector3(0, 2.0, 0))

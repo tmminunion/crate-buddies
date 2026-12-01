@@ -18,6 +18,7 @@ const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
 
+const MatchStatsScript = preload("res://scripts/MatchStats.gd")
 signal exit_requested
 signal restart_requested
 
@@ -1222,6 +1223,7 @@ func _finish_match() -> void:
 		_end_title.text = "KEMENANGAN! (%d - %d)" % [_score_a, _score_b] if won else "KALAH (%d - %d)" % [_score_a, _score_b]
 		_end_sub.text = "Coba lagi dan rebut Piala Emas!"
 		_next_btn.visible = false
+	_end_sub.text += "\n" + MatchStatsScript.report(self, _score_a > _score_b, _score_a, {"score_a": _score_a, "score_b": _score_b, "round": cup_round, "tournament": is_tournament})
 	if won:
 		_end_overlay.anchor_top = 0.58
 		VictoryShowcase.launch(self, Color(0.14, 0.56, 1.0), Color(1.0, 0.84, 0.18), 4)
@@ -1421,6 +1423,9 @@ func _build_hud() -> void:
 	_next_btn.add_theme_stylebox_override("normal", _make_box(Color(1.0, 0.56, 0.12), 20))
 	_next_btn.visible = false
 	_next_btn.pressed.connect(func():
+		var main_n: Node = get_tree().current_scene
+		if main_n != null and main_n.has_method("begin_next_round"):
+			main_n.begin_next_round()
 		cup_round = mini(3, cup_round + 1)
 		_score_a = 0
 		_score_b = 0
