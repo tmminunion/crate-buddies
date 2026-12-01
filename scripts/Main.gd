@@ -1112,6 +1112,17 @@ func _spawn_crate_near(team_id: int) -> void:
 	_spawn_crate_at(p, ctype)
 
 var _crate_cid_seq: int = 0
+# Mabar (Tamu): nilai HUD yang dikirim Host agar sama di semua pemain
+var net_counts: Array = []
+var net_rq: Array = []
+var net_respawn_delay: float = 10.0
+
+func _is_net_guest() -> bool:
+	return _mabar_sync != null and MabarNet.is_online() and _mabar_sync.is_guest()
+
+# unit boneka yang disembunyikan (mati menurut Host) dianggap mati di sisi Tamu
+func _net_ghost(u: Node) -> bool:
+	return u.is_remote_player and not u.visible and _is_net_guest()
 
 # cid = id peti (Host menetapkan; Tamu memakai id dari Host agar 1:1). on_ground = langsung mendarat (rekonsiliasi).
 func spawn_synced_crate(p: Vector2, ctype: String = "normal", cid: int = -1, on_ground: bool = false, wkind: String = "") -> Node3D:
@@ -1431,7 +1442,7 @@ func _process(delta: float) -> void:
 	if _hud.has_method("update_squad_status"):
 		var sq_alive: Array = []
 		for u in get_tree().get_nodes_in_group("units"):
-			if is_instance_valid(u) and not u.is_dead and int(u.team) == 0:
+			if is_instance_valid(u) and not u.is_dead and int(u.team) == 0 and not _net_ghost(u):
 				sq_alive.append({
 					"is_player": (u == _active_player),
 					"role": String(u.role) if String(u.role) != "" else "SOLDIER",
@@ -1443,7 +1454,13 @@ func _process(delta: float) -> void:
 		sq_alive.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 			return bool(a["is_player"]) and not bool(b["is_player"])
 		)
-		_hud.update_squad_status(sq_alive, _respawn_queues[0], float(_respawn_timers[0]), _respawn_delay())
+		if _is_net_guest() and net_rq.size() == 4:
+			var fake_q: Array = []
+			for qi in range(int((net_rq[0] as Array)[0])):
+				fake_q.append("soldier")
+			_hud.update_squad_status(sq_alive, fake_q, float((net_rq[0] as Array)[1]), net_respawn_delay)
+		else:
+			_hud.update_squad_status(sq_alive, _respawn_queues[0], float(_respawn_timers[0]), _respawn_delay())
 
 	_radar_timer -= delta
 	if _radar_timer <= 0.0:
@@ -1451,6 +1468,8 @@ func _process(delta: float) -> void:
 		_push_radar_snapshot()
 
 func _unit_counts() -> Array:
+	if _is_net_guest() and net_counts.size() == 4:
+		return net_counts
 	var counts: Array = [0, 0, 0, 0]
 	for u in get_tree().get_nodes_in_group("units"):
 		if is_instance_valid(u) and not u.is_dead:
@@ -1587,7 +1606,7 @@ func get_active_player() -> Node3D:
 func get_team_unit_count(team_id: int) -> int:
 	var count := 0
 	for u in get_tree().get_nodes_in_group("units"):
-		if is_instance_valid(u) and not u.is_dead and u.team == team_id:
+		if is_instance_valid(u) and not u.is_dead and u.team == team_id and not _net_ghost(u):
 			count += 1
 	return count
 

@@ -265,7 +265,8 @@ func tick(delta: float) -> void:
 					u_arr.append([int(nid), 0.0, 0.0, 0.0, 0, 0, ""])   # mati / menunggu respawn
 					continue
 				var p: Vector3 = u.global_position
-				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.get_facing_yaw(), 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon)])
+				var xp_total: int = int(u.unit_xp) + (int(_main.player_xp) if u == _main.get_active_player() else 0)
+				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.get_facing_yaw(), 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon), xp_total])
 			var b_arr: Array = [int(_main.base_hp[0]), int(_main.base_hp[1]), int(_main.base_hp[2]), int(_main.base_hp[3])]
 			var n_arr: Array = []
 			var npcs: Array = _main.get_tree().get_nodes_in_group("neutral_npcs")
@@ -273,7 +274,10 @@ func tick(delta: float) -> void:
 				var npc: Node3D = npcs[i]
 				if is_instance_valid(npc):
 					n_arr.append([i, snappedf(npc.global_position.x, 0.1), snappedf(npc.global_position.z, 0.1), snappedf(npc.rotation.y, 0.1)])
-			MabarNet.send_packet({"t": "world", "u": u_arr, "b": b_arr, "n": n_arr, "p": _collect_pads_snapshot()})
+			var rq_arr: Array = []
+			for rt in range(4):
+				rq_arr.append([(_main._respawn_queues[rt] as Array).size(), snappedf(float(_main._respawn_timers[rt]), 0.1)])
+			MabarNet.send_packet({"t": "world", "u": u_arr, "b": b_arr, "n": n_arr, "p": _collect_pads_snapshot(), "c": _main._unit_counts(), "rq": rq_arr, "rd": _main._respawn_delay()})
 
 # Tamu: buat unit sesuai net id dari snapshot Host (boneka rekan/AI yang hilang, atau unit milikku setelah respawn)
 func _guest_spawn_unit(nid: int, x: float, z: float, is_mine: bool) -> void:
@@ -337,6 +341,14 @@ func _on_packet(pkt: Dictionary) -> void:
 					var valid: bool = u != null and is_instance_valid(u) and not u.is_dead
 					var ux: float = float(item[1])
 					var uz: float = float(item[2])
+					if alive and item.size() >= 8:
+						var xp_v: int = int(item[7])
+						if nid == _my_nid:
+							_main.player_xp = xp_v
+							if valid:
+								u.unit_xp = 0
+						elif valid:
+							u.unit_xp = xp_v
 					if nid == _my_nid:
 						# Unit milikku: Host menentukan mati/hidup. Mati di Host -> matikan lokal; hidup lagi -> bangkitkan.
 						if not alive:
@@ -359,6 +371,13 @@ func _on_packet(pkt: Dictionary) -> void:
 				_main.base_hp[i] = new_hp
 				if new_hp <= 0.0 and bool(_main.team_alive[i]) and _main.has_method("sync_remote_base_destroyed"):
 					_main.sync_remote_base_destroyed(i)
+		var clist2: Variant = pkt.get("c", [])
+		if clist2 is Array and (clist2 as Array).size() == 4:
+			_main.net_counts = clist2
+		var rqlist: Variant = pkt.get("rq", [])
+		if rqlist is Array and (rqlist as Array).size() == 4:
+			_main.net_rq = rqlist
+		_main.net_respawn_delay = float(pkt.get("rd", 10.0))
 		var plist: Variant = pkt.get("p", [])
 		if plist is Array and ("_pads" in _main):
 			for pitem in plist:
