@@ -65,7 +65,8 @@ func _build_ui() -> void:
 	back_b.pressed.connect(func(): back_requested.emit())
 	head.add_child(back_b)
 
-	var title_l := UiTheme.label("RANKING · MISI · RIVAL", 26, GOLD, 7)
+	var title_l := UiTheme.label("🏆 RANKING · MISI · RIVAL", 24, GOLD, 6)
+	title_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title_l)
 
@@ -84,37 +85,45 @@ func _build_ui() -> void:
 	)
 	head.add_child(sync_b)
 
-	# Info Season & Ringkasan Pemain
+	# Info Season & Ringkasan Pemain (padat 2 baris + progress bar agar daftar lebih lega)
 	var info_card := PanelContainer.new()
 	info_card.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.08, 0.19, 0.94), Color(NEON.r, NEON.g, NEON.b, 0.72), 10))
 	add_child(info_card)
 
 	var info_vb := VBoxContainer.new()
-	info_vb.add_theme_constant_override("separation", 4)
+	info_vb.add_theme_constant_override("separation", 5)
 	info_card.add_child(info_vb)
 
-	_season_lbl = UiTheme.label("Season: S1-2026", 15, GOLD, 4)
+	var r1 := HBoxContainer.new()
+	r1.add_theme_constant_override("separation", 10)
+	info_vb.add_child(r1)
+
+	_season_lbl = UiTheme.label("Season: S1-2026", 14, GOLD, 3)
 	_season_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	info_vb.add_child(_season_lbl)
+	_season_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r1.add_child(_season_lbl)
 
-	_me_lbl = UiTheme.label("Tier: Bronze · 100 RP · XP: 0", 14, Color(1, 1, 1), 3)
+	_status_lbl = UiTheme.label("Data lokal siap · Klik SYNC untuk memperbarui", 11, Color(0.62, 0.88, 1.0), 2)
+	r1.add_child(_status_lbl)
+
+	var r2 := HBoxContainer.new()
+	r2.add_theme_constant_override("separation", 10)
+	info_vb.add_child(r2)
+
+	_me_lbl = UiTheme.label("Tier: Rookie C · 100 RP · XP: 0", 14, Color(1, 1, 1), 3)
 	_me_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	info_vb.add_child(_me_lbl)
-
-	_status_lbl = UiTheme.label("Data lokal siap · Klik SYNC untuk memperbarui dari server", 12, Color(0.62, 0.88, 1.0), 2)
-	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	info_vb.add_child(_status_lbl)
+	_me_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r2.add_child(_me_lbl)
 
 	_next_tier_lbl = UiTheme.label("Target berikutnya: memuat...", 12, Color(0.32, 0.96, 0.68), 2)
-	_next_tier_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	info_vb.add_child(_next_tier_lbl)
+	r2.add_child(_next_tier_lbl)
 
 	_tier_prog_bar = ProgressBar.new()
 	_tier_prog_bar.min_value = 0.0
 	_tier_prog_bar.max_value = 100.0
 	_tier_prog_bar.value = 0.0
 	_tier_prog_bar.show_percentage = false
-	_tier_prog_bar.custom_minimum_size = Vector2(0, 10)
+	_tier_prog_bar.custom_minimum_size = Vector2(0, 9)
 	var pb_bg := StyleBoxFlat.new()
 	pb_bg.bg_color = Color(0.05, 0.12, 0.25, 0.95)
 	pb_bg.set_corner_radius_all(5)
@@ -254,6 +263,15 @@ func _update_me_label() -> void:
 					_next_tier_lbl.text = "Target berikutnya: %s%s (+%d RP lagi)" % [next_b, next_t, rem_rp]
 
 func _render_active_tab() -> void:
+	if _tab_lb_btn != null:
+		UiTheme.style_segment(_tab_lb_btn, _active_tab == "lb", Color(0.12, 0.48, 0.84))
+	if _tab_mis_btn != null:
+		UiTheme.style_segment(_tab_mis_btn, _active_tab == "missions", Color(0.14, 0.62, 0.48))
+	if _tab_riv_btn != null:
+		UiTheme.style_segment(_tab_riv_btn, _active_tab == "rivals", Color(0.76, 0.34, 0.18))
+	if _tab_hist_btn != null:
+		UiTheme.style_segment(_tab_hist_btn, _active_tab == "history", Color(0.46, 0.30, 0.82))
+
 	if _list_box == null:
 		return
 	for ch in _list_box.get_children():
