@@ -82,7 +82,7 @@ var _season_overlay: Control = null
 var _workshop_overlay: Control = null
 var _hint: Label
 var _home_color_label: Label
-var _lobby_mission_btn: Button = null
+var _lobby_mission_btn: Control = null
 var _avatar_tex: TextureRect = null
 var _lang_btn: Button = null
 var _modes_pill: Label = null
@@ -139,6 +139,131 @@ class GearButton extends Control:
 		draw_circle(c, R * 0.18, Color(0.05, 0.13, 0.30))
 
 # ---------------------------------------------------------------- Tombol ikon heksagon piala/ranking (selaras GearButton)
+# Tombol navigasi futuristik bersudut miring (chamfered HUD) untuk MISI · RANK · SHOP di samping profil
+class CyberNavBtn extends Control:
+	signal pressed
+	var icon_kind: String = "misi"
+	var label_text: String = "MISI"
+	var accent: Color = Color(0.18, 0.88, 1.0)
+	var badge_count: int = 0
+	var _down: bool = false
+	var _hover: bool = false
+
+	func _init(kind: String, lbl: String, col: Color) -> void:
+		icon_kind = kind
+		label_text = lbl
+		accent = col
+		custom_minimum_size = Vector2(72, 62)
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_entered.connect(func(): _hover = true; queue_redraw())
+		mouse_exited.connect(func(): _hover = false; _down = false; queue_redraw())
+
+	func set_badge(n: int) -> void:
+		badge_count = maxi(0, n)
+		queue_redraw()
+
+	func _gui_input(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+			var mb := ev as InputEventMouseButton
+			_down = mb.pressed
+			if not _down and Rect2(Vector2.ZERO, size).has_point(mb.position):
+				pressed.emit()
+			queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 10.0 or h < 10.0:
+			return
+		var cut: float = 10.0
+		var pad: float = 2.0
+		# Poligon futuristik chamfer (potong sudut kiri-atas & kanan-bawah)
+		var poly := PackedVector2Array([
+			Vector2(pad + cut, pad),
+			Vector2(w - pad, pad),
+			Vector2(w - pad, h - pad - cut),
+			Vector2(w - pad - cut, h - pad),
+			Vector2(pad, h - pad),
+			Vector2(pad, pad + cut),
+		])
+		var bg_col: Color = Color(0.03, 0.08, 0.20, 0.92)
+		if _down:
+			bg_col = Color(0.09, 0.20, 0.40, 0.98)
+		elif _hover:
+			bg_col = Color(0.06, 0.14, 0.30, 0.96)
+		draw_colored_polygon(poly, bg_col)
+
+		# Kilau kaca cyber miring di sisi atas
+		var sheen := PackedVector2Array([
+			Vector2(pad + cut, pad),
+			Vector2(w - pad, pad),
+			Vector2(w - pad, h * 0.44),
+			Vector2(pad, h * 0.30),
+			Vector2(pad, pad + cut),
+		])
+		draw_colored_polygon(sheen, Color(accent.r, accent.g, accent.b, 0.12 if not _hover else 0.20))
+
+		# Strip neon menyala di tepi atas
+		draw_line(Vector2(pad + cut + 4.0, pad + 2.5), Vector2(w - pad - 6.0, pad + 2.5), accent, 3.0, true)
+
+		# Outline neon + glow luar
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		draw_polyline(loop, Color(accent.r, accent.g, accent.b, 0.32), 5.0, true)
+		draw_polyline(loop, accent.lightened(0.18) if (_hover or _down) else accent, 2.2, true)
+
+		# Ikon vektor futuristik di bagian atas
+		var ic := Vector2(w * 0.5, h * 0.38)
+		var ic_col: Color = accent.lightened(0.32)
+		if icon_kind == "misi":
+			# Target misi + centang energi
+			draw_arc(ic, 9.5, 0.0, TAU, 24, ic_col, 2.2, true)
+			draw_line(ic + Vector2(-12.5, 0), ic + Vector2(-6.5, 0), ic_col, 2.0, true)
+			draw_line(ic + Vector2(6.5, 0), ic + Vector2(12.5, 0), ic_col, 2.0, true)
+			draw_line(ic + Vector2(0, -12.5), ic + Vector2(0, -6.5), ic_col, 2.0, true)
+			draw_line(ic + Vector2(0, 6.5), ic + Vector2(0, 12.5), ic_col, 2.0, true)
+			draw_circle(ic, 3.0, Color(1, 1, 1))
+		elif icon_kind == "rank":
+			# Mahkota / chevron pangkat futuristik
+			var crown := PackedVector2Array([
+				ic + Vector2(-10.5, 6.5),
+				ic + Vector2(-11.5, -5.5),
+				ic + Vector2(-4.5, 0.5),
+				ic + Vector2(0.0, -8.5),
+				ic + Vector2(4.5, 0.5),
+				ic + Vector2(11.5, -5.5),
+				ic + Vector2(10.5, 6.5),
+			])
+			draw_colored_polygon(crown, ic_col)
+			draw_line(ic + Vector2(-10.5, 9.5), ic + Vector2(10.5, 9.5), Color(1, 1, 1, 0.9), 2.2, true)
+		else:
+			# Berlian / tas toko futuristik (SHOP)
+			var gem := PackedVector2Array([
+				ic + Vector2(-8.0, -7.5),
+				ic + Vector2(8.0, -7.5),
+				ic + Vector2(12.0, -1.5),
+				ic + Vector2(0.0, 10.5),
+				ic + Vector2(-12.0, -1.5),
+			])
+			draw_colored_polygon(gem, Color(accent.r, accent.g, accent.b, 0.35))
+			var gloop := gem.duplicate(); gloop.append(gem[0])
+			draw_polyline(gloop, ic_col, 2.2, true)
+			draw_line(ic + Vector2(-11.5, -1.5), ic + Vector2(11.5, -1.5), Color(1, 1, 1, 0.85), 1.6, true)
+
+		# Label tajam di bawah ikon
+		var font := ThemeDB.fallback_font
+		var txt_y: float = h - 9.0
+		draw_string(font, Vector2(0, txt_y + 1.2), label_text, HORIZONTAL_ALIGNMENT_CENTER, w, 12, Color(0.02, 0.04, 0.10, 0.95))
+		draw_string(font, Vector2(0, txt_y), label_text, HORIZONTAL_ALIGNMENT_CENTER, w, 12, Color(0.96, 0.99, 1.0))
+
+		# Lencana notifikasi jumlah misi siap klaim
+		if badge_count > 0:
+			var bc := Vector2(w - 11.0, 11.0)
+			draw_circle(bc, 9.5, Color(0.96, 0.22, 0.26))
+			draw_arc(bc, 9.5, 0.0, TAU, 18, Color(1.0, 0.90, 0.30), 1.8, true)
+			draw_string(font, Vector2(bc.x - 9.0, bc.y + 4.0), str(badge_count), HORIZONTAL_ALIGNMENT_CENTER, 18.0, 11, Color(1, 1, 1))
+
+
 class RankButton extends Control:
 	signal pressed
 	var _down: bool = false
@@ -775,7 +900,8 @@ func show_home() -> void:
 	if _lobby_mission_btn != null:
 		var rc_m: Node = get_node_or_null("/root/RankingClient")
 		var claim_n: int = int(rc_m.claimable_missions_count()) if (rc_m != null and rc_m.has_method("claimable_missions_count")) else 0
-		_lobby_mission_btn.text = ("MISI (%d!)" % claim_n) if claim_n > 0 else "MISI"
+		if _lobby_mission_btn.has_method("set_badge"):
+			_lobby_mission_btn.set_badge(claim_n)
 	_refresh()
 	_set_lobby_music(true)
 
@@ -896,6 +1022,26 @@ func _build_home() -> Control:
 	UiTheme.ignore_mouse(prof_chip)
 	UiTheme.make_tap(prof_chip, show_profile)
 
+	# Kiri tepat di samping profil: dock futuristik MISI · RANK · SHOP
+	var left_nav := HBoxContainer.new()
+	left_nav.add_theme_constant_override("separation", 6)
+	left_nav.alignment = BoxContainer.ALIGNMENT_BEGIN
+	left_nav.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	header.add_child(left_nav)
+
+	var mission_btn := CyberNavBtn.new("misi", "MISI", Color(0.14, 0.94, 0.62))
+	mission_btn.pressed.connect(show_missions_page)
+	left_nav.add_child(mission_btn)
+	_lobby_mission_btn = mission_btn
+
+	var season_btn := CyberNavBtn.new("rank", "RANK", Color(1.0, 0.82, 0.20))
+	season_btn.pressed.connect(show_season_progress)
+	left_nav.add_child(season_btn)
+
+	var shop_btn := CyberNavBtn.new("shop", "SHOP", Color(0.20, 0.88, 1.0))
+	shop_btn.pressed.connect(show_workshop_page)
+	left_nav.add_child(shop_btn)
+
 	# Tengah: jika background res://assets/menu_bg.jpg tersedia (sudah punya logo THE CUP TIP · GAME MODES),
 	# pakai spacer transparan agar logo di background menyatu tanpa bertumpuk; jika tidak, render logo prosedural.
 	if ResourceLoader.exists("res://assets/menu_bg.jpg"):
@@ -933,29 +1079,6 @@ func _build_home() -> Control:
 		_sec_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		ribbon.add_child(_sec_lbl)
 
-	# Kiri bawah profil: barisan tombol seragam SHOP · MISI · RANK agar kanan tidak menumpuk
-	var left_nav := HBoxContainer.new()
-	left_nav.add_theme_constant_override("separation", 6)
-	left_nav.alignment = BoxContainer.ALIGNMENT_BEGIN
-	left_nav.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	header.add_child(left_nav)
-
-	var nav_size := Vector2(82, 34)
-	var shop_btn := UiTheme.btn("SHOP", Color(0.10, 0.34, 0.74), 12, nav_size)
-	shop_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	shop_btn.pressed.connect(show_workshop_page)
-	left_nav.add_child(shop_btn)
-
-	var mission_btn := UiTheme.btn("MISI", Color(0.10, 0.34, 0.74), 12, nav_size)
-	mission_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	mission_btn.pressed.connect(show_missions_page)
-	left_nav.add_child(mission_btn)
-	_lobby_mission_btn = mission_btn
-
-	var season_btn := UiTheme.btn("RANK", Color(0.10, 0.34, 0.74), 12, nav_size)
-	season_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	season_btn.pressed.connect(show_season_progress)
-	left_nav.add_child(season_btn)
 
 	# Kanan: pengaturan + piala ranking + koin + permata saja
 	var right_pills := HBoxContainer.new()
