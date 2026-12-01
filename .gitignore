@@ -7,3 +7,4 @@ build/
 gdtoolkit/
 
 node_modules/
+__pycache__/
