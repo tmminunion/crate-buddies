@@ -1,10 +1,12 @@
 extends RefCounted
-# PlayerProfile.gd — profil pemain lokal (tanpa login): nama & level. Disimpan di user://profile.cfg.
-# Koin/permata ada di PlayerWallet.gd. Login/akun bisa ditambahkan nanti di atas data lokal ini.
+# PlayerProfile.gd — profil pemain lokal (tanpa login): nama, level, avatar_id & frame_id.
+# Disimpan di user://profile.cfg (cukup kirim avatar_id & frame_id pendek ke server Ranking/Mabar).
 
 const PATH: String = "user://profile.cfg"
 const DEFAULT_NAME: String = "Cup Buddy"
 const DEFAULT_LEVEL: int = 12
+const DEFAULT_AVATAR: String = "av_01"
+const DEFAULT_FRAME: String = "cyan"
 const MAX_NAME: int = 14
 
 static func _cfg() -> ConfigFile:
@@ -25,38 +27,37 @@ static func set_player_name(n: String) -> void:
 	c.set_value("profile", "level", level())
 	c.save(PATH)
 
+static func avatar_id() -> String:
+	var a: String = String(_cfg().get_value("profile", "avatar_id", DEFAULT_AVATAR)).strip_edges()
+	return a if a != "" else DEFAULT_AVATAR
+
+static func set_avatar_id(aid: String) -> void:
+	var clean: String = aid.strip_edges()
+	if clean == "":
+		clean = DEFAULT_AVATAR
+	var c := _cfg()
+	c.set_value("profile", "avatar_id", clean)
+	c.save(PATH)
+
+static func frame_id() -> String:
+	var f: String = String(_cfg().get_value("profile", "frame_id", DEFAULT_FRAME)).strip_edges()
+	return f if f != "" else DEFAULT_FRAME
+
+static func set_frame_id(fid: String) -> void:
+	var clean: String = fid.strip_edges()
+	if clean == "":
+		clean = DEFAULT_FRAME
+	var c := _cfg()
+	c.set_value("profile", "frame_id", clean)
+	c.save(PATH)
+
 static func level() -> int:
-	var base_lv: int = maxi(1, int(_cfg().get_value("profile", "level", DEFAULT_LEVEL)))
-	var main_loop: MainLoop = Engine.get_main_loop()
-	if main_loop is SceneTree:
-		var root: Window = (main_loop as SceneTree).root
-		if root != null:
-			var rc: Node = root.get_node_or_null("/root/RankingClient")
-			if rc != null and rc.has_method("get_player_level"):
-				return maxi(base_lv, int(rc.get_player_level()))
-	return base_lv
+	return maxi(1, int(_cfg().get_value("profile", "level", DEFAULT_LEVEL)))
 
 static func rank_title() -> String:
-	var main_loop: MainLoop = Engine.get_main_loop()
-	if main_loop is SceneTree:
-		var root: Window = (main_loop as SceneTree).root
-		if root != null:
-			var rc: Node = root.get_node_or_null("/root/RankingClient")
-			if rc != null and ("tier" in rc):
-				var t_str: String = String(rc.tier).strip_edges()
-				if t_str != "":
-					return rc.format_tier_badge(t_str) if rc.has_method("format_tier_badge") else t_str
 	var lv: int = level()
-	if lv < 5:
-		return "🌱 Rookie C"
-	if lv < 10:
-		return "🛡️ Veteran C"
-	if lv < 16:
-		return "🔥 Elite C"
-	if lv < 22:
-		return "💎 Pro C"
-	if lv < 30:
-		return "⚔️ Master C"
+	if lv < 20:
+		return "Rookie Player"
 	if lv < 40:
-		return "🔱 Grand Master C"
-	return "👑 Legendary"
+		return "Veteran"
+	return "Legend"

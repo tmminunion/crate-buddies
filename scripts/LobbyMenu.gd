@@ -10,6 +10,7 @@ const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
+const AvatarCatalog = preload("res://scripts/AvatarCatalog.gd")
 const ProfilePageScript = preload("res://scripts/ProfilePage.gd")
 const RankingPanelScript = preload("res://scripts/RankingPanel.gd")
 const MissionsPageScript = preload("res://scripts/MissionsPage.gd")
@@ -84,6 +85,7 @@ var _hint: Label
 var _home_color_label: Label
 var _lobby_mission_btn: Control = null
 var _avatar_tex: TextureRect = null
+var _avatar_ring: PanelContainer = null
 var _lang_btn: Button = null
 var _modes_pill: Label = null
 var _sec_lbl: Label = null
@@ -619,6 +621,7 @@ func _ready() -> void:
 	_profile_page.profile_updated.connect(func():
 		if _prof_name_l != null:
 			_prof_name_l.text = PlayerProfile.player_name()
+		_refresh()
 	)
 	_profile_page.color_selected.connect(func(ci: int):
 		_state["pc"] = ci
@@ -777,6 +780,25 @@ func _toggle_settings() -> void:
 func show_missions() -> void:
 	show_missions_page()
 
+func _add_cyber_backdrop(ov: Control) -> void:
+	var bg_col := ColorRect.new()
+	bg_col.color = Color(0.015, 0.035, 0.11, 1.0)
+	bg_col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ov.add_child(bg_col)
+	if ResourceLoader.exists("res://assets/submenu_bg.jpg"):
+		var bg_tex := TextureRect.new()
+		bg_tex.texture = load("res://assets/submenu_bg.jpg") as Texture2D
+		bg_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		bg_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		bg_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		bg_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ov.add_child(bg_tex)
+	var veil := ColorRect.new()
+	veil.color = Color(0.01, 0.03, 0.10, 0.42)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov.add_child(veil)
+
 func _open_standalone_page(overlay_ref_name: String, page_script: Script) -> void:
 	var cur: Control = get(overlay_ref_name) as Control
 	if cur != null:
@@ -794,17 +816,14 @@ func _open_standalone_page(overlay_ref_name: String, page_script: Script) -> voi
 	add_child(ov)
 	set(overlay_ref_name, ov)
 
-	var dim := ColorRect.new()
-	dim.color = Color(0.01, 0.03, 0.09, 0.84)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	ov.add_child(dim)
+	_add_cyber_backdrop(ov)
 
 	var mc := MarginContainer.new()
 	mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mc.add_theme_constant_override("margin_left", 36)
-	mc.add_theme_constant_override("margin_right", 36)
-	mc.add_theme_constant_override("margin_top", 22)
-	mc.add_theme_constant_override("margin_bottom", 22)
+	mc.add_theme_constant_override("margin_left", 28)
+	mc.add_theme_constant_override("margin_right", 28)
+	mc.add_theme_constant_override("margin_top", 16)
+	mc.add_theme_constant_override("margin_bottom", 16)
 	ov.add_child(mc)
 
 	var pg: Control = page_script.new()
@@ -839,17 +858,14 @@ func show_ranking() -> void:
 	_ranking_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_ranking_overlay)
 
-	var dim := ColorRect.new()
-	dim.color = Color(0.01, 0.03, 0.09, 0.82)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_ranking_overlay.add_child(dim)
+	_add_cyber_backdrop(_ranking_overlay)
 
 	var mc := MarginContainer.new()
 	mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mc.add_theme_constant_override("margin_left", 36)
-	mc.add_theme_constant_override("margin_right", 36)
-	mc.add_theme_constant_override("margin_top", 22)
-	mc.add_theme_constant_override("margin_bottom", 22)
+	mc.add_theme_constant_override("margin_left", 28)
+	mc.add_theme_constant_override("margin_right", 28)
+	mc.add_theme_constant_override("margin_top", 16)
+	mc.add_theme_constant_override("margin_bottom", 16)
 	_ranking_overlay.add_child(mc)
 
 	var panel := RankingPanelScript.new()
@@ -961,17 +977,17 @@ func _build_home() -> Control:
 
 	# Avatar lingkaran neon kompak (tidak pernah melar vertikal)
 	var av_ring := PanelContainer.new()
+	_avatar_ring = av_ring
 	av_ring.custom_minimum_size = Vector2(54, 54)
 	av_ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	av_ring.add_theme_stylebox_override("panel", _neon_box(Color(0.06, 0.18, 0.44), 27, NEON, 3, 0.55))
+	av_ring.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	av_ring.add_theme_stylebox_override("panel", _neon_box(Color(0.06, 0.18, 0.44), 27, AvatarCatalog.frame_color(PlayerProfile.frame_id()), 3, 0.55))
 	ph.add_child(av_ring)
 	_avatar_tex = TextureRect.new()
-	_avatar_tex.texture = UiTheme.PORTRAITS[0]
+	_avatar_tex.texture = AvatarCatalog.load_avatar(PlayerProfile.avatar_id())
+	_avatar_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_avatar_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_avatar_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_avatar_tex.custom_minimum_size = Vector2(44, 44)
-	_avatar_tex.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_avatar_tex.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_avatar_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	av_ring.add_child(_avatar_tex)
 
 	var pv := VBoxContainer.new()
@@ -1448,7 +1464,9 @@ func _refresh() -> void:
 	var pc: int = int(_state["pc"])
 	var pp: Dictionary = TeamColors.palette(pc)
 	if _avatar_tex != null:
-		_avatar_tex.texture = UiTheme.PORTRAITS[pc]
+		_avatar_tex.texture = AvatarCatalog.load_avatar(PlayerProfile.avatar_id())
+	if _avatar_ring != null:
+		_avatar_ring.add_theme_stylebox_override("panel", _neon_box(Color(0.06, 0.18, 0.44), 27, AvatarCatalog.frame_color(PlayerProfile.frame_id()), 3, 0.55))
 	_home_color_label.text = TeamColors.short_name(pc).to_upper()
 	var hc_sb := UiTheme.comic_box(pp["main"], 12, UiTheme.COL_OUTLINE, 2, 4)
 	hc_sb.content_margin_left = 10; hc_sb.content_margin_right = 10
