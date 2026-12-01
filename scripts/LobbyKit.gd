@@ -478,7 +478,15 @@ class KartPortrait extends Control:
 		var frame := PanelContainer.new()
 		frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		frame.add_theme_stylebox_override("panel", neon_box(Color(0.03, 0.09, 0.22, 0.90), 16, NEON, 2, 0.45, 4))
+		var fsb := StyleBoxFlat.new()   # inline: kelas dalam tidak bisa memanggil static neon_box() milik kelas luar
+		fsb.bg_color = Color(0.03, 0.09, 0.22, 0.90)
+		fsb.set_corner_radius_all(16)
+		fsb.border_color = Color(0.18, 0.88, 1.0)
+		fsb.set_border_width_all(2)
+		fsb.shadow_color = Color(0.18, 0.88, 1.0, 0.45)
+		fsb.shadow_size = 12
+		fsb.set_content_margin_all(4)
+		frame.add_theme_stylebox_override("panel", fsb)
 		add_child(frame)
 
 		var clip := PanelContainer.new()
