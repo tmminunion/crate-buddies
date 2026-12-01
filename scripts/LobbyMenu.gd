@@ -12,6 +12,8 @@ const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
 const ProfilePageScript = preload("res://scripts/ProfilePage.gd")
 const RankingPanelScript = preload("res://scripts/RankingPanel.gd")
+const MissionsPageScript = preload("res://scripts/MissionsPage.gd")
+const SeasonProgressPageScript = preload("res://scripts/SeasonProgressPage.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
 const CARD_W: float = 310.0   # kartu lebar & datar (poster 2:3 hanya terpotong ~7%)
@@ -74,6 +76,8 @@ var _mode_id: String = "tdm"
 var _home: Control
 var _profile_page: Control = null
 var _ranking_overlay: Control = null
+var _missions_overlay: Control = null
+var _season_overlay: Control = null
 var _hint: Label
 var _home_color_label: Label
 var _lobby_mission_btn: Button = null
@@ -644,15 +648,48 @@ func _toggle_settings() -> void:
 	row.add_child(_modes_pill)
 
 func show_missions() -> void:
-	show_ranking()
-	if _ranking_overlay != null:
-		for ch in _ranking_overlay.get_children():
-			if ch is VBoxContainer and ch.has_method("open_missions_tab"):
-				ch.open_missions_tab()
-			elif ch is MarginContainer:
+	show_missions_page()
+
+func _open_standalone_page(overlay_ref_name: String, page_script: Script) -> void:
+	var cur: Control = get(overlay_ref_name) as Control
+	if cur != null:
+		cur.visible = true
+		for ch in cur.get_children():
+			if ch is MarginContainer:
 				for sub in ch.get_children():
-					if sub.has_method("open_missions_tab"):
-						sub.open_missions_tab()
+					if sub.has_method("refresh"):
+						sub.refresh()
+		return
+	var ov := Control.new()
+	ov.top_level = true
+	ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ov.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(ov)
+	set(overlay_ref_name, ov)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.01, 0.03, 0.09, 0.84)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ov.add_child(dim)
+
+	var mc := MarginContainer.new()
+	mc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mc.add_theme_constant_override("margin_left", 36)
+	mc.add_theme_constant_override("margin_right", 36)
+	mc.add_theme_constant_override("margin_top", 22)
+	mc.add_theme_constant_override("margin_bottom", 22)
+	ov.add_child(mc)
+
+	var pg: Control = page_script.new()
+	pg.back_requested.connect(func(): ov.visible = false)
+	mc.add_child(pg)
+
+func show_missions_page() -> void:
+	_open_standalone_page("_missions_overlay", MissionsPageScript)
+
+func show_season_progress() -> void:
+	_open_standalone_page("_season_overlay", SeasonProgressPageScript)
+
 
 func show_ranking() -> void:
 	if _ranking_overlay != null:
@@ -903,8 +940,12 @@ func _build_home() -> Control:
 	right_pills.add_child(gear_btn)
 	var mission_btn := UiTheme.btn("🎯 MISI", Color(0.10, 0.56, 0.42), 14, Vector2(96, 44))
 	mission_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	mission_btn.pressed.connect(show_missions)
+	mission_btn.pressed.connect(show_missions_page)
 	right_pills.add_child(mission_btn)
+	var season_btn := UiTheme.btn("📈 RANK", Color(0.16, 0.38, 0.76), 14, Vector2(92, 44))
+	season_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	season_btn.pressed.connect(show_season_progress)
+	right_pills.add_child(season_btn)
 	_lobby_mission_btn = mission_btn
 	var rank_btn := RankButton.new()
 	rank_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
