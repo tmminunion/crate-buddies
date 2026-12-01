@@ -25,7 +25,7 @@ var _cls_info: Label = null
 var _trk_row: HBoxContainer = null
 var _trk_btns: Dictionary = {}
 var _trk_map_built: String = ""
-var _race_avatar: UiTheme.BuddyPortrait = null
+var _race_avatar: LobbyKit.KartPortrait = null
 var _race_swatches: Dictionary = {}
 var _map_carousel: SubWidgets.MapCarousel = null
 var _race_lap_btns: Dictionary = {}
@@ -62,7 +62,7 @@ func _build_ui() -> void:
 	LobbyKit.slant(av_lbl)
 	lv.add_child(av_lbl)
 
-	_race_avatar = UiTheme.BuddyPortrait.new(150, 155, true, false)
+	_race_avatar = LobbyKit.KartPortrait.new(150, 155, true)
 	_race_avatar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_race_avatar.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_child(_race_avatar)
@@ -221,7 +221,7 @@ func sync_state(state: Dictionary) -> void:
 	if _race_avatar == null:
 		return
 	var pc: int = int(_state["pc"])
-	_race_avatar.set_team_color_idx(pc)
+	_race_avatar.set_kart_appearance(pc, _race_class)
 	for i in _race_swatches.keys():
 		var pal: Dictionary = TeamColors.palette(int(i))
 		var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()

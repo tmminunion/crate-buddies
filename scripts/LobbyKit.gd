@@ -449,6 +449,75 @@ class HudIcon extends Control:
 			draw_colored_polygon(pts, Color(0.30, 0.86, 1.0))
 			draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), Color(0.85, 0.98, 1.0), 1.5, true)
 
+
+# Potret pembalap + kart balap dari gambar hasil generator (assets/racing/kart_buddy_*.png & kart_class_*.png)
+class KartPortrait extends Control:
+	var _tex_rect: TextureRect = null
+	var _bob: bool = false
+	var _t: float = 0.0
+	var _color_idx: int = 0
+	var _class_id: String = "speedster"
+
+	const BUDDY_KARTS: Array = [
+		preload("res://assets/racing/kart_buddy_0.png"),
+		preload("res://assets/racing/kart_buddy_1.png"),
+		preload("res://assets/racing/kart_buddy_2.png"),
+		preload("res://assets/racing/kart_buddy_3.png"),
+	]
+	const CLASS_KARTS: Dictionary = {
+		"speedster": preload("res://assets/racing/kart_class_speedster.png"),
+		"drifter": preload("res://assets/racing/kart_class_drifter.png"),
+		"tank": preload("res://assets/racing/kart_class_tank.png"),
+	}
+
+	func _init(w: int = 160, h: int = 160, do_bob: bool = true) -> void:
+		custom_minimum_size = Vector2(w, h)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bob = do_bob
+
+		var frame := PanelContainer.new()
+		frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		frame.add_theme_stylebox_override("panel", neon_box(Color(0.03, 0.09, 0.22, 0.90), 16, NEON, 2, 0.45, 4))
+		add_child(frame)
+
+		var clip := PanelContainer.new()
+		clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+		clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color(0.02, 0.05, 0.12, 1.0)
+		csb.set_corner_radius_all(12)
+		clip.add_theme_stylebox_override("panel", csb)
+		frame.add_child(clip)
+
+		_tex_rect = TextureRect.new()
+		_tex_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tex_rect.texture = BUDDY_KARTS[0]
+		clip.add_child(_tex_rect)
+		set_process(do_bob)
+
+	func set_kart_appearance(color_idx: int, class_id: String = "speedster") -> void:
+		_color_idx = clampi(color_idx, 0, BUDDY_KARTS.size() - 1)
+		_class_id = class_id
+		if _tex_rect != null:
+			if CLASS_KARTS.has(class_id) and color_idx == 0:
+				_tex_rect.texture = CLASS_KARTS[class_id]
+			else:
+				_tex_rect.texture = BUDDY_KARTS[_color_idx]
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree() or not _bob:
+			return
+		_t += delta
+		if _tex_rect != null:
+			_tex_rect.position.y = sin(_t * 2.8) * 3.0
+
 class ProfileHud extends PanelContainer:
 	var _name_l: Label
 	var _lv_l: Label
