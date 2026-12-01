@@ -288,10 +288,29 @@ class ModeBanner extends Control:
 
 # Header sub-menu seragam untuk semua 15 lobi mode:
 # [◀ BACK] [ProfileHud] [Logo/Banner Mode expand] [Kontrol/Pill Kanan]
-static func sub_header(mode_key: String, title_txt: String, fs: int, right_controls: Array, on_back: Callable) -> HBoxContainer:
+static func sub_header(mode_key: String, title_txt: String, fs: int, right_controls: Array, on_back: Callable) -> Control:
+	var wrap := Control.new()
+	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wrap.custom_minimum_size = Vector2(0, 98)
+
+	# Lapisan 1: Logo / Judul Mode tepat di TENGAH layar (true screen-center) dan lebih besar
+	var center_layer := CenterContainer.new()
+	center_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(center_layer)
+
+	var logo := UiTheme.make_mode_logo(mode_key, title_txt, fs)
+	logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	center_layer.add_child(logo)
+
+	# Lapisan 2: Kontrol kiri (KEMBALI + Profil) & kanan (Pill status/info) sejajar tanpa menggeser logo
 	var head := HBoxContainer.new()
+	head.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	head.add_theme_constant_override("separation", 12)
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
+	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wrap.add_child(head)
 
 	var back := cyber_back("KEMBALI", Color(0.18, 0.88, 1.0), Vector2(152, 48))
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -302,10 +321,10 @@ static func sub_header(mode_key: String, title_txt: String, fs: int, right_contr
 	ph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(ph)
 
-	var logo := UiTheme.make_mode_logo(mode_key, title_txt, fs)
-	logo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(logo)
+	var mid_sp := Control.new()
+	mid_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	head.add_child(mid_sp)
 
 	var right_box := HBoxContainer.new()
 	right_box.add_theme_constant_override("separation", 8)
@@ -317,7 +336,7 @@ static func sub_header(mode_key: String, title_txt: String, fs: int, right_contr
 			right_box.add_child(rc)
 	head.add_child(right_box)
 
-	return head
+	return wrap
 
 # Tombol KEMBALI futuristik bersudut lancip kiri + ikon panah berpendar + HUD glow (gaya referensi)
 class CyberBackButton extends Control:

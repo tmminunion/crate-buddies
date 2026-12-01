@@ -384,7 +384,7 @@ static func make_mode_logo(mode_id: String, fallback_title: String, font_size: i
 	if ResourceLoader.exists(lpath):
 		var box := Control.new()
 		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		box.custom_minimum_size = Vector2(300, 84)
+		box.custom_minimum_size = Vector2(380, 102)
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var tr := TextureRect.new()
 		tr.texture = load(lpath) as Texture2D
