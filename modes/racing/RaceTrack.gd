@@ -608,7 +608,7 @@ func _build_bridge_run(run: Array, key: String, accent: Color) -> void:
 		var hgt: float = top - bot
 		if hgt > 0.8:
 			pil_x.append(Transform3D(Basis().scaled(Vector3(1.0, hgt, 1.0)), Vector3(p.x, (top + bot) * 0.5, p.z)))
-		cap_x.append(Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(widths[idx] * 1.7 + 1.2, 0.7, 1.8)), Vector3(p.x, p.y - 1.3, p.z)))
+		cap_x.append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(widths[idx] * 1.7 + 1.2, 0.7, 1.8)), Vector3(p.x, p.y - 1.3, p.z)))
 	for j in range(2, run.size(), 5):
 		var idx2: int = int(run[j])
 		var sd2: float = 1.0 if (j / 5) % 2 == 0 else -1.0

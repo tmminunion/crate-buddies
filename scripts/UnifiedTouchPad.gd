@@ -21,6 +21,7 @@ var _joy_touch_id: int = -1
 var _buttons: Array = []
 var _glow_ids: Dictionary = {}   # id tombol yang menyala berdenyut (mis. item siap pakai)
 var _glow_t: float = 0.0
+var _fills: Dictionary = {}      # id tombol -> {"r": 0..1, "l": terkunci}; cincin tangki (mis. NOS) di sekeliling tombol
 
 # Nyalakan / matikan denyut cahaya pada tombol (aditif: mode lain tidak terpengaruh)
 func set_button_glow(btn_id: String, on: bool) -> void:
@@ -30,6 +31,16 @@ func set_button_glow(btn_id: String, on: bool) -> void:
 		_glow_ids[btn_id] = true
 	else:
 		_glow_ids.erase(btn_id)
+	queue_redraw()
+
+# cincin isi di sekeliling tombol (mis. tangki NOS): ratio 0..1, locked = merah (habis, menunggu isi ulang)
+func set_button_fill(btn_id: String, ratio: float, locked: bool = false) -> void:
+	var rr: float = snappedf(clampf(ratio, 0.0, 1.0), 0.01)
+	if _fills.has(btn_id):
+		var prev: Dictionary = _fills[btn_id]
+		if is_equal_approx(float(prev["r"]), rr) and bool(prev["l"]) == locked:
+			return
+	_fills[btn_id] = {"r": rr, "l": locked}
 	queue_redraw()
 
 func setup_buttons(btn_specs: Array, enable_joystick: bool = true) -> void:
@@ -282,6 +293,15 @@ func _draw_icon(kind: String, c: Vector2, s: float, w: Color = Color(1, 1, 1, 0.
 		for k in range(4):
 			var a3: float = float(k) * TAU / 4.0
 			draw_line(c + Vector2(cos(a3), sin(a3)) * s * 0.64, c + Vector2(cos(a3), sin(a3)) * s * 0.78, Color(w.r, w.g, w.b, w.a * 0.8), 2.4)
+	elif kind == "skid":
+		# drift: dua jejak ban melengkung (huruf S) + kepala panah
+		for off_x in [-0.30, 0.30]:
+			var sk := PackedVector2Array()
+			for k in range(10):
+				var t: float = float(k) / 9.0
+				sk.append(c + Vector2((float(off_x) + 0.42 * sin(t * TAU * 0.85)) * s, (0.82 - 1.64 * t) * s))
+			draw_polyline(sk, w, 3.6, true)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0.0, -s * 1.02), c + Vector2(-s * 0.30, -s * 0.62), c + Vector2(s * 0.30, -s * 0.62)]), w)
 	elif kind == "empty":
 		for i in range(6):
 			var a0: float = float(i) * TAU / 6.0
@@ -352,6 +372,14 @@ func _draw() -> void:
 			draw_circle(c, r + 14.0 + 6.0 * pulse, Color(base_c.r, base_c.g, base_c.b, 0.12 + 0.16 * pulse))
 			draw_arc(c, r + 8.0, _glow_t * 2.2, _glow_t * 2.2 + TAU * 0.70, 40, base_c.lightened(0.5), 4.5, true)
 			draw_arc(c, r + 8.0, _glow_t * 2.2 + TAU * 0.78, _glow_t * 2.2 + TAU * 0.93, 16, base_c.lightened(0.5), 4.5, true)
+		# cincin tangki (NOS): latar gelap + isi searah jarum jam dari atas
+		if _fills.has(String(b["id"])):
+			var fd: Dictionary = _fills[String(b["id"])]
+			var fr: float = clampf(float(fd["r"]), 0.0, 1.0)
+			var fc: Color = Color(1.0, 0.25, 0.2) if bool(fd["l"]) else base_c.lightened(0.35)
+			draw_arc(c, r + 7.0, 0.0, TAU, 40, Color(0, 0, 0, 0.38), 6.0, true)
+			if fr > 0.01:
+				draw_arc(c, r + 7.0, -PI * 0.5, -PI * 0.5 + TAU * fr, 48, fc, 6.0, true)
 		# cahaya menyala saat ditekan
 		if prs:
 			draw_circle(c, r * 1.18, Color(base_c.r, base_c.g, base_c.b, 0.22))

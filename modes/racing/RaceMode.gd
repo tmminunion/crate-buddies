@@ -565,6 +565,8 @@ func _process(delta: float) -> void:
 	var p_gas: bool = (_touch_pad != null and _touch_pad.is_held("gas")) or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)
 	var p_brake: bool = (_touch_pad != null and _touch_pad.is_held("brake")) or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
 	var p_drift: bool = (_touch_pad != null and _touch_pad.is_held("drift")) or Input.is_key_pressed(KEY_SHIFT) or Input.is_key_pressed(KEY_SPACE)
+	if _player != null:
+		_player.nos_held = (_touch_pad != null and _touch_pad.is_held("nos")) or Input.is_key_pressed(KEY_N) or Input.is_key_pressed(KEY_CTRL)
 
 	var leader_prog: float = 0.0
 	for r in _racers:
@@ -704,6 +706,7 @@ func _update_hud() -> void:
 		_touch_pad.update_button("item", "", ITEM_COLORS.get(it, ITEM_COLORS[""]), String(icon_map.get(it, "empty")))
 		_touch_pad.set_button_glow("item", it != "" and not roul)   # item terisi -> tombol menyala berdenyut
 		_touch_pad.set_button_glow("drift", _player.is_drifting and _player.drift_charge > 1.25)   # mini-turbo siap
+		_touch_pad.set_button_fill("nos", _player.nos / 100.0, _player.nos_locked)   # R10: cincin tangki NOS (isi ulang terlihat)
 	if _radar != null and (_radar as RadarView).track == null:
 		(_radar as RadarView).track = _track
 		(_radar as RadarView).racers = _racers
@@ -1431,7 +1434,8 @@ func _build_hud() -> void:
 	_touch_pad.setup_buttons([
 		{"id": "gas",   "icon": "gas",   "label": "", "col": Color(0.14, 0.82, 0.44), "r": 78.0, "off": Vector2(-120.0, -130.0)},
 		{"id": "brake", "icon": "brake", "label": "", "col": Color(0.92, 0.24, 0.24), "r": 62.0, "off": Vector2(-290.0, -110.0)},
-		{"id": "drift", "icon": "drift", "label": "", "col": Color(1.0, 0.56, 0.14),  "r": 66.0, "off": Vector2(-110.0, -290.0)},
+		{"id": "drift", "icon": "skid",  "label": "", "col": Color(0.22, 0.62, 1.0),  "r": 66.0, "off": Vector2(-110.0, -290.0)},
+		{"id": "nos",   "icon": "dash",  "label": "", "col": Color(1.0, 0.78, 0.12),  "r": 60.0, "off": Vector2(-460.0, -195.0)},
 		{"id": "item",  "icon": "empty", "label": "", "col": ITEM_COLORS[""],         "r": 68.0, "off": Vector2(-285.0, -265.0)},
 	], true)
 	_touch_pad.button_pressed.connect(func(btn_id: String):

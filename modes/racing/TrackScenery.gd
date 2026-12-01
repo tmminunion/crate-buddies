@@ -524,7 +524,7 @@ func _build_barriers() -> void:
 		var wall_off: float = _hw(i) + 1.65
 		for side in [-1.0, 1.0]:
 			var base: Vector3 = mid_p + rgts[i] * (side * wall_off)
-			xfs.append(Transform3D(rot_b.scaled(Vector3(0.42, 1.15, seg_len)), Vector3(base.x, base.y + 0.58, base.z)))
+			xfs.append(Transform3D(rot_b * Basis.from_scale(Vector3(0.42, 1.15, seg_len)), Vector3(base.x, base.y + 0.58, base.z)))
 			cols.append(Color(0.96, 0.96, 0.98) if (i / 2) % 2 == 0 else accent)
 	if not xfs.is_empty():
 		_mm(_box(Vector3(1.0, 1.0, 1.0)), _mat(Color(1, 1, 1), 0.45, 0.0, true), xfs, cols)

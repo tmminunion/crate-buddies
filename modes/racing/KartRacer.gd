@@ -74,6 +74,13 @@ var _ai_lane: float = 0.0
 var _ai_item_cd: float = 2.0
 var _pad_cd: float = 0.0
 var _ramp_cd: float = 0.0
+const NOS_MAX: float = 100.0
+const NOS_DRAIN: float = 30.0         # per detik saat tombol petir ditahan (tangki penuh ≈ 3,3 dtk)
+const NOS_REFILL: float = 5.0         # isi ulang pasif per detik
+const NOS_DRIFT_REFILL: float = 16.0  # tambahan isi ulang per detik saat drift
+var nos: float = 60.0                 # R10: tangki NOS 0..100
+var nos_held: bool = false            # diisi RaceMode tiap frame (tombol petir / tombol N)
+var nos_locked: bool = false          # habis: terkunci sampai terisi >= 25
 var item_roulette: float = 0.0   # R3: >0 = slot item sedang berputar (belum bisa dipakai)
 var time_slow: float = 0.0       # R5: >0 = waktu dilambatkan lawan (kecepatan & akselerasi turun)
 
@@ -650,6 +657,17 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 		time_slow = maxf(0.0, time_slow - delta)
 	if boost_timer > 0.0:
 		boost_timer = maxf(0.0, boost_timer - delta)
+	# R10: NOS — terpakai saat tombol petir ditahan, terisi ulang pelan (lebih cepat saat drift)
+	if is_player:
+		if nos_held and not nos_locked and nos > 0.0 and speed > 4.0 and not finished:
+			nos = maxf(0.0, nos - NOS_DRAIN * delta)
+			boost_timer = maxf(boost_timer, 0.14)
+			if nos <= 0.0:
+				nos_locked = true
+		else:
+			nos = minf(NOS_MAX, nos + (NOS_REFILL + (NOS_DRIFT_REFILL if is_drifting else 0.0)) * delta)
+			if nos_locked and nos >= 25.0:
+				nos_locked = false
 	if shield_timer > 0.0:
 		shield_timer = maxf(0.0, shield_timer - delta)
 	if _shield_mesh != null:
