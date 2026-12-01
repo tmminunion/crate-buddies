@@ -62,7 +62,30 @@ func _build_ui() -> void:
 	LobbyKit.slant(av_lbl)
 	lv.add_child(av_lbl)
 
-	_race_avatar = LobbyKit.KartPortrait.new(150, 155, true)
+	if ResourceLoader.exists("res://assets/sub/race_banner.png"):
+		var r_frame := PanelContainer.new()
+		r_frame.custom_minimum_size = Vector2(0, 114)
+		r_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 14, LobbyKit.NEON, 2, 0.45, 2))
+		lv.add_child(r_frame)
+		var r_clip := PanelContainer.new()
+		r_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+		r_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var r_csb := StyleBoxFlat.new()
+		r_csb.bg_color = Color(0.04, 0.08, 0.18, 1.0)
+		r_csb.set_corner_radius_all(12)
+		r_clip.add_theme_stylebox_override("panel", r_csb)
+		r_frame.add_child(r_clip)
+		var r_tex := TextureRect.new()
+		r_tex.texture = load("res://assets/sub/race_banner.png") as Texture2D
+		r_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		r_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		r_tex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r_tex.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		r_clip.add_child(r_tex)
+
+	_race_avatar = LobbyKit.KartPortrait.new(136, 128, true)
 	_race_avatar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_race_avatar.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_child(_race_avatar)
@@ -211,6 +234,21 @@ func _build_ui() -> void:
 	rcol.add_child(_cls_info)
 
 	var start := LobbyKit.cta("START CUP RACING", LobbyKit.GOLD, 54.0, 22)
+	if ResourceLoader.exists("res://assets/ui/btn_race_start.png"):
+		var r_sbt := StyleBoxTexture.new()
+		var r_tex := load("res://assets/ui/btn_race_start.png") as Texture2D
+		r_sbt.texture = r_tex
+		r_sbt.content_margin_left = 24.0
+		r_sbt.content_margin_right = 24.0
+		r_sbt.content_margin_top = 8.0
+		r_sbt.content_margin_bottom = 8.0
+		var r_hov := r_sbt.duplicate() as StyleBoxTexture
+		r_hov.modulate_color = Color(1.15, 1.15, 1.15, 1.0)
+		var r_prs := r_sbt.duplicate() as StyleBoxTexture
+		r_prs.modulate_color = Color(0.85, 0.85, 0.85, 1.0)
+		start.add_theme_stylebox_override("normal", r_sbt)
+		start.add_theme_stylebox_override("hover", r_hov)
+		start.add_theme_stylebox_override("pressed", r_prs)
 	start.custom_minimum_size = Vector2(0, 56)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("racing", {"laps": _race_laps, "track": _race_track, "kart_class": _race_class, "fx": _race_fx}))
