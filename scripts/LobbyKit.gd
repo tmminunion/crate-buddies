@@ -8,6 +8,7 @@ extends RefCounted
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
+const AvatarCatalog = preload("res://scripts/AvatarCatalog.gd")
 const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
@@ -142,20 +143,61 @@ static func nav_btn(txt: String, min_size: Vector2 = Vector2(44, 64)) -> Button:
 	b.add_theme_stylebox_override("pressed", neon_box(Color(0.03, 0.08, 0.18), 16, ac, 2, 0.3))
 	return b
 
+# Badge HUD Heksagonal Futuristik (menggantikan kapsul bulat di semua header sub-menu & panel)
+class HexPill extends Label:
+	var hex_col: Color = Color(0.18, 0.88, 1.0)
+
+	func _init(txt: String, bg: Color, fg: Color) -> void:
+		text = txt
+		hex_col = bg
+		horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		add_theme_font_size_override("font_size", 13)
+		add_theme_color_override("font_color", fg)
+		add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10))
+		add_theme_constant_override("outline_size", 3)
+		var empty := StyleBoxEmpty.new()
+		empty.content_margin_left = 16
+		empty.content_margin_right = 16
+		empty.content_margin_top = 6
+		empty.content_margin_bottom = 6
+		add_theme_stylebox_override("normal", empty)
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 12.0 or h < 10.0:
+			return
+		var pad: float = 2.0
+		var tip: float = minf(11.0, h * 0.36)
+		var my: float = h * 0.5
+		var poly := PackedVector2Array([
+			Vector2(pad, my),
+			Vector2(pad + tip, pad),
+			Vector2(w - pad - tip, pad),
+			Vector2(w - pad, my),
+			Vector2(w - pad - tip, h - pad),
+			Vector2(pad + tip, h - pad),
+		])
+		var fill_c: Color = Color(hex_col.r * 0.24, hex_col.g * 0.28, hex_col.b * 0.36, 0.92)
+		var rim_c: Color = hex_col.lightened(0.24)
+		draw_colored_polygon(poly, fill_c)
+		# Kilau cyber bagian atas
+		var sheen := PackedVector2Array([
+			Vector2(pad, my),
+			Vector2(pad + tip, pad),
+			Vector2(w - pad - tip, pad),
+			Vector2(w - pad, my),
+		])
+		draw_colored_polygon(sheen, Color(rim_c.r, rim_c.g, rim_c.b, 0.16))
+		# HUD glow luar + bingkai heksagon tajam
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		draw_polyline(loop, Color(rim_c.r, rim_c.g, rim_c.b, 0.30), 5.0, true)
+		draw_polyline(loop, rim_c, 2.0, true)
+
 static func pill(txt: String, bg: Color, fg: Color) -> Label:
-	var l := Label.new()
-	l.text = txt
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.add_theme_font_size_override("font_size", 13)
-	l.add_theme_color_override("font_color", fg)
-	var sb := neon_box(bg.darkened(0.50), 14, bg.lightened(0.15), 2, 0.0)
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	sb.content_margin_top = 5
-	sb.content_margin_bottom = 5
-	l.add_theme_stylebox_override("normal", sb)
-	return l
+	return HexPill.new(txt, bg, fg)
 
 static func section_title(txt: String, accent: Color = NEON) -> Control:
 	var h := HBoxContainer.new()
@@ -657,15 +699,12 @@ class ProfileHud extends PanelContainer:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.03, 0.09, 0.20, 0.92)
 		sb.set_corner_radius_all(16)
-		sb.border_color = Color(0.18, 0.88, 1.0, 0.75)
-		sb.set_border_width_all(2)
-		sb.shadow_color = Color(0.18, 0.88, 1.0, 0.30)
-		sb.shadow_size = 8
-		sb.content_margin_left = 8
-		sb.content_margin_right = 12
-		sb.content_margin_top = 4
-		sb.content_margin_bottom = 4
-		add_theme_stylebox_override("panel", sb)
+		var empty_ph := StyleBoxEmpty.new()
+		empty_ph.content_margin_left = 18
+		empty_ph.content_margin_right = 18
+		empty_ph.content_margin_top = 6
+		empty_ph.content_margin_bottom = 6
+		add_theme_stylebox_override("panel", empty_ph)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -700,7 +739,38 @@ class ProfileHud extends PanelContainer:
 		refresh()
 		gui_input.connect(_on_gui_input)
 
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 20.0 or h < 16.0:
+			return
+		var pad: float = 2.5
+		var tip: float = 12.0
+		var my: float = h * 0.5
+		var poly := PackedVector2Array([
+			Vector2(pad, my),
+			Vector2(pad + tip, pad),
+			Vector2(w - pad - tip, pad),
+			Vector2(w - pad, my),
+			Vector2(w - pad - tip, h - pad),
+			Vector2(pad + tip, h - pad),
+		])
+		draw_colored_polygon(poly, Color(0.03, 0.09, 0.22, 0.92))
+		var sheen := PackedVector2Array([
+			Vector2(pad, my),
+			Vector2(pad + tip, pad),
+			Vector2(w - pad - tip, pad),
+			Vector2(w - pad, my),
+		])
+		draw_colored_polygon(sheen, Color(0.18, 0.88, 1.0, 0.12))
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		draw_polyline(loop, Color(0.18, 0.88, 1.0, 0.30), 5.5, true)
+		draw_polyline(loop, Color(0.22, 0.90, 1.0, 0.92), 2.0, true)
+
 	func refresh() -> void:
+		if _avatar != null:
+			_avatar.texture = AvatarCatalog.load_avatar(PlayerProfile.avatar_id())
 		_name_l.text = PlayerProfile.player_name()
 		_lv_l.text = "★ LV.%d" % PlayerProfile.level()
 		_coin_l.text = PlayerWallet.fmt(PlayerWallet.coins())
