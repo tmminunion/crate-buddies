@@ -130,38 +130,110 @@ static func plate(txt: String, col: Color, fs: int = 17, min_size: Vector2 = Vec
 	b.add_theme_constant_override("outline_size", 6)
 	return b
 
-# Tombol navigasi panah (◀ ▶) gaya menu utama
+# Tombol navigasi panah lancip futuristik (◀ lancip ke kiri, ▶ lancip ke kanan) + HUD glow
+class CyberNavArrow extends Button:
+	var dir: int = -1   # -1 = kiri (lancip ke kiri), +1 = kanan (lancip ke kanan)
+	var accent: Color = Color(0.18, 0.88, 1.0)
+	var _hover: bool = false
+	var _down: bool = false
+
+	func _init(txt: String, ac: Color, min_sz: Vector2 = Vector2(44, 64)) -> void:
+		text = ""
+		dir = -1 if ("◀" in txt or "<" in txt) else 1
+		accent = ac
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = min_sz
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var empty := StyleBoxEmpty.new()
+		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+			add_theme_stylebox_override(st, empty)
+		mouse_entered.connect(func(): _hover = true; queue_redraw())
+		mouse_exited.connect(func(): _hover = false; _down = false; queue_redraw())
+		button_down.connect(func(): _down = true; queue_redraw())
+		button_up.connect(func(): _down = false; queue_redraw())
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 16.0 or h < 20.0:
+			return
+		var pad: float = 2.5
+		var nose: float = minf(15.0, w * 0.42)
+		var cut: float = 7.0
+		var my: float = h * 0.5
+		var poly: PackedVector2Array
+		if dir < 0:
+			poly = PackedVector2Array([
+				Vector2(pad, my),
+				Vector2(pad + nose, pad),
+				Vector2(w - pad - cut, pad),
+				Vector2(w - pad, pad + cut),
+				Vector2(w - pad, h - pad - cut),
+				Vector2(w - pad - cut, h - pad),
+				Vector2(pad + nose, h - pad),
+			])
+		else:
+			poly = PackedVector2Array([
+				Vector2(w - pad, my),
+				Vector2(w - pad - nose, pad),
+				Vector2(pad + cut, pad),
+				Vector2(pad, pad + cut),
+				Vector2(pad, h - pad - cut),
+				Vector2(pad + cut, h - pad),
+				Vector2(w - pad - nose, h - pad),
+			])
+		var bg := Color(0.03, 0.11, 0.26, 0.94)
+		if _down:
+			bg = Color(0.08, 0.24, 0.48, 0.98)
+		elif _hover:
+			bg = Color(0.06, 0.18, 0.38, 0.96)
+		draw_colored_polygon(poly, bg)
+		# Kilau kaca cyber atas
+		var sheen: PackedVector2Array
+		if dir < 0:
+			sheen = PackedVector2Array([Vector2(pad, my), Vector2(pad + nose, pad), Vector2(w - pad - cut, pad), Vector2(w - pad, pad + cut), Vector2(w - pad, my)])
+		else:
+			sheen = PackedVector2Array([Vector2(w - pad, my), Vector2(w - pad - nose, pad), Vector2(pad + cut, pad), Vector2(pad, pad + cut), Vector2(pad, my)])
+		draw_colored_polygon(sheen, Color(accent.r, accent.g, accent.b, 0.24 if _hover else 0.14))
+		# HUD glow luar + bingkai neon lancip
+		var rim := accent.lightened(0.35 if (_hover or _down) else 0.15)
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		draw_polyline(loop, Color(rim.r, rim.g, rim.b, 0.50 if _hover else 0.30), 5.5, true)
+		draw_polyline(loop, rim, 2.2, true)
+		# Ikon segitiga panah putih berpendar di tengah
+		var cx: float = w * (0.55 if dir < 0 else 0.45)
+		var aw: float = 6.5
+		var ah: float = 8.5
+		var tri: PackedVector2Array
+		if dir < 0:
+			tri = PackedVector2Array([Vector2(cx - aw, my), Vector2(cx + aw * 0.75, my - ah), Vector2(cx + aw * 0.75, my + ah)])
+		else:
+			tri = PackedVector2Array([Vector2(cx + aw, my), Vector2(cx - aw * 0.75, my - ah), Vector2(cx - aw * 0.75, my + ah)])
+		draw_colored_polygon(tri, Color(1, 1, 1, 0.96))
+
 static func nav_btn(txt: String, min_size: Vector2 = Vector2(44, 64)) -> Button:
-	var b := Button.new()
-	b.text = txt
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = min_size
-	b.add_theme_font_size_override("font_size", 24)
-	b.add_theme_color_override("font_color", Color(1, 1, 1))
-	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
-	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
-	var ac: Color = mode_accent
-	b.add_theme_stylebox_override("normal", neon_box(Color(0.04, 0.11, 0.26), 16, ac, 2, 0.5))
-	b.add_theme_stylebox_override("hover", neon_box(Color(0.07, 0.18, 0.38), 16, ac.lightened(0.4), 3, 0.85))
-	b.add_theme_stylebox_override("pressed", neon_box(Color(0.03, 0.08, 0.18), 16, ac, 2, 0.3))
-	return b
+	return CyberNavArrow.new(txt, mode_accent, min_size)
 
 # Badge HUD Heksagonal Futuristik (menggantikan kapsul bulat di semua header sub-menu & panel)
 class HexPill extends Label:
 	var hex_col: Color = Color(0.18, 0.88, 1.0)
+	var fg_col: Color = Color(1, 1, 1)
+	var font_sz: int = 13
 
 	func _init(txt: String, bg: Color, fg: Color) -> void:
 		text = txt
 		hex_col = bg
+		fg_col = fg
 		horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		add_theme_font_size_override("font_size", 13)
-		add_theme_color_override("font_color", fg)
-		add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10))
-		add_theme_constant_override("outline_size", 3)
+		add_theme_font_size_override("font_size", font_sz)
+		# Sembunyikan teks native agar ukuran minimum otomatis tetap akurat, lalu gambar teks di atas poligon di _draw()
+		add_theme_color_override("font_color", Color(0, 0, 0, 0))
+		add_theme_constant_override("outline_size", 0)
 		var empty := StyleBoxEmpty.new()
-		empty.content_margin_left = 16
-		empty.content_margin_right = 16
+		empty.content_margin_left = 18
+		empty.content_margin_right = 18
 		empty.content_margin_top = 6
 		empty.content_margin_bottom = 6
 		add_theme_stylebox_override("normal", empty)
@@ -183,9 +255,8 @@ class HexPill extends Label:
 			Vector2(pad + tip, h - pad),
 		])
 		var fill_c: Color = Color(hex_col.r * 0.24, hex_col.g * 0.28, hex_col.b * 0.36, 0.92)
-		var rim_c: Color = hex_col.lightened(0.24)
+		var rim_c: Color = hex_col.lightened(0.26)
 		draw_colored_polygon(poly, fill_c)
-		# Kilau cyber bagian atas
 		var sheen := PackedVector2Array([
 			Vector2(pad, my),
 			Vector2(pad + tip, pad),
@@ -193,11 +264,17 @@ class HexPill extends Label:
 			Vector2(w - pad, my),
 		])
 		draw_colored_polygon(sheen, Color(rim_c.r, rim_c.g, rim_c.b, 0.16))
-		# HUD glow luar + bingkai heksagon tajam
 		var loop := poly.duplicate()
 		loop.append(poly[0])
-		draw_polyline(loop, Color(rim_c.r, rim_c.g, rim_c.b, 0.30), 5.0, true)
+		draw_polyline(loop, Color(rim_c.r, rim_c.g, rim_c.b, 0.32), 5.0, true)
 		draw_polyline(loop, rim_c, 2.0, true)
+		# Gambar teks tajam DI ATAS poligon heksagon
+		var font := get_theme_font("font")
+		var ty: float = my + float(font_sz) * 0.36
+		var outline_c := Color(0.02, 0.04, 0.10, 0.96)
+		for off in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1.5)]:
+			draw_string(font, Vector2(0.0, ty) + off, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_sz, outline_c)
+		draw_string(font, Vector2(0.0, ty), text, HORIZONTAL_ALIGNMENT_CENTER, w, font_sz, fg_col)
 
 static func pill(txt: String, bg: Color, fg: Color) -> Label:
 	return HexPill.new(txt, bg, fg)
@@ -205,26 +282,28 @@ static func pill(txt: String, bg: Color, fg: Color) -> Label:
 # Tombol HUD Heksagonal Futuristik (menggantikan tombol kapsul di header sub-menu, mis. MABAR)
 class HexButton extends Button:
 	var hex_col: Color = Color(0.18, 0.88, 1.0)
+	var font_sz: int = 16
 	var _hover: bool = false
 	var _down: bool = false
 
-	func _init(txt: String, col: Color, fs: int = 16, min_sz: Vector2 = Vector2(146, 48)) -> void:
+	func _init(txt: String, col: Color, fs: int = 16, min_sz: Vector2 = Vector2(148, 48)) -> void:
 		text = txt
 		hex_col = col
+		font_sz = fs
 		focus_mode = Control.FOCUS_NONE
 		custom_minimum_size = min_sz
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_theme_font_size_override("font_size", fs)
-		add_theme_color_override("font_color", Color(1, 1, 1))
-		add_theme_color_override("font_hover_color", Color(1, 1, 1))
-		add_theme_color_override("font_pressed_color", Color(0.92, 0.98, 1.0))
-		add_theme_color_override("font_disabled_color", Color(0.70, 0.78, 0.88, 0.75))
-		add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10))
-		add_theme_constant_override("outline_size", 5)
+		# Sembunyikan teks native agar tidak tertimpa poligon, lalu gambar teks tajam di atas poligon di _draw()
+		add_theme_color_override("font_color", Color(0, 0, 0, 0))
+		add_theme_color_override("font_hover_color", Color(0, 0, 0, 0))
+		add_theme_color_override("font_pressed_color", Color(0, 0, 0, 0))
+		add_theme_color_override("font_disabled_color", Color(0, 0, 0, 0))
+		add_theme_constant_override("outline_size", 0)
 		var empty := StyleBoxEmpty.new()
-		empty.content_margin_left = 20
-		empty.content_margin_right = 20
+		empty.content_margin_left = 22
+		empty.content_margin_right = 22
 		empty.content_margin_top = 6
 		empty.content_margin_bottom = 6
 		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
@@ -275,9 +354,116 @@ class HexButton extends Button:
 		loop.append(poly[0])
 		draw_polyline(loop, Color(rim_c.r, rim_c.g, rim_c.b, 0.48 if _hover else 0.32), 6.0, true)
 		draw_polyline(loop, rim_c, 2.3, true)
+		# Gambar teks putih tegas + outline gelap DI ATAS poligon heksagon
+		var font := get_theme_font("font")
+		var ty: float = my + float(font_sz) * 0.36
+		var outline_c := Color(0.02, 0.04, 0.10, 0.96)
+		for off in [Vector2(-1.4, 0), Vector2(1.4, 0), Vector2(0, -1.4), Vector2(0, 1.8)]:
+			draw_string(font, Vector2(0.0, ty) + off, text, HORIZONTAL_ALIGNMENT_CENTER, w, font_sz, outline_c)
+		draw_string(font, Vector2(0.0, ty), text, HORIZONTAL_ALIGNMENT_CENTER, w, font_sz, Color(1, 1, 1))
 
-static func hex_btn(txt: String, col: Color, fs: int = 16, min_sz: Vector2 = Vector2(146, 48)) -> Button:
+static func hex_btn(txt: String, col: Color, fs: int = 16, min_sz: Vector2 = Vector2(148, 48)) -> Button:
 	return HexButton.new(txt, col, fs, min_sz)
+
+# Bingkai media HUD Heksagon / Chamfered-Octagon futuristik untuk foto Skuad & kartu Map
+class _HexClipMask extends Control:
+	var cut: float = 20.0
+	var pad: float = 4.0
+
+	func _init(c: float = 20.0, p: float = 4.0) -> void:
+		cut = c
+		pad = p
+		clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 24.0 or h < 24.0:
+			return
+		var k: float = minf(cut, minf(w, h) * 0.22)
+		var p: float = pad
+		var poly := PackedVector2Array([
+			Vector2(p + k, p),
+			Vector2(w - p - k, p),
+			Vector2(w - p, p + k),
+			Vector2(w - p, h - p - k),
+			Vector2(w - p - k, h - p),
+			Vector2(p + k, h - p),
+			Vector2(p, h - p - k),
+			Vector2(p, p + k),
+		])
+		draw_colored_polygon(poly, Color(1, 1, 1, 1))
+
+class _HexFrameBorder extends Control:
+	var accent: Color = Color(0.18, 0.88, 1.0)
+	var cut: float = 20.0
+	var pad: float = 4.0
+	var border_w: float = 2.6
+	var glow_a: float = 0.45
+
+	func _init(ac: Color, c: float = 20.0, p: float = 4.0, bw: float = 2.6, ga: float = 0.45) -> void:
+		accent = ac
+		cut = c
+		pad = p
+		border_w = bw
+		glow_a = ga
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 24.0 or h < 24.0:
+			return
+		var k: float = minf(cut, minf(w, h) * 0.22)
+		var p: float = pad
+		var poly := PackedVector2Array([
+			Vector2(p + k, p),
+			Vector2(w - p - k, p),
+			Vector2(w - p, p + k),
+			Vector2(w - p, h - p - k),
+			Vector2(w - p - k, h - p),
+			Vector2(p + k, h - p),
+			Vector2(p, h - p - k),
+			Vector2(p, p + k),
+		])
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		# Glow HUD luar
+		draw_polyline(loop, Color(accent.r, accent.g, accent.b, glow_a), border_w * 2.8, true)
+		# Bingkai neon tajam
+		draw_polyline(loop, accent.lightened(0.20), border_w, true)
+		# Braket sudut futuristik terang di 4 sudut chamfer
+		var hi := accent.lightened(0.48)
+		var bl: float = minf(16.0, k * 0.85)
+		draw_polyline(PackedVector2Array([Vector2(p, p + k + bl), Vector2(p, p + k), Vector2(p + k, p), Vector2(p + k + bl, p)]), hi, border_w + 0.8, true)
+		draw_polyline(PackedVector2Array([Vector2(w - p - k - bl, p), Vector2(w - p - k, p), Vector2(w - p, p + k), Vector2(w - p, p + k + bl)]), hi, border_w + 0.8, true)
+		draw_polyline(PackedVector2Array([Vector2(w - p, h - p - k - bl), Vector2(w - p, h - p - k), Vector2(w - p - k, h - p), Vector2(w - p - k - bl, h - p)]), hi, border_w + 0.8, true)
+		draw_polyline(PackedVector2Array([Vector2(p + k + bl, h - p), Vector2(p + k, h - p), Vector2(p, h - p - k), Vector2(p, h - p - k - bl)]), hi, border_w + 0.8, true)
+
+class HexMediaFrame extends Control:
+	var content: Control = null
+	var _border: _HexFrameBorder = null
+
+	func _init(ac: Color = Color(0.18, 0.88, 1.0), cut_px: float = 20.0, border_w: float = 2.6, glow_a: float = 0.45) -> void:
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var mask := _HexClipMask.new(cut_px, 4.0)
+		add_child(mask)
+		content = Control.new()
+		content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mask.add_child(content)
+		_border = _HexFrameBorder.new(ac, cut_px, 4.0, border_w, glow_a)
+		add_child(_border)
+
+	func set_frame_color(ac: Color, glow_a: float = 0.50) -> void:
+		if _border != null:
+			_border.accent = ac
+			_border.glow_a = glow_a
+			_border.queue_redraw()
 
 static func section_title(txt: String, accent: Color = NEON) -> Control:
 	var h := HBoxContainer.new()

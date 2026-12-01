@@ -1,5 +1,6 @@
 extends RefCounted
 # SubLobbyWidgets.gd — Komponen futuristik bersama (MapCarousel & SquadStage) untuk seluruh Sub-Lobi Mode.
+# Menggunakan bingkai media HUD Heksagon / Chamfered-Octagon (LobbyKit.HexMediaFrame) & panah lancip (LobbyKit.nav_btn).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
@@ -7,24 +8,7 @@ const MapLoader = preload("res://scripts/MapLoader.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
 
 static func _round_nav_btn(txt: String) -> Button:
-	var b := Button.new()
-	b.text = txt
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(42, 42)
-	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b.add_theme_font_size_override("font_size", 18)
-	b.add_theme_color_override("font_color", Color(0.75, 0.96, 1.0))
-	b.add_theme_color_override("font_hover_color", Color(1, 1, 1))
-	b.add_theme_color_override("font_pressed_color", Color(1, 1, 1))
-	var sb := UiTheme.comic_box(Color(0.03, 0.10, 0.24, 0.88), 21, Color(0.16, 0.86, 1.0, 0.95), 2, 2)
-	sb.shadow_color = Color(0.12, 0.82, 1.0, 0.55)
-	sb.shadow_size = 12
-	var hov := sb.duplicate() as StyleBoxFlat
-	hov.bg_color = Color(0.08, 0.24, 0.48, 0.96)
-	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", hov)
-	b.add_theme_stylebox_override("pressed", hov)
-	return b
+	return LobbyKit.nav_btn(txt, Vector2(42, 48))
 
 # ---------------------------------------------------------------- SWIPEABLE FUTURISTIC MAP CAROUSEL
 class MapCarousel extends VBoxContainer:
@@ -78,30 +62,11 @@ class MapCarousel extends VBoxContainer:
 			wrap.add_theme_constant_override("margin_bottom", 0 if is_center else 22)
 			stage.add_child(wrap)
 
-			var card := PanelContainer.new()
-			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			card.add_theme_stylebox_override("panel", LobbyKit.neon_box(
-				Color(0.04, 0.10, 0.24, 0.96), 16,
-				UiTheme.COL_GOLD if is_center else Color(LobbyKit.mode_accent.r, LobbyKit.mode_accent.g, LobbyKit.mode_accent.b, 0.72),
-				4 if is_center else 2, 0.85 if is_center else 0.3, 4
-			))
+			var frame_col: Color = UiTheme.COL_GOLD if is_center else Color(LobbyKit.mode_accent.r, LobbyKit.mode_accent.g, LobbyKit.mode_accent.b, 0.85)
+			var card := LobbyKit.HexMediaFrame.new(frame_col, 22.0 if is_center else 15.0, 3.0 if is_center else 2.2, 0.60 if is_center else 0.30)
 			wrap.add_child(card)
 
-			var clip := PanelContainer.new()
-			clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-			clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			var csb := StyleBoxFlat.new()
-			csb.bg_color = Color(1, 1, 1, 1)
-			csb.set_corner_radius_all(12)
-			clip.add_theme_stylebox_override("panel", csb)
-			card.add_child(clip)
-
-			var frame := Control.new()
-			frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			clip.add_child(frame)
+			var frame: Control = card.content
 
 			var pic := TextureRect.new()
 			pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -113,10 +78,10 @@ class MapCarousel extends VBoxContainer:
 			var rib := PanelContainer.new()
 			rib.anchor_left = 0.0; rib.anchor_right = 1.0
 			rib.anchor_top = 1.0; rib.anchor_bottom = 1.0
-			rib.offset_top = -36.0 if is_center else -28.0
+			rib.offset_top = -38.0 if is_center else -30.0
 			rib.offset_bottom = 0.0
 			var rsb := StyleBoxFlat.new()
-			rsb.bg_color = Color(0.02, 0.06, 0.16, 0.84)
+			rsb.bg_color = Color(0.02, 0.06, 0.16, 0.86)
 			rib.add_theme_stylebox_override("panel", rsb)
 			frame.add_child(rib)
 
@@ -124,20 +89,19 @@ class MapCarousel extends VBoxContainer:
 			nm_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			rib.add_child(nm_lbl)
 
-			var chk: PanelContainer = null
 			if is_center:
-				chk = PanelContainer.new()
+				var chk := PanelContainer.new()
 				chk.anchor_left = 1.0; chk.anchor_right = 1.0
 				chk.anchor_top = 0.0; chk.anchor_bottom = 0.0
-				chk.offset_left = -38.0; chk.offset_right = -6.0
-				chk.offset_top = 6.0; chk.offset_bottom = 38.0
+				chk.offset_left = -46.0; chk.offset_right = -16.0
+				chk.offset_top = 14.0; chk.offset_bottom = 44.0
 				var chk_sb := StyleBoxFlat.new()
 				chk_sb.bg_color = UiTheme.COL_GOLD
 				chk_sb.border_color = Color(0.12, 0.08, 0.02)
 				chk_sb.set_border_width_all(2)
-				chk_sb.set_corner_radius_all(8)
+				chk_sb.set_corner_radius_all(6)
 				chk.add_theme_stylebox_override("panel", chk_sb)
-				var cl := UiTheme.label("✓", 18, Color(0.08, 0.06, 0.02), 2)
+				var cl := UiTheme.label("✓", 17, Color(0.08, 0.06, 0.02), 2)
 				cl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 				chk.add_child(cl)
 				frame.add_child(chk)
@@ -225,7 +189,7 @@ class SquadStage extends VBoxContainer:
 	var _stage_pic: TextureRect = null
 	var _fallback_avatars: Array = []
 	var _swatches: Dictionary = {}
-	var _stage_panel: PanelContainer = null
+	var _stage_frame: LobbyKit.HexMediaFrame = null
 	var _slot_labels: Array = []
 
 	func _init() -> void:
@@ -246,35 +210,21 @@ class SquadStage extends VBoxContainer:
 		prev_c.pressed.connect(func(): _pick((_pc - 1 + TeamColors.NAMES.size()) % TeamColors.NAMES.size()))
 		stage_row.add_child(prev_c)
 
-		_stage_panel = PanelContainer.new()
-		_stage_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_stage_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_stage_panel.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.22, 0.94), 16, Color(0.14, 0.84, 1.0, 0.90), 3, 0.5, 4))
-		stage_row.add_child(_stage_panel)
+		_stage_frame = LobbyKit.HexMediaFrame.new(Color(0.14, 0.84, 1.0, 0.95), 24.0, 2.8, 0.50)
+		stage_row.add_child(_stage_frame)
 
 		if ResourceLoader.exists("res://assets/squad/squad_0.jpg"):
-			var clip := PanelContainer.new()
-			clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-			clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			var csb := StyleBoxFlat.new()
-			csb.bg_color = Color(1, 1, 1, 1)
-			csb.set_corner_radius_all(14)
-			clip.add_theme_stylebox_override("panel", csb)
-			_stage_panel.add_child(clip)
 			_stage_pic = TextureRect.new()
-			_stage_pic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			_stage_pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			_stage_pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			_stage_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			_stage_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-			clip.add_child(_stage_pic)
+			_stage_frame.content.add_child(_stage_pic)
 		else:
 			var fb := HBoxContainer.new()
-			fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			fb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			fb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 			fb.alignment = BoxContainer.ALIGNMENT_CENTER
 			fb.add_theme_constant_override("separation", 6)
-			_stage_panel.add_child(fb)
+			_stage_frame.content.add_child(fb)
 			for i in range(4):
 				var av := UiTheme.BuddyPortrait.new(96, 136, i == 0, false)
 				av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -287,11 +237,11 @@ class SquadStage extends VBoxContainer:
 		next_c.pressed.connect(func(): _pick((_pc + 1) % TeamColors.NAMES.size()))
 		stage_row.add_child(next_c)
 
-		# 4 label nama pemain / BOT AI di bawah karakter skuad
+		# 4 label nama pemain / BOT AI berbentuk HUD Heksagon di bawah karakter skuad
 		var name_mc := MarginContainer.new()
 		name_mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name_mc.add_theme_constant_override("margin_left", 52)
-		name_mc.add_theme_constant_override("margin_right", 52)
+		name_mc.add_theme_constant_override("margin_left", 48)
+		name_mc.add_theme_constant_override("margin_right", 48)
 		add_child(name_mc)
 		var name_row := HBoxContainer.new()
 		name_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -299,23 +249,11 @@ class SquadStage extends VBoxContainer:
 		name_mc.add_child(name_row)
 		_slot_labels.clear()
 		for si in range(4):
-			var np := PanelContainer.new()
-			np.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var nsb := StyleBoxFlat.new()
-			nsb.bg_color = Color(0.06, 0.14, 0.30, 0.95) if si != 0 else Color(0.20, 0.15, 0.03, 0.95)
-			nsb.border_color = UiTheme.COL_GOLD if si == 0 else Color(0.30, 0.84, 1.0, 0.85)
-			nsb.set_border_width_all(2)
-			nsb.set_corner_radius_all(10)
-			nsb.shadow_color = Color(nsb.border_color.r, nsb.border_color.g, nsb.border_color.b, 0.35)
-			nsb.shadow_size = 6
-			nsb.content_margin_left = 4; nsb.content_margin_right = 4
-			nsb.content_margin_top = 4; nsb.content_margin_bottom = 4
-			np.add_theme_stylebox_override("panel", nsb)
-			var nl := UiTheme.label("★ KAMU" if si == 0 else "BOT AI", 15, Color(1.0, 0.88, 0.30) if si == 0 else Color(0.86, 0.96, 1.0), 5)
+			var nl := LobbyKit.pill("★ KAMU" if si == 0 else "BOT AI", UiTheme.COL_GOLD if si == 0 else Color(0.18, 0.78, 1.0), Color(1.0, 0.90, 0.34) if si == 0 else Color(0.88, 0.96, 1.0))
+			nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			nl.clip_text = true
-			np.add_child(nl)
-			name_row.add_child(np)
-			_slot_labels.append({"panel": np, "lbl": nl})
+			name_row.add_child(nl)
+			_slot_labels.append({"lbl": nl})
 
 		# Panel pemilih warna tim futuristik
 		var color_box := PanelContainer.new()
@@ -358,8 +296,8 @@ class SquadStage extends VBoxContainer:
 				_stage_pic.texture = load(p) as Texture2D
 		for av in _fallback_avatars:
 			av.set_team_color_idx(_pc)
-		if _stage_panel != null:
-			_stage_panel.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.22, 0.94), 16, pal["glow"], 3, 0.6, 4))
+		if _stage_frame != null:
+			_stage_frame.set_frame_color(pal["glow"], 0.55)
 		for i in _swatches.keys():
 			var ip: Dictionary = TeamColors.palette(int(i))
 			var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()
@@ -371,15 +309,10 @@ class SquadStage extends VBoxContainer:
 			var kind: String = String(info.get("kind", "bot"))
 			var txt: String = String(info.get("text", "BOT AI"))
 			var lbl: Label = _slot_labels[i]["lbl"]
-			var pnl: PanelContainer = _slot_labels[i]["panel"]
 			lbl.text = txt
-			var col: Color = UiTheme.COL_GOLD if kind == "you" else (Color(0.24, 0.96, 0.56) if kind == "human" else Color(0.66, 0.84, 0.98))
-			lbl.add_theme_color_override("font_color", col)
-			var nsb := StyleBoxFlat.new()
-			nsb.bg_color = Color(0.03, 0.08, 0.20, 0.85)
-			nsb.border_color = col if kind != "bot" else Color(0.16, 0.72, 0.96, 0.45)
-			nsb.set_border_width_all(2 if kind != "bot" else 1)
-			nsb.set_corner_radius_all(8)
-			nsb.content_margin_left = 4; nsb.content_margin_right = 4
-			nsb.content_margin_top = 3; nsb.content_margin_bottom = 3
-			pnl.add_theme_stylebox_override("panel", nsb)
+			var col: Color = UiTheme.COL_GOLD if kind == "you" else (Color(0.24, 0.96, 0.56) if kind == "human" else Color(0.18, 0.78, 1.0))
+			if lbl is LobbyKit.HexPill:
+				var hp := lbl as LobbyKit.HexPill
+				hp.hex_col = col
+				hp.fg_col = Color(1.0, 0.90, 0.34) if kind == "you" else (Color(0.75, 1.0, 0.85) if kind == "human" else Color(0.86, 0.95, 1.0))
+				hp.queue_redraw()

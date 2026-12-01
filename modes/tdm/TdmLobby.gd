@@ -46,7 +46,7 @@ func _ready() -> void:
 	sync_state(_state)
 
 func _build_ui() -> void:
-	_mabar_btn = LobbyKit.hex_btn("🌐 MABAR", Color(0.10, 0.70, 0.95), 16, Vector2(148, 48))
+	_mabar_btn = LobbyKit.hex_btn("◈ MABAR", Color(0.10, 0.70, 0.95), 16, Vector2(148, 48))
 	_mabar_btn.pressed.connect(_toggle_mabar_modal)
 	var _hdr_right: Array = [_mabar_btn]
 	var head := LobbyKit.sub_header("tdm", "TEAM DEATHMATCH · 4v4v4v4", 30, _hdr_right, func(): back_requested.emit())
@@ -336,16 +336,16 @@ func _refresh_mabar_controls() -> void:
 	var online: bool = MabarNet.is_online() and MabarNet.room_code != ""
 	if _mabar_btn != null:
 		if not online:
-			_mabar_btn.text = "🌐 MABAR"
+			_mabar_btn.text = "◈ MABAR"
 			LobbyKit.restyle_btn(_mabar_btn, Color(0.10, 0.56, 0.88))
 		elif MabarNet.is_spectator:
-			_mabar_btn.text = "👁 " + MabarNet.room_code
+			_mabar_btn.text = "◉ " + MabarNet.room_code
 			LobbyKit.restyle_btn(_mabar_btn, Color(0.54, 0.30, 0.88))
 		elif MabarNet.is_host:
-			_mabar_btn.text = "🟢 " + MabarNet.room_code + " · HOST"
+			_mabar_btn.text = "● " + MabarNet.room_code + " · HOST"
 			LobbyKit.restyle_btn(_mabar_btn, Color(0.12, 0.74, 0.40))
 		else:
-			_mabar_btn.text = "🟢 " + MabarNet.room_code
+			_mabar_btn.text = "● " + MabarNet.room_code
 			LobbyKit.restyle_btn(_mabar_btn, Color(0.12, 0.74, 0.40))
 	if _start_btn != null:
 		if not online:
