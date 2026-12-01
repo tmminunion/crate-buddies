@@ -749,6 +749,12 @@ func _create_base_core(team_id: int) -> void:
 	_team_root.add_child(base)
 	_bases[team_id] = base
 
+	# nama markas hanya tampil di awal ronde lalu memudar, supaya tidak menumpuk di bawah tombol HUD
+	var ltw := lbl.create_tween()
+	ltw.tween_interval(8.0)
+	ltw.tween_property(lbl, "modulate:a", 0.0, 1.5)
+	ltw.tween_callback(lbl.hide)
+
 func _setup_camera() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 44.0
