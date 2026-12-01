@@ -1,15 +1,19 @@
 extends VBoxContainer
-# MissionsPage.gd — Halaman mandiri Battle Pass & Misi Harian 100% Futuristik Cyberpunk:
-# - Header pita heksagon neon + countdown reset harian WIB + tombol pelat KLAIM SEMUA
-# - Atas: Panel kaca bersiku HUD dengan Lencana Level Pass dinamis + 8 Kartu Tier Battle Pass berpendar
-# - Bawah: Kartu Misi Harian kaca neon berikon kategori, cyber progress bar, reward pills, & tombol pelat KLAIM
+# MissionsPage.gd — Halaman Battle Pass & Misi Harian bergaya Futuristic Cyber-Esports:
+# - Header: tombol KEMBALI neon + pita BATTLE PASS & MISI bermahkota emas + pill countdown + REFRESH
+# - Atas: Track horizontal SEASON BATTLE PASS (kartu Level emas kiri + panah < > + 8 kartu tier chamfered dengan lencana oktagon berpendar & pointer emas pada tier aktif)
+# - Bawah: Panel MISI HARIAN AKTIF dengan tab atas neon, baris misi lebar berikon neon, progress bar cyan bercahaya, chip koin XP/RP, & tombol KLAIM
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const CyberPageKit = preload("res://scripts/CyberPageKit.gd")
-const NEON: Color = Color(0.18, 0.88, 1.0)
-const GOLD: Color = Color(1.0, 0.82, 0.22)
-const COPPER: Color = Color(0.95, 0.54, 0.16)
+
+const NEON: Color = Color(0.16, 0.88, 1.0)
+const AQUA: Color = Color(0.18, 0.98, 0.92)
+const GOLD: Color = Color(1.0, 0.80, 0.16)
+const EMERALD: Color = Color(0.18, 0.96, 0.62)
+const MAGENTA: Color = Color(0.86, 0.24, 1.0)
+const CRIMSON: Color = Color(0.98, 0.28, 0.42)
 
 signal back_requested
 
@@ -19,8 +23,10 @@ var _pass_lv_lbl: Label = null
 var _pass_xp_lbl: Label = null
 var _bp_bar: ProgressBar = null
 var _timer_lbl: Label = null
+var _bp_scroll: ScrollContainer = null
 var _bp_nodes_row: HBoxContainer = null
 var _missions_hdr_lbl: Label = null
+var _missions_reset_lbl: Label = null
 var _status_lbl: Label = null
 var _list_box: VBoxContainer = null
 var _countdown_timer: Timer = null
@@ -28,15 +34,158 @@ var _last_missions: Array = []
 var _claiming_all: bool = false
 
 const BP_TIER_STYLE: Array = [
-	{"ico": "★", "tag": "XP SURGE", "col": Color(0.20, 0.86, 1.0)},
-	{"ico": "▲", "tag": "RP BOOST", "col": Color(0.22, 0.94, 0.62)},
-	{"ico": "◆", "tag": "VP PRESTASI", "col": Color(1.0, 0.80, 0.16)},
-	{"ico": "⚡", "tag": "SPARK PRO", "col": Color(0.98, 0.56, 0.16)},
-	{"ico": "✦", "tag": "ELITE PASS", "col": Color(1.0, 0.34, 0.36)},
-	{"ico": "❖", "tag": "CREST GEM", "col": Color(0.28, 0.94, 1.0)},
-	{"ico": "◈", "tag": "VANGUARD", "col": Color(0.72, 0.44, 1.0)},
-	{"ico": "♛", "tag": "APEX CROWN", "col": Color(1.0, 0.84, 0.18)},
+	{"kind": "star",   "tag": "2x XP",    "col": Color(0.20, 0.86, 1.0)},
+	{"kind": "tri",    "tag": "3x RP",    "col": Color(0.18, 0.96, 0.60)},
+	{"kind": "star",   "tag": "3x KLAIM", "col": Color(1.0, 0.80, 0.16)},
+	{"kind": "shield", "tag": "3x VP",    "col": Color(0.96, 0.50, 0.14)},
+	{"kind": "star",   "tag": "ELITE",    "col": Color(0.98, 0.26, 0.42)},
+	{"kind": "gem",    "tag": "5x KLAIM", "col": Color(0.22, 0.88, 1.0)},
+	{"kind": "gem",    "tag": "5x VP",    "col": Color(0.76, 0.34, 1.0)},
+	{"kind": "crown",  "tag": "10x KLAIM","col": Color(1.0, 0.82, 0.18)},
 ]
+
+
+# ---------------------------------------------------------------- Lencana Oktagon Neon (Tier & Misi)
+class CyberEmblem extends Control:
+	var kind: String = "star"
+	var accent: Color = Color(0.18, 0.88, 1.0)
+	var lit: bool = true
+
+	func _init(k: String, col: Color, is_lit: bool = true, sz: Vector2 = Vector2(54, 54)) -> void:
+		kind = k
+		accent = col
+		lit = is_lit
+		custom_minimum_size = sz
+		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r: float = minf(size.x, size.y) * 0.45
+		var col: Color = accent if lit else accent.darkened(0.35)
+		# Aura cahaya luar
+		if lit:
+			draw_circle(c, r * 1.18, Color(col.r, col.g, col.b, 0.18))
+			draw_circle(c, r * 0.92, Color(col.r, col.g, col.b, 0.26))
+		# Poligon oktagon
+		var oct := PackedVector2Array()
+		for i in range(8):
+			var a: float = deg_to_rad(45.0 * float(i) + 22.5)
+			oct.append(c + Vector2(cos(a), sin(a)) * r)
+		draw_colored_polygon(oct, Color(col.r * 0.28, col.g * 0.28, col.b * 0.34, 0.96))
+		var loop := oct.duplicate(); loop.append(oct[0])
+		draw_polyline(loop, col.lightened(0.25) if lit else col, 2.8, true)
+
+		# Ikon vektor di tengah
+		var ic: Color = Color(1.0, 0.98, 0.92) if lit else Color(0.76, 0.82, 0.92)
+		var ir: float = r * 0.52
+		if kind == "star":
+			var pts := PackedVector2Array()
+			for i in range(10):
+				var ang: float = -PI * 0.5 + float(i) * PI / 5.0
+				var rr: float = ir if (i % 2 == 0) else ir * 0.44
+				pts.append(c + Vector2(cos(ang), sin(ang)) * rr)
+			draw_colored_polygon(pts, ic)
+		elif kind == "tri":
+			var pts := PackedVector2Array([
+				c + Vector2(0, -ir),
+				c + Vector2(ir * 0.92, ir * 0.78),
+				c + Vector2(-ir * 0.92, ir * 0.78),
+			])
+			draw_colored_polygon(pts, ic)
+		elif kind == "gem":
+			var pts := PackedVector2Array([
+				c + Vector2(0, -ir),
+				c + Vector2(ir * 0.82, 0),
+				c + Vector2(0, ir),
+				c + Vector2(-ir * 0.82, 0),
+			])
+			draw_colored_polygon(pts, ic)
+		elif kind == "crown":
+			var pts := PackedVector2Array([
+				c + Vector2(-ir * 0.88, ir * 0.65),
+				c + Vector2(-ir * 0.95, -ir * 0.48),
+				c + Vector2(-ir * 0.38, ir * 0.08),
+				c + Vector2(0, -ir * 0.80),
+				c + Vector2(ir * 0.38, ir * 0.08),
+				c + Vector2(ir * 0.95, -ir * 0.48),
+				c + Vector2(ir * 0.88, ir * 0.65),
+			])
+			draw_colored_polygon(pts, ic)
+		elif kind == "spark":
+			var pts := PackedVector2Array([
+				c + Vector2(0, -ir),
+				c + Vector2(ir * 0.32, -ir * 0.32),
+				c + Vector2(ir, 0),
+				c + Vector2(ir * 0.32, ir * 0.32),
+				c + Vector2(0, ir),
+				c + Vector2(-ir * 0.32, ir * 0.32),
+				c + Vector2(-ir, 0),
+				c + Vector2(-ir * 0.32, -ir * 0.32),
+			])
+			draw_colored_polygon(pts, ic)
+		else:
+			# Shield / checklist
+			draw_rect(Rect2(c - Vector2(ir * 0.68, ir * 0.68), Vector2(ir * 1.36, ir * 1.36)), Color(col.r, col.g, col.b, 0.35), true)
+			draw_rect(Rect2(c - Vector2(ir * 0.68, ir * 0.68), Vector2(ir * 1.36, ir * 1.36)), ic, false, 2.2)
+			draw_line(c + Vector2(-ir * 0.34, 0), c + Vector2(-ir * 0.05, ir * 0.32), ic, 2.4, true)
+			draw_line(c + Vector2(-ir * 0.05, ir * 0.32), c + Vector2(ir * 0.40, -ir * 0.28), ic, 2.4, true)
+
+
+# ---------------------------------------------------------------- Kartu Tier Chamfered dengan Pointer Emas
+class TierCardFrame extends PanelContainer:
+	var accent: Color = Color(0.18, 0.88, 1.0)
+	var is_active: bool = false
+	var is_passed: bool = false
+
+	func _init(col: Color, active_flag: bool, passed_flag: bool) -> void:
+		accent = col
+		is_active = active_flag
+		is_passed = passed_flag
+		custom_minimum_size = Vector2(114, 152)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var empty := StyleBoxEmpty.new()
+		empty.content_margin_left = 8; empty.content_margin_right = 8
+		empty.content_margin_top = 12; empty.content_margin_bottom = 8
+		add_theme_stylebox_override("panel", empty)
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 12.0 or h < 12.0:
+			return
+		var cut: float = 12.0
+		var top_pad: float = 6.0
+		var poly := PackedVector2Array([
+			Vector2(cut, top_pad),
+			Vector2(w - cut, top_pad),
+			Vector2(w - 2.0, top_pad + cut),
+			Vector2(w - 2.0, h - cut - 2.0),
+			Vector2(w - cut, h - 2.0),
+			Vector2(cut, h - 2.0),
+			Vector2(2.0, h - cut - 2.0),
+			Vector2(2.0, top_pad + cut),
+		])
+		var bg: Color = Color(0.28, 0.20, 0.04, 0.94) if is_active else (Color(0.05, 0.14, 0.26, 0.90) if is_passed else Color(0.03, 0.08, 0.19, 0.86))
+		draw_colored_polygon(poly, bg)
+		# Efek cahaya radial halus di dalam kartu aktif
+		if is_active:
+			draw_circle(Vector2(w * 0.5, h * 0.48), w * 0.44, Color(1.0, 0.82, 0.20, 0.18))
+		var bd: Color = Color(1.0, 0.84, 0.22) if is_active else (Color(accent.r, accent.g, accent.b, 0.78) if is_passed else Color(0.26, 0.44, 0.72, 0.60))
+		var loop := poly.duplicate(); loop.append(poly[0])
+		if is_active:
+			draw_polyline(loop, Color(1.0, 0.80, 0.16, 0.35), 7.0, true)
+		draw_polyline(loop, bd, 3.0 if is_active else 2.0, true)
+		# Segitiga pointer emas di atas kartu aktif
+		if is_active:
+			var ptr := PackedVector2Array([
+				Vector2(w * 0.5 - 8.0, 0.0),
+				Vector2(w * 0.5 + 8.0, 0.0),
+				Vector2(w * 0.5, 9.0),
+			])
+			draw_colored_polygon(ptr, Color(1.0, 0.88, 0.26))
+
 
 func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -56,18 +205,18 @@ func _connect_client() -> void:
 		rc.mission_claimed.connect(_on_mission_claimed)
 
 func _build_ui() -> void:
-	# 1. Header Futuristik Pita Heksagon
-	_daily_reset_lbl = LobbyKit.pill("Reset: --j --m", Color(0.14, 0.52, 0.82), Color(0.84, 0.97, 1.0))
-	_claim_all_btn = LobbyKit.plate("KLAIM SEMUA", Color(0.14, 0.82, 0.48), 13, Vector2(138, 44))
+	# 1. HEADER BAR FUTURISTIK (KEMBALI · PITA BATTLE PASS & MISI · RESET TIMER · REFRESH)
+	_daily_reset_lbl = LobbyKit.pill("⏱ Reset: --j --m", Color(0.06, 0.16, 0.34), Color(0.86, 0.97, 1.0))
+	_claim_all_btn = LobbyKit.plate("KLAIM SEMUA", EMERALD, 13, Vector2(138, 44))
 	_claim_all_btn.visible = false
 	_claim_all_btn.pressed.connect(_on_claim_all_pressed)
 
-	var sync_b := LobbyKit.plate("REFRESH", NEON, 14, Vector2(106, 44))
+	var sync_b := LobbyKit.plate("⟳ REFRESH", NEON, 14, Vector2(118, 44))
 	sync_b.pressed.connect(func():
 		var rc: Node = get_node_or_null("/root/RankingClient")
 		if rc != null:
 			if _status_lbl != null:
-				_status_lbl.text = "Menyinkronkan Pass & Misi Harian..."
+				_status_lbl.text = "Menyinkronkan Pass & Misi..."
 			if rc.has_method("flush_queue"):
 				rc.flush_queue()
 			if rc.has_method("fetch_missions"):
@@ -75,8 +224,8 @@ func _build_ui() -> void:
 	)
 
 	var head := CyberPageKit.page_header(
-		"BATTLE PASS & MISI",
-		"SEASON PASS REWARD TRACK · RESET HARIAN 00:00 WIB",
+		"♛ BATTLE PASS & MISI",
+		"SELESAIKAN MISI, DAPATKAN HADIAH MENARIK!",
 		NEON,
 		[_daily_reset_lbl, _claim_all_btn, sync_b],
 		func(): back_requested.emit()
@@ -89,18 +238,26 @@ func _build_ui() -> void:
 	_countdown_timer.timeout.connect(_update_timers)
 	add_child(_countdown_timer)
 
-	# 2. Battle Pass Track Card (Panel Kaca Neon Bersiku HUD)
-	var bp_card := CyberPageKit.CyberGlassPanel.new(GOLD, 12, 16, 0.44, 0.76)
+	# 2. TRACK SEASON BATTLE PASS (Panel Kaca Emas/Neon + Panah < > + 8 Kartu Tier)
+	var bp_card := CyberPageKit.CyberGlassPanel.new(NEON, 10, 14, 0.42, 0.80)
 	add_child(bp_card)
 
 	var bp_hb := HBoxContainer.new()
 	bp_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bp_hb.add_theme_constant_override("separation", 12)
+	bp_hb.add_theme_constant_override("separation", 8)
 	bp_card.add_child(bp_hb)
 
-	# Kiri: Lencana Level Pass Dinamis
-	var lv_box := CyberPageKit.CyberGlassPanel.new(GOLD, 10, 14, 0.55, 0.86)
-	lv_box.custom_minimum_size = Vector2(224, 148)
+	# Panah Kiri Track
+	var arr_l := LobbyKit.plate("◀", NEON, 16, Vector2(34, 146))
+	arr_l.pressed.connect(func():
+		if _bp_scroll != null:
+			_bp_scroll.scroll_horizontal = maxi(0, _bp_scroll.scroll_horizontal - 240)
+	)
+	bp_hb.add_child(arr_l)
+
+	# Kartu Level Emas Kiri (SEASON BATTLE PASS · Lv. XX · XP Bar)
+	var lv_box := CyberPageKit.CyberGlassPanel.new(GOLD, 12, 16, 0.65, 0.90)
+	lv_box.custom_minimum_size = Vector2(226, 152)
 	bp_hb.add_child(lv_box)
 
 	var lv_vb := VBoxContainer.new()
@@ -108,38 +265,47 @@ func _build_ui() -> void:
 	lv_vb.add_theme_constant_override("separation", 4)
 	lv_box.add_child(lv_vb)
 
-	var bp_tag := UiTheme.label("SEASON BATTLE PASS", 11, NEON, 3)
+	var bp_tag := UiTheme.label("♛ SEASON BATTLE PASS", 12, Color(1.0, 0.92, 0.68), 4)
 	LobbyKit.slant(bp_tag)
 	lv_vb.add_child(bp_tag)
 
-	_pass_lv_lbl = UiTheme.label("LV.1", 32, GOLD, 7)
+	_pass_lv_lbl = UiTheme.label("Lv. 1", 36, Color(1.0, 0.94, 0.72), 8)
 	LobbyKit.slant(_pass_lv_lbl)
 	lv_vb.add_child(_pass_lv_lbl)
-
-	_pass_xp_lbl = UiTheme.label("0 / 100 XP", 12, Color(0.92, 0.98, 1.0), 2)
-	lv_vb.add_child(_pass_xp_lbl)
 
 	_bp_bar = CyberPageKit.cyber_bar(12.0, GOLD)
 	lv_vb.add_child(_bp_bar)
 
-	_timer_lbl = UiTheme.label("Season Aktif", 11, Color(0.76, 0.92, 1.0), 2)
+	_pass_xp_lbl = UiTheme.label("0 / 100 XP (0%)", 12, Color(0.96, 0.98, 1.0), 3)
+	lv_vb.add_child(_pass_xp_lbl)
+
+	_timer_lbl = UiTheme.label("♛ Season Pass Aktif", 11, GOLD, 3)
 	lv_vb.add_child(_timer_lbl)
 
-	# Kanan: 8 Kartu Tier Battle Pass Horizontal
-	var sc_bp := ScrollContainer.new()
-	sc_bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc_bp.custom_minimum_size = Vector2(0, 148)
-	sc_bp.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	bp_hb.add_child(sc_bp)
+	# Scrollbar Horizontal 8 Kartu Tier Battle Pass
+	_bp_scroll = ScrollContainer.new()
+	_bp_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bp_scroll.custom_minimum_size = Vector2(0, 154)
+	_bp_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_bp_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	bp_hb.add_child(_bp_scroll)
 
 	_bp_nodes_row = HBoxContainer.new()
 	_bp_nodes_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bp_nodes_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_bp_nodes_row.add_theme_constant_override("separation", 8)
-	sc_bp.add_child(_bp_nodes_row)
+	_bp_nodes_row.add_theme_constant_override("separation", 6)
+	_bp_scroll.add_child(_bp_nodes_row)
 
-	# 3. Daily Missions Card (Panel Kaca Neon Bersiku HUD)
-	var list_card := CyberPageKit.CyberGlassPanel.new(NEON, 12, 16, 0.36, 0.74)
+	# Panah Kanan Track
+	var arr_r := LobbyKit.plate("▶", MAGENTA, 16, Vector2(34, 146))
+	arr_r.pressed.connect(func():
+		if _bp_scroll != null:
+			_bp_scroll.scroll_horizontal += 240
+	)
+	bp_hb.add_child(arr_r)
+
+	# 3. PANEL MISI HARIAN AKTIF (Bingkai Kaca Neon Cyan-Biru Penuh Bawah)
+	var list_card := CyberPageKit.CyberGlassPanel.new(NEON, 12, 16, 0.45, 0.78)
 	list_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(list_card)
@@ -147,15 +313,31 @@ func _build_ui() -> void:
 	var list_vb := VBoxContainer.new()
 	list_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	list_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	list_vb.add_theme_constant_override("separation", 8)
+	list_vb.add_theme_constant_override("separation", 10)
 	list_card.add_child(list_vb)
 
-	_status_lbl = UiTheme.label("Selesaikan misi harian untuk naikkan Level Pass & RP!", 12, Color(0.68, 0.98, 0.86), 2)
-	var sh := CyberPageKit.sec_title("MISI HARIAN AKTIF", GOLD, _status_lbl)
-	for ch in sh.get_children():
-		if ch is Label and ch != _status_lbl:
-			_missions_hdr_lbl = ch as Label
-	list_vb.add_child(sh)
+	# Header Tab MISI HARIAN AKTIF + Timer + Status Sync
+	var m_hdr := HBoxContainer.new()
+	m_hdr.add_theme_constant_override("separation", 10)
+	m_hdr.alignment = BoxContainer.ALIGNMENT_CENTER
+	list_vb.add_child(m_hdr)
+
+	var tab_pn := PanelContainer.new()
+	tab_pn.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.06, 0.24, 0.56, 0.94), 10, NEON, 2, 0.55, 8))
+	m_hdr.add_child(tab_pn)
+	_missions_hdr_lbl = UiTheme.label("📋 MISI HARIAN AKTIF", 17, Color(1, 1, 1), 5)
+	LobbyKit.slant(_missions_hdr_lbl)
+	tab_pn.add_child(_missions_hdr_lbl)
+
+	_missions_reset_lbl = LobbyKit.pill("⏱ SELESAI DALAM: --j --m", Color(0.05, 0.14, 0.30), Color(0.84, 0.96, 1.0))
+	m_hdr.add_child(_missions_reset_lbl)
+
+	var sp_hdr := Control.new()
+	sp_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m_hdr.add_child(sp_hdr)
+
+	_status_lbl = UiTheme.label("Selesaikan misi untuk naikkan Level Pass & RP!", 12, Color(0.68, 0.98, 0.86), 3)
+	m_hdr.add_child(_status_lbl)
 
 	var sc := ScrollContainer.new()
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -164,7 +346,7 @@ func _build_ui() -> void:
 
 	_list_box = VBoxContainer.new()
 	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list_box.add_theme_constant_override("separation", 8)
+	_list_box.add_theme_constant_override("separation", 10)
 	sc.add_child(_list_box)
 
 func _level_progress_from_xp(total_xp: int) -> Dictionary:
@@ -180,42 +362,45 @@ func _level_progress_from_xp(total_xp: int) -> Dictionary:
 func _mission_visual(mid: String, title: String) -> Dictionary:
 	var s: String = (mid + " " + title).to_lower()
 	if s.contains("win") or s.contains("menang"):
-		return {"ico": "★", "col": GOLD}
+		return {"kind": "star", "col": GOLD}
 	if s.contains("destroy") or s.contains("markas") or s.contains("boss") or s.contains("obj"):
-		return {"ico": "⚡", "col": COPPER}
+		return {"kind": "shield", "col": Color(1.0, 0.68, 0.16)}
 	if s.contains("elim") or s.contains("kill") or s.contains("kalah") or s.contains("unit"):
-		return {"ico": "✦", "col": NEON}
-	return {"ico": "◆", "col": Color(0.74, 0.46, 1.0)}
+		return {"kind": "spark", "col": NEON}
+	return {"kind": "gem", "col": MAGENTA}
 
 func _update_timers() -> void:
+	var wib_sec: int = int(Time.get_unix_time_from_system()) + 7 * 3600
+	var sec_in_day: int = posmod(wib_sec, 86400)
+	var rem_s: int = maxi(0, 86400 - sec_in_day)
+	var hrs: int = rem_s / 3600
+	var mins: int = (rem_s % 3600) / 60
 	if _daily_reset_lbl != null:
-		var wib_sec: int = int(Time.get_unix_time_from_system()) + 7 * 3600
-		var sec_in_day: int = posmod(wib_sec, 86400)
-		var rem_s: int = maxi(0, 86400 - sec_in_day)
-		var hrs: int = rem_s / 3600
-		var mins: int = (rem_s % 3600) / 60
-		_daily_reset_lbl.text = "Reset Harian: %02dj %02dm" % [hrs, mins]
+		_daily_reset_lbl.text = "⏱ Reset dalam: %dj %02dm" % [hrs, mins]
+	if _missions_reset_lbl != null:
+		_missions_reset_lbl.text = "⏱ SELESAI DALAM: %dj %02dm" % [hrs, mins]
 
 	if _timer_lbl != null:
 		var rc: Node = get_node_or_null("/root/RankingClient")
 		if rc != null and rc.has_method("season_remaining_text"):
 			var s_rem: String = String(rc.season_remaining_text())
-			_timer_lbl.text = ("Season: %s" % s_rem) if s_rem != "" else "Season Aktif"
+			_timer_lbl.text = ("♛ Season: %s" % s_rem) if s_rem != "" else "♛ Super Pass Aktif"
 		else:
-			_timer_lbl.text = "Season Aktif"
+			_timer_lbl.text = "♛ Super Pass Aktif"
 
 func _refresh_bp_track(xp: int) -> void:
 	var lp: Dictionary = _level_progress_from_xp(xp)
 	var lv_n: int = int(lp["level"])
 	var in_lv: int = int(lp["in_lv"])
 	var req_lv: int = maxi(1, int(lp["req"]))
+	var pct_lv: int = clampi(int(round(float(in_lv) * 100.0 / float(req_lv))), 0, 100)
 
 	if _pass_lv_lbl != null:
-		_pass_lv_lbl.text = "LV.%d" % lv_n
+		_pass_lv_lbl.text = "Lv. %d" % lv_n
 	if _pass_xp_lbl != null:
-		_pass_xp_lbl.text = "%d / %d XP (Total %d)" % [in_lv, req_lv, xp]
+		_pass_xp_lbl.text = "%d / %d XP (%d%%)" % [in_lv, req_lv, pct_lv]
 	if _bp_bar != null:
-		_bp_bar.value = clampf(float(in_lv) * 100.0 / float(req_lv), 0.0, 100.0)
+		_bp_bar.value = float(pct_lv)
 	_update_timers()
 
 	if _bp_nodes_row == null:
@@ -223,7 +408,8 @@ func _refresh_bp_track(xp: int) -> void:
 	for ch in _bp_nodes_row.get_children():
 		ch.queue_free()
 
-	var start_lv: int = maxi(1, ((lv_n - 1) / 8) * 8 + 1)
+	# Tampilkan 8 tier berurutan dengan tier aktif berada di slot ke-3 (atau awal jika lv <= 2)
+	var start_lv: int = maxi(1, lv_n - 2)
 	for offset in range(8):
 		var t_lv: int = start_lv + offset
 		var st_d: Dictionary = BP_TIER_STYLE[(t_lv - 1) % BP_TIER_STYLE.size()]
@@ -231,13 +417,7 @@ func _refresh_bp_track(xp: int) -> void:
 		var passed: bool = lv_n > t_lv
 		var is_cur: bool = (lv_n == t_lv)
 
-		var t_card := PanelContainer.new()
-		t_card.custom_minimum_size = Vector2(108, 138)
-		t_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var bg_c: Color = Color(t_col.r * 0.24, t_col.g * 0.24, t_col.b * 0.34, 0.88) if is_cur else (Color(0.22, 0.16, 0.05, 0.84) if passed else Color(0.03, 0.08, 0.20, 0.78))
-		var bd_c: Color = NEON if is_cur else (GOLD if passed else Color(0.24, 0.40, 0.64, 0.55))
-		var t_sb := LobbyKit.neon_box(bg_c, 12, bd_c, 3 if is_cur else 2, 0.65 if is_cur else (0.30 if passed else 0.0), 6)
-		t_card.add_theme_stylebox_override("panel", t_sb)
+		var t_card := TierCardFrame.new(t_col, is_cur, passed)
 		_bp_nodes_row.add_child(t_card)
 
 		var tvb := VBoxContainer.new()
@@ -245,25 +425,20 @@ func _refresh_bp_track(xp: int) -> void:
 		tvb.add_theme_constant_override("separation", 4)
 		t_card.add_child(tvb)
 
-		var t_hdr := UiTheme.label("TIER %d" % t_lv, 11, NEON if is_cur else (GOLD if passed else Color(0.70, 0.82, 0.98)), 3)
+		var t_hdr := UiTheme.label("TIER %d" % t_lv, 11, GOLD if is_cur else (Color(0.92, 0.98, 1.0) if passed else Color(0.68, 0.80, 0.96)), 3)
 		LobbyKit.slant(t_hdr)
 		tvb.add_child(t_hdr)
 
-		var ic_badge := PanelContainer.new()
-		ic_badge.custom_minimum_size = Vector2(44, 44)
-		ic_badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		ic_badge.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(t_col.r * 0.26, t_col.g * 0.26, t_col.b * 0.34, 0.95), 12, t_col, 2, 0.45 if (is_cur or passed) else 0.12, 2))
-		tvb.add_child(ic_badge)
-		ic_badge.add_child(UiTheme.label(String(st_d["ico"]), 22, t_col.lightened(0.45) if (is_cur or passed) else Color(0.62, 0.72, 0.88), 3))
+		tvb.add_child(CyberEmblem.new(String(st_d["kind"]), GOLD if is_cur else t_col, is_cur or passed, Vector2(54, 54)))
+		tvb.add_child(UiTheme.label(String(st_d["tag"]), 11, Color(1, 1, 1) if (is_cur or passed) else Color(0.66, 0.78, 0.94), 3))
 
-		tvb.add_child(UiTheme.label(String(st_d["tag"]), 10, Color(1, 1, 1) if (is_cur or passed) else Color(0.68, 0.80, 0.94), 2))
-
-		var st_txt: String = "★ AKTIF" if is_cur else ("✓ LULUS" if passed else "LV.%d" % t_lv)
-		var st_bg: Color = Color(0.10, 0.56, 0.86) if is_cur else (Color(0.76, 0.52, 0.08) if passed else Color(0.12, 0.20, 0.36))
-		var st_fg: Color = Color(0.94, 1.0, 1.0) if is_cur else (Color(1.0, 0.96, 0.84) if passed else Color(0.72, 0.82, 0.96))
+		var st_txt: String = "✓ AKTIF" if is_cur else ("✓ KLAIM" if passed else "🔒 Lv.%d" % t_lv)
+		var st_bg: Color = Color(0.08, 0.44, 0.96) if is_cur else (Color(0.84, 0.56, 0.08) if passed else Color(0.10, 0.18, 0.34))
+		var st_fg: Color = Color(1, 1, 1) if (is_cur or passed) else Color(0.70, 0.82, 0.96)
 		var p_wrap := CenterContainer.new()
 		var p_lbl := LobbyKit.pill(st_txt, st_bg, st_fg)
-		p_lbl.add_theme_font_size_override("font_size", 10)
+		p_lbl.custom_minimum_size = Vector2(84, 24)
+		p_lbl.add_theme_font_size_override("font_size", 11)
 		p_wrap.add_child(p_lbl)
 		tvb.add_child(p_wrap)
 
@@ -311,7 +486,7 @@ func _on_missions_loaded(ok: bool, missions: Array, _day_key: String) -> void:
 	var xp: int = int(rc.local_xp) if (rc != null and "local_xp" in rc) else 0
 	_refresh_bp_track(xp)
 	if _status_lbl != null:
-		_status_lbl.text = "✓ Misi Harian tersinkron ke server" if ok else "Mode offline · cache misi lokal"
+		_status_lbl.text = "✓ Misi tersinkron ke server" if ok else "Mode offline · cache misi lokal"
 	_render_list()
 
 func _on_mission_claimed(ok: bool, mission_id: String, rxp: int, rrp: int) -> void:
@@ -348,13 +523,10 @@ func _render_list() -> void:
 					ready_n += 1
 
 	if _missions_hdr_lbl != null:
-		var rc0: Node = get_node_or_null("/root/RankingClient")
-		var dk_s: String = String(rc0.day_key_wib) if (rc0 != null and "day_key_wib" in rc0 and String(rc0.day_key_wib) != "") else ""
-		var dk_tag: String = (" · %s" % dk_s) if dk_s != "" else ""
-		_missions_hdr_lbl.text = "MISI HARIAN AKTIF (SELESAI %d/%d)%s" % [done_n, total_n, dk_tag]
+		_missions_hdr_lbl.text = "📋 MISI HARIAN AKTIF (%d/%d)" % [done_n, total_n]
 	if _claim_all_btn != null:
 		_claim_all_btn.visible = ready_n > 0
-		_claim_all_btn.text = "KLAIM SEMUA (%d)" % ready_n
+		_claim_all_btn.text = "✓ KLAIM SEMUA (%d)" % ready_n
 
 	if _last_missions.is_empty():
 		_list_box.add_child(UiTheme.label("Belum ada misi harian untuk hari ini.", 14, Color(0.70, 0.82, 0.96), 3))
@@ -378,68 +550,65 @@ func _render_list() -> void:
 
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var b_col: Color = Color(0.24, 0.96, 0.58) if (done and not claimed) else (Color(0.22, 0.64, 0.44, 0.72) if claimed else Color(vcol.r, vcol.g, vcol.b, 0.68))
-		var c_bg: Color = Color(0.04, 0.14, 0.22, 0.86) if (done and not claimed) else Color(0.03, 0.08, 0.19, 0.80)
-		card.add_theme_stylebox_override("panel", LobbyKit.neon_box(c_bg, 14, b_col, 2, 0.48 if (done and not claimed) else 0.18, 10))
+		var b_col: Color = EMERALD if (done and not claimed) else (Color(0.22, 0.62, 0.86, 0.65) if claimed else Color(vcol.r, vcol.g, vcol.b, 0.72))
+		var c_bg: Color = Color(0.04, 0.14, 0.28, 0.88) if (done and not claimed) else Color(0.03, 0.09, 0.21, 0.84)
+		card.add_theme_stylebox_override("panel", LobbyKit.neon_box(c_bg, 14, b_col, 2, 0.45 if (done and not claimed) else 0.22, 10))
 		_list_box.add_child(card)
 
 		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 12)
+		hb.add_theme_constant_override("separation", 14)
 		hb.alignment = BoxContainer.ALIGNMENT_CENTER
 		card.add_child(hb)
 
-		# Kiri: Kotak Ikon Kategori Neon
-		var ico_box := PanelContainer.new()
-		ico_box.custom_minimum_size = Vector2(52, 52)
-		ico_box.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(vcol.r * 0.24, vcol.g * 0.24, vcol.b * 0.34, 0.92), 12, vcol, 2, 0.42, 4))
-		hb.add_child(ico_box)
-		ico_box.add_child(UiTheme.label(String(vis["ico"]), 24, vcol.lightened(0.45), 3))
+		# Kiri: Lencana Oktagon Kategori Neon
+		hb.add_child(CyberEmblem.new(String(vis["kind"]), vcol, true, Vector2(54, 54)))
 
-		# Tengah: Judul + Counter + Cyber Progress Bar
+		# Tengah: Judul Misi + Progress Bar Aqua-Cyan Panjang
 		var vb := VBoxContainer.new()
 		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		vb.add_theme_constant_override("separation", 6)
 		hb.add_child(vb)
 
-		var t_row := HBoxContainer.new()
-		t_row.add_theme_constant_override("separation", 8)
-		vb.add_child(t_row)
-
-		var tl := UiTheme.label(title, 15, Color(1, 1, 1), 3)
+		var tl := UiTheme.label(title, 16, Color(1, 1, 1), 4)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t_row.add_child(tl)
+		vb.add_child(tl)
 
-		var cnt_txt: String = "SELESAI ✓" if done else ("%d / %d" % [prog, tgt])
-		var cnt_col: Color = Color(0.30, 0.98, 0.64) if done else GOLD
-		t_row.add_child(UiTheme.label(cnt_txt, 13, cnt_col, 3))
-
-		var m_bar := CyberPageKit.cyber_bar(11.0, Color(0.20, 0.94, 0.58) if done else NEON)
+		var m_bar := CyberPageKit.cyber_bar(14.0, AQUA if done else NEON)
 		m_bar.max_value = float(tgt)
 		m_bar.value = float(mini(prog, tgt))
 		vb.add_child(m_bar)
 
-		# Kanan: Reward Pills + Tombol Pelat Neon
-		var rew_vb := VBoxContainer.new()
-		rew_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		rew_vb.add_theme_constant_override("separation", 4)
-		hb.add_child(rew_vb)
+		# Status SELESAI ✓ (hijau neon miring) atau progress X/Y
+		var st_lbl := UiTheme.label("SELESAI ✓" if done else ("%d / %d" % [prog, tgt]), 15, EMERALD if done else GOLD, 4)
+		st_lbl.custom_minimum_size = Vector2(92, 0)
+		LobbyKit.slant(st_lbl)
+		hb.add_child(st_lbl)
 
-		var xp_pill := LobbyKit.pill("+%d XP" % rxp, Color(0.84, 0.56, 0.10), GOLD)
-		xp_pill.add_theme_font_size_override("font_size", 11)
-		rew_vb.add_child(xp_pill)
+		# Chip Hadiah Koin Bintang Emas (+XP / +RP)
+		var rew_pn := PanelContainer.new()
+		rew_pn.custom_minimum_size = Vector2(134, 46)
+		rew_pn.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.05, 0.13, 0.28, 0.92), 12, Color(NEON.r, NEON.g, NEON.b, 0.72), 2, 0.24, 6))
+		hb.add_child(rew_pn)
+		var rew_hb := HBoxContainer.new()
+		rew_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		rew_hb.add_theme_constant_override("separation", 6)
+		rew_pn.add_child(rew_hb)
+		rew_hb.add_child(CyberEmblem.new("star", GOLD, true, Vector2(30, 30)))
+		var rew_tv := VBoxContainer.new()
+		rew_tv.alignment = BoxContainer.ALIGNMENT_CENTER
+		rew_tv.add_theme_constant_override("separation", 0)
+		rew_hb.add_child(rew_tv)
+		rew_tv.add_child(UiTheme.label("+%d XP" % rxp, 13, Color(1, 1, 1), 3))
+		rew_tv.add_child(UiTheme.label("+%d RP" % rrp, 10, Color(0.56, 0.92, 1.0), 2))
 
-		var rp_pill := LobbyKit.pill("+%d RP" % rrp, Color(0.10, 0.58, 0.86), Color(0.76, 0.98, 1.0))
-		rp_pill.add_theme_font_size_override("font_size", 11)
-		rew_vb.add_child(rp_pill)
-
+		# Kanan: Tombol Pelat KLAIM
 		if claimed:
-			var cl_b := LobbyKit.plate("✓ DIKLAIM", Color(0.16, 0.44, 0.30), 13, Vector2(118, 46))
+			var cl_b := LobbyKit.plate("✓ KLAIM", Color(0.14, 0.24, 0.38), 14, Vector2(116, 46))
 			cl_b.disabled = true
 			hb.add_child(cl_b)
 		elif done:
 			var mid_cap: String = mid
-			var claim_b := LobbyKit.plate("KLAIM!", Color(0.14, 0.86, 0.48), 14, Vector2(118, 46))
+			var claim_b := LobbyKit.plate("✓ KLAIM", EMERALD, 14, Vector2(116, 46))
 			claim_b.pressed.connect(func():
 				var rc: Node = get_node_or_null("/root/RankingClient")
 				if rc != null and rc.has_method("claim_mission"):
@@ -447,6 +616,6 @@ func _render_list() -> void:
 			)
 			hb.add_child(claim_b)
 		else:
-			var pr_b := LobbyKit.plate("%d%%" % pct, Color(0.18, 0.28, 0.46), 13, Vector2(118, 46))
+			var pr_b := LobbyKit.plate("%d%%" % pct, Color(0.16, 0.24, 0.40), 14, Vector2(116, 46))
 			pr_b.disabled = true
 			hb.add_child(pr_b)
