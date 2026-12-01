@@ -90,6 +90,8 @@ var _lang_btn: Button = null
 var _modes_pill: Label = null
 var _sec_lbl: Label = null
 var _carousel_scroll: ScrollContainer
+var _btn_prev: CyberArrowBtn
+var _btn_next: CyberArrowBtn
 var _mode_cards: Array = []
 var _mode_dots: Array = []
 var _hud_cells: Array = []
@@ -266,23 +268,48 @@ class CyberNavBtn extends Control:
 			draw_string(font, Vector2(bc.x - 9.0, bc.y + 4.0), str(badge_count), HORIZONTAL_ALIGNMENT_CENTER, 18.0, 11, Color(1, 1, 1))
 
 
-# Tombol panah carousel futuristik lancip ke luar (kiri lancip ke kiri, kanan lancip ke kanan) + HUD glow
+# Tombol panah carousel futuristik bergaya sayap holografik + double-chevron bercahaya
 class CyberArrowBtn extends Control:
 	signal pressed
 	var dir: int = -1   # -1 = kiri, +1 = kanan
 	var accent: Color = Color(0.18, 0.88, 1.0)
+	var _enabled: bool = true
 	var _down: bool = false
 	var _hover: bool = false
+	var _t: float = 0.0
+	var _hover_t: float = 0.0
+	var _press_t: float = 0.0
 
 	func _init(d: int, col: Color = Color(0.18, 0.88, 1.0)) -> void:
 		dir = -1 if d < 0 else 1
 		accent = col
-		custom_minimum_size = Vector2(56, 138)
+		custom_minimum_size = Vector2(54, 114)
 		mouse_filter = Control.MOUSE_FILTER_STOP
-		mouse_entered.connect(func(): _hover = true; queue_redraw())
-		mouse_exited.connect(func(): _hover = false; _down = false; queue_redraw())
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		mouse_entered.connect(func(): _hover = true)
+		mouse_exited.connect(func(): _hover = false; _down = false)
+
+	func set_active(v: bool) -> void:
+		_enabled = v
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if v else Control.CURSOR_ARROW
+		if not v:
+			_hover = false
+			_down = false
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
+		_t += delta
+		var target_h: float = 1.0 if (_hover and _enabled) else 0.0
+		var target_p: float = 1.0 if (_down and _enabled) else 0.0
+		_hover_t = lerpf(_hover_t, target_h, minf(1.0, delta * 14.0))
+		_press_t = lerpf(_press_t, target_p, minf(1.0, delta * 22.0))
+		queue_redraw()
 
 	func _gui_input(ev: InputEvent) -> void:
+		if not _enabled:
+			return
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
 			var mb := ev as InputEventMouseButton
 			_down = mb.pressed
@@ -290,81 +317,86 @@ class CyberArrowBtn extends Control:
 				pressed.emit()
 			queue_redraw()
 
+	func _draw_chevron(tip: Vector2, arm_w: float, arm_h: float, thickness: float, col: Color, glow_col: Color) -> void:
+		var d: float = float(dir)
+		var pts := PackedVector2Array([
+			Vector2(tip.x - d * arm_w, tip.y - arm_h),
+			tip,
+			Vector2(tip.x - d * arm_w, tip.y + arm_h),
+		])
+		draw_polyline(pts, Color(glow_col.r, glow_col.g, glow_col.b, glow_col.a * 0.42), thickness + 5.5, true)
+		draw_polyline(pts, glow_col, thickness + 2.5, true)
+		draw_polyline(pts, col, thickness, true)
+		draw_circle(tip, thickness * 0.52, col)
+
 	func _draw() -> void:
 		var w: float = size.x
 		var h: float = size.y
-		if w < 10.0 or h < 20.0:
+		if w < 14.0 or h < 24.0:
 			return
-		var pad: float = 3.0
-		var cut: float = 11.0
-		var tip_y: float = h * 0.5
-		var shoulder_x: float = 20.0
-		var poly: PackedVector2Array
-		if dir < 0:
-			# Lancip ke KIRI, sudut miring HUD di sisi kanan
-			poly = PackedVector2Array([
-				Vector2(pad, tip_y),
-				Vector2(pad + shoulder_x, pad + 6.0),
-				Vector2(w - pad - cut, pad + 6.0),
-				Vector2(w - pad, pad + 6.0 + cut),
-				Vector2(w - pad, h - pad - 6.0 - cut),
-				Vector2(w - pad - cut, h - pad - 6.0),
-				Vector2(pad + shoulder_x, h - pad - 6.0),
-			])
-		else:
-			# Lancip ke KANAN, sudut miring HUD di sisi kiri
-			poly = PackedVector2Array([
-				Vector2(w - pad, tip_y),
-				Vector2(w - pad - shoulder_x, pad + 6.0),
-				Vector2(pad + cut, pad + 6.0),
-				Vector2(pad, pad + 6.0 + cut),
-				Vector2(pad, h - pad - 6.0 - cut),
-				Vector2(pad + cut, h - pad - 6.0),
-				Vector2(w - pad - shoulder_x, h - pad - 6.0),
-			])
+		var cy: float = h * 0.5
+		var d: float = float(dir)
+		var pulse: float = (0.5 + 0.5 * sin(_t * 2.8)) if _enabled else 0.0
+		var alpha_mul: float = 1.0 if _enabled else 0.30
 
-		var bg_col: Color = Color(0.03, 0.08, 0.20, 0.92)
-		if _down:
-			bg_col = Color(0.09, 0.22, 0.44, 0.98)
-		elif _hover:
-			bg_col = Color(0.06, 0.15, 0.32, 0.96)
-		draw_colored_polygon(poly, bg_col)
-
-		# Kilau kaca cyber di bagian atas
-		var sheen := PackedVector2Array([
-			poly[0], poly[1], poly[2],
-			Vector2(w * 0.5, tip_y),
+		# Siluet sayap cyber-glass aerodinamis dengan cekungan (concave notch) di sisi dalam
+		var top_y: float = 9.0
+		var bot_y: float = h - 9.0
+		var x_tip: float = 6.0 if dir < 0 else (w - 6.0)
+		var x_sh: float = 25.0 if dir < 0 else (w - 25.0)
+		var x_in: float = (w - 8.0) if dir < 0 else 8.0
+		var poly := PackedVector2Array([
+			Vector2(x_tip, cy),
+			Vector2(x_sh, top_y),
+			Vector2(x_in, top_y + 7.0),
+			Vector2(x_in - d * 9.0, cy),
+			Vector2(x_in, bot_y - 7.0),
+			Vector2(x_sh, bot_y),
 		])
-		draw_colored_polygon(sheen, Color(accent.r, accent.g, accent.b, 0.12 if not _hover else 0.22))
 
-		# Garis energi neon vertikal di sisi dalam
-		var bar_x: float = (w - pad - 3.5) if dir < 0 else (pad + 3.5)
-		draw_line(Vector2(bar_x, pad + 20.0), Vector2(bar_x, h - pad - 20.0), accent, 2.8, true)
+		# Isi frosted glass translusen
+		var bg_alpha: float = (0.56 + 0.22 * _hover_t + 0.16 * _press_t) * alpha_mul
+		draw_colored_polygon(poly, Color(0.03, 0.09, 0.22, bg_alpha))
 
-		# HUD glow + outline neon tajam
+		# Kilau kaca diagonal di separuh atas sayap
+		var sheen := PackedVector2Array([
+			poly[0],
+			poly[1],
+			poly[2],
+			poly[3],
+		])
+		var sheen_alpha: float = (0.10 + 0.14 * _hover_t + 0.18 * _press_t) * alpha_mul
+		draw_colored_polygon(sheen, Color(accent.r, accent.g, accent.b, sheen_alpha))
+
+		# Multi-layer neon rim glow (aman tidak terpotong batas Control)
 		var loop := poly.duplicate()
 		loop.append(poly[0])
-		draw_polyline(loop, Color(accent.r, accent.g, accent.b, 0.30 if not _hover else 0.48), 6.0, true)
-		draw_polyline(loop, accent.lightened(0.22) if (_hover or _down) else accent, 2.2, true)
+		var outer_a: float = (0.12 + 0.06 * pulse + 0.14 * _hover_t) * alpha_mul
+		var mid_a: float = (0.28 + 0.10 * pulse + 0.22 * _hover_t) * alpha_mul
+		var rim_col: Color = accent.lerp(Color(1.0, 1.0, 1.0), 0.20 + 0.35 * _hover_t + 0.45 * _press_t)
+		rim_col.a = (0.85 + 0.15 * _hover_t) * alpha_mul
+		draw_polyline(loop, Color(accent.r, accent.g, accent.b, outer_a), 8.0, true)
+		draw_polyline(loop, Color(accent.r, accent.g, accent.b, mid_a), 4.0, true)
+		draw_polyline(loop, rim_col, 1.7, true)
 
-		# Ikon panah tajam ganda (chevron + segitiga menyala) di tengah
-		var cx: float = w * (0.56 if dir < 0 else 0.44)
-		var cy: float = tip_y
-		var s: float = 12.0
-		var tri := PackedVector2Array([
-			Vector2(cx + float(dir) * s, cy),
-			Vector2(cx - float(dir) * (s * 0.65), cy - s * 0.95),
-			Vector2(cx - float(dir) * (s * 0.65), cy + s * 0.95),
-		])
-		draw_colored_polygon(tri, Color(0.96, 0.99, 1.0))
-		# Garis chevron tipis di belakang segitiga
-		var bx: float = cx - float(dir) * (s * 1.15)
-		var ch_pts := PackedVector2Array([
-			Vector2(bx - float(dir) * 4.0, cy - s * 0.72),
-			Vector2(bx + float(dir) * 3.5, cy),
-			Vector2(bx - float(dir) * 4.0, cy + s * 0.72),
-		])
-		draw_polyline(ch_pts, accent.lightened(0.30), 2.2, true)
+		# Aksen tick sudut HUD kecil (emas-putih lembut selaras judul & dot aktif)
+		var tick_col := Color(1.0, 0.90, 0.42, 0.85 * alpha_mul)
+		var tick_dx: float = -d * 5.0
+		draw_line(Vector2(x_sh, top_y + 1.5), Vector2(x_sh + tick_dx, top_y + 4.5), tick_col, 2.0, true)
+		draw_line(Vector2(x_sh, bot_y - 1.5), Vector2(x_sh + tick_dx, bot_y - 4.5), tick_col, 2.0, true)
+
+		# Hero Double-Chevron holografik bercahaya (« / »)
+		var shift: float = d * (pulse * 1.6 + _hover_t * 2.5 + _press_t * 3.5)
+		var primary_x: float = w * 0.5 + d * 4.0 + shift
+		var primary_glow := Color(accent.r, accent.g, accent.b, (0.35 + 0.25 * _hover_t) * alpha_mul)
+		var primary_core := Color(0.96, 0.99, 1.0, alpha_mul)
+		_draw_chevron(Vector2(primary_x, cy), 11.5, 15.0, 3.2, primary_core, primary_glow)
+
+		var echo_x: float = primary_x - d * (10.5 + pulse * 0.8)
+		var echo_col: Color = accent.lightened(0.35)
+		echo_col.a = (0.58 + 0.22 * pulse + 0.20 * _hover_t) * alpha_mul
+		var echo_glow := Color(accent.r, accent.g, accent.b, 0.22 * alpha_mul)
+		_draw_chevron(Vector2(echo_x, cy), 8.5, 10.5, 2.0, echo_col, echo_glow)
 
 
 class RankButton extends Control:
@@ -730,8 +762,19 @@ func _ready() -> void:
 		_refresh()
 		colors_changed.emit(int(_state["pc"]), int(_state["ec"]))
 	)
+	var rc_init: Node = get_node_or_null("/root/RankingClient")
+	if rc_init != null:
+		if rc_init.has_signal("profile_bootstrapped") and not rc_init.profile_bootstrapped.is_connected(_on_rc_profile_updated):
+			rc_init.profile_bootstrapped.connect(_on_rc_profile_updated)
+		if rc_init.has_signal("profile_synced") and not rc_init.profile_synced.is_connected(_on_rc_profile_updated):
+			rc_init.profile_synced.connect(_on_rc_profile_updated)
 	_build_registered_lobbies()
 	show_home()
+
+func _on_rc_profile_updated(_ok: bool, _pl: Dictionary) -> void:
+	if _prof_name_l != null:
+		_prof_name_l.text = PlayerProfile.player_name()
+	_refresh()
 
 func _build_registered_lobbies() -> void:
 	_lobbies.clear()
@@ -1221,10 +1264,10 @@ func _build_home() -> Control:
 	car_row.add_theme_constant_override("separation", 8)
 	root.add_child(car_row)
 
-	var prev_btn := CyberArrowBtn.new(-1, NEON)
-	prev_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	prev_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx - 1))
-	car_row.add_child(prev_btn)
+	_btn_prev = CyberArrowBtn.new(-1, NEON)
+	_btn_prev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_btn_prev.pressed.connect(func(): _select_mode_card(_selected_mode_idx - 1))
+	car_row.add_child(_btn_prev)
 
 	_carousel_scroll = ScrollContainer.new()
 	_carousel_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1246,10 +1289,10 @@ func _build_home() -> Control:
 		_mode_cards.append(entry)
 		track.add_child(entry["holder"])
 
-	var next_btn := CyberArrowBtn.new(1, NEON)
-	next_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	next_btn.pressed.connect(func(): _select_mode_card(_selected_mode_idx + 1))
-	car_row.add_child(next_btn)
+	_btn_next = CyberArrowBtn.new(1, NEON)
+	_btn_next.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_btn_next.pressed.connect(func(): _select_mode_card(_selected_mode_idx + 1))
+	car_row.add_child(_btn_next)
 
 	# Panel keterangan mode bawah dihapus agar kartu turun rapi & pita GAME MODES terlihat penuh
 	_hud_title = null
@@ -1502,6 +1545,10 @@ func _refresh_carousel() -> void:
 			if entry["rival_tex"] != null:
 				(entry["rival_tex"] as TextureRect).texture = UiTheme.PORTRAITS[ec]
 	_apply_card_tilt()
+	if _btn_prev != null:
+		_btn_prev.set_active(_selected_mode_idx > 0)
+	if _btn_next != null:
+		_btn_next.set_active(_selected_mode_idx < _mode_cards.size() - 1)
 	_update_hud()
 	for i in range(_mode_dots.size()):
 		var dot: Button = _mode_dots[i]

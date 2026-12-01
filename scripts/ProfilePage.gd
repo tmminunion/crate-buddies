@@ -48,6 +48,8 @@ func _ready() -> void:
 	var rc: Node = get_node_or_null("/root/RankingClient")
 	if rc != null and rc.has_signal("profile_synced") and not rc.profile_synced.is_connected(_on_server_profile_synced):
 		rc.profile_synced.connect(_on_server_profile_synced)
+	if rc != null and rc.has_signal("profile_bootstrapped") and not rc.profile_bootstrapped.is_connected(_on_server_profile_bootstrapped):
+		rc.profile_bootstrapped.connect(_on_server_profile_bootstrapped)
 	refresh(_color_idx)
 
 func _sync_profile_online() -> void:
@@ -188,6 +190,10 @@ func _build_ui() -> void:
 	_name_input.add_theme_stylebox_override("focus", _neon_panel(Color(0.05, 0.11, 0.24, 0.98), 12, UiTheme.COL_GOLD, 3, 8))
 	_name_input.text_submitted.connect(func(_t: String): _on_save_name())
 	input_row.add_child(_name_input)
+
+	var reroll_btn := UiTheme.btn("🎲 ACAK", Color(0.56, 0.28, 0.92), 16, Vector2(106, 46))
+	reroll_btn.pressed.connect(_on_reroll_profile)
+	input_row.add_child(reroll_btn)
 
 	var save_btn := UiTheme.btn("SIMPAN", UiTheme.COL_GREEN, 17, Vector2(114, 46))
 	save_btn.pressed.connect(_on_save_name)
@@ -433,6 +439,53 @@ func _make_stat_card(title_txt: String, val_txt: String, col: Color) -> Dictiona
 	var vl := UiTheme.label(val_txt, 17, col, 5)
 	v.add_child(vl)
 	return {"panel": pn, "val": vl}
+
+func _on_reroll_profile() -> void:
+	var loc_name: String = PlayerProfile.roll_local_nickname()
+	var loc_av: String = PlayerProfile.roll_random_avatar_id()
+	var loc_fr: String = PlayerProfile.roll_random_frame_id()
+	PlayerProfile.apply_bootstrapped_profile(loc_name, loc_av, loc_fr, false)
+	_sel_avatar = PlayerProfile.avatar_id()
+	_sel_frame = PlayerProfile.frame_id()
+	var pn: String = PlayerProfile.player_name()
+	if _name_input != null:
+		_name_input.text = pn
+	if _name_display != null:
+		_name_display.text = pn
+	_refresh_avatar_preview()
+	_refresh_frame_btns()
+	_refresh_avatar_tiles()
+	profile_updated.emit()
+
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc != null and rc.has_method("bootstrap_profile"):
+		if _save_status != null:
+			_save_status.text = "🎲 Mengacak gamertag unik dari server..."
+			_save_status.add_theme_color_override("font_color", NEON)
+		rc.bootstrap_profile(true)
+	elif _save_status != null:
+		_save_status.text = "✓ Profil acak lokal siap: %s" % pn
+		_save_status.add_theme_color_override("font_color", UiTheme.COL_GOLD)
+
+func _on_server_profile_bootstrapped(ok: bool, _pl: Dictionary) -> void:
+	_sel_avatar = PlayerProfile.avatar_id()
+	_sel_frame = PlayerProfile.frame_id()
+	var pn: String = PlayerProfile.player_name()
+	if _name_input != null:
+		_name_input.text = pn
+	if _name_display != null:
+		_name_display.text = pn
+	_refresh_avatar_preview()
+	_refresh_frame_btns()
+	_refresh_avatar_tiles()
+	profile_updated.emit()
+	if _save_status != null:
+		if ok:
+			_save_status.text = "✓ Profil acak unik: %s" % pn
+			_save_status.add_theme_color_override("font_color", UiTheme.COL_GREEN)
+		else:
+			_save_status.text = "✓ Profil acak lokal siap (offline)"
+			_save_status.add_theme_color_override("font_color", UiTheme.COL_GOLD)
 
 func _on_save_name() -> void:
 	if _name_input == null:

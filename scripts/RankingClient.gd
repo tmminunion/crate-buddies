@@ -8,8 +8,10 @@ signal shop_loaded(ok: bool, data: Dictionary)
 signal item_purchased(ok: bool, item_id: String, message: String)
 signal cosmetics_changed(loadout: Dictionary)
 signal profile_synced(ok: bool, player: Dictionary)
+signal profile_bootstrapped(ok: bool, player: Dictionary)
 
 const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
+const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
 const SAVE_PATH: String = "user://ranking_state.json"
 
 var base_url: String = "https://" + "thecuptip-ranking" + ".vercel.app"
@@ -57,13 +59,21 @@ var _http_claim: HTTPRequest = null
 var _http_shop: HTTPRequest = null
 var _http_shop_act: HTTPRequest = null
 var _http_profile: HTTPRequest = null
+var _http_bootstrap: HTTPRequest = null
 var _pending_shop_action: Dictionary = {}
+var _bootstrap_is_reroll: bool = false
 var _is_flushing: bool = false
 
 func _ready() -> void:
+	PlayerProfile.ensure_initialized()
 	_load_local()
 	_ensure_player_id()
+	nickname = PlayerProfile.player_name()
+	avatar_id = PlayerProfile.avatar_id()
+	frame_id = PlayerProfile.frame_id()
 	_ensure_http_nodes()
+	if PlayerProfile.needs_server_bootstrap():
+		bootstrap_profile(false)
 	if not pending_queue.is_empty():
 		flush_queue()
 
@@ -96,6 +106,10 @@ func _ensure_http_nodes() -> void:
 		_http_profile = HTTPRequest.new()
 		add_child(_http_profile)
 		_http_profile.request_completed.connect(_on_profile_sync_done)
+	if _http_bootstrap == null:
+		_http_bootstrap = HTTPRequest.new()
+		add_child(_http_bootstrap)
+		_http_bootstrap.request_completed.connect(_on_bootstrap_done)
 
 func _ensure_player_id() -> void:
 	if player_id.strip_edges() == "":
@@ -127,14 +141,64 @@ func sync_profile_to_server() -> void:
 		"avatar_color": avatar_color,
 		"avatar_id": avatar_id,
 		"frame_id": frame_id,
-		"avatar_id": avatar_id,
-		"frame_id": frame_id,
-		"avatar_id": avatar_id,
-		"frame_id": frame_id,
 	})
 	var err: int = _http_profile.request(base_url + "/api/profile", headers, HTTPClient.METHOD_POST, body_str)
 	if err != OK:
 		profile_synced.emit(false, {})
+
+func bootstrap_profile(force_reroll: bool = false) -> void:
+	_ensure_http_nodes()
+	_ensure_player_id()
+	if _http_bootstrap == null:
+		profile_bootstrapped.emit(false, {})
+		return
+	_http_bootstrap.cancel_request()
+	_bootstrap_is_reroll = force_reroll
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	var body_str: String = JSON.stringify({
+		"player_id": player_id,
+		"avatar_color": avatar_color,
+		"avatar_id": PlayerProfile.avatar_id(),
+		"frame_id": PlayerProfile.frame_id(),
+		"reroll": force_reroll,
+	})
+	var err: int = _http_bootstrap.request(base_url + "/api/bootstrap", headers, HTTPClient.METHOD_POST, body_str)
+	if err != OK:
+		_bootstrap_is_reroll = false
+		profile_bootstrapped.emit(false, {})
+
+func _on_bootstrap_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	var was_reroll: bool = _bootstrap_is_reroll
+	_bootstrap_is_reroll = false
+	if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300:
+		profile_bootstrapped.emit(false, {})
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not (parsed is Dictionary) or not bool((parsed as Dictionary).get("ok", false)):
+		profile_bootstrapped.emit(false, {})
+		return
+	var pl_v: Variant = (parsed as Dictionary).get("player", {})
+	if not (pl_v is Dictionary):
+		profile_bootstrapped.emit(false, {})
+		return
+	var pl: Dictionary = pl_v as Dictionary
+	if was_reroll or PlayerProfile.is_auto_generated():
+		var nick: String = String(pl.get("nickname", "")).strip_edges().substr(0, PlayerProfile.MAX_NAME)
+		var aid: String = String(pl.get("avatar_id", "")).strip_edges()
+		var fid: String = String(pl.get("frame_id", "")).strip_edges()
+		if nick == "":
+			nick = PlayerProfile.player_name()
+		if aid == "":
+			aid = PlayerProfile.avatar_id()
+		if fid == "":
+			fid = PlayerProfile.frame_id()
+		PlayerProfile.apply_bootstrapped_profile(nick, aid, fid, true)
+		nickname = PlayerProfile.player_name()
+		avatar_id = PlayerProfile.avatar_id()
+		frame_id = PlayerProfile.frame_id()
+		_save_local()
+	profile_synced.emit(true, pl)
+	profile_bootstrapped.emit(true, pl)
 
 func _on_profile_sync_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300:
@@ -285,6 +349,8 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		"player_id": player_id,
 		"nickname": nickname,
 		"avatar_color": avatar_color,
+		"avatar_id": avatar_id,
+		"frame_id": frame_id,
 		"mode": mode_s,
 		"map_id": map_s,
 		"won": won,
@@ -821,6 +887,8 @@ func _save_local() -> void:
 		"player_id": player_id,
 		"nickname": nickname,
 		"avatar_color": avatar_color,
+		"avatar_id": avatar_id,
+		"frame_id": frame_id,
 		"local_xp": local_xp,
 		"local_wins": local_wins,
 		"local_matches": local_matches,

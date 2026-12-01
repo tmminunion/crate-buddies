@@ -1,6 +1,9 @@
 extends RefCounted
 # PlayerProfile.gd — profil pemain lokal (tanpa login): nama, level, avatar_id & frame_id.
-# Disimpan di user://profile.cfg (cukup kirim avatar_id & frame_id pendek ke server Ranking/Mabar).
+# Disimpan di user://profile.cfg. Pada install pertama, langsung mengacak gamertag lokal,
+# avatar (av_01..av_50), dan bingkai neon (0 ms tanpa jeda) lalu disinkronkan ke /api/bootstrap.
+
+const AvatarCatalog = preload("res://scripts/AvatarCatalog.gd")
 
 const PATH: String = "user://profile.cfg"
 const DEFAULT_NAME: String = "Cup Buddy"
@@ -9,7 +12,52 @@ const DEFAULT_AVATAR: String = "av_01"
 const DEFAULT_FRAME: String = "cyan"
 const MAX_NAME: int = 14
 
+const LOCAL_PREFIXES: Array = [
+	"Cyber", "Neon", "Turbo", "Blaze", "Frost", "Apex",
+	"Nova", "Vortex", "Hyper", "Omega", "Shadow", "Volt",
+]
+const LOCAL_CORES: Array = [
+	"Striker", "Viper", "Wolf", "Falcon", "Mecha", "Titan",
+	"Kitsune", "Rider", "Ace", "Spark", "Ronin", "Knight",
+]
+
+static var _init_checked: bool = false
+
+static func roll_local_nickname() -> String:
+	var p: String = String(LOCAL_PREFIXES[randi() % LOCAL_PREFIXES.size()])
+	var c: String = String(LOCAL_CORES[randi() % LOCAL_CORES.size()])
+	var base: String = (p + c).substr(0, MAX_NAME)
+	if base.length() <= MAX_NAME - 2 and (randi() % 2) == 0:
+		base += str(10 + (randi() % 90))
+	return base.substr(0, MAX_NAME)
+
+static func roll_random_avatar_id() -> String:
+	return "av_%02d" % ((randi() % 50) + 1)
+
+static func roll_random_frame_id() -> String:
+	if AvatarCatalog.FRAMES.is_empty():
+		return DEFAULT_FRAME
+	var f: Dictionary = AvatarCatalog.FRAMES[randi() % AvatarCatalog.FRAMES.size()]
+	return String(f.get("id", DEFAULT_FRAME))
+
+static func ensure_initialized() -> void:
+	if _init_checked:
+		return
+	_init_checked = true
+	if FileAccess.file_exists(PATH):
+		return
+	randomize()
+	var c := ConfigFile.new()
+	c.set_value("profile", "name", roll_local_nickname())
+	c.set_value("profile", "level", DEFAULT_LEVEL)
+	c.set_value("profile", "avatar_id", roll_random_avatar_id())
+	c.set_value("profile", "frame_id", roll_random_frame_id())
+	c.set_value("profile", "auto_generated", true)
+	c.set_value("profile", "server_bootstrapped", false)
+	c.save(PATH)
+
 static func _cfg() -> ConfigFile:
+	ensure_initialized()
 	var c := ConfigFile.new()
 	c.load(PATH)
 	return c
@@ -25,6 +73,31 @@ static func set_player_name(n: String) -> void:
 	var c := _cfg()
 	c.set_value("profile", "name", clean)
 	c.set_value("profile", "level", level())
+	c.set_value("profile", "auto_generated", false)
+	c.set_value("profile", "server_bootstrapped", true)
+	c.save(PATH)
+
+static func is_auto_generated() -> bool:
+	return bool(_cfg().get_value("profile", "auto_generated", false))
+
+static func needs_server_bootstrap() -> bool:
+	var c := _cfg()
+	return bool(c.get_value("profile", "auto_generated", false)) and not bool(c.get_value("profile", "server_bootstrapped", false))
+
+static func apply_bootstrapped_profile(n: String, aid: String, fid: String, server_done: bool = true) -> void:
+	var c := _cfg()
+	var clean_n: String = n.strip_edges().substr(0, MAX_NAME)
+	if clean_n != "":
+		c.set_value("profile", "name", clean_n)
+	var clean_a: String = aid.strip_edges()
+	if clean_a != "":
+		c.set_value("profile", "avatar_id", clean_a)
+	var clean_f: String = fid.strip_edges()
+	if clean_f != "":
+		c.set_value("profile", "frame_id", clean_f)
+	c.set_value("profile", "level", maxi(1, int(c.get_value("profile", "level", DEFAULT_LEVEL))))
+	c.set_value("profile", "auto_generated", true)
+	c.set_value("profile", "server_bootstrapped", server_done)
 	c.save(PATH)
 
 static func avatar_id() -> String:
