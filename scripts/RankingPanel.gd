@@ -10,6 +10,8 @@ signal back_requested
 
 var _season_lbl: Label = null
 var _me_lbl: Label = null
+var _next_tier_lbl: Label = null
+var _tier_prog_bar: ProgressBar = null
 var _status_lbl: Label = null
 var _tab_lb_btn: Button = null
 var _tab_mis_btn: Button = null
@@ -103,6 +105,26 @@ func _build_ui() -> void:
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	info_vb.add_child(_status_lbl)
 
+	_next_tier_lbl = UiTheme.label("Target berikutnya: memuat...", 12, Color(0.32, 0.96, 0.68), 2)
+	_next_tier_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info_vb.add_child(_next_tier_lbl)
+
+	_tier_prog_bar = ProgressBar.new()
+	_tier_prog_bar.min_value = 0.0
+	_tier_prog_bar.max_value = 100.0
+	_tier_prog_bar.value = 0.0
+	_tier_prog_bar.show_percentage = false
+	_tier_prog_bar.custom_minimum_size = Vector2(0, 10)
+	var pb_bg := StyleBoxFlat.new()
+	pb_bg.bg_color = Color(0.05, 0.12, 0.25, 0.95)
+	pb_bg.set_corner_radius_all(5)
+	var pb_fill := StyleBoxFlat.new()
+	pb_fill.bg_color = Color(0.18, 0.90, 0.62, 0.95)
+	pb_fill.set_corner_radius_all(5)
+	_tier_prog_bar.add_theme_stylebox_override("background", pb_bg)
+	_tier_prog_bar.add_theme_stylebox_override("fill", pb_fill)
+	info_vb.add_child(_tier_prog_bar)
+
 	# Tab switcher: Leaderboard | Misi Harian | Rival
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
@@ -155,11 +177,7 @@ func refresh_all() -> void:
 	if rc != null:
 		if "active_season" in rc and _season_lbl != null:
 			_season_lbl.text = "Season Aktif: %s" % String(rc.active_season)
-		if _me_lbl != null:
-			var q_cnt: int = rc.pending_queue.size() if ("pending_queue" in rc and rc.pending_queue is Array) else 0
-			_me_lbl.text = "%s · Tier %s (%d RP) · XP: %d · Antrean: %d" % [
-				String(rc.nickname), rc.format_tier_badge(String(rc.tier)), int(rc.rank_points), int(rc.local_xp), q_cnt
-			]
+		_update_me_label()
 		if "cached_leaderboard" in rc and rc.cached_leaderboard is Array:
 			_last_lb_rows = rc.cached_leaderboard
 		if "daily_missions" in rc and rc.daily_missions is Array:
@@ -218,9 +236,22 @@ func _update_me_label() -> void:
 	var rc: Node = get_node_or_null("/root/RankingClient")
 	if rc != null and _me_lbl != null:
 		var q_cnt: int = rc.pending_queue.size() if ("pending_queue" in rc and rc.pending_queue is Array) else 0
-		_me_lbl.text = "%s · Tier %s (%d RP) · XP: %d · Antrean: %d" % [
-			String(rc.nickname), rc.format_tier_badge(String(rc.tier)), int(rc.rank_points), int(rc.local_xp), q_cnt
+		var lv_n: int = int(rc.get_player_level()) if rc.has_method("get_player_level") else 1
+		_me_lbl.text = "%s · Lv.%d · %s (%d RP) · XP: %d · Antrean: %d" % [
+			String(rc.nickname), lv_n, rc.format_tier_badge(String(rc.tier)), int(rc.rank_points), int(rc.local_xp), q_cnt
 		]
+		if rc.has_method("next_tier_info"):
+			var nti: Dictionary = rc.next_tier_info(int(rc.rank_points))
+			if _tier_prog_bar != null:
+				_tier_prog_bar.value = float(nti.get("ratio", 0.0)) * 100.0
+			if _next_tier_lbl != null:
+				if bool(nti.get("is_max", false)):
+					_next_tier_lbl.text = "👑 Puncak Rank Tercapai: LEGENDARY (%d RP)" % int(rc.rank_points)
+				else:
+					var next_t: String = String(nti.get("next_tier", ""))
+					var rem_rp: int = int(nti.get("remaining_rp", 0))
+					var next_b: String = str(rc.tier_badge(next_t)) + " " if rc.has_method("tier_badge") else ""
+					_next_tier_lbl.text = "Target berikutnya: %s%s (+%d RP lagi)" % [next_b, next_t, rem_rp]
 
 func _render_active_tab() -> void:
 	if _list_box == null:
@@ -320,6 +351,22 @@ func _render_missions() -> void:
 		var pl := UiTheme.label("Progres: %d/%d  ·  Hadiah: +%d XP, +%d RP" % [prog, tgt, rxp, rrp], 12, GOLD, 3)
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		vb.add_child(pl)
+
+		var m_bar := ProgressBar.new()
+		m_bar.min_value = 0.0
+		m_bar.max_value = float(tgt)
+		m_bar.value = float(mini(prog, tgt))
+		m_bar.show_percentage = false
+		m_bar.custom_minimum_size = Vector2(0, 7)
+		var m_bg := StyleBoxFlat.new()
+		m_bg.bg_color = Color(0.04, 0.10, 0.22, 0.95)
+		m_bg.set_corner_radius_all(3)
+		var m_fill := StyleBoxFlat.new()
+		m_fill.bg_color = Color(0.20, 0.88, 0.56, 0.95) if done else Color(0.18, 0.88, 1.0, 0.90)
+		m_fill.set_corner_radius_all(3)
+		m_bar.add_theme_stylebox_override("background", m_bg)
+		m_bar.add_theme_stylebox_override("fill", m_fill)
+		vb.add_child(m_bar)
 
 		if claimed:
 			var cl_l := UiTheme.label("DIKLAIM", 12, Color(0.55, 0.92, 0.68), 3)

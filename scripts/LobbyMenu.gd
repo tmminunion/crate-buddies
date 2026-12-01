@@ -76,6 +76,7 @@ var _profile_page: Control = null
 var _ranking_overlay: Control = null
 var _hint: Label
 var _home_color_label: Label
+var _lobby_mission_btn: Button = null
 var _avatar_tex: TextureRect = null
 var _lang_btn: Button = null
 var _modes_pill: Label = null
@@ -729,6 +730,10 @@ func show_home() -> void:
 	for k in _lobbies.keys():
 		(_lobbies[k] as Control).visible = false
 	_apply_language()
+	if _lobby_mission_btn != null:
+		var rc_m: Node = get_node_or_null("/root/RankingClient")
+		var claim_n: int = int(rc_m.claimable_missions_count()) if (rc_m != null and rc_m.has_method("claimable_missions_count")) else 0
+		_lobby_mission_btn.text = ("🎯 MISI (%d!)" % claim_n) if claim_n > 0 else "🎯 MISI"
 	_refresh()
 	_set_lobby_music(true)
 
@@ -896,10 +901,11 @@ func _build_home() -> Control:
 	gear_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	gear_btn.pressed.connect(func(): _toggle_settings())
 	right_pills.add_child(gear_btn)
-	var mission_btn := UiTheme.btn("🎯 MISI", Color(0.10, 0.56, 0.42), 14, Vector2(86, 44))
+	var mission_btn := UiTheme.btn("🎯 MISI", Color(0.10, 0.56, 0.42), 14, Vector2(96, 44))
 	mission_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mission_btn.pressed.connect(show_missions)
 	right_pills.add_child(mission_btn)
+	_lobby_mission_btn = mission_btn
 	var rank_btn := RankButton.new()
 	rank_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rank_btn.pressed.connect(show_ranking)

@@ -512,6 +512,66 @@ static func _compute_level(xp: int) -> int:
 		req += 50
 	return lv
 
+
+static func next_tier_info(rp: int) -> Dictionary:
+	var pts: int = maxi(0, rp)
+	var thresholds: Array = [
+		[0, "Rookie C"],
+		[25, "Rookie B"],
+		[60, "Rookie A"],
+		[120, "Veteran C"],
+		[200, "Veteran B"],
+		[300, "Veteran A"],
+		[420, "Elite C"],
+		[560, "Elite B"],
+		[700, "Elite A"],
+		[850, "Pro C"],
+		[1000, "Pro B"],
+		[1150, "Pro A"],
+		[1300, "Master C"],
+		[1450, "Master B"],
+		[1600, "Master A"],
+		[1750, "Grand Master C"],
+		[1900, "Grand Master B"],
+		[2050, "Grand Master A"],
+		[2200, "Legendary"],
+	]
+	var cur_min: int = 0
+	var cur_tier: String = "Rookie C"
+	for i in range(thresholds.size()):
+		var row: Array = thresholds[i]
+		var t_pts: int = int(row[0])
+		var t_name: String = String(row[1])
+		if pts >= t_pts:
+			cur_min = t_pts
+			cur_tier = t_name
+		else:
+			var span: int = maxi(1, t_pts - cur_min)
+			var ratio: float = clampf(float(pts - cur_min) / float(span), 0.0, 1.0)
+			return {
+				"current_tier": cur_tier,
+				"next_tier": t_name,
+				"remaining_rp": maxi(0, t_pts - pts),
+				"ratio": ratio,
+				"is_max": false,
+			}
+	return {
+		"current_tier": "Legendary",
+		"next_tier": "Legendary",
+		"remaining_rp": 0,
+		"ratio": 1.0,
+		"is_max": true,
+	}
+
+func claimable_missions_count() -> int:
+	var cnt: int = 0
+	for m in daily_missions:
+		if m is Dictionary:
+			var d: Dictionary = m as Dictionary
+			if int(d.get("claimed", 0)) == 0 and int(d.get("progress", 0)) >= maxi(1, int(d.get("target", 1))):
+				cnt += 1
+	return cnt
+
 func get_player_level() -> int:
 	return _compute_level(local_xp)
 
