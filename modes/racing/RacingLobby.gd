@@ -13,19 +13,19 @@ signal start_mode_requested(mode_id: String, options: Dictionary)
 
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
 const RaceTrackScript = preload("res://modes/racing/RaceTrack.gd")
+const KartRacerScript = preload("res://modes/racing/KartRacer.gd")
 
 var _race_laps: int = 3
-var _race_fx: String = "high"      # R7: kualitas efek atmosfer: high / low
-var _fx_toggle: Button
-var _race_track: String = ""        # "" = trek klasik peta; selain itu id variasi trek (mis. hill_loop)
-const KartRacerScript = preload("res://modes/racing/KartRacer.gd")
+var _race_fx: String = "high"
+var _fx_toggle: Button = null
+var _race_track: String = ""
 var _race_class: String = "speedster"
 var _cls_btns: Dictionary = {}
 var _cls_info: Label = null
-var _trk_row: HBoxContainer
+var _trk_row: HBoxContainer = null
 var _trk_btns: Dictionary = {}
 var _trk_map_built: String = ""
-var _race_avatar: UiTheme.BuddyPortrait
+var _race_avatar: UiTheme.BuddyPortrait = null
 var _race_swatches: Dictionary = {}
 var _map_carousel: SubWidgets.MapCarousel = null
 var _race_lap_btns: Dictionary = {}
@@ -34,62 +34,72 @@ var _race_diff_btns: Dictionary = {}
 func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 12)
+	add_theme_constant_override("separation", 8)
 	_build_ui()
 	sync_state(_state)
 
 func _build_ui() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
-	add_child(head)
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
-	var back := UiTheme.btn("◀ BACK", Color(0.06, 0.18, 0.40), 17, Vector2(132, 48))
+	add_child(head)
+
+	var back := LobbyKit.plate("◀ BACK", Color(0.16, 0.46, 0.80))
 	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
+
 	head.add_child(UiTheme.make_mode_logo("racing", "CUP RACING · 6 RACERS", 28))
-	head.add_child(UiTheme.pill("6 PEMBALAP", UiTheme.COL_ORANGE, Color(1, 1, 1)))
-	head.add_child(UiTheme.pill("DRIFT + ITEM", UiTheme.COL_CYAN, Color(1, 1, 1)))
+
+	var pills := HBoxContainer.new()
+	pills.add_theme_constant_override("separation", 8)
+	pills.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(pills)
+	pills.add_child(LobbyKit.pill("6 PEMBALAP", UiTheme.COL_ORANGE, Color(1, 1, 1)))
+	pills.add_child(LobbyKit.pill("DRIFT + ITEM", UiTheme.COL_CYAN, Color(1, 1, 1)))
 
 	var body := HBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 16)
+	body.add_theme_constant_override("separation", 14)
 	add_child(body)
 
-	# Kiri: Profil Pembalap + Warna Kart Besar + Jumlah Lap (Full Height)
+	# Kiri: Pembalap & Kart + Warna Kart + Jumlah Lap
 	var left := LobbyKit.hud_panel("PEMBALAP & KART", LobbyKit.NEON)
 	left.size_flags_stretch_ratio = 0.95
 	body.add_child(left)
 	var lv := VBoxContainer.new()
 	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lv.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lv.add_theme_constant_override("separation", 12)
+	lv.add_theme_constant_override("separation", 8)
 	left.body.add_child(lv)
-	lv.add_child(UiTheme.label("PEMBALAP & KART KAMU", 19, UiTheme.COL_GOLD, 6))
 
-	_race_avatar = UiTheme.BuddyPortrait.new(170, 190, true, false)
+	var av_lbl := UiTheme.label("PEMBALAP & KART KAMU", 17, UiTheme.COL_GOLD, 6)
+	LobbyKit.slant(av_lbl)
+	lv.add_child(av_lbl)
+
+	_race_avatar = UiTheme.BuddyPortrait.new(150, 155, true, false)
 	_race_avatar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_race_avatar.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_child(_race_avatar)
 
 	var color_box := PanelContainer.new()
 	color_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	color_box.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.025, 0.065, 0.165, 0.70), 18, Color(0.14, 0.84, 1.0, 0.78), 2, 4, 10))
+	color_box.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.025, 0.065, 0.165, 0.75), 14, Color(0.14, 0.84, 1.0, 0.78), 2, 0.35, 8))
 	lv.add_child(color_box)
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 6)
 	color_box.add_child(cv)
-	cv.add_child(UiTheme.label("PILIH WARNA KART", 14, UiTheme.COL_GOLD, 5))
+	cv.add_child(UiTheme.label("PILIH WARNA KART", 13, UiTheme.COL_GOLD, 5))
 	var color_bar := HBoxContainer.new()
 	color_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	color_bar.add_theme_constant_override("separation", 10)
+	color_bar.add_theme_constant_override("separation", 8)
 	cv.add_child(color_bar)
 	for i in range(TeamColors.NAMES.size()):
 		var sw := Button.new()
 		sw.focus_mode = Control.FOCUS_NONE
 		sw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sw.custom_minimum_size = Vector2(0, 72)
+		sw.custom_minimum_size = Vector2(0, 56)
 		var idx_cap: int = i
 		sw.pressed.connect(func():
 			_state["pc"] = idx_cap
@@ -101,16 +111,16 @@ func _build_ui() -> void:
 
 	var lap_bar := HBoxContainer.new()
 	lap_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	lap_bar.add_theme_constant_override("separation", 10)
+	lap_bar.add_theme_constant_override("separation", 8)
 	lv.add_child(lap_bar)
-	lap_bar.add_child(UiTheme.label("JUMLAH LAP:", 15, UiTheme.COL_GOLD, 4))
+	lap_bar.add_child(UiTheme.label("LAP :", 14, UiTheme.COL_GOLD, 4))
 	for lp in [2, 3, 5]:
 		var lb := Button.new()
 		lb.text = "%d Lap" % lp
 		lb.focus_mode = Control.FOCUS_NONE
 		lb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lb.custom_minimum_size = Vector2(88, 44)
-		lb.add_theme_font_size_override("font_size", 16)
+		lb.custom_minimum_size = Vector2(78, 38)
+		lb.add_theme_font_size_override("font_size", 15)
 		var lp_cap: int = lp
 		lb.pressed.connect(func():
 			_race_laps = lp_cap
@@ -119,9 +129,9 @@ func _build_ui() -> void:
 		lap_bar.add_child(lb)
 		_race_lap_btns[lp] = lb
 
-	lv.add_child(UiTheme.label("Gunakan Pad Kiri untuk belok halus + tahan DRIFT untuk Mini-Turbo 3 tahap!", 12, UiTheme.COL_MUTED))
+	lv.add_child(UiTheme.label("Pad Kiri belok halus + tahan DRIFT untuk Mini-Turbo 3 tahap!", 12, UiTheme.COL_MUTED))
 
-	# Kanan: 2x2 Grid Foto Sirkuit Estetik + Level AI + Mulai (Full Height)
+	# Kanan: Pilih Sirkuit + Trek/Efek + Level AI + Kelas Mobil + Tombol Start (terlihat penuh)
 	var right := LobbyKit.hud_panel("PILIH SIRKUIT BALAP", LobbyKit.GOLD)
 	right.size_flags_stretch_ratio = 1.05
 	body.add_child(right)
@@ -129,10 +139,9 @@ func _build_ui() -> void:
 	var rcol := VBoxContainer.new()
 	rcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rcol.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rcol.add_theme_constant_override("separation", 12)
+	rcol.add_theme_constant_override("separation", 8)
 	right.body.add_child(rcol)
 
-	rcol.add_child(UiTheme.label("PILIH SIRKUIT BALAP", 18, UiTheme.COL_GOLD, 6))
 	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
@@ -142,17 +151,17 @@ func _build_ui() -> void:
 
 	var trk_bar := HBoxContainer.new()
 	trk_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	trk_bar.add_theme_constant_override("separation", 12)
+	trk_bar.add_theme_constant_override("separation", 8)
 	rcol.add_child(trk_bar)
-	trk_bar.add_child(UiTheme.label("TREK:", 16, UiTheme.COL_GOLD, 5))
+	trk_bar.add_child(UiTheme.label("TREK :", 14, UiTheme.COL_GOLD, 4))
 	_trk_row = HBoxContainer.new()
 	_trk_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_trk_row.add_theme_constant_override("separation", 6)
 	trk_bar.add_child(_trk_row)
 	_fx_toggle = Button.new()
 	_fx_toggle.focus_mode = Control.FOCUS_NONE
-	_fx_toggle.custom_minimum_size = Vector2(150, 46)
-	_fx_toggle.add_theme_font_size_override("font_size", 16)
+	_fx_toggle.custom_minimum_size = Vector2(132, 38)
+	_fx_toggle.add_theme_font_size_override("font_size", 14)
 	_fx_toggle.pressed.connect(func():
 		_race_fx = "low" if _race_fx == "high" else "high"
 		sync_state(_state)
@@ -161,12 +170,12 @@ func _build_ui() -> void:
 
 	var diff_bar := HBoxContainer.new()
 	diff_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	diff_bar.add_theme_constant_override("separation", 12)
+	diff_bar.add_theme_constant_override("separation", 8)
 	rcol.add_child(diff_bar)
-	diff_bar.add_child(UiTheme.label("LEVEL AI:", 16, UiTheme.COL_GOLD, 5))
+	diff_bar.add_child(UiTheme.label("AI LEVEL :", 14, UiTheme.COL_GOLD, 4))
 	var seg := PanelContainer.new()
 	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
+	seg.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.19, 0.72), 12, Color(LobbyKit.NEON.r, LobbyKit.NEON.g, LobbyKit.NEON.b, 0.45), 2, 0.0, 3))
 	diff_bar.add_child(seg)
 	var diff_row := HBoxContainer.new()
 	diff_row.add_theme_constant_override("separation", 6)
@@ -176,8 +185,8 @@ func _build_ui() -> void:
 		b.text = String(UiTheme.DIFFS[key]["name"])
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(96, 46)
-		b.add_theme_font_size_override("font_size", 18)
+		b.custom_minimum_size = Vector2(84, 36)
+		b.add_theme_font_size_override("font_size", 15)
 		var k_cap: String = key
 		b.pressed.connect(func():
 			_state["diff"] = k_cap
@@ -186,22 +195,25 @@ func _build_ui() -> void:
 		diff_row.add_child(b)
 		_race_diff_btns[key] = b
 
-	# S10: pilih kelas mobil
-	rcol.add_child(UiTheme.label("KELAS MOBIL:", 16, UiTheme.COL_GOLD, 5))
+	var cls_bar := HBoxContainer.new()
+	cls_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	cls_bar.add_theme_constant_override("separation", 8)
+	rcol.add_child(cls_bar)
+	cls_bar.add_child(UiTheme.label("KELAS :", 14, UiTheme.COL_GOLD, 4))
 	var cls_grid := GridContainer.new()
 	cls_grid.columns = 3
 	cls_grid.add_theme_constant_override("h_separation", 6)
-	cls_grid.add_theme_constant_override("v_separation", 6)
+	cls_grid.add_theme_constant_override("v_separation", 4)
 	cls_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rcol.add_child(cls_grid)
+	cls_bar.add_child(cls_grid)
 	_cls_btns.clear()
 	for cid in KartRacerScript.CLASS_ORDER:
 		var cb := Button.new()
 		cb.text = String(KartRacerScript.CLASSES[cid]["name"])
 		cb.focus_mode = Control.FOCUS_NONE
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cb.custom_minimum_size = Vector2(110, 40)
-		cb.add_theme_font_size_override("font_size", 15)
+		cb.custom_minimum_size = Vector2(96, 34)
+		cb.add_theme_font_size_override("font_size", 14)
 		var cid_cap: String = String(cid)
 		cb.pressed.connect(func():
 			_race_class = cid_cap
@@ -209,11 +221,13 @@ func _build_ui() -> void:
 		)
 		cls_grid.add_child(cb)
 		_cls_btns[cid_cap] = cb
-	_cls_info = UiTheme.label("", 14, Color(0.80, 0.92, 1.0), 4)
+
+	_cls_info = UiTheme.label("", 12, Color(0.80, 0.92, 1.0), 3)
 	_cls_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	rcol.add_child(_cls_info)
 
-	var start := LobbyKit.cta("🏁 START CUP RACING »", Color(0.14, 0.78, 0.96), 76.0, 25)
+	var start := LobbyKit.cta("START CUP RACING", LobbyKit.GOLD, 54.0, 22)
+	start.custom_minimum_size = Vector2(0, 56)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	start.pressed.connect(func(): start_mode_requested.emit("racing", {"laps": _race_laps, "track": _race_track, "kart_class": _race_class, "fx": _race_fx}))
 	rcol.add_child(start)
@@ -227,31 +241,33 @@ func sync_state(state: Dictionary) -> void:
 	for i in _race_swatches.keys():
 		var pal: Dictionary = TeamColors.palette(int(i))
 		var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()
-		UiTheme.style_swatch(_race_swatches[i], pal["main"], int(i) == pc, nm)
+		LobbyKit.style_swatch(_race_swatches[i], pal["main"], int(i) == pc, nm)
 	if _map_carousel != null:
 		_map_carousel.set_selected(String(_state["map"]))
 	if String(_state["map"]) != _trk_map_built:
 		_trk_map_built = String(_state["map"])
 		_rebuild_track_row()
 	for tk in _trk_btns.keys():
-		UiTheme.style_segment(_trk_btns[tk], String(tk) == _race_track, UiTheme.COL_GREEN)
+		LobbyKit.style_segment(_trk_btns[tk], String(tk) == _race_track, UiTheme.COL_GREEN)
 	if _fx_toggle != null:
 		_fx_toggle.text = "EFEK: TINGGI" if _race_fx == "high" else "EFEK: RENDAH"
-		UiTheme.style_segment(_fx_toggle, _race_fx == "high", UiTheme.COL_CYAN)
+		LobbyKit.style_segment(_fx_toggle, _race_fx == "high", UiTheme.COL_CYAN)
 	for ck in _cls_btns.keys():
-		UiTheme.style_segment(_cls_btns[ck], String(ck) == _race_class, UiTheme.COL_ORANGE)
+		LobbyKit.style_segment(_cls_btns[ck], String(ck) == _race_class, UiTheme.COL_ORANGE)
 	if _cls_info != null:
 		var cdef: Dictionary = KartRacerScript.CLASSES[_race_class]
 		var bars: Array = cdef["bars"]
 		var names: Array = ["KECEPATAN", "AKSELERASI", "KELINCAHAN", "KETAHANAN"]
-		var txt: String = String(cdef["desc"])
-		for bi in range(4):
-			txt += "\n%s  %s%s" % [String(names[bi]).rpad(11), "▮".repeat(int(bars[bi])), "▯".repeat(5 - int(bars[bi]))]
+		var txt: String = "%s · %s  %s%s · %s  %s%s" % [
+			String(cdef["desc"]),
+			String(names[0]).substr(0, 3), "▮".repeat(int(bars[0])), "▯".repeat(5 - int(bars[0])),
+			String(names[1]).substr(0, 3), "▮".repeat(int(bars[1])), "▯".repeat(5 - int(bars[1])),
+		]
 		_cls_info.text = txt
 	for lp in _race_lap_btns.keys():
-		UiTheme.style_segment(_race_lap_btns[lp], int(lp) == _race_laps, UiTheme.COL_ORANGE)
+		LobbyKit.style_segment(_race_lap_btns[lp], int(lp) == _race_laps, UiTheme.COL_ORANGE)
 	for k in _race_diff_btns.keys():
-		UiTheme.style_segment(_race_diff_btns[k], k == String(_state["diff"]), UiTheme.DIFFS[k]["col"])
+		LobbyKit.style_segment(_race_diff_btns[k], k == String(_state["diff"]), UiTheme.DIFFS[k]["col"])
 
 # tombol pilihan trek untuk peta terpilih: KLASIK + variasi trek 3D (jembatan/terowongan/bukit) yang tersedia
 func _rebuild_track_row() -> void:
@@ -276,8 +292,8 @@ func _rebuild_track_row() -> void:
 		b.text = String(o["name"])
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(110, 46)
-		b.add_theme_font_size_override("font_size", 16)
+		b.custom_minimum_size = Vector2(96, 38)
+		b.add_theme_font_size_override("font_size", 14)
 		var id_cap: String = String(o["id"])
 		b.pressed.connect(func():
 			_race_track = id_cap
@@ -285,4 +301,3 @@ func _rebuild_track_row() -> void:
 		)
 		_trk_row.add_child(b)
 		_trk_btns[id_cap] = b
-
