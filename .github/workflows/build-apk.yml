@@ -52,6 +52,11 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Cek sintaks GDScript (gagal bila ada skrip yang tidak bisa di-parse)
+        run: |
+          python3 -m pip install --quiet "gdtoolkit==4.*"
+          python3 tools/check_gd.py
+
       - name: Setup Java 17 (Temurin)
         uses: actions/setup-java@v4
         with:
