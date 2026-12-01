@@ -27,7 +27,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 | `Crate.gd` | Fisika jatuh/lempar peti, pemuatan `crate.glb` & `crate_gold.glb`, efek rotasi + aura Golden Crate (`2× power` di pad + heal `+30 HP`). |
 | `StackingPad.gd` | Pad 2×2 di tiap markas dengan sistem rakit berwaktu (*countdown* + 3D progress bar + hologram) & spawn objek 3D nyata di Pad: `1 = Pistol (5s)`, `2 = Bazooka (10s)`, `3 = Heavy Cannon + Buddy (15s)`, `4 = Mini Tank (20s)`. |
 | `Projectile.gd` | Proyektil pistol, roket bazooka, dan peluru tank dengan *splash damage*, *shockwave ring*, serpihan *low-poly*, dan *camera shake*. |
-| `TeamColors.gd` | Sumber tunggal palet 4 warna tim: **Biru Dongker** (`0`), Merah (`1`), Kuning (`2`), Hijau (`3`). Tiap palet punya `main`, `plate`, dan `glow`. |
+| `TeamColors.gd` | Sumber tunggal palet 4 warna tim: **Biru** (`0`), Merah (`1`), Kuning (`2`), Hijau (`3`). Tiap palet punya `main`, `plate`, dan `glow`. |
 | `Sfx.gd` | Generator audio prosedural WAV 16-bit tanpa file eksternal (seluruh SFX aksi + BGM retro loop + toggle mute terpisah). |
 
 ### UI, Lobi & Visual (`scripts/` & `shaders/`)
@@ -37,7 +37,7 @@ Dokumen ini menjadi panduan konteks & rencana pengembangan agar setiap sesi baru
 | `LobbyMenu.gd` | Menu Beranda (pilih mode) & Lobi 2v2 ala CODM bergaya **Vector Cartoon Game** (outline tebal, bevel chunky). Menampilkan potret PNG transparan hasil render 3D `buddy.glb` (`assets/portraits/buddy_0..3.png`) via inner class `BuddyPortrait` (`TextureRect`) agar 100% tampil stabil & ringan di semua GPU Android `GL Compatibility`. Menyimpan array `_slots` ber-flag `is_ai` untuk persiapan multiplayer. |
 | `modes/br/BrMode.gd` | Battle Royale mandiri (8 skuad x 4): fase terjun (pesawat → LOMPAT → jatuh bebas → parasut), peti senjata jatuh dari langit, 2 slot senjata, HUD HP skuad, zona badai bertahap dengan pusat berubah tiap fase (`_plan_zones`), peta besar dari `MapLoader.scale_for_br` + vegetasi MultiMesh. |
 | `LauncherScreen.gd` | Layar pembuka dengan logo + bar loading serta overlay loading sebelum masuk arena. |
-| `shaders/cinematic_lens.gdshader` | Post-processing **Clean Balanced Lens**: *clarity sharpen* ringan di tengah, blur tepi sangat tipis, kontras & saturasi natural tanpa *black crush* (agar warna gelap seperti Biru Dongker & peta Canyon tetap bersih nyaman di mata), serta *vignette* tipis. |
+| `shaders/cinematic_lens.gdshader` | Post-processing **Clean Balanced Lens**: *clarity sharpen* ringan di tengah, blur tepi sangat tipis, kontras & saturasi natural tanpa *black crush* (agar warna gelap seperti Biru & peta Canyon tetap bersih nyaman di mata), serta *vignette* tipis. |
 
 ### Aset & Generator (`assets/` & `tools/`)
 - `tools/make_buddy_glb.py`: Generator Python murni (jalan langsung di Termux tanpa Blender) untuk `assets/models/buddy.glb`.
@@ -81,11 +81,11 @@ Warna = array `[r, g, b]` atau `[r, g, b, a]` bernilai 0..1.
 ---
 
 ## 3. Keputusan Desain yang Sudah Disepakati
-1. **Warna Tim Biru = Biru Dongker (`Color(0.09, 0.20, 0.50)`):** Jangan gunakan biru langit agar kontras dengan arena & mudah dibedakan.
+1. **Warna Tim Biru = Biru (`Color(0.09, 0.20, 0.50)`):** Jangan gunakan biru langit agar kontras dengan arena & mudah dibedakan.
 2. **Identitas Kawan/Lawan 360°:** Karakter memakai cincin warna tim penuh melingkar di badan (`BodyRingMain` + `WaistGlowRing`) agar jelas dari segala sudut kamera.
 3. **Kontrol Layar Sentuh:** Tombol aksi kanan bawah wajib **bulat berikon vektor tanpa teks** dan ditangani lewat `InputEventScreenTouch` per `touch_id` (bukan node `Button`) agar multi-touch mulus saat joystick aktif.
 4. **Cinematic & Nyaman di Mata:** Hindari pencahayaan over-bright/silau; pertahankan 2-point lighting lembut, bayangan soft, dan shader lensa di layer 1 (di bawah HUD layer 10).
-5. **Basecamp Tetap per Warna (Kompas):** Di semua peta (`maps/*.json`), slot markas tetap per warna: `0` Biru Dongker = **Utara (N)**, `1` Merah = **Timur (E)**, `2` Kuning = **Selatan (S)**, `3` Hijau = **Barat (W)**. `Main.base_xz(team_id)` memetakan lewat `base_slot(team_id)` = `team_color_idx[team_id]` sehingga pilihan warna pemain langsung menentukan lokasi basecamp-nya.
+5. **Basecamp Tetap per Warna (Kompas):** Di semua peta (`maps/*.json`), slot markas tetap per warna: `0` Biru = **Utara (N)**, `1` Merah = **Timur (E)**, `2` Kuning = **Selatan (S)**, `3` Hijau = **Barat (W)**. `Main.base_xz(team_id)` memetakan lewat `base_slot(team_id)` = `team_color_idx[team_id]` sehingga pilihan warna pemain langsung menentukan lokasi basecamp-nya.
 6. **Pratinjau Lobi:** Gunakan potret PNG pre-rendered dari model 3D asli `buddy.glb` (`tools/make_buddy_glb.py --portraits`) via `TextureRect`, bukan `SubViewport` (rawan kosong di Android GL Compatibility).
 
 ---

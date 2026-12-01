@@ -28,7 +28,7 @@
 ## Phase 4: Visual 3D, Cinematic & Lobby UI (Done)
 - [x] Model 3D `.glb` (`bazooka.glb`, `mini_tank.glb`, `crate.glb`, `crate_gold.glb`) via `tools/generate_blender_assets.py` & workflow `generate-models.yml`
 - [x] Karakter kustom **Cup Tip Buddy** (`assets/models/buddy.glb`) via generator Python murni `tools/make_buddy_glb.py` (kepala silinder tembaga berkubah + cincin warna tim full 360° di badan + sendi `Head`, `ArmL`, `ArmR`, `LegL`, `LegR`)
-- [x] Sistem palet warna tim terpusat (`scripts/TeamColors.gd`) dengan warna biru memakai **Biru Dongker (Navy Blue)**
+- [x] Sistem palet warna tim terpusat (`scripts/TeamColors.gd`) dengan warna biru memakai **Biru (Navy Blue)**
 - [x] Kontrol tombol aksi bulat berikon vektor (tanpa teks) dengan multi-touch asli + ukuran ~22% lebih besar & deteksi tombol terdekat (`scripts/TouchControls.gd`)
 - [x] Pencahayaan **Cinematic Diorama** (2-point lighting lembut, soft shadows, kabut atmosfer, palet mata-nyaman) + shader fokus lensa *tilt-shift* (`shaders/cinematic_lens.gdshader`)
 - [x] Menu Beranda & Lobi ala CODM bergaya **Vector Cartoon Game** dengan potret PNG anti-aliased hasil render 3D `buddy.glb` + podium neon (`assets/portraits/buddy_0..3.png`) pada Beranda & 4 slot 2v2 (`scripts/LobbyMenu.gd`)
@@ -55,7 +55,7 @@
 - [x] **Sistem Rakit Berwaktu (Stacking Pad) & Senjata 3D Jelas**: 1 Peti = Pistol (5 dtk), 2 Peti = Bazooka (10 dtk), 3 Peti = Heavy Cannon + Pasukan (15 dtk), 4 Peti = Mini Tank (20 dtk) dengan *progress bar 3D*, cincin hologram, dan objek 3D nyata muncul di Pad + model senjata di tangan diperbesar agar terlihat jelas (`scripts/StackingPad.gd`, `scripts/Unit.gd`)
 - [x] **Sistem Diplomasi AI (Dendam, Random Rival & Anti-Keroyokan 1v3)**: matriks dendam 4×4 antar-tim, rotasi target acak agar sesama AI saling serang markas, peluruhan dendam berkala, dan *anti-dogpile guard* (`scripts/Main.gd`, `scripts/Unit.gd`, `scripts/Projectile.gd`)
 - [x] **Mode Bebas Waktu (Last Base Standing) + Mode Spectator**: timer dihapus, pertandingan berlangsung sampai tersisa 1 markas; bila markas player hancur muncul pilihan **Tonton Game (Spectator)** dengan bar ganti kamera `◀/▶`, **Main Lagi**, atau **Kembali ke Lobi** (`scripts/Main.gd`, `scripts/TouchControls.gd`)
-- [x] **Basecamp Tetap per Warna (Utara/Timur/Selatan/Barat)**: Biru Dongker selalu di **Utara (N)**, Merah di **Timur (E)**, Kuning di **Selatan (S)**, Hijau di **Barat (W)** di semua peta; lokasi spawn & markas player otomatis mengikuti warna tim yang dipilih (`maps/*.json`, `scripts/Main.gd`, `scripts/TouchControls.gd`)
+- [x] **Basecamp Tetap per Warna (Utara/Timur/Selatan/Barat)**: Biru selalu di **Utara (N)**, Merah di **Timur (E)**, Kuning di **Selatan (S)**, Hijau di **Barat (W)** di semua peta; lokasi spawn & markas player otomatis mengikuti warna tim yang dipilih (`maps/*.json`, `scripts/Main.gd`, `scripts/TouchControls.gd`)
 - [x] **Balancing HP Player & Unit**: HP dasar dinaikkan ke 200 HP (Heavy 260, Tank 380) agar pertempuran lebih seru & pemain sempat memakai Health/Shield Crate
 - [x] **Menu Battle Royale (persiapan)**: kartu mode terbuka di Beranda + lobi BR di `scripts/LobbyMenu.gd` — pratinjau peta & fase zona digambar langsung dari `maps/*.json` (ukuran arena, danau, 4 markas, cincin zona + badai animasi), pilih peta, aturan main (zona Lambat/Normal/Cepat, jumlah peti, eliminasi/respawn, level AI). Pilihan dikirim ke `Main.match_mode` & `Main.match_options` (`{zone, loot, respawn}`) lewat sinyal `match_options_changed`; tombol Mulai saat ini menjalankan pertandingan uji coba biasa
 - [x] **Gameplay Battle Royale**: zona menyempit (fase = 5/4/3 sesuai `zone`) + damage di luar zona + HUD timer zona, jumlah peti awal/drop sesuai `loot`, eliminasi tanpa respawn bila `respawn == off`, pemenang = tim terakhir (`scripts/Main.gd`, baca `match_options`)
@@ -140,7 +140,7 @@ Acuan: lobi utama `scripts/LobbyMenu.gd` (skor estetika ±9/10) vs submenu TDM (
 (`scripts/LobbyKit.gd`, `scripts/SubLobbyWidgets.gd`, `scripts/UiTheme.gd`) agar ke-15 lobi mode ikut membaik. Satu butir = satu commit.
 Semua belum dites di Godot/HP (Godot tidak ada di Termux; verifikasi lewat `tools/check_gd.py` + build CI + tangkapan layar).
 - [ ] 1. Tombol BACK & MABAR: samakan dengan pelat neon START/warna tim (pelat berpinggul, ikon, tinggi seragam); hapus pil "4v4v4v4" yang dobel dengan judul
-- [ ] 2. Teks pada pelat warna tim ("BIRU DONGKER", MERAH, KUNING, HIJAU): pusatkan secara vertikal/horizontal, beri outline, jangan bertabrakan dengan garis bawah
+- [ ] 2. Teks pada pelat warna tim ("BIRU", MERAH, KUNING, HIJAU): pusatkan secara vertikal/horizontal, beri outline, jangan bertabrakan dengan garis bawah
 - [ ] 3. Baris "★ KAMU / BOT AI": jadikan label nama di bawah tiap karakter (sejajar), kontras lebih tinggi, mahkota untuk pemain
 - [ ] 4. Judul panel ("SQUAD KAMU · 4 PEMAIN", "PILIH ARENA PERTEMPURAN"): font tebal miring seperti lobi utama, kontras lebih tinggi
 - [ ] 5. Warna aksen per mode: bingkai, START, dan panah mengikuti warna aksen mode (TDM = cyan lobi utama)

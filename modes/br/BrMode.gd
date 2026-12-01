@@ -33,7 +33,7 @@ const AMMO_MAX: Dictionary = {"smg": 120, "ar": 90, "lmg": 150, "shotgun": 28, "
 const WEAPON_TIER: Dictionary = {"smg": 1, "shotgun": 2, "ar": 2, "lmg": 3, "arctic": 3, "bazooka": 3, "heavy": 4}
 
 const SQUAD_COLORS: Array = [
-	Color(0.09, 0.24, 0.62),  # 0 Biru Dongker
+	Color(0.09, 0.24, 0.62),  # 0 Biru
 	Color(0.88, 0.18, 0.20),  # 1 Merah
 	Color(0.96, 0.76, 0.12),  # 2 Kuning
 	Color(0.14, 0.76, 0.36),  # 3 Hijau

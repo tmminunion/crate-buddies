@@ -1251,7 +1251,7 @@ func on_crate_lost(was_golden: bool) -> void:
 		_spawn_crate(true)
 
 # slot markas tetap berdasarkan warna tim di semua peta:
-# 0 = Biru Dongker (Utara / N), 1 = Merah (Timur / E), 2 = Kuning (Selatan / S), 3 = Hijau (Barat / W)
+# 0 = Biru (Utara / N), 1 = Merah (Timur / E), 2 = Kuning (Selatan / S), 3 = Hijau (Barat / W)
 func base_slot(team_id: int) -> int:
 	return clampi(int(team_color_idx[clampi(team_id, 0, NUM_TEAMS - 1)]), 0, NUM_TEAMS - 1)
 

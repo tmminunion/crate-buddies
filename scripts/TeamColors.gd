@@ -2,7 +2,7 @@ extends RefCounted
 # Sumber tunggal warna tim (dipakai Main, Unit, StackingPad, HUD, LobbyMenu).
 # Pakai: const TeamColors = preload("res://scripts/TeamColors.gd")
 
-const NAMES: Array = ["Biru Dongker", "Merah", "Kuning", "Hijau"]
+const NAMES: Array = ["Biru", "Merah", "Kuning", "Hijau"]
 const SHORT_NAMES: Array = ["Biru", "Merah", "Kuning", "Hijau"]
 
 # main  = warna tim (cincin badan 360°, ikat kepala, bendera, pad)
@@ -24,7 +24,7 @@ static func color_name(idx: int) -> String:
 static func short_name(idx: int) -> String:
 	return SHORT_NAMES[clampi(idx, 0, SHORT_NAMES.size() - 1)]
 
-# Warna lawan otomatis: yang pertama dari urutan merah, biru dongker, kuning, hijau yang beda dari pemain.
+# Warna lawan otomatis: yang pertama dari urutan merah, biru, kuning, hijau yang beda dari pemain.
 static func enemy_for(player_idx: int) -> int:
 	for c in [1, 0, 2, 3]:
 		if c != player_idx:
