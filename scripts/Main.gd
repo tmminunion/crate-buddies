@@ -2305,6 +2305,8 @@ func _record_ranking_match(winning_team: int) -> void:
 		"bases_destroyed": int(st["bases_destroyed"]),
 		"boss_kills": int(st["boss_kills"]),
 		"objectives": int(st["objectives"]),
+		"mvp": bool(st["mvp"]),
+		"mvp_score": float(st["mvp_score"]),
 		"difficulty": String(st["difficulty"]),
 		"duration_s": int(st["duration_s"]),
 		"rivals": rivals_arr,

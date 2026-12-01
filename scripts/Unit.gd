@@ -341,9 +341,14 @@ func _build_visual() -> void:
 func _is_local_human(u: Object) -> bool:
 	return u != null and is_instance_valid(u) and u is Node3D and bool(u.get("is_player_controlled")) and not bool(u.get("is_remote_player"))
 
+func _is_player_team_unit(u: Object) -> bool:
+	return u != null and is_instance_valid(u) and u is Node3D and (u as Node).is_in_group("units") and int(u.get("team")) == 0
+
 func _stat_damage(main_node: Node, attacker: Node3D, dealt: float) -> void:
 	if main_node == null or not ("stats" in main_node):
 		return
+	if team != 0 and _is_player_team_unit(attacker):
+		main_node.stats.credit_unit(attacker.get_instance_id(), "damage", dealt, _is_local_human(attacker))
 	if _is_local_human(attacker) and int(attacker.get("team")) != team:
 		main_node.stats.add("damage", int(round(dealt)))
 
@@ -353,15 +358,19 @@ func _stat_credit_kill(main_node: Node) -> void:
 	var now_s: float = float(Time.get_ticks_msec()) / 1000.0
 	var killer_id: int = 0
 	var killer: Object = instance_from_id(_last_attacker_id)
-	if now_s - _last_attacker_t <= KILL_CREDIT_WINDOW and _is_local_human(killer) and int(killer.get("team")) != team:
+	if now_s - _last_attacker_t <= KILL_CREDIT_WINDOW and team != 0 and _is_player_team_unit(killer):
 		killer_id = _last_attacker_id
-		main_node.stats.add("kills")
+		main_node.stats.credit_unit(killer_id, "kills", 1.0, _is_local_human(killer))
+		if _is_local_human(killer):
+			main_node.stats.add("kills")
 	for hid in _hit_by.keys():
 		if int(hid) == killer_id or now_s - float(_hit_by[hid]) > KILL_CREDIT_WINDOW:
 			continue
 		var helper: Object = instance_from_id(int(hid))
-		if _is_local_human(helper) and int(helper.get("team")) != team:
-			main_node.stats.add("assists")
+		if team != 0 and _is_player_team_unit(helper):
+			main_node.stats.credit_unit(int(hid), "assists", 1.0, _is_local_human(helper))
+			if _is_local_human(helper):
+				main_node.stats.add("assists")
 
 func equip_weapon(kind: String) -> void:
 	weapon = kind

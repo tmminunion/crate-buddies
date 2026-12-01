@@ -118,6 +118,8 @@ func record_match_result(report: Dictionary) -> Dictionary:
 	var vp_delta: int = 3
 	if won:
 		vp_delta = int(VP_MODE_BASE.get(mode_s, 15)) + mini(kills * 5, 25) + bases_destroyed * 10 + boss_kills * 10
+		if bool(report.get("mvp", false)):
+			vp_delta += 10
 		if streak == 3:
 			vp_delta += 10
 		elif streak >= 5 and streak % 5 == 0:
@@ -170,6 +172,7 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		"vp_delta": vp_delta,
 		"streak": streak,
 		"tier": tier,
+		"mvp": bool(report.get("mvp", false)),
 		"tier_up": tier != tier_before and _tier_rank(tier) > _tier_rank(tier_before),
 		"confirmed": false,
 		"kills": kills,
@@ -196,6 +199,7 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		"deaths": maxi(0, int(report.get("deaths", 0))),
 		"assists": maxi(0, int(report.get("assists", 0))),
 		"objectives": maxi(0, int(report.get("objectives", 0))),
+		"mvp": bool(report.get("mvp", false)),
 		"difficulty": String(report.get("difficulty", "normal")),
 		"duration_s": maxi(0, int(report.get("duration_s", 0))),
 		"rivals": r_list if r_list is Array else [],

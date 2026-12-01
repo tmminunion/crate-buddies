@@ -1450,6 +1450,8 @@ func set_match_rewards(info: Dictionary) -> void:
 	var txt: String = "   ·   ".join(parts)
 	if int(info.get("streak", 0)) >= 2:
 		txt += "   ·   🔥 x%d" % int(info.get("streak", 0))
+	if bool(info.get("mvp", false)):
+		txt += "   ·   ⭐ MVP"
 	if bool(info.get("tier_up", false)):
 		txt += "   ·   ⬆ %s" % String(info.get("tier", "")).to_upper()
 	if not bool(info.get("confirmed", false)):

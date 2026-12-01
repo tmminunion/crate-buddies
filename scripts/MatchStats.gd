@@ -20,6 +20,9 @@ var difficulty: String = "normal"
 var _started_ms: int = 0
 var _counts: Dictionary = {}
 var extra: Dictionary = {}    # statistik khas mode (placement, wave, lap_best, ...)
+var _unit_scores: Dictionary = {}   # instance id unit tim pemain -> skor MVP (kill×3, assist×1, damage/100)
+var _human_uid: int = 0
+const MVP_WEIGHTS: Dictionary = {"kills": 3.0, "assists": 1.0, "damage": 0.01}
 
 func begin(p_mode: String, p_map: String, p_diff: String) -> void:
 	mode = p_mode
@@ -28,11 +31,34 @@ func begin(p_mode: String, p_map: String, p_diff: String) -> void:
 	_started_ms = Time.get_ticks_msec()
 	_counts.clear()
 	extra.clear()
+	_unit_scores.clear()
+	_human_uid = 0
 	for k in KINDS:
 		_counts[k] = 0
 
 func add(kind: String, n: int = 1) -> void:
 	_counts[kind] = int(_counts.get(kind, 0)) + n
+
+# Skor MVP per unit tim pemain (termasuk AI sekutu) agar MVP = tertinggi di timnya
+func credit_unit(uid: int, kind: String, n: float, is_human: bool) -> void:
+	_unit_scores[uid] = float(_unit_scores.get(uid, 0.0)) + n * float(MVP_WEIGHTS.get(kind, 0.0))
+	if is_human:
+		_human_uid = uid
+
+func human_score() -> float:
+	if _human_uid == 0:
+		return 0.0
+	return float(_unit_scores.get(_human_uid, 0.0)) + float(get_count("bases_destroyed")) * 10.0 - float(get_count("deaths"))
+
+# MVP bila skor pemain lokal tertinggi di antara unit timnya dan > 0
+func is_mvp() -> bool:
+	var hs: float = human_score()
+	if _human_uid == 0 or hs <= 0.0:
+		return false
+	for uid in _unit_scores.keys():
+		if int(uid) != _human_uid and float(_unit_scores[uid]) > hs:
+			return false
+	return true
 
 func get_count(kind: String) -> int:
 	return int(_counts.get(kind, 0))
@@ -53,6 +79,8 @@ func snapshot() -> Dictionary:
 		"difficulty": difficulty,
 		"duration_s": duration_s(),
 		"extra": extra.duplicate(true),
+		"mvp": is_mvp(),
+		"mvp_score": snappedf(human_score(), 0.1),
 	}
 	for k in KINDS:
 		d[k] = int(_counts.get(k, 0))

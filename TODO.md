@@ -194,7 +194,7 @@ Aturan umum: server yang menentukan angka (klien hanya melapor), semua klaim ide
 Masalah: `_record_ranking_match` mengirim kills/markas/boss = 0 dan 5 mode (BR, Survival, Racing, Cup Ball, Bomb) belum tercatat ke ranking; atribusi kill hanya per tim; kesulitan AI tidak dilaporkan.
 - [x] M1 — `MatchStats` + wiring dasar (kode selesai, belum dites di Godot/HP: `Main.stats`, markas/boss/deaths/team_kills nyata, kirim difficulty+duration_s; `kills` pribadi menunggu M2)
 - [x] M2 — Atribusi penyerang (kode selesai, belum dites di Godot/HP: `Unit.take_damage(..., attacker)`, `Projectile.shooter_id`, kill/assist/damage pemain lokal, jendela 6 dtk; turret/NPC/hazard tidak mengkredit)
-- [ ] M3 — TDM penuh (markas, kill/death, skor MVP)
+- [x] M3 — TDM penuh (kode selesai, belum dites di Godot/HP: skor MVP per unit tim, `mvp` dikirim ke server + +10 VP, lencana ⭐ MVP di layar hasil)
 - [ ] M4 — 10 mode berbasis `_finish_match` (statistik khas tiap mode)
 - [ ] M5 — BR, Survival, Racing, Cup Ball, Bomb → `report_match_result`
 - [ ] M6 — Server: validasi, bobot per mode, pengali kesulitan, VP berbasis posisi, kolom baru
