@@ -533,7 +533,7 @@ func _build_barriers() -> void:
 		var yaw: float = atan2(seg_vec.x, seg_vec.z)
 		var pitch: float = -atan2(seg_vec.y, maxf(0.01, Vector2(seg_vec.x, seg_vec.z).length()))
 		var rot_b: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
-		var wall_off: float = _hw(i) + 1.65
+		var wall_off: float = _hw(i) + 1.85
 		for side in [-1.0, 1.0]:
 			var base: Vector3 = mid_p + rgts[i] * (side * wall_off)
 			xfs.append(Transform3D(rot_b * Basis.from_scale(Vector3(0.42, 1.15, seg_len)), Vector3(base.x, base.y + 0.58, base.z)))

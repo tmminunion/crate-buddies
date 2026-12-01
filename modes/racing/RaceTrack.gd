@@ -12,7 +12,7 @@ const TrackScenery = preload("res://modes/racing/TrackScenery.gd")
 const TRACK_DIR: String = "res://modes/racing/tracks"
 
 const ROAD_HALF_WIDTH: float = 8.4
-const OFFROAD_LIMIT: float = 10.1
+const OFFROAD_LIMIT: float = 8.65   # road_half + 0.25m: sisakan ~1.4m dari pagar dalam agar bodi/roda mobil tidak pernah tembus pembatas
 # Jumlah sampel kini adaptif (jarak antar-sampel ±SAMPLE_SPACING m, minimal MIN_SAMPLES) agar trek panjang tetap halus
 const MIN_SAMPLES: int = 220
 const SAMPLE_SPACING: float = 3.5
