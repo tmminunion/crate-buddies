@@ -102,6 +102,7 @@ var _setup_dim: ColorRect
 var _end_dim: ColorRect
 var _end_kicker: Label
 var _end_reward: Label
+var _end_stats: Label
 var _restart_btn: Button
 var _launcher: Control
 var _launcher_active: bool = false
@@ -400,6 +401,16 @@ func _build_hud() -> void:
 	_end_reward.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.12))
 	_end_reward.add_theme_constant_override("outline_size", 7)
 	vbox.add_child(_end_reward)
+
+	_end_stats = Label.new()
+	_end_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_stats.visible = false
+	_end_stats.add_theme_font_size_override("font_size", 15)
+	_end_stats.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0, 0.94))
+	_end_stats.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.12))
+	_end_stats.add_theme_constant_override("outline_size", 5)
+	vbox.add_child(_end_stats)
 
 	# Tombol aksi rapi di pojok kanan bawah agar layar pose kemenangan bersih untuk screenshot
 	var end_btns := HBoxContainer.new()
@@ -1458,10 +1469,29 @@ func set_match_rewards(info: Dictionary) -> void:
 		txt += "  (perkiraan)"
 	_end_reward.text = txt
 	_end_reward.visible = true
+	if _end_stats != null:
+		var s_parts: Array = []
+		s_parts.append("K %d / D %d / A %d" % [int(info.get("kills", 0)), int(info.get("deaths", 0)), int(info.get("assists", 0))])
+		var b_n: int = int(info.get("bases_destroyed", 0))
+		var boss_n: int = int(info.get("boss_kills", 0))
+		var obj_n: int = int(info.get("objectives", 0))
+		if b_n > 0:
+			s_parts.append("Markas %d" % b_n)
+		if boss_n > 0:
+			s_parts.append("Boss %d" % boss_n)
+		if obj_n > 0 and b_n == 0 and boss_n == 0:
+			s_parts.append("Objektif %d" % obj_n)
+		var dur_s: int = int(info.get("duration_s", 0))
+		if dur_s > 0:
+			s_parts.append("%ds" % dur_s)
+		_end_stats.text = "  ·  ".join(s_parts)
+		_end_stats.visible = true
 
 func show_match_result(title: String, can_spectate: bool = false, subtitle: String = "", restart_text: String = "Main lagi") -> void:
 	if _end_reward != null:
 		_end_reward.visible = false
+	if _end_stats != null:
+		_end_stats.visible = false
 	_set_settings_open(false)
 	_reset_touch_states()
 	_spectating = false

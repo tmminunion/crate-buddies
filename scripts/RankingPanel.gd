@@ -14,12 +14,14 @@ var _status_lbl: Label = null
 var _tab_lb_btn: Button = null
 var _tab_mis_btn: Button = null
 var _tab_riv_btn: Button = null
+var _tab_hist_btn: Button = null
 var _list_box: VBoxContainer = null
 var _active_tab: String = "lb" # "lb" | "missions" | "rivals"
 
 var _last_lb_rows: Array = []
 var _last_missions: Array = []
 var _last_rivals: Array = []
+var _last_history: Array = []
 
 func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -121,6 +123,11 @@ func _build_ui() -> void:
 	_tab_riv_btn.pressed.connect(func(): _set_tab("rivals"))
 	tabs.add_child(_tab_riv_btn)
 
+	_tab_hist_btn = UiTheme.btn("📜 RIWAYAT", Color(0.42, 0.28, 0.78), 14, Vector2(0, 40))
+	_tab_hist_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tab_hist_btn.pressed.connect(func(): _set_tab("history"))
+	tabs.add_child(_tab_hist_btn)
+
 	# Scrollable content area
 	var list_card := PanelContainer.new()
 	list_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -163,6 +170,8 @@ func refresh_all() -> void:
 				if rc.rivals_local[k] is Dictionary:
 					arr.append(rc.rivals_local[k])
 			_last_rivals = arr
+		if "match_history_local" in rc and rc.match_history_local is Array:
+			_last_history = rc.match_history_local
 		if rc.has_method("fetch_leaderboard"):
 			rc.fetch_leaderboard(25)
 		if rc.has_method("fetch_missions"):
@@ -223,8 +232,10 @@ func _render_active_tab() -> void:
 		_render_leaderboard()
 	elif _active_tab == "missions":
 		_render_missions()
-	else:
+	elif _active_tab == "rivals":
 		_render_rivals()
+	else:
+		_render_history()
 
 func _make_row_card(border_col: Color) -> PanelContainer:
 	var p := PanelContainer.new()
@@ -350,3 +361,50 @@ func _render_rivals() -> void:
 
 		var rec_l := UiTheme.label("W %d - L %d  ·  K %d / D %d" % [w, l, k_on, d_by], 13, GOLD, 3)
 		hb.add_child(rec_l)
+
+func _render_history() -> void:
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc != null and "match_history_local" in rc and rc.match_history_local is Array:
+		_last_history = rc.match_history_local
+	if _last_history.is_empty():
+		var empty_l := UiTheme.label("Belum ada riwayat pertandingan tercatat.", 14, Color(0.65, 0.76, 0.92), 3)
+		_list_box.add_child(empty_l)
+		return
+	for item in _last_history:
+		if not (item is Dictionary):
+			continue
+		var d: Dictionary = item as Dictionary
+		var won: bool = bool(d.get("won", false))
+		var mode_s: String = String(d.get("mode", "tdm")).to_upper()
+		var map_s: String = String(d.get("map_id", "island"))
+		var xp_d: int = int(d.get("xp_delta", 0))
+		var rp_d: int = int(d.get("rp_delta", 0))
+		var vp_d: int = int(d.get("vp_delta", 0))
+		var k_n: int = int(d.get("kills", 0))
+		var b_n: int = int(d.get("bases_destroyed", 0))
+		var is_mvp: bool = bool(d.get("mvp", false))
+
+		var card := _make_row_card(Color(0.24, 0.86, 0.52, 0.80) if won else Color(0.88, 0.34, 0.34, 0.72))
+		_list_box.add_child(card)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 10)
+		card.add_child(hb)
+
+		var res_badge := UiTheme.label("WIN" if won else "LOSS", 14, Color(0.32, 0.98, 0.58) if won else Color(1.0, 0.45, 0.45), 4)
+		res_badge.custom_minimum_size = Vector2(54, 0)
+		hb.add_child(res_badge)
+
+		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 2)
+		hb.add_child(vb)
+
+		var title_s: String = "%s · %s%s" % [mode_s, map_s, "  ⭐ MVP" if is_mvp else ""]
+		var tl := UiTheme.label(title_s, 14, Color(1, 1, 1), 4)
+		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		vb.add_child(tl)
+
+		var sub_s: String = "K %d · Markas %d  |  +%d XP · %s%d RP · +%d VP" % [k_n, b_n, xp_d, "+" if rp_d >= 0 else "", rp_d, vp_d]
+		var sl := UiTheme.label(sub_s, 12, GOLD, 2)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		vb.add_child(sl)

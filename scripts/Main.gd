@@ -2408,6 +2408,14 @@ func _record_ranking_match(winning_team: int) -> void:
 		"duration_s": int(st["duration_s"]),
 		"rivals": rivals_arr,
 	})
+	if not _last_match_reward.is_empty():
+		_last_match_reward["kills"] = int(st["kills"])
+		_last_match_reward["deaths"] = int(st["deaths"])
+		_last_match_reward["assists"] = int(st["assists"])
+		_last_match_reward["bases_destroyed"] = int(st["bases_destroyed"])
+		_last_match_reward["boss_kills"] = int(st["boss_kills"])
+		_last_match_reward["objectives"] = int(st["objectives"])
+		_last_match_reward["duration_s"] = int(st["duration_s"])
 
 func show_banner(msg: String) -> void:
 	if _hud != null:
