@@ -1,7 +1,7 @@
 extends VBoxContainer
 # ProfilePage.gd — Halaman Profil Pemain penuh layar bergaya Cyberpunk Esports.
-# Fitur: edit nama (user://profile.cfg), pilih 50 Avatar Profil + 6 Bingkai Neon,
-# pilih warna tim favorit, serta lihat saldo Dompet & Statistik bermain.
+# Fitur: edit nama (user://profile.cfg), pilih 50 Avatar Profil (5 Tab ringan × 10 Avatar,
+# sebagian terkunci sebagai Gift) + 6 Bingkai Neon, warna tim favorit, Dompet & Statistik.
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
@@ -20,12 +20,13 @@ signal color_selected(color_idx: int)
 var _color_idx: int = 0
 var _sel_avatar: String = "av_01"
 var _sel_frame: String = "cyan"
-var _rarity_filter: String = "ALL"
+var _active_tab: int = 0
 
 var _avatar_ring: PanelContainer
 var _avatar_tex: TextureRect
 var _avatar_title_lbl: Label
 var _avatar_rarity_pill: Label
+var _unlock_pill: Label
 var _name_display: Label
 var _rank_pill: Label
 var _name_input: LineEdit
@@ -34,9 +35,10 @@ var _coins_lbl: Label
 var _gems_lbl: Label
 var _wave_lbl: Label
 var _trophy_lbl: Label
+var _tab_meta_lbl: Label
 var _swatches: Dictionary = {}
 var _frame_btns: Dictionary = {}
-var _filter_btns: Dictionary = {}
+var _tab_btns: Dictionary = {}
 var _avatar_grid: GridContainer
 var _avatar_tiles: Dictionary = {}
 
@@ -160,7 +162,8 @@ func _build_ui() -> void:
 	info_col.add_child(badge_row)
 	_avatar_rarity_pill = UiTheme.pill("COMMON", Color(0.24, 0.36, 0.56), Color(1, 1, 1))
 	badge_row.add_child(_avatar_rarity_pill)
-	badge_row.add_child(UiTheme.pill("50 AVATAR", Color(0.08, 0.36, 0.48), Color(0.88, 0.98, 1.0)))
+	_unlock_pill = UiTheme.pill("26/50 TERBUKA", Color(0.08, 0.36, 0.48), Color(0.88, 0.98, 1.0))
+	badge_row.add_child(_unlock_pill)
 
 	# Kotak Edit Nama Pemain
 	var edit_box := PanelContainer.new()
@@ -256,7 +259,7 @@ func _build_ui() -> void:
 	)
 	lv.add_child(done_btn)
 
-	# ---------------- KANAN: Pilih Bingkai Neon + Galeri 50 Avatar ----------------
+	# ---------------- KANAN: Pilih Bingkai Neon + 5 Tab Ringan (10 Avatar / Tab) ----------------
 	var right := PanelContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -295,40 +298,46 @@ func _build_ui() -> void:
 		frame_hdr.add_child(fb)
 		_frame_btns[fid] = {"btn": fb, "col": fcol}
 
-	# Header + Filter Rarity untuk 50 Avatar
-	var filter_row := HBoxContainer.new()
-	filter_row.add_theme_constant_override("separation", 6)
-	rv.add_child(filter_row)
-	filter_row.add_child(UiTheme.label("PILIH AVATAR (50):", 14, UiTheme.COL_GOLD, 4))
-	for rk in [["ALL", "SEMUA"], ["COMMON", "COMMON"], ["RARE", "RARE"], ["EPIC", "EPIC"], ["LEGEND", "LEGEND"]]:
-		var rkey: String = String(rk[0])
-		var rb := Button.new()
-		rb.focus_mode = Control.FOCUS_NONE
-		rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rb.custom_minimum_size = Vector2(0, 32)
-		rb.text = String(rk[1])
-		rb.add_theme_font_size_override("font_size", 12)
-		rb.pressed.connect(func():
-			_rarity_filter = rkey
+	# Header Info Tab + 5 Tab (10 Avatar per tab, tanpa tab SEMUA agar ringan)
+	var tab_hdr := HBoxContainer.new()
+	tab_hdr.add_theme_constant_override("separation", 8)
+	rv.add_child(tab_hdr)
+	tab_hdr.add_child(UiTheme.label("GALERI AVATAR (10 / TAB)", 14, UiTheme.COL_GOLD, 4))
+	_tab_meta_lbl = UiTheme.label("10 Terbuka · 0 Gift", 12, Color(0.68, 0.88, 1.0), 3)
+	_tab_meta_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tab_meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tab_hdr.add_child(_tab_meta_lbl)
+
+	var tab_row := HBoxContainer.new()
+	tab_row.add_theme_constant_override("separation", 6)
+	rv.add_child(tab_row)
+	for ti in range(AvatarCatalog.TABS.size()):
+		var tinfo: Dictionary = AvatarCatalog.TABS[ti]
+		var tb := Button.new()
+		tb.focus_mode = Control.FOCUS_NONE
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size = Vector2(0, 36)
+		tb.text = String(tinfo["label"])
+		tb.add_theme_font_size_override("font_size", 12)
+		var idx_cap: int = ti
+		tb.pressed.connect(func():
+			if _active_tab == idx_cap:
+				return
+			_active_tab = idx_cap
 			_rebuild_avatar_grid()
-			_refresh_filter_btns()
+			_refresh_tab_btns()
 		)
-		filter_row.add_child(rb)
-		_filter_btns[rkey] = rb
+		tab_row.add_child(tb)
+		_tab_btns[ti] = tb
 
-	# Grid Scrollable 5 Kolom untuk 50 Avatar
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	rv.add_child(scroll)
-
+	# Grid Ringan 5 Kolom × 2 Baris (10 Avatar, pas layar tanpa perlu scroll berat)
 	_avatar_grid = GridContainer.new()
 	_avatar_grid.columns = 5
 	_avatar_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_avatar_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_avatar_grid.add_theme_constant_override("h_separation", 8)
 	_avatar_grid.add_theme_constant_override("v_separation", 8)
-	scroll.add_child(_avatar_grid)
+	rv.add_child(_avatar_grid)
 
 	_rebuild_avatar_grid()
 
@@ -339,19 +348,30 @@ func _rebuild_avatar_grid() -> void:
 		ch.queue_free()
 	_avatar_tiles.clear()
 
-	for av in AvatarCatalog.AVATARS:
+	var items: Array = AvatarCatalog.get_tab_avatars(_active_tab)
+	var unlocked_in_tab: int = 0
+	var locked_in_tab: int = 0
+
+	for av in items:
 		var aid: String = String(av["id"])
+		var aname: String = String(av["name"])
 		var rar: String = String(av["rarity"])
-		if _rarity_filter != "ALL" and rar != _rarity_filter:
-			continue
 		var rcol: Color = AvatarCatalog.rarity_color(rar)
+		var is_unlocked: bool = PlayerProfile.is_avatar_unlocked(aid)
+		var gtag: String = AvatarCatalog.gift_tag(aid)
+		if is_unlocked:
+			unlocked_in_tab += 1
+		else:
+			locked_in_tab += 1
+
 		var tile := PanelContainer.new()
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tile.custom_minimum_size = Vector2(0, 108)
+		tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		tile.custom_minimum_size = Vector2(0, 118)
 		_avatar_grid.add_child(tile)
 
 		var tv := VBoxContainer.new()
-		tv.add_theme_constant_override("separation", 2)
+		tv.add_theme_constant_override("separation", 3)
 		tile.add_child(tv)
 
 		var pic_wrap := PanelContainer.new()
@@ -369,22 +389,63 @@ func _rebuild_avatar_grid() -> void:
 		tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		if not is_unlocked:
+			tex.modulate = Color(0.34, 0.38, 0.48, 0.86)
 		pic_wrap.add_child(tex)
 
-		var nl := UiTheme.label(String(av["name"]), 11, Color(0.95, 0.98, 1.0), 3)
+		if not is_unlocked:
+			var lock_ov := ColorRect.new()
+			lock_ov.color = Color(0.02, 0.05, 0.12, 0.45)
+			lock_ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			pic_wrap.add_child(lock_ov)
+
+			var lock_center := CenterContainer.new()
+			lock_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			pic_wrap.add_child(lock_center)
+
+			var lock_box := PanelContainer.new()
+			var lb_sb := StyleBoxFlat.new()
+			lb_sb.bg_color = Color(0.10, 0.07, 0.02, 0.90)
+			lb_sb.border_color = UiTheme.COL_GOLD
+			lb_sb.set_border_width_all(2)
+			lb_sb.set_corner_radius_all(8)
+			lb_sb.content_margin_left = 7; lb_sb.content_margin_right = 7
+			lb_sb.content_margin_top = 3; lb_sb.content_margin_bottom = 3
+			lock_box.add_theme_stylebox_override("panel", lb_sb)
+			lock_center.add_child(lock_box)
+
+			var lock_lbl := UiTheme.label("🔒 %s" % gtag, 10, UiTheme.COL_GOLD, 3)
+			lock_box.add_child(lock_lbl)
+
+		var name_col: Color = Color(0.95, 0.98, 1.0) if is_unlocked else Color(0.62, 0.68, 0.78)
+		var nl := UiTheme.label(aname, 11, name_col, 3)
 		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		tv.add_child(nl)
 
 		UiTheme.ignore_mouse(tile)
-		UiTheme.make_tap(tile, func():
-			_sel_avatar = aid
-			PlayerProfile.set_avatar_id(aid)
-			_refresh_avatar_preview()
-			_refresh_avatar_tiles()
-			profile_updated.emit()
-			_sync_profile_online()
-		)
-		_avatar_tiles[aid] = {"tile": tile, "rcol": rcol}
+		if is_unlocked:
+			UiTheme.make_tap(tile, func():
+				_sel_avatar = aid
+				PlayerProfile.set_avatar_id(aid)
+				_refresh_avatar_preview()
+				_refresh_avatar_tiles()
+				profile_updated.emit()
+				_sync_profile_online()
+			)
+		else:
+			UiTheme.make_tap(tile, func():
+				if _save_status != null:
+					_save_status.text = "🎁 %s terkunci (%s) — dapatkan dari Hadiah / Gift!" % [aname, gtag]
+					_save_status.add_theme_color_override("font_color", UiTheme.COL_GOLD)
+			)
+		_avatar_tiles[aid] = {"tile": tile, "rcol": rcol, "unlocked": is_unlocked}
+
+	if _tab_meta_lbl != null:
+		var tlabel: String = String(AvatarCatalog.TABS[clampi(_active_tab, 0, AvatarCatalog.TABS.size() - 1)]["label"])
+		if locked_in_tab > 0:
+			_tab_meta_lbl.text = "%s · %d Terbuka · 🔒 %d Gift" % [tlabel, unlocked_in_tab, locked_in_tab]
+		else:
+			_tab_meta_lbl.text = "%s · %d Terbuka Gratis" % [tlabel, unlocked_in_tab]
 
 	_refresh_avatar_tiles()
 
@@ -393,9 +454,10 @@ func _refresh_avatar_tiles() -> void:
 		var info: Dictionary = _avatar_tiles[aid]
 		var tile: PanelContainer = info["tile"]
 		var rcol: Color = info["rcol"]
+		var is_unlocked: bool = bool(info.get("unlocked", true))
 		var sel: bool = (String(aid) == _sel_avatar)
-		var border: Color = UiTheme.COL_GOLD if sel else Color(rcol.r, rcol.g, rcol.b, 0.55)
-		var bg: Color = Color(0.12, 0.24, 0.44, 0.98) if sel else Color(0.05, 0.10, 0.22, 0.92)
+		var border: Color = UiTheme.COL_GOLD if sel else (Color(rcol.r, rcol.g, rcol.b, 0.58) if is_unlocked else Color(0.55, 0.44, 0.16, 0.55))
+		var bg: Color = Color(0.12, 0.24, 0.44, 0.98) if sel else (Color(0.05, 0.10, 0.22, 0.92) if is_unlocked else Color(0.04, 0.06, 0.13, 0.88))
 		tile.add_theme_stylebox_override("panel", _neon_panel(bg, 14, border, 4 if sel else 2, 4))
 
 func _refresh_frame_btns() -> void:
@@ -406,11 +468,11 @@ func _refresh_frame_btns() -> void:
 		var sel: bool = (String(fid) == _sel_frame)
 		UiTheme.style_segment(b, sel, col)
 
-func _refresh_filter_btns() -> void:
-	for rkey in _filter_btns.keys():
-		var b: Button = _filter_btns[rkey]
-		var col: Color = NEON if String(rkey) == "ALL" else AvatarCatalog.rarity_color(String(rkey))
-		UiTheme.style_segment(b, String(rkey) == _rarity_filter, col)
+func _refresh_tab_btns() -> void:
+	for ti in _tab_btns.keys():
+		var b: Button = _tab_btns[ti]
+		var col: Color = AvatarCatalog.TABS[int(ti)]["col"]
+		UiTheme.style_segment(b, int(ti) == _active_tab, col)
 
 func _refresh_avatar_preview() -> void:
 	if _avatar_tex == null:
@@ -427,6 +489,8 @@ func _refresh_avatar_preview() -> void:
 	rsb.content_margin_left = 10; rsb.content_margin_right = 10
 	rsb.content_margin_top = 3; rsb.content_margin_bottom = 3
 	_avatar_rarity_pill.add_theme_stylebox_override("normal", rsb)
+	if _unlock_pill != null:
+		_unlock_pill.text = "%d/%d TERBUKA" % [PlayerProfile.unlocked_avatar_count(), AvatarCatalog.AVATARS.size()]
 
 func _make_stat_card(title_txt: String, val_txt: String, col: Color) -> Dictionary:
 	var pn := PanelContainer.new()
@@ -447,6 +511,7 @@ func _on_reroll_profile() -> void:
 	PlayerProfile.apply_bootstrapped_profile(loc_name, loc_av, loc_fr, false)
 	_sel_avatar = PlayerProfile.avatar_id()
 	_sel_frame = PlayerProfile.frame_id()
+	_active_tab = AvatarCatalog.find_tab_index(_sel_avatar)
 	var pn: String = PlayerProfile.player_name()
 	if _name_input != null:
 		_name_input.text = pn
@@ -454,7 +519,8 @@ func _on_reroll_profile() -> void:
 		_name_display.text = pn
 	_refresh_avatar_preview()
 	_refresh_frame_btns()
-	_refresh_avatar_tiles()
+	_refresh_tab_btns()
+	_rebuild_avatar_grid()
 	profile_updated.emit()
 
 	var rc: Node = get_node_or_null("/root/RankingClient")
@@ -470,6 +536,7 @@ func _on_reroll_profile() -> void:
 func _on_server_profile_bootstrapped(ok: bool, _pl: Dictionary) -> void:
 	_sel_avatar = PlayerProfile.avatar_id()
 	_sel_frame = PlayerProfile.frame_id()
+	_active_tab = AvatarCatalog.find_tab_index(_sel_avatar)
 	var pn: String = PlayerProfile.player_name()
 	if _name_input != null:
 		_name_input.text = pn
@@ -477,7 +544,8 @@ func _on_server_profile_bootstrapped(ok: bool, _pl: Dictionary) -> void:
 		_name_display.text = pn
 	_refresh_avatar_preview()
 	_refresh_frame_btns()
-	_refresh_avatar_tiles()
+	_refresh_tab_btns()
+	_rebuild_avatar_grid()
 	profile_updated.emit()
 	if _save_status != null:
 		if ok:
@@ -510,6 +578,7 @@ func refresh(color_idx: int) -> void:
 	_color_idx = color_idx
 	_sel_avatar = PlayerProfile.avatar_id()
 	_sel_frame = PlayerProfile.frame_id()
+	_active_tab = AvatarCatalog.find_tab_index(_sel_avatar)
 	if _name_display == null:
 		return
 	var pn: String = PlayerProfile.player_name()
@@ -525,6 +594,6 @@ func refresh(color_idx: int) -> void:
 	_save_status.add_theme_color_override("font_color", UiTheme.COL_MUTED)
 	_refresh_avatar_preview()
 	_refresh_frame_btns()
-	_refresh_filter_btns()
-	_refresh_avatar_tiles()
+	_refresh_tab_btns()
+	_rebuild_avatar_grid()
 	_refresh_colors()

@@ -1,7 +1,7 @@
 extends RefCounted
-# PlayerProfile.gd — profil pemain lokal (tanpa login): nama, level, avatar_id & frame_id.
+# PlayerProfile.gd — profil pemain lokal (tanpa login): nama, level, avatar_id, frame_id & avatar gift unlock.
 # Disimpan di user://profile.cfg. Pada install pertama, langsung mengacak gamertag lokal,
-# avatar (av_01..av_50), dan bingkai neon (0 ms tanpa jeda) lalu disinkronkan ke /api/bootstrap.
+# avatar terbuka, dan bingkai neon (0 ms tanpa jeda) lalu disinkronkan ke /api/bootstrap.
 
 const AvatarCatalog = preload("res://scripts/AvatarCatalog.gd")
 
@@ -32,7 +32,10 @@ static func roll_local_nickname() -> String:
 	return base.substr(0, MAX_NAME)
 
 static func roll_random_avatar_id() -> String:
-	return "av_%02d" % ((randi() % 50) + 1)
+	var pool: Array = AvatarCatalog.default_unlocked_ids()
+	if pool.is_empty():
+		return DEFAULT_AVATAR
+	return String(pool[randi() % pool.size()])
 
 static func roll_random_frame_id() -> String:
 	if AvatarCatalog.FRAMES.is_empty():
@@ -91,6 +94,11 @@ static func apply_bootstrapped_profile(n: String, aid: String, fid: String, serv
 		c.set_value("profile", "name", clean_n)
 	var clean_a: String = aid.strip_edges()
 	if clean_a != "":
+		if AvatarCatalog.is_default_locked(clean_a):
+			var cur_u: Array = Array(c.get_value("unlocks", "avatars", []))
+			if not cur_u.has(clean_a):
+				cur_u.append(clean_a)
+				c.set_value("unlocks", "avatars", cur_u)
 		c.set_value("profile", "avatar_id", clean_a)
 	var clean_f: String = fid.strip_edges()
 	if clean_f != "":
@@ -99,6 +107,39 @@ static func apply_bootstrapped_profile(n: String, aid: String, fid: String, serv
 	c.set_value("profile", "auto_generated", true)
 	c.set_value("profile", "server_bootstrapped", server_done)
 	c.save(PATH)
+
+static func unlocked_gift_avatars() -> Array:
+	var raw = _cfg().get_value("unlocks", "avatars", [])
+	return Array(raw) if raw is Array or raw is PackedStringArray else []
+
+static func is_avatar_unlocked(aid: String) -> bool:
+	var clean: String = aid.strip_edges()
+	if clean == "":
+		return true
+	if not AvatarCatalog.is_default_locked(clean):
+		return true
+	if clean == avatar_id():
+		return true
+	return unlocked_gift_avatars().has(clean)
+
+static func unlock_avatar(aid: String) -> void:
+	var clean: String = aid.strip_edges()
+	if clean == "":
+		return
+	var c := _cfg()
+	var raw = c.get_value("unlocks", "avatars", [])
+	var arr: Array = Array(raw) if raw is Array or raw is PackedStringArray else []
+	if not arr.has(clean):
+		arr.append(clean)
+		c.set_value("unlocks", "avatars", arr)
+		c.save(PATH)
+
+static func unlocked_avatar_count() -> int:
+	var cnt: int = 0
+	for av in AvatarCatalog.AVATARS:
+		if is_avatar_unlocked(String(av["id"])):
+			cnt += 1
+	return cnt
 
 static func avatar_id() -> String:
 	var a: String = String(_cfg().get_value("profile", "avatar_id", DEFAULT_AVATAR)).strip_edges()
