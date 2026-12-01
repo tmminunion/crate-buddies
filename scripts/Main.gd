@@ -474,8 +474,9 @@ func _box_mesh(size: Vector3) -> BoxMesh:
 func _part(mesh: Mesh, off: Vector3, cols: Array, mat: Material) -> Dictionary:
 	return {"mesh": mesh, "off": off, "cols": cols, "mat": mat}
 
-func _scatter_kind(parts: Array, count: int, smin: float, smax: float, coll_r: float, coll_h: float, min_h: float, max_h: float, max_slope: float) -> void:
-	var spots: Array = _terrain.scatter(count, min_h, max_h, max_slope)
+func _scatter_kind(parts: Array, count: int, smin: float, smax: float, coll_r: float, coll_h: float, min_h: float, max_h: float, max_slope: float, min_spacing: float = 0.0) -> void:
+	var sp_req: float = min_spacing if min_spacing > 0.0 else (7.2 if coll_r > 0.0 else 3.8)
+	var spots: Array = _terrain.scatter(count, min_h, max_h, max_slope, 9.0, sp_req)
 	if spots.is_empty():
 		return
 	var xf_lists: Array = []
@@ -558,8 +559,9 @@ func _build_props(map_key: String) -> void:
 		var cl: Array = pd.get("coll", [0.0, 0.0])
 		var ht: Array = pd.get("height", [0.0, 5.0])
 		var h0: float = wy if String(pd.get("height_ref", "ground")) == "water" else 0.0
+		var sp_def: float = float(pd.get("min_spacing", 0.0))
 		_scatter_kind(parts, int(pd.get("count", 0)), float(sc[0]), float(sc[1]), float(cl[0]), float(cl[1]),
-			h0 + float(ht[0]), h0 + float(ht[1]), float(pd.get("max_slope", 0.8)))
+			h0 + float(ht[0]), h0 + float(ht[1]), float(pd.get("max_slope", 0.8)), sp_def)
 
 # satu bagian prop dari JSON -> {mesh, off, cols, mat}
 func _part_from_def(pt: Dictionary, mats: Dictionary) -> Dictionary:

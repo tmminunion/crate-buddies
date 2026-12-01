@@ -39,6 +39,7 @@ var _noise: FastNoiseLite
 var _noise2: FastNoiseLite
 var _rng := RandomNumberGenerator.new()
 var _occ: Dictionary = {}
+var _occ_pts: Dictionary = {}        # spatial hash 8m -> Array[Vector3(x, z, min_spacing)] untuk jarak Euclidean nyata
 var _hills: Array = []
 var _hill_cells: Dictionary = {}   # indeks spasial: sel -> bukit yang menjangkau sel itu
 var _lake_cells: Dictionary = {}
@@ -117,6 +118,7 @@ func build(def: Dictionary) -> void:
 	_noise2.frequency = 0.12
 	_rng.seed = sd * 7919
 	_occ.clear()
+	_occ_pts.clear()
 	_build_heights()
 	_build_solid_and_astar()
 	_build_roads()
@@ -596,12 +598,15 @@ func block_circle(x: float, z: float, r: float) -> void:
 			solid[iz * w + ix] = 1
 			astar.set_point_solid(Vector2i(ix, iz), true)
 
-# sebar posisi prop acak (deterministik per peta)
-func scatter(count: int, min_h: float, max_h: float, max_slope: float, margin: float = 9.0) -> Array:
+# sebar posisi prop acak dengan jarak Euclidean nyata (Poisson-disk spatial hash agar pohon tidak berdempetan)
+func scatter(count: int, min_h: float, max_h: float, max_slope: float, margin: float = 9.0, min_spacing: float = 4.0) -> Array:
 	var out: Array = []
 	var tries: int = 0
-	var max_tries: int = count * 90
+	var max_tries: int = count * 120
 	var dens_off: float = _rng.randf_range(0.0, 600.0)   # tiap jenis prop punya pola rimbun/lapang sendiri
+	var eff_sp: float = maxf(min_spacing, 3.6)
+	var bucket_sz: float = 8.0
+	var r_cells: int = maxi(1, int(ceilf(eff_sp / bucket_sz)))
 	while out.size() < count and tries < max_tries:
 		tries += 1
 		var x: float = _rng.randf_range(-hx + margin, hx - margin)
@@ -622,10 +627,34 @@ func scatter(count: int, min_h: float, max_h: float, max_slope: float, margin: f
 			continue
 		if _slope_at(x, z) > max_slope:
 			continue
-		var key := Vector2i(int(floorf(x / 3.2)), int(floorf(z / 3.2)))
-		if _occ.has(key):
+		# Cek jarak Euclidean ke seluruh prop/pohon tetangga di bucket sekitar (anti-tumpuk lintas batas sel!)
+		var bx: int = int(floorf(x / bucket_sz))
+		var bz: int = int(floorf(z / bucket_sz))
+		var too_close: bool = false
+		for dxi in range(-r_cells, r_cells + 1):
+			for dzi in range(-r_cells, r_cells + 1):
+				var nb_key := Vector2i(bx + dxi, bz + dzi)
+				if not _occ_pts.has(nb_key):
+					continue
+				var pts_arr: Array = _occ_pts[nb_key]
+				for pt_v in pts_arr:
+					var pv: Vector3 = pt_v
+					var req: float = maxf(eff_sp, pv.z) if (eff_sp >= 5.5 and pv.z >= 5.5) else minf(eff_sp, pv.z)
+					var dx_p: float = x - pv.x
+					var dz_p: float = z - pv.y
+					if dx_p * dx_p + dz_p * dz_p < req * req:
+						too_close = true
+						break
+				if too_close:
+					break
+			if too_close:
+				break
+		if too_close:
 			continue
-		_occ[key] = true
+		var key := Vector2i(bx, bz)
+		if not _occ_pts.has(key):
+			_occ_pts[key] = []
+		(_occ_pts[key] as Array).append(Vector3(x, z, eff_sp))
 		out.append(Vector3(x, h, z))
 	return out
 

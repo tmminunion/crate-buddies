@@ -30,6 +30,7 @@ var _clouds: Array = []            # {pos, speed, scale}
 var _blimp: Node3D = null
 var _blimp_ang: float = 0.0
 var _ambient: CPUParticles3D = null
+var _placed_props: Array = []        # posisi XZ prop/pohon yang sudah ditaruh agar tidak dempetan
 var wds: PackedFloat32Array = PackedFloat32Array()   # setengah lebar jalan per sampel (S0: sadar 3D)
 var kinds: PackedStringArray = PackedStringArray()   # jenis seksi per sampel: "", bridge, tunnel, ...
 var ground_h: float = 0.0                            # tinggi tanah dasar (dekor jauh berpijak di sini)
@@ -113,11 +114,12 @@ func _blocked(i: int) -> bool:
 func _m2s(meters: float) -> int:
 	return maxi(1, int(round(meters / maxf(step_m, 0.5))))
 
-# titik acak di sisi trek, jauh dari jalan; hasil: Array of Transform3D (yaw & skala acak)
-func _scatter(n: int, dmin: float, dmax: float, smin: float = 0.85, smax: float = 1.4) -> Array:
+# titik acak di sisi trek, jauh dari jalan & menjaga jarak antar pohon/prop; hasil: Array of Transform3D
+func _scatter(n: int, dmin: float, dmax: float, smin: float = 0.85, smax: float = 1.4, min_gap: float = 6.8) -> Array:
 	var out: Array = []
 	var tries: int = 0
-	while out.size() < n and tries < n * 14:
+	var gap_sq: float = min_gap * min_gap
+	while out.size() < n and tries < n * 24:
 		tries += 1
 		var i: int = _rng.randi() % pts.size()
 		if _blocked(i):
@@ -135,6 +137,16 @@ func _scatter(n: int, dmin: float, dmax: float, smin: float = 0.85, smax: float 
 				break
 		if not ok:
 			continue
+		for prev_p in _placed_props:
+			var pv: Vector2 = prev_p
+			var pdx: float = cand.x - pv.x
+			var pdz: float = cand.z - pv.y
+			if pdx * pdx + pdz * pdz < gap_sq:
+				ok = false
+				break
+		if not ok:
+			continue
+		_placed_props.append(Vector2(cand.x, cand.z))
 		var sc: float = _rng.randf_range(smin, smax)
 		var bs := Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(sc, sc, sc))
 		out.append(Transform3D(bs, Vector3(cand.x, ground_h, cand.z)))

@@ -481,7 +481,7 @@ func _build_trees() -> void:
 		_part(_cm(0.12, 0.38, 4.4, 5), Vector3(0, 2.2, 0), [Color(0.40, 0.34, 0.28), Color(0.32, 0.28, 0.24)]),
 		_part(_cm(0.06, 0.11, 1.8, 4), Vector3(0.45, 3.4, 0), [Color(0.36, 0.30, 0.25)]),
 	]
-	var spots: Array = terrain.scatter(560, 0.6, 18.0, 0.7, 10.0)
+	var spots: Array = terrain.scatter(340, 0.6, 18.0, 0.7, 10.0, 8.8)
 	for sv in spots:
 		var tp: Vector3 = sv
 		var p2 := Vector2(tp.x, tp.z)
