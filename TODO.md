@@ -189,3 +189,15 @@ Aturan umum: server yang menentukan angka (klien hanya melapor), semua klaim ide
 - Misi mingguan + misi khusus mode; "Rival of the Week" (hadiah bila mengalahkan rival terkuat).
 - Lencana pencapaian (100 kill, 10 menang beruntun, juara musim) tampil di profil.
 - Peringkat klan/skuad (jumlah VP gabungan) — butuh sistem tim persisten, jadi terakhir.
+
+## Phase 15: Statistik Pertandingan Akurat untuk Ranking/VP di Semua Mode (RENCANA — detail di `modes/RANKING_STATS_PLAN.md`)
+Masalah: `_record_ranking_match` mengirim kills/markas/boss = 0 dan 5 mode (BR, Survival, Racing, Cup Ball, Bomb) belum tercatat ke ranking; atribusi kill hanya per tim; kesulitan AI tidak dilaporkan.
+- [ ] M1 — `MatchStats` + wiring dasar (`Main.stats`, kirim kills/deaths/duration/difficulty)
+- [ ] M2 — Atribusi penyerang (`take_damage(..., attacker)`, kill/assist 6 dtk)
+- [ ] M3 — TDM penuh (markas, kill/death, skor MVP)
+- [ ] M4 — 10 mode berbasis `_finish_match` (statistik khas tiap mode)
+- [ ] M5 — BR, Survival, Racing, Cup Ball, Bomb → `report_match_result`
+- [ ] M6 — Server: validasi, bobot per mode, pengali kesulitan, VP berbasis posisi, kolom baru
+- [ ] M7 — Mabar: statistik per peer dari Host, pencatatan sekali per klien
+- [ ] M8 — UI rincian hasil + riwayat di RankingPanel
+- [ ] M9 — Uji 15 mode × skenario + 2 HP; bersihkan data uji Turso
