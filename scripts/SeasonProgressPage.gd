@@ -178,7 +178,8 @@ func refresh() -> void:
 			next_target_text = "Naik ke %s%s (+%d RP)" % [nb, nt, rem]
 
 	if _season_lbl != null:
-		_season_lbl.text = "Season: %s" % season_s
+		var rem_t: String = String(rc.season_remaining_text()) if (rc != null and rc.has_method("season_remaining_text")) else ""
+		_season_lbl.text = ("Season: %s  ·  ⏳ %s" % [season_s, rem_t]) if rem_t != "" else ("Season: %s" % season_s)
 	if _next_lbl != null:
 		_next_lbl.text = next_target_text
 	if _bar != null:

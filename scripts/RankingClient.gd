@@ -22,6 +22,7 @@ var local_matches: int = 0
 var rank_points: int = 100
 var tier: String = "Rookie C"
 var active_season: String = "S1-2026"
+var season_ends_at: String = "2027-01-01T00:00:00Z"
 var vp_total: int = 0        # Victory Point musim ini (server yang menentukan; lokal = perkiraan)
 var streak: int = 0          # menang beruntun
 var best_streak: int = 0
@@ -357,7 +358,11 @@ func _on_leaderboard_done(result: int, code: int, _headers: PackedStringArray, b
 		if d.has("leaderboard") and d["leaderboard"] is Array:
 			cached_leaderboard = d["leaderboard"]
 		if d.has("season") and d["season"] is Dictionary:
-			active_season = String((d["season"] as Dictionary).get("season_id", active_season))
+			var s_dict: Dictionary = d["season"] as Dictionary
+			active_season = String(s_dict.get("season_id", active_season))
+			var ea: String = String(s_dict.get("ends_at", "")).strip_edges()
+			if ea != "":
+				season_ends_at = ea
 		if d.has("player") and d["player"] is Dictionary:
 			var ps: Dictionary = d["player"] as Dictionary
 			rank_points = int(ps.get("rank_points", rank_points))
@@ -390,6 +395,12 @@ func _on_missions_done(result: int, code: int, _headers: PackedStringArray, body
 			daily_missions = d["missions"]
 		if d.has("day_key"):
 			day_key_wib = String(d["day_key"])
+		if d.has("season") and d["season"] is Dictionary:
+			var ms_dict: Dictionary = d["season"] as Dictionary
+			active_season = String(ms_dict.get("season_id", active_season))
+			var mea: String = String(ms_dict.get("ends_at", "")).strip_edges()
+			if mea != "":
+				season_ends_at = mea
 		_save_local()
 		missions_loaded.emit(true, daily_missions, day_key_wib)
 	else:
@@ -586,6 +597,30 @@ static func next_tier_info(rp: int) -> Dictionary:
 		"is_max": true,
 	}
 
+
+func season_remaining_text() -> String:
+	var raw: String = season_ends_at.strip_edges()
+	if raw == "":
+		return ""
+	var clean_iso: String = raw
+	if clean_iso.ends_with("Z"):
+		clean_iso = clean_iso.substr(0, clean_iso.length() - 1)
+	var end_unix: int = int(Time.get_unix_time_from_datetime_string(clean_iso))
+	if end_unix <= 0:
+		return ""
+	var now_unix: int = int(Time.get_unix_time_from_system())
+	var diff: int = end_unix - now_unix
+	if diff <= 0:
+		return "Season berakhir"
+	var days: int = int(diff / 86400)
+	var hours: int = int((diff % 86400) / 3600)
+	var mins: int = int((diff % 3600) / 60)
+	if days > 0:
+		return "Sisa %d hari %d jam" % [days, hours]
+	if hours > 0:
+		return "Sisa %d jam %d menit" % [hours, mins]
+	return "Sisa %d menit" % maxi(1, mins)
+
 func claimable_missions_count() -> int:
 	var cnt: int = 0
 	for m in daily_missions:
@@ -747,6 +782,7 @@ func _save_local() -> void:
 		"rank_points": rank_points,
 		"tier": tier,
 		"active_season": active_season,
+		"season_ends_at": season_ends_at,
 		"vp_total": vp_total,
 		"streak": streak,
 		"best_streak": best_streak,
@@ -791,6 +827,7 @@ func _load_local() -> void:
 	rank_points = int(d.get("rank_points", 100))
 	tier = String(d.get("tier", "Rookie C"))
 	active_season = String(d.get("active_season", "S1-2026"))
+	season_ends_at = String(d.get("season_ends_at", "2027-01-01T00:00:00Z"))
 	vp_total = int(d.get("vp_total", 0))
 	streak = int(d.get("streak", 0))
 	best_streak = int(d.get("best_streak", 0))

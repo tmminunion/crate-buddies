@@ -9,6 +9,8 @@ const GOLD: Color = Color(1.0, 0.82, 0.22)
 signal back_requested
 
 var _header_lbl: Label = null
+var _timer_lbl: Label = null
+var _countdown_timer: Timer = null
 var _status_lbl: Label = null
 var _bp_bar: ProgressBar = null
 var _bp_nodes_row: HBoxContainer = null
@@ -84,9 +86,23 @@ func _build_ui() -> void:
 	bp_vb.add_theme_constant_override("separation", 6)
 	bp_card.add_child(bp_vb)
 
+	var bp_top := HBoxContainer.new()
+	bp_top.add_theme_constant_override("separation", 8)
+	bp_vb.add_child(bp_top)
+
 	_header_lbl = UiTheme.label("PASS LV.1 · MISI HARIAN · SIAP KLAIM: 0", 15, GOLD, 4)
 	_header_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	bp_vb.add_child(_header_lbl)
+	_header_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bp_top.add_child(_header_lbl)
+
+	_timer_lbl = UiTheme.label("⏳ ...", 13, Color(0.75, 0.94, 1.0), 3)
+	bp_top.add_child(_timer_lbl)
+
+	_countdown_timer = Timer.new()
+	_countdown_timer.wait_time = 60.0
+	_countdown_timer.autostart = true
+	_countdown_timer.timeout.connect(_update_countdown_label)
+	add_child(_countdown_timer)
 
 	_bp_bar = ProgressBar.new()
 	_bp_bar.min_value = 0.0
@@ -145,6 +161,7 @@ func _refresh_bp_track(xp: int, claim_n: int, dk: String) -> void:
 	if _header_lbl != null:
 		var day_part: String = (" (%s)" % dk) if dk != "" else ""
 		_header_lbl.text = "PASS LV.%d · TIER %d/5%s · SIAP KLAIM: %d" % [lv_n, cur_step, day_part, claim_n]
+	_update_countdown_label()
 
 	if _bp_bar != null:
 		_bp_bar.value = clampf((float(xp) / float(max_xp)) * 100.0, 0.0, 100.0)
@@ -284,3 +301,13 @@ func _render_list() -> void:
 		else:
 			var prog_l := UiTheme.label("%d/%d" % [prog, tgt], 13, Color(0.65, 0.82, 0.98), 3)
 			hb.add_child(prog_l)
+
+func _update_countdown_label() -> void:
+	if _timer_lbl == null:
+		return
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc != null and rc.has_method("season_remaining_text"):
+		var rem_s: String = String(rc.season_remaining_text())
+		_timer_lbl.text = ("⏳ %s" % rem_s) if rem_s != "" else ""
+	else:
+		_timer_lbl.text = ""
