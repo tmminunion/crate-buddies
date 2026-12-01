@@ -1339,6 +1339,7 @@ func on_racer_finished(racer: Node3D) -> void:
 func _show_finish_screen(rank: int, standings: Array) -> void:
 	if _finish_overlay == null:
 		return
+	VictoryShowcase.hide_hud_except(_finish_overlay)
 	_finish_title.text = "JUARA 1! PODIUM EMAS!" if rank == 1 else ("PODIUM #%d!" % rank if rank <= 3 else "FINIS POSISI #%d" % rank)
 	if rank <= 3:
 		_finish_overlay.anchor_top = 0.56

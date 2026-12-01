@@ -22,8 +22,49 @@ var _firework_cols: Array = []
 var _spin_boost: bool = false
 var _pulse_rings: bool = false
 
+const SHOWCASE_GROUP: String = "victory_showcase"
+
+static func clear_all(host: Node) -> void:
+	if host == null:
+		return
+	var to_free: Array = []
+	if host.is_inside_tree():
+		for n in host.get_tree().get_nodes_in_group(SHOWCASE_GROUP):
+			if is_instance_valid(n):
+				to_free.append(n)
+	for ch in host.get_children():
+		if is_instance_valid(ch) and ch.is_in_group(SHOWCASE_GROUP) and not to_free.has(ch):
+			to_free.append(ch)
+	for n in to_free:
+		if n is Node3D:
+			(n as Node3D).visible = false
+			for c in n.get_children():
+				if c is Camera3D:
+					(c as Camera3D).current = false
+		var p: Node = n.get_parent()
+		if p != null:
+			p.remove_child(n)
+		n.queue_free()
+
+static func hide_hud_except(overlay: Control) -> void:
+	if overlay == null or overlay.get_parent() == null:
+		return
+	for ch in overlay.get_parent().get_children():
+		if ch is CanvasItem and ch != overlay:
+			(ch as CanvasItem).visible = false
+
+static func restore_hud_except(overlay: Control) -> void:
+	if overlay == null or overlay.get_parent() == null:
+		return
+	for ch in overlay.get_parent().get_children():
+		if ch is CanvasItem and ch != overlay:
+			(ch as CanvasItem).visible = true
+
 static func launch(host: Node, team_col: Color = Color(0.14, 0.52, 1.0), accent_col: Color = Color(1.0, 0.84, 0.18), count: int = 4) -> Node3D:
+	clear_all(host)
 	var vs: Node3D = load("res://scripts/VictoryShowcase.gd").new()
+	vs.name = "VictoryShowcaseStage"
+	vs.add_to_group(SHOWCASE_GROUP)
 	vs._team_col = team_col
 	vs._accent_col = accent_col
 	host.add_child(vs)

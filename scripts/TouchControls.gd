@@ -103,6 +103,7 @@ var _end_dim: ColorRect
 var _end_kicker: Label
 var _end_reward: Label
 var _end_stats: Label
+var _end_stats_panel: PanelContainer
 var _restart_btn: Button
 var _launcher: Control
 var _launcher_active: bool = false
@@ -402,15 +403,50 @@ func _build_hud() -> void:
 	_end_reward.add_theme_constant_override("outline_size", 7)
 	vbox.add_child(_end_reward)
 
+	# Kartu Statistik Pertandingan rapi di pojok kiri bawah (tengah layar tetap bebas untuk selebrasi 3D)
+	_end_stats_panel = PanelContainer.new()
+	_end_stats_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_end_stats_panel.offset_left = 22
+	_end_stats_panel.offset_right = 460
+	_end_stats_panel.offset_top = -104
+	_end_stats_panel.offset_bottom = -20
+	_end_stats_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_stats_panel.visible = false
+	var stat_sb := StyleBoxFlat.new()
+	stat_sb.bg_color = Color(0.03, 0.07, 0.16, 0.84)
+	stat_sb.set_corner_radius_all(14)
+	stat_sb.border_color = Color(0.18, 0.88, 1.0, 0.82)
+	stat_sb.set_border_width_all(2)
+	stat_sb.shadow_color = Color(0.18, 0.88, 1.0, 0.25)
+	stat_sb.shadow_size = 8
+	stat_sb.content_margin_left = 16; stat_sb.content_margin_right = 16
+	stat_sb.content_margin_top = 8; stat_sb.content_margin_bottom = 8
+	_end_stats_panel.add_theme_stylebox_override("panel", stat_sb)
+	_end_center.add_child(_end_stats_panel)
+
+	var stat_vb := VBoxContainer.new()
+	stat_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	stat_vb.add_theme_constant_override("separation", 3)
+	stat_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_stats_panel.add_child(stat_vb)
+
+	var stat_hdr := Label.new()
+	stat_hdr.text = "STATISTIK PERTANDINGAN"
+	stat_hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stat_hdr.add_theme_font_size_override("font_size", 12)
+	stat_hdr.add_theme_color_override("font_color", COL_GOLD)
+	stat_hdr.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.10))
+	stat_hdr.add_theme_constant_override("outline_size", 4)
+	stat_vb.add_child(stat_hdr)
+
 	_end_stats = Label.new()
-	_end_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_end_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_end_stats.visible = false
 	_end_stats.add_theme_font_size_override("font_size", 15)
-	_end_stats.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0, 0.94))
-	_end_stats.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.12))
-	_end_stats.add_theme_constant_override("outline_size", 5)
-	vbox.add_child(_end_stats)
+	_end_stats.add_theme_color_override("font_color", Color(0.95, 0.98, 1.0))
+	_end_stats.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.10))
+	_end_stats.add_theme_constant_override("outline_size", 4)
+	stat_vb.add_child(_end_stats)
 
 	# Tombol aksi rapi di pojok kanan bawah agar layar pose kemenangan bersih untuk screenshot
 	var end_btns := HBoxContainer.new()
@@ -811,6 +847,8 @@ func set_menu_visible(vis: bool) -> void:
 		_squad_box.visible = not vis
 	_settings_btn.visible = not vis
 	_weapon_label.visible = not vis
+	if _cmd_bar != null:
+		_cmd_bar.visible = not vis
 	if _spec_bar != null:
 		_spec_bar.visible = false
 	if vis:
@@ -1486,12 +1524,16 @@ func set_match_rewards(info: Dictionary) -> void:
 			s_parts.append("%ds" % dur_s)
 		_end_stats.text = "  ·  ".join(s_parts)
 		_end_stats.visible = true
+		if _end_stats_panel != null:
+			_end_stats_panel.visible = true
 
 func show_match_result(title: String, can_spectate: bool = false, subtitle: String = "", restart_text: String = "Main lagi") -> void:
 	if _end_reward != null:
 		_end_reward.visible = false
 	if _end_stats != null:
 		_end_stats.visible = false
+	if _end_stats_panel != null:
+		_end_stats_panel.visible = false
 	_set_settings_open(false)
 	_reset_touch_states()
 	_spectating = false
@@ -1526,6 +1568,8 @@ func show_match_result(title: String, can_spectate: bool = false, subtitle: Stri
 	_weapon_label.visible = false
 	_settings_btn.visible = false
 	_banner_label.visible = false
+	if _cmd_bar != null:
+		_cmd_bar.visible = false
 	_end_dim.visible = false
 	_end_center.visible = true
 	_pop_in(_end_panel)

@@ -810,6 +810,9 @@ func _stop_active_mode() -> void:
 		_camera.current = true
 
 func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, enemy_idx: int = -1) -> void:
+	VictoryShowcase.clear_all(self)
+	if _camera != null:
+		_camera.current = true
 	_stop_active_mode()
 	_free_storm()
 	_free_mode_ctrls()
@@ -2262,6 +2265,9 @@ func _on_bgm_toggled() -> void:
 		_hud.set_bgm_muted(is_muted)
 
 func _on_menu_requested() -> void:
+	VictoryShowcase.clear_all(self)
+	if _camera != null:
+		_camera.current = true
 	_stop_active_mode()
 	match_started = false
 	match_over = false
@@ -2281,6 +2287,7 @@ var _ranking_recorded: bool = false   # cegah pencatatan ganda dalam satu pertan
 
 # Cup Ball turnamen: babak berikutnya dimulai tanpa lewat _start_new_match -> mulai statistik baru
 func begin_next_round() -> void:
+	VictoryShowcase.clear_all(self)
 	stats.begin(match_mode, current_map, current_difficulty)
 	_ranking_recorded = false
 
@@ -2525,5 +2532,10 @@ func _finish_match(title: String, player_won: bool, winning_team_override: int =
 					(ch as CanvasLayer).visible = false
 	if _hud != null:
 		_hud.show_match_result(title, false)
-		if not _last_match_reward.is_empty() and _hud.has_method("set_match_rewards"):
-			_hud.set_match_rewards(_last_match_reward)
+		if _hud.has_method("set_match_rewards"):
+			var st_snap: Dictionary = stats.snapshot()
+			var rew_info: Dictionary = _last_match_reward.duplicate()
+			for sk in ["kills", "deaths", "assists", "bases_destroyed", "boss_kills", "objectives", "duration_s", "mode", "mvp"]:
+				if not rew_info.has(sk):
+					rew_info[sk] = st_snap.get(sk, 0)
+			_hud.set_match_rewards(rew_info)

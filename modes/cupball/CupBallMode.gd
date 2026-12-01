@@ -1554,6 +1554,7 @@ func _finish_match() -> void:
 		_end_sub.text = "Coba lagi dan rebut Piala Emas!"
 		_next_btn.visible = false
 	_end_sub.text += "\n" + MatchStatsScript.report(self, _score_a > _score_b, _score_a, {"score_a": _score_a, "score_b": _score_b, "round": cup_round, "tournament": is_tournament})
+	VictoryShowcase.hide_hud_except(_end_overlay)
 	if won:
 		_end_overlay.anchor_top = 0.58
 		VictoryShowcase.launch(self, Color(0.14, 0.56, 1.0), Color(1.0, 0.84, 0.18), 4)
@@ -1883,6 +1884,10 @@ func _build_hud() -> void:
 		_half = 1
 		_halftime_pause = 0.0
 		_time_left = HALF_SECONDS
+		VictoryShowcase.clear_all(self)
+		VictoryShowcase.restore_hud_except(_end_overlay)
+		if _cam != null:
+			_cam.current = true
 		_match_over = false
 		_end_overlay.visible = false
 		_reset_kickoff()
