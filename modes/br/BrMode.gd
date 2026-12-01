@@ -88,6 +88,7 @@ var _lite_gun_m: BoxMesh = null
 var _lite_gun_mat: StandardMaterial3D = null
 var _bullet_assets: Dictionary = {}
 var _armories: Array = []    # Daftar titik Weapon Center / Armory tetap
+var _aim_lock_ring: MeshInstance3D = null   # Cincin neon penanda target terkunci Auto-Aim
 
 # Zona Badai Acak
 var _total_phases: int = 4
@@ -957,10 +958,33 @@ func _spawn_squads() -> void:
 				"lite": lite,
 				"lod": -1,
 				"mats": mats,
+				"bob_phase": randf() * TAU,
+				"recoil_t": 0.0,
+				"leg_l": null,
+				"leg_r": null,
+				"arm_l": null,
+				"arm_r": null,
+				"head": null,
 			}
+			if detail != null:
+				_bind_limbs(u, detail)
 			_units.append(u)
 			if is_p:
 				_active_unit = u
+	if _aim_lock_ring == null:
+		_aim_lock_ring = MeshInstance3D.new()
+		var lr_mesh := TorusMesh.new()
+		lr_mesh.inner_radius = 1.05
+		lr_mesh.outer_radius = 1.34
+		_aim_lock_ring.mesh = lr_mesh
+		var lr_mat := StandardMaterial3D.new()
+		lr_mat.albedo_color = Color(1.0, 0.24, 0.28)
+		lr_mat.emission_enabled = true
+		lr_mat.emission = Color(1.0, 0.32, 0.18)
+		lr_mat.emission_energy_multiplier = 2.2
+		_aim_lock_ring.material_override = lr_mat
+		_aim_lock_ring.visible = false
+		add_child(_aim_lock_ring)
 
 # warna skuad: 8 pertama dari palet tetap (sq 0 = warna pilihan pemain), selebihnya hue emas-rasio agar 25 skuad tetap beda
 func _squad_color(sq: int) -> Color:
@@ -1073,6 +1097,7 @@ func _update_lod() -> void:
 				want = 1
 			else:
 				u["detail"] = _make_detail(u["node"], u["mats"])
+				_bind_limbs(u, u["detail"])
 				built += 1
 		if want == int(u["lod"]):
 			continue
@@ -1473,6 +1498,7 @@ func _process(delta: float) -> void:
 		alive_sq_map[sq] = true
 		u["fire_cd"] = maxf(0.0, float(u["fire_cd"]) - delta)
 		u["dash_cd"] = maxf(0.0, float(u["dash_cd"]) - delta)
+		u["recoil_t"] = maxf(0.0, float(u["recoil_t"]) - delta)
 
 		if int(u["air"]) != AIR_LAND:
 			_update_air_unit(u, delta, move_in, want_fire)
@@ -1481,6 +1507,7 @@ func _process(delta: float) -> void:
 			continue
 
 		var pos: Vector3 = u["pos"]
+		var prev_pos: Vector3 = pos
 		var in_storm: bool = Vector2(pos.x - _cur_c.x, pos.z - _cur_c.y).length() > _cur_r
 		if in_storm:
 			if bool(u["is_player"]):
@@ -1506,26 +1533,50 @@ func _process(delta: float) -> void:
 				mv = cr * move_in.x + cf * (-move_in.y)
 			var v: Vector3 = mv * 13.5
 			pos += v * delta
-			if v.length_squared() > 0.04:
-				u["yaw"] = atan2(v.x, v.z)
-			elif not nearest_e.is_empty():
-				var td: Vector3 = (nearest_e["pos"] as Vector3) - pos
-				u["yaw"] = atan2(td.x, td.z)
+
+			# Auto-Aim 3D cerdas: kunci musuh / NPC terdekat dalam jangkauan senjata + tampilkan cincin Lock-On!
+			var aim_range: float = float(ws["range"]) if has_gun else 28.0
+			var lock_tgt: Dictionary = _find_auto_aim_target(u, aim_range)
+			if _aim_lock_ring != null:
+				if has_gun and not lock_tgt.is_empty():
+					var lp3: Vector3 = lock_tgt["pos"]
+					_aim_lock_ring.visible = true
+					_aim_lock_ring.position = Vector3(lp3.x, lp3.y + 0.18, lp3.z)
+					_aim_lock_ring.rotation.y += delta * 4.2
+					var pulse_s: float = 1.0 + sin(_anim_t * 8.0) * 0.08
+					_aim_lock_ring.scale = Vector3(pulse_s, 1.0, pulse_s)
+				else:
+					_aim_lock_ring.visible = false
+
+			# Rotasi halus: tetap kunci hadap musuh saat menembak (strafe auto-aim), atau ikuti arah jalan
+			if (want_fire or float(u["recoil_t"]) > 0.0) and has_gun and not lock_tgt.is_empty():
+				var td_l: Vector3 = (lock_tgt["pos"] as Vector3) - pos
+				if td_l.x * td_l.x + td_l.z * td_l.z > 0.01:
+					u["yaw"] = lerp_angle(float(u["yaw"]), atan2(td_l.x, td_l.z), minf(1.0, 22.0 * delta))
+			elif v.length_squared() > 0.04:
+				u["yaw"] = lerp_angle(float(u["yaw"]), atan2(v.x, v.z), minf(1.0, 16.0 * delta))
+			elif not lock_tgt.is_empty():
+				var td_i: Vector3 = (lock_tgt["pos"] as Vector3) - pos
+				if td_i.x * td_i.x + td_i.z * td_i.z > 0.01:
+					u["yaw"] = lerp_angle(float(u["yaw"]), atan2(td_i.x, td_i.z), minf(1.0, 12.0 * delta))
+
 			if want_fire and float(u["fire_cd"]) <= 0.0:
 				if not has_gun:
 					if _no_gun_warn_cd <= 0.0:
 						_no_gun_warn_cd = 1.8
 						_show_banner("BELUM ADA SENJATA! KEJAR PETI YANG TURUN!")
 				else:
+					var muzzle: Vector3 = pos + Vector3(0, 1.15, 0)
 					var fdir := Vector3(sin(float(u["yaw"])), 0.0, cos(float(u["yaw"])))
-					if not nearest_e.is_empty():
-						var td2: Vector3 = (nearest_e["pos"] as Vector3) - pos
-						td2.y = 0.0
-						if td2.length() < float(ws["range"]) and td2.length_squared() > 0.01:
-							fdir = td2.normalized()
-							u["yaw"] = atan2(fdir.x, fdir.z)
-					_spawn_bullet(pos + Vector3(0, 1.15, 0) + fdir * 1.1, fdir, w_key, sq, true)
+					if not lock_tgt.is_empty():
+						var tgt_p: Vector3 = lock_tgt["pos"]
+						var to_3d: Vector3 = (tgt_p + Vector3(0, 1.10, 0)) - muzzle
+						if to_3d.length_squared() > 0.01:
+							fdir = to_3d.normalized()
+							u["yaw"] = atan2(to_3d.x, to_3d.z)
+					_spawn_bullet(muzzle + fdir * 1.1, fdir, w_key, sq, true)
 					u["fire_cd"] = float(ws["cd"])
+					u["recoil_t"] = 0.14
 					_play_sfx("switch", -6.0)
 					_use_ammo(u)
 		else:
@@ -1678,6 +1729,7 @@ func _process(delta: float) -> void:
 					if is_ally:
 						cd_mul = 1.0
 					u["fire_cd"] = float(ws["cd"]) * cd_mul
+					u["recoil_t"] = 0.14
 					_use_ammo(u)
 			elif move_dir.length_squared() > 0.04:
 				u["yaw"] = atan2(move_dir.x, move_dir.z)
@@ -1739,6 +1791,8 @@ func _process(delta: float) -> void:
 		var nd: Node3D = u["node"]
 		nd.position = pos
 		nd.rotation.y = float(u["yaw"])
+		var spd_xz: float = Vector2(pos.x - prev_pos.x, pos.z - prev_pos.z).length() / maxf(delta, 0.001)
+		_animate_unit_limbs(u, spd_xz, delta)
 		radar_dots.append({"p": Vector2(pos.x, pos.z), "c": Color(1.0, 0.90, 0.16) if bool(u["is_player"]) else u["color"], "me": bool(u["is_player"])})
 
 	# 4. Update NPC Netral (Boss Mega Welder, Cargo Bot, Scrap Raider)
@@ -2116,6 +2170,107 @@ func _find_nearest_enemy(me: Dictionary, max_r: float) -> Dictionary:
 				if d2 < best_d2:
 					best_d2 = d2
 					best = u
+	return best
+
+func _bind_limbs(u: Dictionary, detail: Node3D) -> void:
+	if detail == null:
+		return
+	u["leg_l"] = detail.find_child("LegL", true, false) as Node3D
+	u["leg_r"] = detail.find_child("LegR", true, false) as Node3D
+	u["arm_l"] = detail.find_child("ArmL", true, false) as Node3D
+	u["arm_r"] = detail.find_child("ArmR", true, false) as Node3D
+	u["head"] = detail.find_child("Head", true, false) as Node3D
+
+func _animate_unit_limbs(u: Dictionary, spd_xz: float, delta: float) -> void:
+	var detail: Node3D = u["detail"]
+	if detail == null or int(u["lod"]) != 0:
+		return
+	var leg_l: Node3D = u["leg_l"]
+	var leg_r: Node3D = u["leg_r"]
+	var arm_l: Node3D = u["arm_l"]
+	var arm_r: Node3D = u["arm_r"]
+	var has_gun: bool = (String(u["weapon"]) != "none")
+	var recoil_t: float = float(u["recoil_t"])
+	var moving: bool = (spd_xz > 0.35)
+	var phase: float = float(u["bob_phase"])
+
+	if moving:
+		phase += delta * 11.5 * clampf(spd_xz / 10.0, 0.5, 1.55)
+		u["bob_phase"] = phase
+		detail.position.y = absf(sin(phase)) * 0.14
+		detail.rotation.z = lerpf(detail.rotation.z, sin(phase) * 0.045, minf(1.0, 10.0 * delta))
+		var swing: float = sin(phase) * 0.68
+		if leg_l != null:
+			leg_l.rotation.x = swing
+		if leg_r != null:
+			leg_r.rotation.x = -swing
+	else:
+		detail.position.y = lerpf(detail.position.y, sin(_anim_t * 2.6 + phase) * 0.025, minf(1.0, 10.0 * delta))
+		detail.rotation.z = lerpf(detail.rotation.z, 0.0, minf(1.0, 10.0 * delta))
+		if leg_l != null:
+			leg_l.rotation.x = lerpf(leg_l.rotation.x, 0.0, minf(1.0, 12.0 * delta))
+		if leg_r != null:
+			leg_r.rotation.x = lerpf(leg_r.rotation.x, 0.0, minf(1.0, 12.0 * delta))
+
+	if has_gun:
+		var kick: float = 0.36 if recoil_t > 0.0 else 0.0
+		if arm_r != null:
+			arm_r.rotation.x = lerpf(arm_r.rotation.x, -1.35 - kick, minf(1.0, 18.0 * delta))
+		if arm_l != null:
+			var l_tgt: float = (-0.45 - sin(phase) * 0.28) if moving else -0.32
+			arm_l.rotation.x = lerpf(arm_l.rotation.x, l_tgt, minf(1.0, 12.0 * delta))
+	else:
+		var arm_sw: float = (sin(phase) * 0.58) if moving else 0.0
+		if arm_l != null:
+			arm_l.rotation.x = lerpf(arm_l.rotation.x, -arm_sw, minf(1.0, 12.0 * delta))
+		if arm_r != null:
+			arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_sw, minf(1.0, 12.0 * delta))
+
+func _find_auto_aim_target(me: Dictionary, max_r: float) -> Dictionary:
+	# Cari musuh hidup maupun NPC netral (Boss/Raider/Cargo) terbaik dalam jangkauan auto-aim
+	var my_sq: int = int(me["squad"])
+	var mp: Vector3 = me["pos"]
+	var fwd_xz := Vector2(sin(float(me["yaw"])), cos(float(me["yaw"])))
+	if _cam_mode == 0:
+		fwd_xz = Vector2(-sin(_cam_yaw), -cos(_cam_yaw))
+	var best: Dictionary = {}
+	var best_score: float = INF
+
+	var rc: int = int(ceilf(max_r / UNIT_CELL))
+	var cx: int = int(floorf(mp.x / UNIT_CELL))
+	var cz: int = int(floorf(mp.z / UNIT_CELL))
+	for dz in range(-rc, rc + 1):
+		for dx in range(-rc, rc + 1):
+			var key := Vector2i(cx + dx, cz + dz)
+			if not _ugrid.has(key):
+				continue
+			for u in (_ugrid[key] as Array):
+				if not bool(u["alive"]) or int(u["squad"]) == my_sq or int(u["air"]) != AIR_LAND:
+					continue
+				var tp: Vector3 = u["pos"]
+				var to_xz := Vector2(tp.x - mp.x, tp.z - mp.z)
+				var d: float = to_xz.length()
+				if d > max_r or d < 0.05:
+					continue
+				var align: float = maxf(0.0, fwd_xz.dot(to_xz / d))
+				var score: float = d - align * (2.5 if d < 18.0 else 6.0)
+				if score < best_score:
+					best_score = score
+					best = {"pos": tp, "d": d}
+
+	for n in _npcs:
+		if not bool(n["alive"]):
+			continue
+		var np: Vector3 = n["pos"]
+		var to_n := Vector2(np.x - mp.x, np.z - mp.z)
+		var dn: float = to_n.length()
+		if dn > max_r or dn < 0.05:
+			continue
+		var align_n: float = maxf(0.0, fwd_xz.dot(to_n / dn))
+		var score_n: float = dn + 2.5 - align_n * 5.0
+		if score_n < best_score:
+			best_score = score_n
+			best = {"pos": np, "d": dn}
 	return best
 
 func _find_nearest_any_unit(pos: Vector3, max_r: float) -> Dictionary:
