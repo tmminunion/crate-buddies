@@ -101,6 +101,7 @@ var _diff_btns: Dictionary = {}
 var _setup_dim: ColorRect
 var _end_dim: ColorRect
 var _end_kicker: Label
+var _end_reward: Label
 var _restart_btn: Button
 var _launcher: Control
 var _launcher_active: bool = false
@@ -388,6 +389,17 @@ func _build_hud() -> void:
 	_end_title.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.12))
 	_end_title.add_theme_constant_override("outline_size", 10)
 	vbox.add_child(_end_title)
+
+	# Baris hadiah: +XP · +RP · +VP · streak · naik tier (diisi set_match_rewards)
+	_end_reward = Label.new()
+	_end_reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_reward.visible = false
+	_end_reward.add_theme_font_size_override("font_size", 20)
+	_end_reward.add_theme_color_override("font_color", Color(0.62, 0.96, 1.0))
+	_end_reward.add_theme_color_override("font_outline_color", Color(0.04, 0.06, 0.12))
+	_end_reward.add_theme_constant_override("outline_size", 7)
+	vbox.add_child(_end_reward)
 
 	# Tombol aksi rapi di pojok kanan bawah agar layar pose kemenangan bersih untuk screenshot
 	var end_btns := HBoxContainer.new()
@@ -1426,7 +1438,28 @@ func show_banner(msg: String) -> void:
 	tw.tween_interval(2.0)
 	tw.tween_callback(func(): _banner_label.visible = false)
 
+# Tampilkan ringkasan hadiah pertandingan (+XP / RP / VP, streak, naik tier) di layar hasil
+func set_match_rewards(info: Dictionary) -> void:
+	if _end_reward == null:
+		return
+	var parts: Array = []
+	parts.append("+%d XP" % int(info.get("xp_delta", 0)))
+	var rp: int = int(info.get("rp_delta", 0))
+	parts.append(("+%d RP" if rp >= 0 else "%d RP") % rp)
+	parts.append("+%d VP" % int(info.get("vp_delta", 0)))
+	var txt: String = "   ·   ".join(parts)
+	if int(info.get("streak", 0)) >= 2:
+		txt += "   ·   🔥 x%d" % int(info.get("streak", 0))
+	if bool(info.get("tier_up", false)):
+		txt += "   ·   ⬆ %s" % String(info.get("tier", "")).to_upper()
+	if not bool(info.get("confirmed", false)):
+		txt += "  (perkiraan)"
+	_end_reward.text = txt
+	_end_reward.visible = true
+
 func show_match_result(title: String, can_spectate: bool = false, subtitle: String = "", restart_text: String = "Main lagi") -> void:
+	if _end_reward != null:
+		_end_reward.visible = false
 	_set_settings_open(false)
 	_reset_touch_states()
 	_spectating = false

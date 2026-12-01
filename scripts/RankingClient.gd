@@ -18,6 +18,10 @@ var local_matches: int = 0
 var rank_points: int = 100
 var tier: String = "Bronze"
 var active_season: String = "S1-2026"
+var vp_total: int = 0        # Victory Point musim ini (server yang menentukan; lokal = perkiraan)
+var streak: int = 0          # menang beruntun
+var best_streak: int = 0
+const VP_MODE_BASE: Dictionary = {"tdm": 20, "br": 30, "racing": 15, "survival": 20, "bomb": 20, "flags": 20, "kill": 20, "koth": 20, "tank": 20}
 
 var pending_queue: Array = []
 var match_history_local: Array = []
@@ -105,7 +109,20 @@ func record_match_result(report: Dictionary) -> Dictionary:
 
 	var rp_delta: int = (25 + kills * 3 + bases_destroyed * 10 + boss_kills * 12) if won else maxi(-15, -10 + kills * 2 + bases_destroyed * 5)
 	rank_points = maxi(0, rank_points + rp_delta)
+	var tier_before: String = tier
 	tier = _compute_tier(rank_points)
+
+	# Perkiraan VP lokal (aturan sama dengan server; angka resmi menyusul saat sinkron)
+	streak = (streak + 1) if won else 0
+	best_streak = maxi(best_streak, streak)
+	var vp_delta: int = 3
+	if won:
+		vp_delta = int(VP_MODE_BASE.get(mode_s, 15)) + mini(kills * 5, 25) + bases_destroyed * 10 + boss_kills * 10
+		if streak == 3:
+			vp_delta += 10
+		elif streak >= 5 and streak % 5 == 0:
+			vp_delta += 25
+	vp_total += vp_delta
 
 	var r_list: Variant = report.get("rivals", [])
 	if r_list is Array:
@@ -150,6 +167,11 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		"won": won,
 		"xp_delta": xp_delta,
 		"rp_delta": rp_delta,
+		"vp_delta": vp_delta,
+		"streak": streak,
+		"tier": tier,
+		"tier_up": tier != tier_before and _tier_rank(tier) > _tier_rank(tier_before),
+		"confirmed": false,
 		"kills": kills,
 		"bases_destroyed": bases_destroyed,
 		"ts": Time.get_unix_time_from_system(),
@@ -180,6 +202,9 @@ func record_match_result(report: Dictionary) -> Dictionary:
 	flush_queue()
 	return history_item
 
+func _tier_rank(t: String) -> int:
+	return ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Master"].find(t)
+
 func flush_queue() -> void:
 	_ensure_http_nodes()
 	if _is_flushing or pending_queue.is_empty() or _http_sync == null:
@@ -208,6 +233,24 @@ func _on_sync_done(result: int, code: int, _headers: PackedStringArray, body: Pa
 			rank_points = int(d["rank_points"])
 		if d.has("tier"):
 			tier = String(d["tier"])
+		if d.has("vp_total"):
+			vp_total = int(d["vp_total"])
+		if d.has("streak"):
+			streak = int(d["streak"])
+		if d.has("best_streak"):
+			best_streak = int(d["best_streak"])
+		# angka resmi server menggantikan perkiraan pada riwayat pertandingan terkait
+		var mid_s: String = String(d.get("match_id", ""))
+		for hi in match_history_local:
+			if hi is Dictionary and String(hi.get("match_id", "")) == mid_s:
+				if d.has("vp_delta"):
+					hi["vp_delta"] = int(d["vp_delta"])
+				if d.has("rp_delta"):
+					hi["rp_delta"] = int(d["rp_delta"])
+				if d.has("xp_delta"):
+					hi["xp_delta"] = int(d["xp_delta"])
+				hi["confirmed"] = true
+				break
 		if d.has("season"):
 			active_season = String(d["season"])
 		if d.has("missions") and d["missions"] is Array:
@@ -339,6 +382,9 @@ func _save_local() -> void:
 		"rank_points": rank_points,
 		"tier": tier,
 		"active_season": active_season,
+		"vp_total": vp_total,
+		"streak": streak,
+		"best_streak": best_streak,
 		"pending_queue": pending_queue,
 		"match_history_local": match_history_local,
 		"rivals_local": rivals_local,
@@ -374,6 +420,9 @@ func _load_local() -> void:
 	rank_points = int(d.get("rank_points", 100))
 	tier = String(d.get("tier", "Bronze"))
 	active_season = String(d.get("active_season", "S1-2026"))
+	vp_total = int(d.get("vp_total", 0))
+	streak = int(d.get("streak", 0))
+	best_streak = int(d.get("best_streak", 0))
 	if d.get("pending_queue") is Array:
 		pending_queue = d["pending_queue"]
 	if d.get("match_history_local") is Array:

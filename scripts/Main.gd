@@ -2250,10 +2250,29 @@ func _on_menu_requested() -> void:
 	_clear_node_children(_entities_root)
 	_hud.set_menu_visible(true)
 
+var _last_match_reward: Dictionary = {}
+
+# Server mengonfirmasi hasil: perbarui angka di layar hasil bila match_id cocok
+func _on_rank_synced(ok: bool, info: Dictionary) -> void:
+	if not ok or _last_match_reward.is_empty() or _hud == null:
+		return
+	if String(info.get("match_id", "")) != String(_last_match_reward.get("match_id", "")):
+		return
+	for k in ["vp_delta", "rp_delta", "xp_delta", "streak"]:
+		if info.has(k):
+			_last_match_reward[k] = int(info[k])
+	if info.has("tier"):
+		_last_match_reward["tier"] = String(info["tier"])
+	_last_match_reward["confirmed"] = true
+	if _hud.has_method("set_match_rewards"):
+		_hud.set_match_rewards(_last_match_reward)
+
 func _record_ranking_match(winning_team: int) -> void:
 	var rc: Node = get_node_or_null("/root/RankingClient")
 	if rc == null or not rc.has_method("record_match_result"):
 		return
+	if rc.has_signal("sync_completed") and not rc.sync_completed.is_connected(_on_rank_synced):
+		rc.sync_completed.connect(_on_rank_synced)
 	var won_match: bool = (winning_team == 0)
 	var rivals_arr: Array = []
 	if MabarNet.is_online() and MabarNet.mabar_role == "enemy":
@@ -2266,7 +2285,7 @@ func _record_ranking_match(winning_team: int) -> void:
 					"kills_on_opp": 0,
 					"deaths_by_opp": 0,
 				})
-	rc.record_match_result({
+	_last_match_reward = rc.record_match_result({
 		"match_id": "%s-%d" % [rc.player_id, Time.get_ticks_msec()],
 		"mode": match_mode,
 		"map_id": current_map,
@@ -2284,6 +2303,7 @@ func show_banner(msg: String) -> void:
 
 func _finish_match(title: String, player_won: bool) -> void:
 	if not match_over:
+		_last_match_reward = {}
 		_record_ranking_match(0 if player_won else 1)
 	match_over = true
 	is_spectating = false
@@ -2299,3 +2319,5 @@ func _finish_match(title: String, player_won: bool) -> void:
 					(ch as CanvasLayer).visible = false
 	if _hud != null:
 		_hud.show_match_result(title, false)
+		if not _last_match_reward.is_empty() and _hud.has_method("set_match_rewards"):
+			_hud.set_match_rewards(_last_match_reward)

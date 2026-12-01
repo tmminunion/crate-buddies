@@ -531,6 +531,7 @@ class ProfileHud extends PanelContainer:
 	var _lv_l: Label
 	var _coin_l: Label
 	var _gem_l: Label
+	var _vp_l: Label
 	var _avatar: TextureRect
 
 	func _init() -> void:
@@ -576,6 +577,9 @@ class ProfileHud extends PanelContainer:
 		row.add_child(HudIcon.new("gem"))
 		_gem_l = UiTheme.label("", 13, Color(1, 1, 1), 4)
 		row.add_child(_gem_l)
+		_vp_l = UiTheme.label("", 13, Color(0.62, 0.96, 1.0), 4)
+		row.add_child(_vp_l)
+		tree_entered.connect(refresh)
 		refresh()
 		gui_input.connect(_on_gui_input)
 
@@ -584,6 +588,10 @@ class ProfileHud extends PanelContainer:
 		_lv_l.text = "★ LV.%d" % PlayerProfile.level()
 		_coin_l.text = PlayerWallet.fmt(PlayerWallet.coins())
 		_gem_l.text = PlayerWallet.fmt(PlayerWallet.gems())
+		if _vp_l != null and is_inside_tree():
+			var rcn: Node = get_node_or_null("/root/RankingClient")
+			var vpv: Variant = rcn.get("vp_total") if rcn != null else null
+			_vp_l.text = ("VP %s" % PlayerWallet.fmt(int(vpv))) if vpv != null else ""
 
 	func _on_gui_input(ev: InputEvent) -> void:
 		var mb := ev as InputEventMouseButton
