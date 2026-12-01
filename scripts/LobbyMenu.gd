@@ -477,6 +477,7 @@ func _on_lobby_state_changed(new_state: Dictionary) -> void:
 		colors_changed.emit(int(_state["pc"]), int(_state["ec"]))
 
 func _on_lobby_start_requested(mode_id: String, opts: Dictionary) -> void:
+	_set_lobby_music(false)
 	_mode_id = mode_id
 	mode_options.emit(mode_id, opts)
 	start_requested.emit(String(_state["map"]), String(_state["diff"]), int(_state["pc"]), int(_state["ec"]))
@@ -640,10 +641,18 @@ func show_profile() -> void:
 		if _profile_page.has_method("refresh"):
 			_profile_page.refresh(int(_state["pc"]))
 
+func _find_sfx() -> Node:
+	var cur: Node = get_parent()
+	while cur != null:
+		if "_sfx" in cur and cur._sfx != null:
+			return cur._sfx
+		cur = cur.get_parent()
+	return null
+
 func _set_lobby_music(active: bool) -> void:
-	var main_n: Node = get_parent()
-	if main_n != null and "_sfx" in main_n and main_n._sfx != null and main_n._sfx.has_method("set_lobby_bgm_active"):
-		main_n._sfx.set_lobby_bgm_active(active)
+	var sfx_n: Node = _find_sfx()
+	if sfx_n != null and sfx_n.has_method("set_lobby_bgm_active"):
+		sfx_n.set_lobby_bgm_active(active)
 
 func show_home() -> void:
 	_home.visible = true

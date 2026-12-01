@@ -85,6 +85,10 @@ func _on_lobby_finished() -> void:
 func set_lobby_bgm_active(active: bool) -> void:
 	if _lobby_player == null:
 		return
+	if _lobby_stream == null:
+		_lobby_stream = _load_lobby_music()
+		if _lobby_stream != null:
+			_lobby_player.stream = _lobby_stream
 	if active and not bgm_muted and _lobby_player.stream != null:
 		if not _lobby_player.playing:
 			_lobby_player.play()
