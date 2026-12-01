@@ -14,6 +14,8 @@ var _peer_nid: Dictionary = {}       # peer_id -> net id slot miliknya
 var _crate_acc: float = 0.0
 var _sync_acc: float = 0.0
 var _world_acc: float = 0.0
+const CrateScript: Script = preload("res://scripts/Crate.gd")
+var _carry_mirrors: Dictionary = {}   # net id -> Crate tiruan (visual) yang sedang dibawa unit lain (sisi Tamu)
 
 func setup(main_node: Node) -> void:
 	_main = main_node
@@ -23,6 +25,10 @@ func setup(main_node: Node) -> void:
 		MabarNet.roster_updated.connect(_on_roster_live)
 
 func reset() -> void:
+	for cm in _carry_mirrors.values():
+		if is_instance_valid(cm):
+			(cm as Node3D).queue_free()
+	_carry_mirrors.clear()
 	_mabar_peers.clear()
 	_peer_teams.clear()
 	_net_units.clear()
@@ -227,7 +233,57 @@ func _collect_pads_snapshot() -> Array:
 			])
 	return out
 
+# Jenis peti yang sedang dibawa unit ("" bila tidak membawa) — dikirim Host agar Tamu melihat peti di atas kepala unit lain
+func _carry_kind(u: Node3D) -> String:
+	var c: Variant = u.get("carried_crate")
+	if c is Node3D and is_instance_valid(c):
+		return String(c.get("crate_type"))
+	return ""
+
+# Tamu: tampilkan / hapus peti tiruan (visual saja, tidak ikut grup "crates") di atas unit lain
+func _sync_carry_mirror(nid: int, u: Node3D, kind: String) -> void:
+	var cur: Variant = _carry_mirrors.get(nid, null)
+	if cur != null and not is_instance_valid(cur):
+		_carry_mirrors.erase(nid)
+		cur = null
+	if kind == "" or u == null or not is_instance_valid(u):
+		if cur != null:
+			(cur as Node3D).queue_free()
+			_carry_mirrors.erase(nid)
+		return
+	if cur != null and String(cur.get("crate_type")) != kind:
+		(cur as Node3D).queue_free()
+		_carry_mirrors.erase(nid)
+		cur = null
+	if cur == null:
+		var c := Node3D.new()
+		c.set_script(CrateScript)
+		c.crate_type = kind
+		c.is_golden = (kind == "golden")
+		c.is_carried = true
+		c.is_falling = false
+		c.net_cid = -1
+		u.get_parent().add_child(c)
+		c.remove_from_group("crates")
+		_carry_mirrors[nid] = c
+
+func _update_carry_mirrors() -> void:
+	for nid in _carry_mirrors.keys():
+		var c: Variant = _carry_mirrors[nid]
+		var u: Variant = _net_units.get(nid, null)
+		if not is_instance_valid(c):
+			_carry_mirrors.erase(nid)
+			continue
+		if u == null or not is_instance_valid(u) or u.is_dead:
+			(c as Node3D).queue_free()
+			_carry_mirrors.erase(nid)
+			continue
+		(c as Node3D).global_position = (u as Node3D).global_position + Vector3(0, 2.95, 0)
+		(c as Node3D).rotation.y = (u as Node3D).get_facing_yaw()
+
 func tick(delta: float) -> void:
+	if is_guest():
+		_update_carry_mirrors()
 	if not is_active():
 		return
 	var ap: Node3D = _main.get_active_player()
@@ -266,7 +322,7 @@ func tick(delta: float) -> void:
 					continue
 				var p: Vector3 = u.global_position
 				var xp_total: int = int(u.unit_xp) + (int(_main.player_xp) if u == _main.get_active_player() else 0)
-				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.get_facing_yaw(), 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon), xp_total, String(u.role)])
+				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.get_facing_yaw(), 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon), xp_total, String(u.role), _carry_kind(u)])
 			var b_arr: Array = [int(_main.base_hp[0]), int(_main.base_hp[1]), int(_main.base_hp[2]), int(_main.base_hp[3])]
 			var n_arr: Array = []
 			var npcs: Array = _main.get_tree().get_nodes_in_group("neutral_npcs")
@@ -365,12 +421,14 @@ func _on_packet(pkt: Dictionary) -> void:
 					if not alive:
 						# mati menurut Host: sembunyikan di posisi terakhir (jangan teleport ke 0,0)
 						u.apply_remote_state(u.global_position, u.get_facing_yaw(), 1.0, false, "")
+						_sync_carry_mirror(nid, u, "")
 						continue
 					var w_str: String = String(item[6]) if item.size() >= 7 else ""
 					var tgt: Vector3 = Vector3(ux, _main.get_ground_height(ux, uz), uz)
 					if not u.visible:
 						u.global_position = tgt   # baru respawn: langsung pindah, jangan meluncur dari tempat matinya
 					u.apply_remote_state(tgt, float(item[3]), float(item[4]), true, w_str)
+					_sync_carry_mirror(nid, u, String(item[9]) if item.size() >= 10 else "")
 		var blist: Variant = pkt.get("b", [])
 		if blist is Array and blist.size() >= 4:
 			for i in range(4):
