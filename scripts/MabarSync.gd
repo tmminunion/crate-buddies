@@ -362,8 +362,15 @@ func _on_packet(pkt: Dictionary) -> void:
 						if alive:
 							_guest_spawn_unit(nid, ux, uz, false)
 						continue
+					if not alive:
+						# mati menurut Host: sembunyikan di posisi terakhir (jangan teleport ke 0,0)
+						u.apply_remote_state(u.global_position, u.get_facing_yaw(), 1.0, false, "")
+						continue
 					var w_str: String = String(item[6]) if item.size() >= 7 else ""
-					u.apply_remote_state(Vector3(ux, _main.get_ground_height(ux, uz), uz), float(item[3]), float(item[4]), alive, w_str)
+					var tgt: Vector3 = Vector3(ux, _main.get_ground_height(ux, uz), uz)
+					if not u.visible:
+						u.global_position = tgt   # baru respawn: langsung pindah, jangan meluncur dari tempat matinya
+					u.apply_remote_state(tgt, float(item[3]), float(item[4]), true, w_str)
 		var blist: Variant = pkt.get("b", [])
 		if blist is Array and blist.size() >= 4:
 			for i in range(4):
