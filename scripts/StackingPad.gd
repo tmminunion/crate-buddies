@@ -1,5 +1,7 @@
 extends Node3D
 
+const CrateScript: Script = preload("res://scripts/Crate.gd")
+
 const BazookaModel: PackedScene = preload("res://assets/models/bazooka.glb")
 const MiniTankModel: PackedScene = preload("res://assets/models/mini_tank.glb")
 const TeamColors = preload("res://scripts/TeamColors.gd")
@@ -232,21 +234,15 @@ func apply_net_state(crate_cnt: int, building: bool, b_power: int, b_left: float
 		var extra: Variant = crates.pop_back()
 		if extra is Node3D and is_instance_valid(extra):
 			extra.queue_free()
-	while crates.size() < want_cnt:
-		var idx: int = crates.size()
-		var dummy := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.95, 0.95, 0.95)
-		dummy.mesh = bm
-		var dmat := StandardMaterial3D.new()
-		dummy.material_override = dmat
-		add_child(dummy)
-		dummy.position = SLOT_OFFSETS[idx]
-		crates.append(dummy)
+	# Peti cermin memakai Crate asli (model + tekstur sama dengan Host), emas untuk slot < gold_cnt
 	for ci in range(crates.size()):
-		var dm: Variant = crates[ci]
-		if dm is MeshInstance3D and is_instance_valid(dm) and dm.material_override is StandardMaterial3D:
-			(dm.material_override as StandardMaterial3D).albedo_color = Color(1.0, 0.84, 0.2) if ci < gold_cnt else Color(0.92, 0.68, 0.22)
+		var cur: Variant = crates[ci]
+		var want_gold: bool = ci < gold_cnt
+		if cur is Node3D and is_instance_valid(cur) and (cur.get("is_golden") == true) != want_gold:
+			(cur as Node3D).queue_free()
+			crates[ci] = _make_mirror_crate(ci, want_gold)
+	while crates.size() < want_cnt:
+		crates.append(_make_mirror_crate(crates.size(), crates.size() < gold_cnt))
 
 	if ready_item != "":
 		if ready_item != prev_ready:
@@ -258,11 +254,26 @@ func apply_net_state(crate_cnt: int, building: bool, b_power: int, b_left: float
 		if not is_building:
 			_update_label()
 
+# Tamu: peti tiruan di pad (visual saja) — Crate asli tanpa fisika/pickup, tidak ikut grup "crates"
+func _make_mirror_crate(idx: int, golden: bool) -> Node3D:
+	var c := Node3D.new()
+	c.set_script(CrateScript)
+	c.crate_type = "golden" if golden else "normal"
+	c.is_golden = golden
+	c.is_falling = false
+	c.is_on_pad = true
+	c.pad_owner = self
+	c.net_cid = -1
+	add_child(c)
+	c.remove_from_group("crates")
+	c.position = SLOT_OFFSETS[mini(idx, SLOT_OFFSETS.size() - 1)]
+	return c
+
 func get_effective_power() -> int:
 	_prune_invalid()
 	var power := 0
 	for c in crates:
-		power += 2 if c.is_golden else 1
+		power += 2 if c.get("is_golden") == true else 1
 	return mini(power, MAX_CRATES)
 
 func has_ready_item() -> bool:
