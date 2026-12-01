@@ -266,7 +266,7 @@ func tick(delta: float) -> void:
 					continue
 				var p: Vector3 = u.global_position
 				var xp_total: int = int(u.unit_xp) + (int(_main.player_xp) if u == _main.get_active_player() else 0)
-				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.get_facing_yaw(), 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon), xp_total])
+				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.get_facing_yaw(), 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon), xp_total, String(u.role)])
 			var b_arr: Array = [int(_main.base_hp[0]), int(_main.base_hp[1]), int(_main.base_hp[2]), int(_main.base_hp[3])]
 			var n_arr: Array = []
 			var npcs: Array = _main.get_tree().get_nodes_in_group("neutral_npcs")
@@ -280,12 +280,12 @@ func tick(delta: float) -> void:
 			MabarNet.send_packet({"t": "world", "u": u_arr, "b": b_arr, "n": n_arr, "p": _collect_pads_snapshot(), "c": _main._unit_counts(), "rq": rq_arr, "rd": _main._respawn_delay()})
 
 # Tamu: buat unit sesuai net id dari snapshot Host (boneka rekan/AI yang hilang, atau unit milikku setelah respawn)
-func _guest_spawn_unit(nid: int, x: float, z: float, is_mine: bool) -> void:
+func _guest_spawn_unit(nid: int, x: float, z: float, is_mine: bool, role: String = "") -> void:
 	var team_id: int = nid / 10
 	var slot: int = nid % 10
 	if team_id < 0 or team_id > 3 or slot > 3:
 		return
-	var nu: Node3D = _main.spawn_net_unit(team_id, slot, Vector3(x, _main.get_ground_height(x, z), z), is_mine)
+	var nu: Node3D = _main.spawn_net_unit(team_id, slot, Vector3(x, _main.get_ground_height(x, z), z), is_mine, role)
 	nu.net_id = nid
 	_net_units[nid] = nu
 	if is_mine:
@@ -356,11 +356,11 @@ func _on_packet(pkt: Dictionary) -> void:
 								u.take_damage(99999.0)   # memicu on_unit_died (menyalakan flag tunggu) -> reset sesudahnya
 							_awaiting_death_ack = false
 						elif not valid and not _awaiting_death_ack:
-							_guest_spawn_unit(nid, ux, uz, true)
+							_guest_spawn_unit(nid, ux, uz, true, String(item[8]) if item.size() >= 9 else "")
 						continue
 					if not valid:
 						if alive:
-							_guest_spawn_unit(nid, ux, uz, false)
+							_guest_spawn_unit(nid, ux, uz, false, String(item[8]) if item.size() >= 9 else "")
 						continue
 					if not alive:
 						# mati menurut Host: sembunyikan di posisi terakhir (jangan teleport ke 0,0)

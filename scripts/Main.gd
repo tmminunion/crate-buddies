@@ -1180,8 +1180,8 @@ func reconcile_crates(host_list: Array) -> void:
 			lc.queue_free()
 
 # Mabar (Tamu): buat unit sesuai net id (boneka rekan/AI, atau unit milik sendiri setelah respawn)
-func spawn_net_unit(team_id: int, slot: int, pos: Vector3, as_player: bool) -> Node3D:
-	var u_role: String = String(SQUAD_ROLES[slot % SQUAD_ROLES.size()])
+func spawn_net_unit(team_id: int, slot: int, pos: Vector3, as_player: bool, role: String = "") -> Node3D:
+	var u_role: String = role if role != "" else String(SQUAD_ROLES[slot % SQUAD_ROLES.size()])
 	var u: Node3D = spawn_unit(team_id, pos, as_player, u_role)
 	if as_player:
 		_active_player = u
@@ -2108,6 +2108,8 @@ func on_unit_died(unit: Node3D) -> void:
 	if unit == _active_player:
 		_active_player = null
 		_assign_next_blue_player()
+	if _is_net_guest():
+		return   # Tamu: eliminasi tim & antrean respawn sepenuhnya ditentukan Host (via snapshot)
 
 	if not bool(team_alive[team_id]):
 		return
