@@ -73,6 +73,20 @@ CREATE TABLE IF NOT EXISTS match_history (
   created_at TEXT NOT NULL
 );
 
+-- Victory Point (VP) per musim: saldo, batas harian, streak menang
+CREATE TABLE IF NOT EXISTS player_vp (
+  season_id TEXT NOT NULL,
+  player_id TEXT NOT NULL,
+  vp INTEGER NOT NULL DEFAULT 0,
+  vp_spent INTEGER NOT NULL DEFAULT 0,
+  vp_today INTEGER NOT NULL DEFAULT 0,
+  vp_day TEXT NOT NULL DEFAULT '',
+  streak INTEGER NOT NULL DEFAULT 0,
+  best_streak INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (season_id, player_id)
+);
+
 -- Seed Season aktif awal (ubah/tambah baris saat pergantian musim)
 INSERT OR IGNORE INTO seasons (season_id, title, starts_at, ends_at, is_active)
 VALUES ('S1-2026', 'Season 1: Cup Tip Awakening', '2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z', 1);

@@ -1,4 +1,5 @@
 import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
+import { getVpSummary } from "./_vp.js";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -67,6 +68,7 @@ export default async function handler(req, res) {
           tier: sRows[0]?.tier || "Bronze",
           season_wins: sRows[0]?.wins ?? 0,
           season_matches: sRows[0]?.matches_played ?? 0,
+          ...(await getVpSummary(queryTurso, season.season_id, playerId)),
         };
       }
     }

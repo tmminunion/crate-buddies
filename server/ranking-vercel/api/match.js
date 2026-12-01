@@ -8,6 +8,7 @@ import {
   setCors,
   verifyOptionalSignature,
 } from "./_turso.js";
+import { applyVp, getVpSummary } from "./_vp.js";
 
 function clampInt(val, min, max, fallback = 0) {
   const n = Number(val);
@@ -54,6 +55,20 @@ export default async function handler(req, res) {
     const finalXpDelta = Math.round(rawXpDelta * xpMult) + (won ? bonusXp : Math.floor(bonusXp * 0.25));
     const nowIso = new Date().toISOString();
     const dayKey = getDayKeyWib(new Date());
+
+    // Idempoten: match_id yang sama tidak boleh dihitung dua kali (RP/XP/VP/misi)
+    const dup = await queryTurso("SELECT 1 AS x FROM match_history WHERE match_id = ? LIMIT 1", [matchId]);
+    if (dup.length > 0) {
+      const sr = await queryTurso(
+        "SELECT rank_points, tier FROM season_ranks WHERE season_id = ? AND player_id = ? LIMIT 1",
+        [season.season_id, playerId]
+      );
+      const vpSum = await getVpSummary(queryTurso, season.season_id, playerId);
+      return res.status(200).json({
+        ok: true, duplicate: true, match_id: matchId, season: season.season_id,
+        rank_points: sr[0]?.rank_points ?? 100, tier: sr[0]?.tier || "Bronze", vp_delta: 0, ...vpSum,
+      });
+    }
 
     // 1. Upsert profil pemain & akumulasi XP/win
     await queryTurso(
@@ -159,8 +174,14 @@ export default async function handler(req, res) {
       }
     }
 
+    const vpRes = await applyVp(queryTurso, {
+      seasonId: season.season_id, playerId, dayKey, nowIso,
+      match: { mode, won: !!won, kills, basesDestroyed, bossKills, mvp: !!body.mvp },
+    });
+
     const missions = await ensureDailyMissions(playerId, dayKey);
     return res.status(200).json({
+      ...vpRes,
       ok: true,
       match_id: matchId,
       season: season.season_id,
