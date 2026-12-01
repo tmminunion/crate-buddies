@@ -88,7 +88,7 @@ func _build_ui() -> void:
 	dbar.add_child(UiTheme.label("DURASI :", 14, UiTheme.COL_GOLD, 5))
 	var dseg := PanelContainer.new()
 	dseg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dseg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.05, 0.10, 0.22), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
+	dseg.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.05, 0.10, 0.22), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
 	dbar.add_child(dseg)
 	var drow := HBoxContainer.new()
 	drow.add_theme_constant_override("separation", 6)
@@ -115,7 +115,7 @@ func _build_ui() -> void:
 	diff_bar.add_child(UiTheme.label("AI LEVEL :", 14, UiTheme.COL_GOLD, 5))
 	var seg := PanelContainer.new()
 	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.05, 0.10, 0.22), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
+	seg.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.05, 0.10, 0.22), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
 	diff_bar.add_child(seg)
 	var diff_row := HBoxContainer.new()
 	diff_row.add_theme_constant_override("separation", 6)

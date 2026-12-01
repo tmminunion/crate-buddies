@@ -192,7 +192,7 @@ func _build_ui() -> void:
 	# Panel Pemilih Warna Skuad Besar
 	var color_box := PanelContainer.new()
 	color_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	color_box.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.025, 0.065, 0.165, 0.70), 18, Color(0.14, 0.84, 1.0, 0.78), 2, 4, 10))
+	color_box.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.025, 0.065, 0.165, 0.70), 18, Color(0.14, 0.84, 1.0, 0.78), 2, 4, 10))
 	rv.add_child(color_box)
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 6)
@@ -238,7 +238,7 @@ func _make_rule_row(lbl_txt: String, group: String, opts: Array) -> Control:
 	row.add_child(l)
 	var seg := PanelContainer.new()
 	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
+	seg.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
 	row.add_child(seg)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 6)

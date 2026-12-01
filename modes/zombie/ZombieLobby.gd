@@ -85,7 +85,7 @@ func _build_config_col() -> Control:
 	tbar.add_child(UiTheme.label("DURASI:", 15, UiTheme.COL_GOLD, 5))
 	var tseg := PanelContainer.new()
 	tseg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tseg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
+	tseg.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
 	tbar.add_child(tseg)
 	var trow := HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 6)
@@ -112,7 +112,7 @@ func _build_config_col() -> Control:
 	diff_bar.add_child(UiTheme.label("LEVEL AI:", 15, UiTheme.COL_GOLD, 5))
 	var seg := PanelContainer.new()
 	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
+	seg.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
 	diff_bar.add_child(seg)
 	var drow := HBoxContainer.new()
 	drow.add_theme_constant_override("separation", 6)
@@ -180,7 +180,7 @@ func _make_slot_card(s: Dictionary) -> PanelContainer:
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var bcol: Color = Color(0.32, 0.98, 0.40) if is_z else (UiTheme.COL_GOLD if is_me else UiTheme.COL_OUTLINE)
-	card.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.08, 0.18, 0.10) if is_z else UiTheme.COL_CARD, 18, bcol, 4 if (is_me or is_z) else 3, 7, 8))
+	card.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.08, 0.18, 0.10) if is_z else UiTheme.COL_CARD, 18, bcol, 4 if (is_me or is_z) else 3, 7, 8))
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 4)

@@ -145,7 +145,7 @@ func _build_config_col() -> Control:
 	rbar.add_child(UiTheme.label("MODE MENANG:", 14, UiTheme.COL_GOLD, 5))
 	var rseg := PanelContainer.new()
 	rseg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rseg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
+	rseg.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
 	rbar.add_child(rseg)
 	var rrow := HBoxContainer.new()
 	rrow.add_theme_constant_override("separation", 6)
@@ -172,7 +172,7 @@ func _build_config_col() -> Control:
 	diff_bar.add_child(UiTheme.label("LEVEL AI:", 15, UiTheme.COL_GOLD, 5))
 	var seg := PanelContainer.new()
 	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
+	seg.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.03, 0.08, 0.19, 0.72), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
 	diff_bar.add_child(seg)
 	var drow := HBoxContainer.new()
 	drow.add_theme_constant_override("separation", 6)
@@ -232,7 +232,7 @@ func _build_squad_col() -> Control:
 		grid.add_child(_make_slot_card(s))
 
 	var color_box := PanelContainer.new()
-	color_box.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.025, 0.065, 0.165, 0.70), 18, Color(0.14, 0.84, 1.0, 0.78), 2, 4, 10))
+	color_box.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.025, 0.065, 0.165, 0.70), 18, Color(0.14, 0.84, 1.0, 0.78), 2, 4, 10))
 	col.add_child(color_box)
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 6)
@@ -265,7 +265,7 @@ func _make_slot_card(s: Dictionary) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", UiTheme.comic_box(UiTheme.COL_CARD, 18, UiTheme.COL_GOLD if is_me else UiTheme.COL_OUTLINE, 4 if is_me else 3, 7, 8))
+	card.add_theme_stylebox_override("panel", LobbyKit.box(UiTheme.COL_CARD, 18, UiTheme.COL_GOLD if is_me else UiTheme.COL_OUTLINE, 4 if is_me else 3, 7, 8))
 	var v := VBoxContainer.new()
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 4)

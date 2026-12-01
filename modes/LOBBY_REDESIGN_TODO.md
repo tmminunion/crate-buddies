@@ -28,5 +28,5 @@ Hanya GAYA yang diubah; logika lobi (signal, state, opsi) tidak disentuh.
 
 ## Catatan
 - Semua 15 lobi sudah memakai `LobbyKit` (header, CTA, segmen, swatch); parse 75/75 lolos (`tools/check_gd.py`). Belum dites di Godot/HP.
-- Sisa: beberapa latar segmen masih `UiTheme.comic_box` (sapuan mekanis nanti). TDM sudah 0.
+- Sapuan mekanis selesai: semua `UiTheme.comic_box` di lobi sudah jadi `LobbyKit.box` (neon). Sisa 0.
 - Pembaruan terbaru: swatch warna 72px & teks tengah (potong `region_rect`), START x1.3, kartu peta tinggi 330.

@@ -91,7 +91,7 @@ func _build_ui() -> void:
 	fuse_bar.add_child(UiTheme.label("TIMER BOM :", 14, Color(1.0, 0.56, 0.24), 5))
 	var fseg := PanelContainer.new()
 	fseg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fseg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.05, 0.10, 0.22), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
+	fseg.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.05, 0.10, 0.22), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
 	fuse_bar.add_child(fseg)
 	var frow := HBoxContainer.new()
 	frow.add_theme_constant_override("separation", 6)
@@ -119,7 +119,7 @@ func _build_ui() -> void:
 	diff_bar.add_child(UiTheme.label("AI LEVEL :", 14, UiTheme.COL_GOLD, 5))
 	var seg := PanelContainer.new()
 	seg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	seg.add_theme_stylebox_override("panel", UiTheme.comic_box(Color(0.05, 0.10, 0.22), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
+	seg.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.05, 0.10, 0.22), 18, UiTheme.COL_OUTLINE, 2, 4, 4))
 	diff_bar.add_child(seg)
 	var diff_row := HBoxContainer.new()
 	diff_row.add_theme_constant_override("separation", 6)
