@@ -129,7 +129,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **R4 — Senjata laser** (`_fire_laser` di `RaceMode.gd`, ikon `laser` di `UnifiedTouchPad.gd`, masuk pool item; belum dites di Godot/HP)
 - [x] **R5 — Senjata time slow** (`_cast_time_slow`, `KartRacer.time_slow` ×0,62 kecepatan 4,5 dtk; ikon jam; perisai menangkal; belum dites di Godot/HP)
 - [x] **R6 — Strip boost magnet** (`RaceTrack._build_magnet_strips`: 3 pita ±24 m per lap, hindari jembatan/terowongan/ramp; `KartRacer`: boost menempel + tarikan ke garis tengah; belum dites di Godot/HP)
-- [ ] **R7 — Efek dinamis per peta + opsi Efek Tinggi/Rendah** (S8)
+- [x] **R7 — Cuaca dinamis per peta + opsi EFEK TINGGI/RENDAH** (S8 sebagian: partikel mengikuti pemain — island serbuk sari, canyon badai debu berombak, factory percikan api, arctic salju; tombol EFEK di lobi; `_build_weather` di `RaceMode.gd`; belum dites di Godot/HP). **Sisa S8 → R7b:** siklus waktu island, conveyor/pres factory, aurora arctic.
 - [ ] **R8 — Street Runner** (S11)
 - [ ] **R9 — Poles performa & tes 4 peta × 2 mode** (S12)
 

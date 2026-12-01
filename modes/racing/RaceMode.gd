@@ -92,6 +92,10 @@ var _lock_dist: float = 0.0
 var _lock_beep: float = 0.0
 var _roul_active: bool = false       # R3: roulette item pemain sedang berputar
 var _roul_slot: int = -1
+var _weather: CPUParticles3D = null  # R7: cuaca/atmosfer per peta, mengikuti pemain
+var _weather_off: Vector3 = Vector3.ZERO
+var _weather_gust: bool = false
+var _fx_q: float = 1.0               # R7: kualitas efek (1.0 = TINGGI, 0.35 = RENDAH)
 var _cd_lbl: Label
 var _touch_pad: Control
 var _drift_bar: ProgressBar
@@ -429,10 +433,11 @@ func start_mode(cfg: Dictionary) -> void:
 		int(cfg.get("player_color", 0)),
 		cfg.get("sfx_owner", null),
 		String(opts.get("track", "")),
-		String(opts.get("kart_class", "speedster"))
+		String(opts.get("kart_class", "speedster")),
+		String(opts.get("fx", "high"))
 	)
 
-func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node: Node, track_file: String = "", p_class: String = "speedster") -> void:
+func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node: Node, track_file: String = "", p_class: String = "speedster", fx_quality: String = "high") -> void:
 	player_class = p_class if KartRacerScript.CLASSES.has(p_class) else "speedster"
 	track_id = map_key
 	total_laps = clampi(laps, 1, 5)
@@ -444,6 +449,8 @@ func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node
 	_track.set_script(RaceTrackScript)
 	add_child(_track)
 	_track.build_track(track_file if track_file != "" else map_key, map_key)   # track_file kosong = trek klasik peta
+	_fx_q = 1.0 if fx_quality != "low" else 0.35
+	_build_weather(map_key)
 
 	_cam = Camera3D.new()
 	_cam.fov = 56.0
@@ -495,6 +502,12 @@ func _process(delta: float) -> void:
 		_banner_timer -= delta
 		if _banner_timer <= 0.0 and _banner_lbl != null:
 			_banner_lbl.visible = false
+
+	# R7: cuaca mengikuti pemain (salju / debu / percikan / serbuk sari)
+	if _weather != null and _player != null and is_instance_valid(_player):
+		_weather.global_position = _player.global_position + _weather_off
+		if _weather_gust:
+			_weather.speed_scale = 1.0 + 0.45 * sin(float(Time.get_ticks_msec()) * 0.0009)
 
 	# R1: peringatan dikunci misil — berkedip, makin dekat makin cepat berbunyi
 	if _lock_lbl != null:
@@ -1002,6 +1015,106 @@ func _spawn_bomb(owner_r: Node3D) -> void:
 	mi.position = bpos
 	add_child(mi)
 	_bombs.append({"node": mi, "owner": owner_r, "pos": bpos, "arm": 0.45, "life": 18.0})
+
+# R7: partikel atmosfer per peta; jumlah mengikuti opsi EFEK (TINGGI / RENDAH)
+func _build_weather(map_key: String) -> void:
+	if _weather != null and is_instance_valid(_weather):
+		_weather.queue_free()
+	var p := CPUParticles3D.new()
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	var g := Gradient.new()
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.vertex_color_use_as_albedo = true
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_weather_gust = false
+	if map_key == "arctic":
+		# salju turun
+		p.amount = int(300.0 * _fx_q)
+		p.lifetime = 5.0
+		p.emission_box_extents = Vector3(34, 2, 34)
+		_weather_off = Vector3(0, 13, 0)
+		p.direction = Vector3(0.15, -1, 0.1)
+		p.spread = 18.0
+		p.gravity = Vector3(0, -1.0, 0)
+		p.initial_velocity_min = 1.5
+		p.initial_velocity_max = 3.0
+		var sm := SphereMesh.new()
+		sm.radius = 0.08
+		sm.height = 0.16
+		sm.radial_segments = 5
+		sm.rings = 2
+		sm.material = pm
+		p.mesh = sm
+		g.set_color(0, Color(1, 1, 1, 0.9))
+		g.set_color(1, Color(0.85, 0.92, 1.0, 0.0))
+	elif map_key == "canyon":
+		# badai debu: guratan debu horizontal, berhembus berombak
+		p.amount = int(130.0 * _fx_q)
+		p.lifetime = 2.6
+		p.emission_box_extents = Vector3(30, 4, 30)
+		_weather_off = Vector3(-18, 3, 0)
+		p.direction = Vector3(1, 0.04, 0.25)
+		p.spread = 6.0
+		p.gravity = Vector3.ZERO
+		p.initial_velocity_min = 16.0
+		p.initial_velocity_max = 26.0
+		var bm := BoxMesh.new()
+		bm.size = Vector3(1.8, 0.05, 0.05)
+		bm.material = pm
+		p.mesh = bm
+		g.set_color(0, Color(0.92, 0.72, 0.46, 0.0))
+		g.set_color(1, Color(0.92, 0.72, 0.46, 0.0))
+		g.add_point(0.3, Color(0.92, 0.74, 0.5, 0.42))
+		_weather_gust = true
+	elif map_key == "factory":
+		# percikan api naik dari tanah
+		p.amount = int(70.0 * _fx_q)
+		p.lifetime = 1.7
+		p.emission_box_extents = Vector3(32, 0.5, 32)
+		_weather_off = Vector3(0, 0.4, 0)
+		p.direction = Vector3.UP
+		p.spread = 28.0
+		p.gravity = Vector3(0, -2.5, 0)
+		p.initial_velocity_min = 3.0
+		p.initial_velocity_max = 7.0
+		var sm2 := SphereMesh.new()
+		sm2.radius = 0.07
+		sm2.height = 0.14
+		sm2.radial_segments = 5
+		sm2.rings = 2
+		sm2.material = pm
+		p.mesh = sm2
+		g.set_color(0, Color(1.0, 0.75, 0.25, 0.95))
+		g.set_color(1, Color(1.0, 0.25, 0.08, 0.0))
+	else:
+		# island (dan peta lain): serbuk sari / kelopak melayang pelan
+		p.amount = int(90.0 * _fx_q)
+		p.lifetime = 6.0
+		p.emission_box_extents = Vector3(32, 6, 32)
+		_weather_off = Vector3(0, 4, 0)
+		p.direction = Vector3(0.4, -0.1, 0.25)
+		p.spread = 40.0
+		p.gravity = Vector3(0, -0.15, 0)
+		p.initial_velocity_min = 0.6
+		p.initial_velocity_max = 1.4
+		var sm3 := SphereMesh.new()
+		sm3.radius = 0.09
+		sm3.height = 0.18
+		sm3.radial_segments = 5
+		sm3.rings = 2
+		sm3.material = pm
+		p.mesh = sm3
+		g.set_color(0, Color(1.0, 0.95, 0.6, 0.0))
+		g.set_color(1, Color(1.0, 0.95, 0.7, 0.0))
+		g.add_point(0.3, Color(1.0, 0.96, 0.7, 0.6))
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.5
+	p.color_ramp = g
+	add_child(p)
+	p.emitting = true
+	_weather = p
 
 # R2: ledakan partikel sekali-jalan (otomatis dibersihkan)
 func _vfx_burst(pos: Vector3, col_a: Color, col_b: Color, amount: int, size: float, speed: float, life: float) -> void:

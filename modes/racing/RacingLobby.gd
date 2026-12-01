@@ -15,6 +15,8 @@ var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0
 const RaceTrackScript = preload("res://modes/racing/RaceTrack.gd")
 
 var _race_laps: int = 3
+var _race_fx: String = "high"      # R7: kualitas efek atmosfer: high / low
+var _fx_toggle: Button
 var _race_track: String = ""        # "" = trek klasik peta; selain itu id variasi trek (mis. hill_loop)
 const KartRacerScript = preload("res://modes/racing/KartRacer.gd")
 var _race_class: String = "speedster"
@@ -147,6 +149,15 @@ func _build_ui() -> void:
 	_trk_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_trk_row.add_theme_constant_override("separation", 6)
 	trk_bar.add_child(_trk_row)
+	_fx_toggle = Button.new()
+	_fx_toggle.focus_mode = Control.FOCUS_NONE
+	_fx_toggle.custom_minimum_size = Vector2(150, 46)
+	_fx_toggle.add_theme_font_size_override("font_size", 16)
+	_fx_toggle.pressed.connect(func():
+		_race_fx = "low" if _race_fx == "high" else "high"
+		sync_state(_state)
+	)
+	trk_bar.add_child(_fx_toggle)
 
 	var diff_bar := HBoxContainer.new()
 	diff_bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -204,7 +215,7 @@ func _build_ui() -> void:
 
 	var start := LobbyKit.cta("🏁 START CUP RACING »", Color(0.14, 0.78, 0.96), 76.0, 25)
 	start.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	start.pressed.connect(func(): start_mode_requested.emit("racing", {"laps": _race_laps, "track": _race_track, "kart_class": _race_class}))
+	start.pressed.connect(func(): start_mode_requested.emit("racing", {"laps": _race_laps, "track": _race_track, "kart_class": _race_class, "fx": _race_fx}))
 	rcol.add_child(start)
 
 func sync_state(state: Dictionary) -> void:
@@ -224,6 +235,9 @@ func sync_state(state: Dictionary) -> void:
 		_rebuild_track_row()
 	for tk in _trk_btns.keys():
 		UiTheme.style_segment(_trk_btns[tk], String(tk) == _race_track, UiTheme.COL_GREEN)
+	if _fx_toggle != null:
+		_fx_toggle.text = "EFEK: TINGGI" if _race_fx == "high" else "EFEK: RENDAH"
+		UiTheme.style_segment(_fx_toggle, _race_fx == "high", UiTheme.COL_CYAN)
 	for ck in _cls_btns.keys():
 		UiTheme.style_segment(_cls_btns[ck], String(ck) == _race_class, UiTheme.COL_ORANGE)
 	if _cls_info != null:
