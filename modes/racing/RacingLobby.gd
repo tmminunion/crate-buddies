@@ -570,13 +570,13 @@ class KartShowcaseStage extends Control:
 			bg_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(bg_tex)
 
-		# Portrait Kart di tengah panggung
+		# Render 3D Garasi Kart futuristik full-bleed di panggung
 		var wrap := MarginContainer.new()
 		wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		wrap.add_theme_constant_override("margin_left", 18)
-		wrap.add_theme_constant_override("margin_right", 18)
-		wrap.add_theme_constant_override("margin_top", 26)
-		wrap.add_theme_constant_override("margin_bottom", 30)
+		wrap.add_theme_constant_override("margin_left", 4)
+		wrap.add_theme_constant_override("margin_right", 4)
+		wrap.add_theme_constant_override("margin_top", 4)
+		wrap.add_theme_constant_override("margin_bottom", 4)
 		wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(wrap)
 
@@ -584,7 +584,7 @@ class KartShowcaseStage extends Control:
 		_tex_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		_tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		_tex_rect.texture = BUDDY_KARTS[0]
 		_tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		wrap.add_child(_tex_rect)
@@ -627,10 +627,7 @@ class KartShowcaseStage extends Control:
 		var idx: int = clampi(color_idx, 0, BUDDY_KARTS.size() - 1)
 		_team_col = team_col
 		if _tex_rect != null:
-			if CLASS_KARTS.has(class_id) and idx == 0:
-				_tex_rect.texture = CLASS_KARTS[class_id]
-			else:
-				_tex_rect.texture = BUDDY_KARTS[idx]
+			_tex_rect.texture = BUDDY_KARTS[idx]
 		if _class_lbl != null:
 			_class_lbl.text = "CLASS · %s" % class_name_txt
 		if _team_lbl != null:
@@ -644,8 +641,7 @@ class KartShowcaseStage extends Control:
 		if not is_visible_in_tree():
 			return
 		_t += delta
-		if _tex_rect != null:
-			_tex_rect.position.y = sin(_t * 2.8) * 3.0
+		# Full-bleed 3D garage render tetap stabil (tanpa menggeser tepi gambar)
 		queue_redraw()
 
 	func _draw() -> void:
