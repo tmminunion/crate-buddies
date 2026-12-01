@@ -39,25 +39,9 @@ func _ready() -> void:
 	sync_state(_state)
 
 func _build_ui() -> void:
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
-	head.alignment = BoxContainer.ALIGNMENT_CENTER
+	var _hdr_right: Array = [LobbyKit.pill("6 PEMBALAP", UiTheme.COL_ORANGE, Color(1, 1, 1)), LobbyKit.pill("DRIFT + ITEM", UiTheme.COL_CYAN, Color(1, 1, 1))]
+	var head := LobbyKit.sub_header("racing", "CUP RACING · 6 RACERS", 28, _hdr_right, func(): back_requested.emit())
 	add_child(head)
-
-	var back := LobbyKit.plate("◀ BACK", Color(0.16, 0.46, 0.80))
-	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	back.pressed.connect(func(): back_requested.emit())
-	head.add_child(back)
-
-	head.add_child(UiTheme.make_mode_logo("racing", "CUP RACING · 6 RACERS", 28))
-
-	var pills := HBoxContainer.new()
-	pills.add_theme_constant_override("separation", 8)
-	pills.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	head.add_child(pills)
-	pills.add_child(LobbyKit.pill("6 PEMBALAP", UiTheme.COL_ORANGE, Color(1, 1, 1)))
-	pills.add_child(LobbyKit.pill("DRIFT + ITEM", UiTheme.COL_CYAN, Color(1, 1, 1)))
-
 	var body := HBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL

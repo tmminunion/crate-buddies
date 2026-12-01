@@ -31,19 +31,9 @@ func _ready() -> void:
 	sync_state(_state)
 
 func _build_ui() -> void:
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
+	var _hdr_right: Array = [LobbyKit.pill("5 vs 5 STADION", UiTheme.COL_GREEN, Color(1, 1, 1)), LobbyKit.pill("2 MENIT", UiTheme.COL_CYAN, Color(1, 1, 1))]
+	var head := LobbyKit.sub_header("cupball", "CUP BALL · 5v5", 28, _hdr_right, func(): back_requested.emit())
 	add_child(head)
-	head.alignment = BoxContainer.ALIGNMENT_CENTER
-	var back := LobbyKit.plate("◀ BACK", Color(0.16, 0.46, 0.80))
-	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	back.pressed.connect(func(): back_requested.emit())
-	head.add_child(back)
-	head.add_child(LobbyKit.profile_hud())
-	head.add_child(UiTheme.make_mode_logo("cupball", "CUP BALL · 5v5", 28))
-	head.add_child(UiTheme.pill("5 vs 5 STADION", UiTheme.COL_GREEN, Color(1, 1, 1)))
-	head.add_child(UiTheme.pill("2 MENIT", UiTheme.COL_CYAN, Color(1, 1, 1)))
-
 	var body := HBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL

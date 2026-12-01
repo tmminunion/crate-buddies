@@ -285,6 +285,40 @@ class ModeBanner extends Control:
 		l2.append(inner[0])
 		draw_polyline(l2, Color(accent.r, accent.g, accent.b, 0.30), 1.5, true)
 
+
+# Header sub-menu seragam untuk semua 15 lobi mode:
+# [◀ BACK] [ProfileHud] [Logo/Banner Mode expand] [Kontrol/Pill Kanan]
+static func sub_header(mode_key: String, title_txt: String, fs: int, right_controls: Array, on_back: Callable) -> HBoxContainer:
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 12)
+	head.alignment = BoxContainer.ALIGNMENT_CENTER
+
+	var back := plate("◀ BACK", Color(0.16, 0.46, 0.80))
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	back.pressed.connect(on_back)
+	head.add_child(back)
+
+	var ph := profile_hud()
+	ph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(ph)
+
+	var logo := UiTheme.make_mode_logo(mode_key, title_txt, fs)
+	logo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(logo)
+
+	var right_box := HBoxContainer.new()
+	right_box.add_theme_constant_override("separation", 8)
+	right_box.alignment = BoxContainer.ALIGNMENT_END
+	right_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for rc in right_controls:
+		if rc is Control:
+			(rc as Control).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			right_box.add_child(rc)
+	head.add_child(right_box)
+
+	return head
+
 static func header(title: String, sub: String, accent: Color, pills: Array, on_back: Callable) -> Control:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 12)
