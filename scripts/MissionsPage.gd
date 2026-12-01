@@ -1,5 +1,6 @@
 extends VBoxContainer
-# MissionsPage.gd — Halaman mandiri Misi Harian (terpisah dari RankingPanel agar modular).
+# MissionsPage.gd — Halaman mandiri Misi Harian bergaya Battle Pass / Milestone Track
+# (tier milestone 1..5 + jalur progres horizontal + daftar misi harian yang menaikkan XP/RP).
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const NEON: Color = Color(0.18, 0.88, 1.0)
@@ -9,8 +10,18 @@ signal back_requested
 
 var _header_lbl: Label = null
 var _status_lbl: Label = null
+var _bp_bar: ProgressBar = null
+var _bp_nodes_row: HBoxContainer = null
 var _list_box: VBoxContainer = null
 var _last_missions: Array = []
+
+const BP_MILESTONES: Array = [
+	{"step": 1, "xp_req": 100, "tag": "+XP"},
+	{"step": 2, "xp_req": 250, "tag": "+RP"},
+	{"step": 3, "xp_req": 450, "tag": "BOOST"},
+	{"step": 4, "xp_req": 700, "tag": "ELITE"},
+	{"step": 5, "xp_req": 1000, "tag": "MAX"},
+]
 
 func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -47,7 +58,7 @@ func _build_ui() -> void:
 	back_b.pressed.connect(func(): back_requested.emit())
 	head.add_child(back_b)
 
-	var title_l := UiTheme.label("MISI HARIAN", 26, GOLD, 7)
+	var title_l := UiTheme.label("PASS & MISI HARIAN", 26, GOLD, 7)
 	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title_l)
 
@@ -56,7 +67,7 @@ func _build_ui() -> void:
 		var rc: Node = get_node_or_null("/root/RankingClient")
 		if rc != null:
 			if _status_lbl != null:
-				_status_lbl.text = "Memperbarui misi harian dari server..."
+				_status_lbl.text = "Memperbarui progres pass & misi harian..."
 			if rc.has_method("flush_queue"):
 				rc.flush_queue()
 			if rc.has_method("fetch_missions"):
@@ -64,21 +75,43 @@ func _build_ui() -> void:
 	)
 	head.add_child(sync_b)
 
-	var info_card := PanelContainer.new()
-	info_card.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.08, 0.19, 0.94), Color(0.20, 0.88, 0.56, 0.72), 10))
-	add_child(info_card)
+	# Panel atas ala Battle Pass: level pass, bar progres horizontal, dan node 1..5
+	var bp_card := PanelContainer.new()
+	bp_card.add_theme_stylebox_override("panel", _panel_sb(Color(0.06, 0.10, 0.26, 0.96), Color(GOLD.r, GOLD.g, GOLD.b, 0.82), 10))
+	add_child(bp_card)
 
-	var ivb := VBoxContainer.new()
-	ivb.add_theme_constant_override("separation", 3)
-	info_card.add_child(ivb)
+	var bp_vb := VBoxContainer.new()
+	bp_vb.add_theme_constant_override("separation", 6)
+	bp_card.add_child(bp_vb)
 
-	_header_lbl = UiTheme.label("Target Harian · Kumpulkan XP & RP", 15, GOLD, 4)
+	_header_lbl = UiTheme.label("PASS LV.1 · MISI HARIAN · SIAP KLAIM: 0", 15, GOLD, 4)
 	_header_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	ivb.add_child(_header_lbl)
+	bp_vb.add_child(_header_lbl)
 
-	_status_lbl = UiTheme.label("Memuat daftar misi harian...", 12, Color(0.62, 0.96, 0.82), 2)
+	_bp_bar = ProgressBar.new()
+	_bp_bar.min_value = 0.0
+	_bp_bar.max_value = 100.0
+	_bp_bar.value = 0.0
+	_bp_bar.show_percentage = false
+	_bp_bar.custom_minimum_size = Vector2(0, 12)
+	var b_bg := StyleBoxFlat.new()
+	b_bg.bg_color = Color(0.04, 0.08, 0.20, 0.95)
+	b_bg.set_corner_radius_all(6)
+	var b_fill := StyleBoxFlat.new()
+	b_fill.bg_color = GOLD
+	b_fill.set_corner_radius_all(6)
+	_bp_bar.add_theme_stylebox_override("background", b_bg)
+	_bp_bar.add_theme_stylebox_override("fill", b_fill)
+	bp_vb.add_child(_bp_bar)
+
+	_bp_nodes_row = HBoxContainer.new()
+	_bp_nodes_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_bp_nodes_row.add_theme_constant_override("separation", 8)
+	bp_vb.add_child(_bp_nodes_row)
+
+	_status_lbl = UiTheme.label("Selesaikan misi harian untuk menaikkan progres Pass & klaim hadiah.", 12, Color(0.62, 0.96, 0.82), 2)
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	ivb.add_child(_status_lbl)
+	bp_vb.add_child(_status_lbl)
 
 	var list_card := PanelContainer.new()
 	list_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -96,28 +129,77 @@ func _build_ui() -> void:
 	_list_box.add_theme_constant_override("separation", 8)
 	sc.add_child(_list_box)
 
+func _refresh_bp_track(xp: int, claim_n: int, dk: String) -> void:
+	var lv_n: int = 1
+	var max_xp: int = 1000
+	var cur_step: int = 1
+	for i in range(BP_MILESTONES.size()):
+		var m_row: Dictionary = BP_MILESTONES[i]
+		if xp >= int(m_row["xp_req"]):
+			cur_step = mini(5, int(m_row["step"]) + 1)
+
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc != null and rc.has_method("get_player_level"):
+		lv_n = int(rc.get_player_level())
+
+	if _header_lbl != null:
+		var day_part: String = (" (%s)" % dk) if dk != "" else ""
+		_header_lbl.text = "PASS LV.%d · TIER %d/5%s · SIAP KLAIM: %d" % [lv_n, cur_step, day_part, claim_n]
+
+	if _bp_bar != null:
+		_bp_bar.value = clampf((float(xp) / float(max_xp)) * 100.0, 0.0, 100.0)
+
+	if _bp_nodes_row != null:
+		for ch in _bp_nodes_row.get_children():
+			ch.queue_free()
+		for m_row in BP_MILESTONES:
+			var stp: int = int(m_row["step"])
+			var req_xp: int = int(m_row["xp_req"])
+			var unlocked: bool = xp >= req_xp
+			var pill_bg: Color = Color(0.95, 0.68, 0.10, 0.96) if unlocked else Color(0.08, 0.16, 0.34, 0.90)
+			var pill_fg: Color = Color(0.08, 0.06, 0.02) if unlocked else Color(0.75, 0.86, 1.0)
+			var node_b := PanelContainer.new()
+			node_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = pill_bg
+			sb.set_corner_radius_all(10)
+			sb.border_color = GOLD if unlocked else Color(0.28, 0.44, 0.72, 0.65)
+			sb.set_border_width_all(2)
+			sb.set_content_margin_all(4)
+			node_b.add_theme_stylebox_override("panel", sb)
+			_bp_nodes_row.add_child(node_b)
+
+			var n_lbl := UiTheme.label("%d · %s" % [stp, String(m_row["tag"])], 12, pill_fg, 2)
+			node_b.add_child(n_lbl)
+
 func refresh() -> void:
 	_connect_client()
 	var rc: Node = get_node_or_null("/root/RankingClient")
+	var xp: int = 0
+	var dk: String = ""
+	var claim_n: int = 0
 	if rc != null:
 		if "daily_missions" in rc and rc.daily_missions is Array:
 			_last_missions = rc.daily_missions
-		if _header_lbl != null:
-			var dk: String = String(rc.day_key_wib) if ("day_key_wib" in rc) else ""
-			var claim_n: int = int(rc.claimable_missions_count()) if rc.has_method("claimable_missions_count") else 0
-			_header_lbl.text = "Misi Harian (%s) · Siap Klaim: %d" % [dk, claim_n]
+		if "local_xp" in rc:
+			xp = int(rc.local_xp)
+		if "day_key_wib" in rc:
+			dk = String(rc.day_key_wib)
+		if rc.has_method("claimable_missions_count"):
+			claim_n = int(rc.claimable_missions_count())
 		if rc.has_method("fetch_missions"):
 			rc.fetch_missions()
+	_refresh_bp_track(xp, claim_n, dk)
 	_render_list()
 
 func _on_missions_loaded(ok: bool, missions: Array, day_key: String) -> void:
 	_last_missions = missions
 	var rc: Node = get_node_or_null("/root/RankingClient")
+	var xp: int = int(rc.local_xp) if (rc != null and "local_xp" in rc) else 0
 	var claim_n: int = int(rc.claimable_missions_count()) if (rc != null and rc.has_method("claimable_missions_count")) else 0
-	if _header_lbl != null:
-		_header_lbl.text = "Misi Harian (%s) · Siap Klaim: %d" % [day_key, claim_n]
+	_refresh_bp_track(xp, claim_n, day_key)
 	if _status_lbl != null:
-		_status_lbl.text = "Daftar misi tersinkron ke server" if ok else "Menampilkan cache misi lokal"
+		_status_lbl.text = "Misi Harian tersinkron ke server" if ok else "Menampilkan cache misi lokal"
 	_render_list()
 
 func _on_mission_claimed(ok: bool, mission_id: String, rxp: int, rrp: int) -> void:
@@ -167,7 +249,7 @@ func _render_list() -> void:
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		vb.add_child(tl)
 
-		var pl := UiTheme.label("Progres: %d/%d  ·  Hadiah: +%d XP, +%d RP" % [prog, tgt, rxp, rrp], 12, GOLD, 3)
+		var pl := UiTheme.label("Progres: %d/%d  ·  Hadiah Pass: +%d XP, +%d RP" % [prog, tgt, rxp, rrp], 12, GOLD, 3)
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		vb.add_child(pl)
 
