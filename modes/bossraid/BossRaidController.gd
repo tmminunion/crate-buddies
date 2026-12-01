@@ -476,5 +476,9 @@ func _trigger_victory(player_won: bool) -> void:
 	var title: String = "MEGA TITAN TUMBANG! %s (%ds)" % [stars, int(elapsed_sec)] if player_won else "WAKTU HABIS! MEGA TITAN KABUR!"
 	if player_won and main_node != null:
 		VictoryShowcase.launch(main_node, TeamColors.palette(int(main_node.team_color_idx[0]))["main"], UiTheme.COL_GOLD, 4)
+	if main_node != null and "stats" in main_node:
+		if player_won:
+			main_node.stats.add("boss_kills")
+		main_node.stats.mode_result(1 if player_won else 0, {"elapsed_sec": int(elapsed_sec), "stars": stars})
 	if main_node != null and main_node.has_method("_finish_match"):
 		main_node._finish_match(title, player_won)

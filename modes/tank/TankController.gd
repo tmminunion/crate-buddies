@@ -348,5 +348,7 @@ func _trigger_victory(winner_team: int) -> void:
 	var title: String = "JUARA BATTLE TANK! (%d TANK)" % int(team_kills[0]) if player_won else "TIM %s JUARA BATTLE TANK!" % wname
 	if player_won and main_node != null:
 		VictoryShowcase.launch(main_node, TeamColors.palette(int(main_node.team_color_idx[0]))["main"], UiTheme.COL_GOLD, 4)
+	if main_node != null and "stats" in main_node:
+		main_node.stats.mode_result(int(team_kills[0]), {"tanks_destroyed": int(team_kills[0]), "rule": rule_mode})
 	if main_node != null and main_node.has_method("_finish_match"):
 		main_node._finish_match(title, player_won)

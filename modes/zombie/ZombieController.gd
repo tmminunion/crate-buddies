@@ -347,5 +347,7 @@ func _trigger_victory(survivors_won: bool) -> void:
 	var title: String = "SURVIVOR SELAMAT! WABAH BERAKHIR!" if survivors_won else "WABAH ZOMBIE MENGUASAI ARENA!"
 	if survivors_won and main_node != null:
 		VictoryShowcase.launch(main_node, TeamColors.palette(int(main_node.team_color_idx[0]))["main"], Color(0.36, 1.0, 0.42), 4)
+	if main_node != null and "stats" in main_node:
+		main_node.stats.mode_result(1 if survivors_won else 0, {"survivors_won": survivors_won})
 	if main_node != null and main_node.has_method("_finish_match"):
 		main_node._finish_match(title, survivors_won)

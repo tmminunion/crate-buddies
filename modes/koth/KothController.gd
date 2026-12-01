@@ -285,5 +285,7 @@ func _trigger_victory(winner_team: int) -> void:
 	var title: String = "RAJA TAHTA! (%d%%)" % int(floorf(float(team_scores[0]))) if player_won else "TIM %s KUASAI TAHTA!" % wname
 	if player_won and main_node != null:
 		VictoryShowcase.launch(main_node, TeamColors.palette(int(main_node.team_color_idx[0]))["main"], UiTheme.COL_GOLD, 4)
+	if main_node != null and "stats" in main_node:
+		main_node.stats.mode_result(int(float(team_scores[0]) / 10.0), {"zone_pct": int(float(team_scores[0]))})
 	if main_node != null and main_node.has_method("_finish_match"):
 		main_node._finish_match(title, player_won)

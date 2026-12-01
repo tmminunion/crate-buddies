@@ -282,5 +282,7 @@ func _trigger_victory(winner_team: int) -> void:
 	var title: String = "JUARA SUMO KNOCKBACK!" if player_won else "TIM %s JUARA SUMO!" % wname
 	if player_won and main_node != null:
 		VictoryShowcase.launch(main_node, TeamColors.palette(int(main_node.team_color_idx[0]))["main"], Color(0.20, 0.94, 1.0), 4)
+	if main_node != null and "stats" in main_node:
+		main_node.stats.mode_result(1 if player_won else 0, {"elapsed_sec": int(_elapsed)})
 	if main_node != null and main_node.has_method("_finish_match"):
 		main_node._finish_match(title, player_won)

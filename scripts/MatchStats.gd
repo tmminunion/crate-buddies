@@ -63,6 +63,12 @@ func is_mvp() -> bool:
 func get_count(kind: String) -> int:
 	return int(_counts.get(kind, 0))
 
+# Dipanggil controller mode tepat sebelum _finish_match: tujuan (objektif) tim pemain + statistik khas mode
+func mode_result(objectives_n: int, extras: Dictionary) -> void:
+	add("objectives", maxi(0, objectives_n))
+	for k in extras.keys():
+		extra[String(k)] = extras[k]
+
 func set_extra(key: String, value: Variant) -> void:
 	extra[key] = value
 

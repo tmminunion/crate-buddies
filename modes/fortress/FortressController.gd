@@ -495,5 +495,7 @@ func _trigger_victory(winner_team: int) -> void:
 		var pal: Dictionary = TeamColors.palette(int(main_node.team_color_idx[0]))
 		VictoryShowcase.launch(main_node, pal["main"], UiTheme.COL_GOLD, 4)
 
+	if main_node != null and "stats" in main_node:
+		main_node.stats.mode_result(count_planted_by_team(0), {"banners_planted": count_planted_by_team(0), "target": 3})
 	if main_node != null and main_node.has_method("_finish_match"):
 		main_node._finish_match(title, player_won)

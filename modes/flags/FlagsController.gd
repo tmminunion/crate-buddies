@@ -320,6 +320,11 @@ func _declare_winner(win_t: int) -> void:
 	if _ended:
 		return
 	_ended = true
+	if "stats" in _main:
+		var best_enemy: int = 0
+		for et in range(1, 4):
+			best_enemy = maxi(best_enemy, int(_scores[et]))
+		_main.stats.mode_result(int(_scores[0]), {"score_own": int(_scores[0]), "score_best_enemy": best_enemy, "target": _target_score})
 	var wname: String = TeamColors.color_name(int(_main.team_color_idx[win_t])).to_upper()
 	if win_t == 0:
 		VictoryShowcase.launch(_main, TeamColors.palette(int(_main.team_color_idx[0]))["main"], Color(1.0, 0.84, 0.18), 4)
