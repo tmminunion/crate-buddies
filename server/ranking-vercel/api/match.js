@@ -112,7 +112,7 @@ export default async function handler(req, res) {
     );
 
     // 2. Hitung perubahan Rank Points (RP) dengan bobot mode, posisi, kesulitan AI & event
-    const modeBaseRp = Math.round(((MODE_BASE[mode] ?? 20) + 5) * diffMult);
+    const modeBaseRp = (MODE_BASE[mode] ?? 20) + 5;
     const posVp = placementBonusVp(mode, placement);
     const posRp = posVp > 0 ? Math.round(posVp * 0.75) : 0;
     const baseRpGain = isShortMatch

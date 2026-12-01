@@ -1837,8 +1837,8 @@ func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 		ftw.parallel().tween_property(fp, "rotation:z", -0.22 * (1.0 - hp_ratio), 0.25)
 
 	if float(base_hp[team_id]) <= 0.0:
-		if _mabar_sync != null and _mabar_sync.has_method("record_host_base_destroyed"):
-			_mabar_sync.record_host_base_destroyed(team_id)
+		if attacker_team >= 0 and attacker_team != team_id and _mabar_sync != null and _mabar_sync.has_method("record_host_base_destroyed"):
+			_mabar_sync.record_host_base_destroyed(attacker_team)
 		if attacker_team == 0 and team_id != 0:
 			stats.add("bases_destroyed")
 			add_player_xp(100, base_pos + Vector3(0, 1.5, 0))
@@ -2028,19 +2028,21 @@ func _check_victory() -> void:
 		if bool(team_alive[t]):
 			alive_list.append(t)
 
+	var my_team: int = _mabar_sync.get_local_team() if _mabar_sync != null else 0
+
 	# Last Base Standing: jika tinggal 1 (atau 0) markas berdiri, pertandingan berakhir!
 	if alive_list.size() <= 1:
 		var winner_t: int = int(alive_list[0]) if alive_list.size() == 1 else 0
 		var win_name: String = TeamColors.color_name(int(team_color_idx[winner_t])).to_upper()
-		if winner_t == 0 and bool(team_alive[0]):
-			VictoryShowcase.launch(self, TeamColors.palette(int(team_color_idx[0]))["main"], Color(1.0, 0.84, 0.18), 4)
-			_finish_match("KEMENANGAN TIM %s!" % win_name, true)
+		if winner_t == my_team and bool(team_alive[my_team]):
+			VictoryShowcase.launch(self, TeamColors.palette(int(team_color_idx[my_team]))["main"], Color(1.0, 0.84, 0.18), 4)
+			_finish_match("KEMENANGAN TIM %s!" % win_name, true, winner_t)
 		else:
-			_finish_match("TIM %s MENANG!" % win_name, false)
+			_finish_match("TIM %s MENANG!" % win_name, false, winner_t)
 		return
 
 	# Jika markas player hancur tapi masih ada >= 2 tim bertarung -> tawarkan Spectator / Lobi / Main Lagi
-	if not bool(team_alive[0]) and not is_spectating and not _player_eliminated_prompt:
+	if not bool(team_alive[my_team]) and not (MabarNet.is_online() and MabarNet.is_spectator) and not is_spectating and not _player_eliminated_prompt:
 		_player_eliminated_prompt = true
 		_active_player = null
 		play_sfx("defeat", 0.5)
@@ -2323,31 +2325,34 @@ func apply_authoritative_mabar_result(mine: Dictionary, pkt: Dictionary) -> void
 	var b_m: int = maxi(0, int(mine.get("bases_destroyed", 0)))
 	var mvp_m: bool = bool(mine.get("mvp", false))
 	var score_m: float = float(mine.get("mvp_score", 0.0))
-	var mid_s: String = String(pkt.get("match_id", "%s-%d" % [rc.player_id, Time.get_ticks_msec()]))
-	var match_id_val: String = "%s-%d" % [rc.player_id, Time.get_ticks_msec()]
-	if MabarNet.is_online() and MabarNet.is_host and _mabar_sync != null and _mabar_sync.has_method("broadcast_host_match_result"):
-		var host_mine: Dictionary = _mabar_sync.broadcast_host_match_result(winning_team, int(st["duration_s"]), String(st["difficulty"]), current_map, match_mode)
-		if not host_mine.is_empty():
-			_last_match_reward = rc.record_match_result({
-				"match_id": (_mabar_sync._match_token if "_match_token" in _mabar_sync and String(_mabar_sync._match_token) != "" else match_id_val),
-				"mode": match_mode,
-				"map_id": current_map,
-				"won": bool(host_mine.get("won", won_match)),
-				"xp_delta": player_xp + (35 if bool(host_mine.get("won", won_match)) else 10),
-				"kills": int(host_mine.get("kills", 0)),
-				"team_kills": int(host_mine.get("kills", 0)),
-				"deaths": int(host_mine.get("deaths", 0)),
-				"assists": int(host_mine.get("assists", 0)),
-				"bases_destroyed": int(host_mine.get("bases_destroyed", 0)),
-				"boss_kills": 0,
-				"objectives": int(host_mine.get("bases_destroyed", 0)),
-				"mvp": bool(host_mine.get("mvp", false)),
-				"mvp_score": float(host_mine.get("mvp_score", 0.0)),
-				"difficulty": String(st["difficulty"]),
-				"duration_s": int(st["duration_s"]),
-				"rivals": rivals_arr,
+	var my_team_id: int = int(mine.get("team_id", 0))
+	var dur_m: int = maxi(0, int(pkt.get("duration_s", 0)))
+	var base_mid: String = String(pkt.get("match_id", "")).strip_edges()
+	var mid_s: String = ("%s:%s" % [base_mid, rc.player_id]) if base_mid != "" else ("%s-%d" % [rc.player_id, Time.get_ticks_msec()])
+
+	var rivals_guest: Array = []
+	var peers_pkt: Variant = pkt.get("peers", {})
+	for p in MabarNet.peers:
+		if not (p is Dictionary) or bool(p.get("spectator", false)):
+			continue
+		var pid: int = int(p.get("peerId", 0))
+		if pid <= 0 or pid == MabarNet.peer_id:
+			continue
+		var opp_team: int = my_team_id
+		if peers_pkt is Dictionary and (peers_pkt as Dictionary).has(str(pid)):
+			var pd: Variant = (peers_pkt as Dictionary)[str(pid)]
+			if pd is Dictionary:
+				opp_team = int((pd as Dictionary).get("team_id", my_team_id))
+		if opp_team != my_team_id:
+			var opp_uid: String = String(p.get("uid", "")).strip_edges()
+			rivals_guest.append({
+				"opponent_id": opp_uid if opp_uid != "" else ("peer-%d" % pid),
+				"opponent_name": String(p.get("name", "Rival")),
+				"won": won_m,
+				"kills_on_opp": 0,
+				"deaths_by_opp": 0,
 			})
-			return
+
 	_last_match_reward = rc.record_match_result({
 		"match_id": mid_s,
 		"mode": String(pkt.get("mode", match_mode)),
@@ -2361,34 +2366,108 @@ func apply_authoritative_mabar_result(mine: Dictionary, pkt: Dictionary) -> void
 		"bases_destroyed": b_m,
 		"boss_kills": 0,
 		"objectives": b_m,
+		"placement": 0,
 		"mvp": mvp_m,
 		"mvp_score": score_m,
 		"difficulty": String(pkt.get("difficulty", current_difficulty)),
-		"duration_s": int(pkt.get("duration_s", 0)),
-		"rivals": [],
+		"duration_s": dur_m,
+		"rivals": rivals_guest,
 	})
-	if _hud != null and not _last_match_reward.is_empty() and _hud.has_method("set_match_rewards"):
+	if not _last_match_reward.is_empty():
+		_last_match_reward["kills"] = k_m
+		_last_match_reward["deaths"] = d_m
+		_last_match_reward["assists"] = a_m
+		_last_match_reward["bases_destroyed"] = b_m
+		_last_match_reward["boss_kills"] = 0
+		_last_match_reward["objectives"] = b_m
+		_last_match_reward["duration_s"] = dur_m
+	if not match_over:
+		var win_t: int = clampi(int(pkt.get("winning_team", 0)), 0, NUM_TEAMS - 1)
+		var win_name: String = TeamColors.color_name(int(team_color_idx[win_t])).to_upper()
+		if won_m:
+			VictoryShowcase.launch(self, TeamColors.palette(int(team_color_idx[win_t]))["main"], Color(1.0, 0.84, 0.18), 4)
+			_finish_match("KEMENANGAN TIM %s!" % win_name, true, win_t)
+		else:
+			_finish_match("TIM %s MENANG!" % win_name, false, win_t)
+	elif _hud != null and not _last_match_reward.is_empty() and _hud.has_method("set_match_rewards"):
 		_hud.set_match_rewards(_last_match_reward)
 
 func _record_ranking_match(winning_team: int) -> void:
+	if MabarNet.is_online() and (MabarNet.is_spectator or not MabarNet.is_host):
+		return
 	var rc: Node = get_node_or_null("/root/RankingClient")
 	if rc == null or not rc.has_method("record_match_result"):
 		return
 	if rc.has_signal("sync_completed") and not rc.sync_completed.is_connected(_on_rank_synced):
 		rc.sync_completed.connect(_on_rank_synced)
-	var won_match: bool = (winning_team == 0)
+	var my_team: int = _mabar_sync.get_local_team() if _mabar_sync != null else 0
+	var won_match: bool = (winning_team == my_team)
 	var rivals_arr: Array = []
-	if MabarNet.is_online() and MabarNet.mabar_role == "enemy":
+	if MabarNet.is_online():
 		for p in MabarNet.peers:
-			if p is Dictionary and not bool(p.get("spectator", false)) and int(p.get("peerId", 0)) != MabarNet.peer_id:
+			if not (p is Dictionary) or bool(p.get("spectator", false)):
+				continue
+			var pid: int = int(p.get("peerId", 0))
+			if pid <= 0 or pid == MabarNet.peer_id:
+				continue
+			var is_opp: bool = false
+			if _mabar_sync != null and "_peer_teams" in _mabar_sync and (_mabar_sync._peer_teams as Dictionary).has(pid):
+				is_opp = (int((_mabar_sync._peer_teams as Dictionary)[pid]) != my_team)
+			else:
+				is_opp = (MabarNet.mabar_role == "enemy" or String(p.get("role", "")) == "enemy")
+			if is_opp:
+				var opp_uid: String = String(p.get("uid", "")).strip_edges()
 				rivals_arr.append({
-					"opponent_id": "peer-%d" % int(p.get("peerId", 0)),
+					"opponent_id": opp_uid if opp_uid != "" else ("peer-%d" % pid),
 					"opponent_name": String(p.get("name", "Rival")),
 					"won": won_match,
 					"kills_on_opp": 0,
 					"deaths_by_opp": 0,
 				})
 	var st: Dictionary = stats.snapshot()
+	var placement_v: int = maxi(0, int(st.get("placement", 0)))
+	if MabarNet.is_online() and MabarNet.is_host and _mabar_sync != null and _mabar_sync.has_method("broadcast_host_match_result"):
+		var host_mine: Dictionary = _mabar_sync.broadcast_host_match_result(winning_team, int(st["duration_s"]), String(st["difficulty"]), current_map, match_mode)
+		if not host_mine.is_empty():
+			var mabar_tok: String = String(_mabar_sync._match_token).strip_edges() if ("_match_token" in _mabar_sync) else ""
+			var mid_host: String = ("%s:%s" % [mabar_tok, rc.player_id]) if mabar_tok != "" else ("%s-%d" % [rc.player_id, Time.get_ticks_msec()])
+			var host_won: bool = bool(host_mine.get("won", won_match))
+			var host_kills: int = maxi(int(st["kills"]), int(host_mine.get("kills", 0)))
+			var host_deaths: int = maxi(int(st["deaths"]), int(host_mine.get("deaths", 0)))
+			var host_assists: int = maxi(int(st["assists"]), int(host_mine.get("assists", 0)))
+			var host_bases: int = maxi(int(st["bases_destroyed"]), int(host_mine.get("bases_destroyed", 0)))
+			var host_objs: int = maxi(int(st["objectives"]), host_bases)
+			_last_match_reward = rc.record_match_result({
+				"match_id": mid_host,
+				"mode": match_mode,
+				"map_id": current_map,
+				"won": host_won,
+				"xp_delta": player_xp + (35 if host_won else 10),
+				"kills": host_kills,
+				"team_kills": maxi(int(st["team_kills"]), host_kills),
+				"deaths": host_deaths,
+				"assists": host_assists,
+				"bases_destroyed": host_bases,
+				"boss_kills": int(st["boss_kills"]),
+				"objectives": host_objs,
+				"placement": placement_v,
+				"mvp": bool(host_mine.get("mvp", bool(st["mvp"]))),
+				"mvp_score": maxf(float(st["mvp_score"]), float(host_mine.get("mvp_score", 0.0))),
+				"difficulty": String(st["difficulty"]),
+				"duration_s": int(st["duration_s"]),
+				"rivals": rivals_arr,
+			})
+			if not _last_match_reward.is_empty():
+				_last_match_reward["kills"] = host_kills
+				_last_match_reward["deaths"] = host_deaths
+				_last_match_reward["assists"] = host_assists
+				_last_match_reward["bases_destroyed"] = host_bases
+				_last_match_reward["boss_kills"] = int(st["boss_kills"])
+				_last_match_reward["objectives"] = host_objs
+				_last_match_reward["placement"] = placement_v
+				_last_match_reward["duration_s"] = int(st["duration_s"])
+			return
+
 	_last_match_reward = rc.record_match_result({
 		"match_id": "%s-%d" % [rc.player_id, Time.get_ticks_msec()],
 		"mode": match_mode,
@@ -2402,6 +2481,7 @@ func _record_ranking_match(winning_team: int) -> void:
 		"bases_destroyed": int(st["bases_destroyed"]),
 		"boss_kills": int(st["boss_kills"]),
 		"objectives": int(st["objectives"]),
+		"placement": placement_v,
 		"mvp": bool(st["mvp"]),
 		"mvp_score": float(st["mvp_score"]),
 		"difficulty": String(st["difficulty"]),
@@ -2415,17 +2495,20 @@ func _record_ranking_match(winning_team: int) -> void:
 		_last_match_reward["bases_destroyed"] = int(st["bases_destroyed"])
 		_last_match_reward["boss_kills"] = int(st["boss_kills"])
 		_last_match_reward["objectives"] = int(st["objectives"])
+		_last_match_reward["placement"] = placement_v
 		_last_match_reward["duration_s"] = int(st["duration_s"])
 
 func show_banner(msg: String) -> void:
 	if _hud != null:
 		_hud.show_banner(msg)
 
-func _finish_match(title: String, player_won: bool) -> void:
+func _finish_match(title: String, player_won: bool, winning_team_override: int = -1) -> void:
 	if not match_over and not _ranking_recorded:
-		_ranking_recorded = true
-		_last_match_reward = {}
-		_record_ranking_match(0 if player_won else 1)
+		if not (MabarNet.is_online() and not MabarNet.is_host):
+			_ranking_recorded = true
+			_last_match_reward = {}
+			var wt: int = winning_team_override if winning_team_override >= 0 else (0 if player_won else 1)
+			_record_ranking_match(wt)
 	match_over = true
 	is_spectating = false
 	_player_eliminated_prompt = false

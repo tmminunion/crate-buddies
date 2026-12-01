@@ -81,18 +81,15 @@ func get_local_slot(squad_size: int, target_team: int = 0) -> int:
 			var pid: int = int(p.get("peerId", 0))
 			if pid == MabarNet.peer_id:
 				return clampi(idx_in_team, 0, squad_size - 1)
-			if target_team == 0:
-				if not bool(p.get("isHost", false)):
-					var pcol: int = int(p.get("color", 0))
-					var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
-					if pcol == host_col:
-						idx_in_team += 1
-			else:
-				if not bool(p.get("isHost", false)):
-					var pcol2: int = int(p.get("color", 0))
-					var host_col2: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
-					if pcol2 != host_col2:
-						idx_in_team += 1
+			if not bool(p.get("isHost", false)):
+				var pcol: int = int(p.get("color", 0))
+				var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
+				var peer_enemy: bool = (String(p.get("role", "")) == "enemy") or _is_enemy_mode()
+				var is_rival: bool = peer_enemy and (pcol != host_col)
+				if target_team == 0 and not is_rival:
+					idx_in_team += 1
+				elif target_team != 0 and is_rival:
+					idx_in_team += 1
 	return clampi(idx_in_team, 0, squad_size - 1)
 
 # Mengembalikan dictionary key "team*10+slot" -> peer_id untuk peer manusia lain
@@ -108,7 +105,8 @@ func get_remote_slots(squad_size: int) -> Dictionary:
 			var pid: int = int(p.get("peerId", 0))
 			if pid > 0 and pid != MabarNet.peer_id and not bool(p.get("isHost", false)):
 				var pcol: int = int(p.get("color", 0))
-				var is_rival: bool = (_is_enemy_mode() and pcol != host_col)
+				var peer_enemy: bool = (String(p.get("role", "")) == "enemy") or _is_enemy_mode()
+				var is_rival: bool = peer_enemy and (pcol != host_col)
 				if is_rival and rival_slot < squad_size:
 					out[10 + rival_slot] = pid
 					_peer_teams[pid] = 1
@@ -127,6 +125,9 @@ func register_unit(u: Node3D, team_id: int, slot: int, is_local_player: bool, re
 		return
 	if is_local_player:
 		_my_nid = nid
+		if MabarNet.peer_id > 0:
+			_peer_teams[MabarNet.peer_id] = team_id
+			_ensure_peer_stat(MabarNet.peer_id, team_id)
 		return
 	if remote_slots.has(nid):
 		var rpid: int = int(remote_slots[nid])
@@ -399,17 +400,26 @@ func _ensure_peer_stat(pid: int, team_id: int = 0) -> Dictionary:
 		}
 	return _peer_stats[pid]
 
+func _unit_peer_id(u: Node3D) -> int:
+	if u == null or not is_instance_valid(u):
+		return 0
+	if int(u.remote_peer_id) > 0:
+		return int(u.remote_peer_id)
+	if MabarNet.is_host and MabarNet.peer_id > 0 and (int(u.net_id) == _my_nid or bool(u.is_player_controlled)):
+		return MabarNet.peer_id
+	return 0
+
 func record_host_kill(attacker_unit: Node3D, victim_unit: Node3D) -> void:
 	if not is_active() or not MabarNet.is_host:
 		return
-	if attacker_unit != null and is_instance_valid(attacker_unit) and int(attacker_unit.remote_peer_id) > 0:
-		var apid: int = int(attacker_unit.remote_peer_id)
+	var apid: int = _unit_peer_id(attacker_unit)
+	if apid > 0:
 		var st: Dictionary = _ensure_peer_stat(apid, int(attacker_unit.team))
 		st["kills"] = int(st.get("kills", 0)) + 1
-	if victim_unit != null and is_instance_valid(victim_unit) and int(victim_unit.remote_peer_id) > 0:
-		var vpid: int = int(victim_unit.remote_peer_id)
+	var vpid: int = _unit_peer_id(victim_unit)
+	if vpid > 0:
 		var vst: Dictionary = _ensure_peer_stat(vpid, int(victim_unit.team))
-		st["deaths"] = int(vst.get("deaths", 0)) + 1
+		vst["deaths"] = int(vst.get("deaths", 0)) + 1
 
 func record_host_base_destroyed(team_id: int) -> void:
 	if not is_active() or not MabarNet.is_host:

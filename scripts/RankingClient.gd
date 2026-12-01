@@ -21,7 +21,11 @@ var active_season: String = "S1-2026"
 var vp_total: int = 0        # Victory Point musim ini (server yang menentukan; lokal = perkiraan)
 var streak: int = 0          # menang beruntun
 var best_streak: int = 0
-const VP_MODE_BASE: Dictionary = {"tdm": 20, "br": 30, "racing": 15, "survival": 20, "bomb": 20, "flags": 20, "kill": 20, "koth": 20, "tank": 20}
+const VP_MODE_BASE: Dictionary = {
+	"tdm": 20, "br": 30, "racing": 15, "survival": 20, "bomb": 20,
+	"flags": 20, "kill": 20, "koth": 20, "zombie": 20, "payload": 20,
+	"bossraid": 25, "sumo": 18, "tank": 20, "cupball": 20, "ranked": 25, "tournament": 30,
+}
 
 var pending_queue: Array = []
 var match_history_local: Array = []
@@ -98,16 +102,31 @@ func record_match_result(report: Dictionary) -> Dictionary:
 	var kills: int = maxi(0, int(report.get("kills", 0)))
 	var bases_destroyed: int = maxi(0, int(report.get("bases_destroyed", 0)))
 	var boss_kills: int = maxi(0, int(report.get("boss_kills", 0)))
-	var mode_s: String = String(report.get("mode", "tdm"))
+	var mode_s: String = String(report.get("mode", "tdm")).strip_edges().to_lower()
 	var map_s: String = String(report.get("map_id", "island"))
+	var diff_s: String = String(report.get("difficulty", "normal"))
+	var duration_s: int = maxi(0, int(report.get("duration_s", 0)))
+	var placement: int = maxi(0, int(report.get("placement", 0)))
+	var assists: int = maxi(0, int(report.get("assists", 0)))
 	var match_id: String = String(report.get("match_id", "%s-%d" % [player_id, Time.get_ticks_msec()]))
+	var diff_mult: float = _difficulty_mult(diff_s)
+	var pos_vp: int = _placement_bonus_vp(mode_s, placement)
+	var pos_rp: int = int(round(float(pos_vp) * 0.75)) if pos_vp > 0 else 0
+	var is_short_match: bool = duration_s > 0 and duration_s < 60
+	var scaled_xp: int = 0 if is_short_match else int(round(float(xp_delta) * diff_mult))
 
-	local_xp = maxi(0, local_xp + xp_delta)
+	local_xp = maxi(0, local_xp + scaled_xp)
 	local_matches += 1
 	if won:
 		local_wins += 1
 
-	var rp_delta: int = (25 + kills * 3 + bases_destroyed * 10 + boss_kills * 12) if won else maxi(-15, -10 + kills * 2 + bases_destroyed * 5)
+	var mode_base_rp: int = int(VP_MODE_BASE.get(mode_s, 20)) + 5
+	var rp_delta: int = 0
+	if not is_short_match:
+		if won:
+			rp_delta = int(round(float(mode_base_rp + kills * 3 + assists * 1 + bases_destroyed * 10 + boss_kills * 12 + pos_rp) * diff_mult))
+		else:
+			rp_delta = maxi(-15, int(round(float(-10 + kills * 2 + assists * 1 + bases_destroyed * 5 + pos_rp) * diff_mult)))
 	rank_points = maxi(0, rank_points + rp_delta)
 	var tier_before: String = tier
 	tier = _compute_tier(rank_points)
@@ -115,15 +134,23 @@ func record_match_result(report: Dictionary) -> Dictionary:
 	# Perkiraan VP lokal (aturan sama dengan server; angka resmi menyusul saat sinkron)
 	streak = (streak + 1) if won else 0
 	best_streak = maxi(best_streak, streak)
-	var vp_delta: int = 3
-	if won:
-		vp_delta = int(VP_MODE_BASE.get(mode_s, 15)) + mini(kills * 5, 25) + bases_destroyed * 10 + boss_kills * 10
-		if bool(report.get("mvp", false)):
-			vp_delta += 10
-		if streak == 3:
-			vp_delta += 10
-		elif streak >= 5 and streak % 5 == 0:
-			vp_delta += 25
+	var vp_delta: int = 0
+	if not is_short_match:
+		if won:
+			vp_delta = int(round(float(int(VP_MODE_BASE.get(mode_s, 15))) * diff_mult)) \
+				+ int(round(float(mini(kills * 5, 25)) * diff_mult)) \
+				+ int(round(float(bases_destroyed * 10) * diff_mult)) \
+				+ int(round(float(boss_kills * 10) * diff_mult)) \
+				+ pos_vp
+			if bool(report.get("mvp", false)):
+				vp_delta += 10
+			if streak == 3:
+				vp_delta += 10
+			elif streak >= 5 and streak % 5 == 0:
+				vp_delta += 25
+		else:
+			var base_loss: float = (3.0 + float(pos_vp) * 0.5) if pos_vp > 0 else 3.0
+			vp_delta = maxi(1, int(round(base_loss * diff_mult)))
 	vp_total += vp_delta
 
 	var r_list: Variant = report.get("rivals", [])
@@ -167,7 +194,7 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		"mode": mode_s,
 		"map_id": map_s,
 		"won": won,
-		"xp_delta": xp_delta,
+		"xp_delta": scaled_xp,
 		"rp_delta": rp_delta,
 		"vp_delta": vp_delta,
 		"streak": streak,
@@ -177,6 +204,7 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		"confirmed": false,
 		"kills": kills,
 		"bases_destroyed": bases_destroyed,
+		"placement": placement,
 		"ts": Time.get_unix_time_from_system(),
 	}
 	match_history_local.push_front(history_item)
@@ -197,11 +225,12 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		"boss_kills": boss_kills,
 		"team_kills": maxi(0, int(report.get("team_kills", 0))),
 		"deaths": maxi(0, int(report.get("deaths", 0))),
-		"assists": maxi(0, int(report.get("assists", 0))),
+		"assists": assists,
 		"objectives": maxi(0, int(report.get("objectives", 0))),
+		"placement": placement,
 		"mvp": bool(report.get("mvp", false)),
-		"difficulty": String(report.get("difficulty", "normal")),
-		"duration_s": maxi(0, int(report.get("duration_s", 0))),
+		"difficulty": diff_s,
+		"duration_s": duration_s,
 		"rivals": r_list if r_list is Array else [],
 	}
 	pending_queue.append(payload)
@@ -374,6 +403,43 @@ func _on_claim_done(result: int, code: int, _headers: PackedStringArray, body: P
 		mission_claimed.emit(true, String(d.get("claimed_mission", "")), rxp, rrp)
 	else:
 		mission_claimed.emit(false, "", 0, 0)
+
+static func _difficulty_mult(diff_s: String) -> float:
+	var d: String = diff_s.strip_edges().to_lower()
+	if d == "easy" or d == "mudah":
+		return 0.5
+	if d == "hard" or d == "sulit":
+		return 1.25
+	return 1.0
+
+static func _placement_bonus_vp(mode_s: String, placement: int) -> int:
+	if placement <= 0:
+		return 0
+	if mode_s == "br":
+		if placement == 1:
+			return 20
+		if placement <= 3:
+			return 12
+		if placement <= 8:
+			return 6
+		return 0
+	if mode_s == "racing":
+		if placement == 1:
+			return 15
+		if placement == 2:
+			return 10
+		if placement == 3:
+			return 6
+		return 0
+	if mode_s == "survival":
+		if placement >= 10:
+			return 15
+		if placement >= 6:
+			return 10
+		if placement >= 3:
+			return 5
+		return 0
+	return 0
 
 static func _compute_tier(rp: int) -> String:
 	if rp >= 2000:

@@ -118,6 +118,18 @@ Warna = array `[r, g, b]` atau `[r, g, b, a]` bernilai 0..1.
 
 ---
 
+## 4b. Kontrak Server Cloud ↔ Klien Game (Mabar & Ranking)
+- **Mabar Relay (`server/mabar-worker/src/index.js` ↔ `scripts/MabarNet.gd`, `scripts/MabarSync.gd`):**
+  - Endpoint `wss://thecuptip-mabar.nufat17.workers.dev/room/<code>` menerima query `name`, `color`, `spectator`, `map`, `diff`, `role` (`coop`|`enemy`), dan `uid` (`RankingClient.player_id`).
+  - Worker menyertakan `role` dan `uid` pada broadcast `roster`, serta mereset `roomMeta.inMatch = false` saat Host mengirim paket `t: "match_result"`.
+  - Di Host, `MabarSync` melacak kill/death/base milik Host maupun Guest, lalu mengirim paket `match_result` di `_record_ranking_match`. Guest menerima hasil otoritatif lewat `Main.apply_authoritative_mabar_result()`; Spectator tidak pernah mencatat ranking.
+- **Ranking Server (`server/ranking-vercel/api/*.js` ↔ `scripts/RankingClient.gd`, `scripts/MatchStats.gd`):**
+  - Endpoint `https://thecuptip-ranking.vercel.app` (`/api/health`, `/api/match`, `/api/leaderboard`, `/api/missions`, `/api/profile`) terhubung ke Turso.
+  - `match_history.match_id` bersifat `PRIMARY KEY` global; untuk Mabar, setiap klien membentuk `match_id` per pemain (`<mabar_token>:<player_id>`) agar semua pemain tercatat namun tetap idempoten saat retry.
+  - `MatchStats.snapshot()` mengekstrak `placement` (`extra["placement"]` atau `extra["wave"]` pada Survival) dan `RankingClient.gd` meneruskannya ke `POST /api/match` bersama semua 16 mode (`VP_MODE_BASE`) serta pengali kesulitan tunggal (`diffMult`) yang selaras dengan `match.js` dan `_vp.js`.
+
+---
+
 ## 5. Aturan Kerja Lintas Sesi
 - **Sebelum mulai coding:** Baca `PLAN.md` dan `TODO.md` untuk memastikan konteks & kontrak file terbaru.
 - **Setelah selesai tugas:** Selalu perbarui checklist di `TODO.md` dan catat perubahan arsitektur / versi terbaru di `PLAN.md` sebelum commit.

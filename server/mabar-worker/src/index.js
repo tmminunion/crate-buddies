@@ -64,6 +64,8 @@ export class GameRoom extends DurableObject {
     const color = Math.max(0, Math.min(3, parseInt(url.searchParams.get("color") || "0", 10) || 0));
     const reqMap = (url.searchParams.get("map") || "island").slice(0, 16);
     const reqDiff = (url.searchParams.get("diff") || "normal").slice(0, 12);
+    const role = url.searchParams.get("role") === "enemy" ? "enemy" : "coop";
+    const uid = (url.searchParams.get("uid") || "").trim().slice(0, 64);
 
     const active = this.ctx.getWebSockets();
     const usedIds = new Set();
@@ -106,7 +108,7 @@ export class GameRoom extends DurableObject {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ peerId, name, color, isHost, isSpectator, code });
+    server.serializeAttachment({ peerId, name, color, role, uid, isHost, isSpectator, code });
 
     server.send(JSON.stringify({
       t: "welcome",
@@ -159,6 +161,8 @@ export class GameRoom extends DurableObject {
         ...meta,
         name: String(data.name || meta.name || "Cup Buddy").slice(0, 18),
         color: Math.max(0, Math.min(3, parseInt(data.color ?? meta.color ?? 0, 10) || 0)),
+        role: data.role === "enemy" ? "enemy" : (data.role === "coop" ? "coop" : (meta.role || "coop")),
+        uid: String(data.uid ?? meta.uid ?? "").trim().slice(0, 64),
       };
       ws.serializeAttachment(next);
       await this._broadcastRoster();
@@ -188,6 +192,13 @@ export class GameRoom extends DurableObject {
       this._broadcast({ t: "start", from: meta.peerId, options: opts }, null);
       await this._syncRegistry(meta.code, roomMeta);
       return;
+    }
+
+    if (data.t === "match_result" && meta.isHost) {
+      const roomMeta = (await this.ctx.storage.get("meta")) || { code: meta.code || "ROOM" };
+      roomMeta.inMatch = false;
+      await this.ctx.storage.put("meta", roomMeta);
+      await this._syncRegistry(meta.code, roomMeta);
     }
 
     // Spectator tidak mengirim paket posisi/tembakan
@@ -252,7 +263,14 @@ export class GameRoom extends DurableObject {
       if (m.isSpectator) {
         spectators++;
       } else {
-        peers.push({ peerId: m.peerId || 0, name: m.name || "Cup Buddy", color: m.color || 0, isHost: !!m.isHost });
+        peers.push({
+          peerId: m.peerId || 0,
+          name: m.name || "Cup Buddy",
+          color: m.color || 0,
+          role: m.role || "coop",
+          uid: m.uid || "",
+          isHost: !!m.isHost,
+        });
       }
     }
     peers.sort((a, b) => a.peerId - b.peerId);

@@ -84,8 +84,10 @@ func connect_room(code: String, pname: String = "", color_idx: int = 0, as_spect
 	_ws = WebSocketPeer.new()
 	var q_name: String = player_name.uri_encode()
 	var spec_q: String = "1" if as_spectator else "0"
-	var full_url: String = "%s/room/%s?name=%s&color=%d&spectator=%s&map=%s&diff=%s&role=%s" % [
-		server_url.trim_suffix("/"), clean_code, q_name, color_idx, spec_q, map_id.uri_encode(), diff_id.uri_encode(), mabar_role.uri_encode()
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	var uid_s: String = String(rc.get("player_id")) if (rc != null and rc.get("player_id") != null) else ""
+	var full_url: String = "%s/room/%s?name=%s&color=%d&spectator=%s&map=%s&diff=%s&role=%s&uid=%s" % [
+		server_url.trim_suffix("/"), clean_code, q_name, color_idx, spec_q, map_id.uri_encode(), diff_id.uri_encode(), mabar_role.uri_encode(), uid_s.uri_encode()
 	]
 	var err: int = _ws.connect_to_url(full_url)
 	if err != OK:

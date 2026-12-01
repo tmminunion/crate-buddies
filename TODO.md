@@ -201,3 +201,4 @@ Masalah: `_record_ranking_match` mengirim kills/markas/boss = 0 dan 5 mode (BR, 
 - [x] M7 — Mabar: statistik per peer dari Host, pencatatan sekali per klien
 - [x] M8 — UI rincian hasil + riwayat di RankingPanel
 - [x] M9 — Uji 15 mode × skenario + 2 HP; bersihkan data uji Turso
+- [x] M9.1 — Audit & perbaikan sinkronisasi Game ↔ Server (`Main.gd`, `MabarSync.gd`, `MabarNet.gd`, `MatchStats.gd`, `RankingClient.gd`, `server/mabar-worker/src/index.js`, `server/ranking-vercel/api/match.js`): pindahkan blok Host M7 ke `_record_ranking_match`, `match_id` unik per pemain (`<token>:<player_id>`), atribusi `attacker_team` & kill/death Host, sinkronisasi `role`/`uid` & reset `inMatch` di Mabar Worker, kirim `placement` (BR/Racing/Survival) & selaraskan 16 mode + single `diffMult` di server ranking.

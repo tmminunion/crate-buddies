@@ -101,12 +101,15 @@ func duration_s() -> int:
 
 # Kamus siap dilebur ke laporan RankingClient.record_match_result()
 func snapshot() -> Dictionary:
+	var ex: Dictionary = extra.duplicate(true)
+	var placement_val: int = maxi(0, int(ex.get("placement", ex.get("wave", 0))))
 	var d: Dictionary = {
 		"mode": mode,
 		"map_id": map_id,
 		"difficulty": difficulty,
 		"duration_s": duration_s(),
-		"extra": extra.duplicate(true),
+		"placement": placement_val,
+		"extra": ex,
 		"mvp": is_mvp(),
 		"mvp_score": snappedf(human_score(), 0.1),
 	}
