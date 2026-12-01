@@ -46,7 +46,7 @@ func _ready() -> void:
 	sync_state(_state)
 
 func _build_ui() -> void:
-	_mabar_btn = LobbyKit.plate("🌐 MABAR", Color(0.10, 0.70, 0.95), 17, Vector2(132, 48))
+	_mabar_btn = LobbyKit.hex_btn("🌐 MABAR", Color(0.10, 0.70, 0.95), 16, Vector2(148, 48))
 	_mabar_btn.pressed.connect(_toggle_mabar_modal)
 	var _hdr_right: Array = [_mabar_btn]
 	var head := LobbyKit.sub_header("tdm", "TEAM DEATHMATCH · 4v4v4v4", 30, _hdr_right, func(): back_requested.emit())
@@ -199,7 +199,6 @@ func _toggle_mabar_modal() -> void:
 
 	_role_enemy_btn = LobbyKit.btn("⚔ MUSUH", Color(0.88, 0.28, 0.28), 14, Vector2(114, 42))
 	_role_enemy_btn.pressed.connect(func(): _set_mabar_role("enemy"))
-	top.add_child(_role_enemy_btn)
 	top.add_child(_role_enemy_btn)
 
 	var create_b := LobbyKit.btn("+ BUAT ROOM TERBUKA", Color(0.14, 0.76, 0.42), 15, Vector2(0, 44))

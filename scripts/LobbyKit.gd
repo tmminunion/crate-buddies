@@ -81,6 +81,9 @@ static func btn(txt: String, col: Color, fs: int, min_size: Vector2) -> Button:
 	return b
 
 static func restyle_btn(b: Button, col: Color) -> void:
+	if b is HexButton:
+		(b as HexButton).set_accent(col)
+		return
 	var bg: Color = col.darkened(0.30)
 	var rim: Color = col.lightened(0.38)
 	b.add_theme_stylebox_override("normal", neon_box(bg, 14, rim, 2, 0.55))
@@ -198,6 +201,83 @@ class HexPill extends Label:
 
 static func pill(txt: String, bg: Color, fg: Color) -> Label:
 	return HexPill.new(txt, bg, fg)
+
+# Tombol HUD Heksagonal Futuristik (menggantikan tombol kapsul di header sub-menu, mis. MABAR)
+class HexButton extends Button:
+	var hex_col: Color = Color(0.18, 0.88, 1.0)
+	var _hover: bool = false
+	var _down: bool = false
+
+	func _init(txt: String, col: Color, fs: int = 16, min_sz: Vector2 = Vector2(146, 48)) -> void:
+		text = txt
+		hex_col = col
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = min_sz
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_theme_font_size_override("font_size", fs)
+		add_theme_color_override("font_color", Color(1, 1, 1))
+		add_theme_color_override("font_hover_color", Color(1, 1, 1))
+		add_theme_color_override("font_pressed_color", Color(0.92, 0.98, 1.0))
+		add_theme_color_override("font_disabled_color", Color(0.70, 0.78, 0.88, 0.75))
+		add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.10))
+		add_theme_constant_override("outline_size", 5)
+		var empty := StyleBoxEmpty.new()
+		empty.content_margin_left = 20
+		empty.content_margin_right = 20
+		empty.content_margin_top = 6
+		empty.content_margin_bottom = 6
+		for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+			add_theme_stylebox_override(st, empty)
+		mouse_entered.connect(func(): _hover = true; queue_redraw())
+		mouse_exited.connect(func(): _hover = false; _down = false; queue_redraw())
+		button_down.connect(func(): _down = true; queue_redraw())
+		button_up.connect(func(): _down = false; queue_redraw())
+
+	func set_accent(col: Color) -> void:
+		hex_col = col
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 18.0 or h < 14.0:
+			return
+		var pad: float = 2.5
+		var tip: float = minf(14.0, h * 0.38)
+		var my: float = h * 0.5
+		var poly := PackedVector2Array([
+			Vector2(pad, my),
+			Vector2(pad + tip, pad),
+			Vector2(w - pad - tip, pad),
+			Vector2(w - pad, my),
+			Vector2(w - pad - tip, h - pad),
+			Vector2(pad + tip, h - pad),
+		])
+		var fill_c: Color = Color(hex_col.r * 0.28, hex_col.g * 0.34, hex_col.b * 0.44, 0.94)
+		if _down:
+			fill_c = fill_c.lightened(0.22)
+		elif _hover:
+			fill_c = fill_c.lightened(0.12)
+		var rim_c: Color = hex_col.lightened(0.42 if (_hover or _down) else 0.28)
+		draw_colored_polygon(poly, fill_c)
+		var sheen := PackedVector2Array([
+			Vector2(pad, my),
+			Vector2(pad + tip, pad),
+			Vector2(w - pad - tip, pad),
+			Vector2(w - pad, my),
+		])
+		draw_colored_polygon(sheen, Color(rim_c.r, rim_c.g, rim_c.b, 0.24 if _hover else 0.16))
+		# Flare garis atas & bawah agar senada dengan CyberBackButton
+		draw_line(Vector2(pad + tip + 8.0, pad + 2.0), Vector2(w - pad - tip - 8.0, pad + 2.0), rim_c.lightened(0.25), 2.2, true)
+		draw_line(Vector2(pad + tip + 14.0, h - pad - 2.0), Vector2(w - pad - tip - 14.0, h - pad - 2.0), Color(rim_c.r, rim_c.g, rim_c.b, 0.70), 1.8, true)
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		draw_polyline(loop, Color(rim_c.r, rim_c.g, rim_c.b, 0.48 if _hover else 0.32), 6.0, true)
+		draw_polyline(loop, rim_c, 2.3, true)
+
+static func hex_btn(txt: String, col: Color, fs: int = 16, min_sz: Vector2 = Vector2(146, 48)) -> Button:
+	return HexButton.new(txt, col, fs, min_sz)
 
 static func section_title(txt: String, accent: Color = NEON) -> Control:
 	var h := HBoxContainer.new()
