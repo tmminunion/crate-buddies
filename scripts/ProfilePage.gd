@@ -1,7 +1,9 @@
 extends VBoxContainer
-# ProfilePage.gd — Halaman Profil Pemain penuh layar bergaya Cyberpunk Esports.
-# Fitur: edit nama (user://profile.cfg), pilih 50 Avatar Profil (5 Tab ringan × 10 Avatar,
-# sebagian terkunci sebagai Gift) + 6 Bingkai Neon, warna tim favorit, Dompet & Statistik.
+# ProfilePage.gd — Halaman Profil & Avatar Pemain bergaya AAA Hexagon HUD Cyber-Esports:
+# - Header: tombol KEMBALI cyan ber-chevron, banner trapezoid PROFIL & AVATAR PEMAIN bermahkota dua warna, & pil status Rank/Dompet
+# - Kolom Kiri: Bingkai HUD cyan-ke-magenta berisi preview avatar cincin neon, identitas + lencana status,
+#   ubah nama (LineEdit + ACAK + SIMPAN), 4 kartu statistik HUD, 4 pelat warna tim bersayap, & CTA emas SELESAI & KEMBALI
+# - Kolom Kanan: Bingkai HUD dengan 5 tab kategori heksagonal, info koleksi + 6 chip Bingkai Neon, & grid 5x2 kartu avatar berbintang
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
@@ -11,7 +13,13 @@ const PlayerWallet = preload("res://scripts/PlayerWallet.gd")
 const AvatarCatalog = preload("res://scripts/AvatarCatalog.gd")
 const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
 
-const NEON: Color = Color(0.18, 0.88, 1.0)
+const NEON: Color = Color(0.16, 0.88, 1.0)
+const AQUA: Color = Color(0.14, 0.98, 0.92)
+const GOLD: Color = Color(1.0, 0.80, 0.16)
+const COPPER: Color = Color(0.96, 0.56, 0.14)
+const EMERALD: Color = Color(0.14, 0.94, 0.56)
+const VIOLET: Color = Color(0.66, 0.28, 1.0)
+const MAGENTA: Color = Color(0.88, 0.24, 1.0)
 
 signal back_requested
 signal profile_updated
@@ -22,26 +30,1196 @@ var _sel_avatar: String = "av_01"
 var _sel_frame: String = "cyan"
 var _active_tab: int = 0
 
-var _avatar_ring: PanelContainer
-var _avatar_tex: TextureRect
-var _avatar_title_lbl: Label
-var _avatar_rarity_pill: Label
-var _unlock_pill: Label
-var _name_display: Label
-var _rank_pill: Label
-var _name_input: LineEdit
-var _save_status: Label
-var _coins_lbl: Label
-var _gems_lbl: Label
-var _wave_lbl: Label
-var _trophy_lbl: Label
-var _tab_meta_lbl: Label
+var _header_pill: HeaderStatusPill = null
+var _avatar_preview: AvatarPreviewRing = null
+var _avatar_title_lbl: Label = null
+var _avatar_rarity_pill: StatusBadgePill = null
+var _unlock_pill: StatusBadgePill = null
+var _name_display: Label = null
+var _name_input: LineEdit = null
+var _save_status: Label = null
+var _coins_tile: StatHudTile = null
+var _gems_tile: StatHudTile = null
+var _wave_tile: StatHudTile = null
+var _trophy_tile: StatHudTile = null
+var _gallery_hdr_lbl: Label = null
+var _tab_meta_lbl: Label = null
 var _swatches: Dictionary = {}
 var _frame_btns: Dictionary = {}
 var _tab_btns: Dictionary = {}
-var _avatar_grid: GridContainer
+var _avatar_grid: GridContainer = null
 var _avatar_tiles: Dictionary = {}
 
+
+# =========================================================================
+# HELPER VEKTOR LOKAL (Aman diakses dari semua inner class tanpa class_name)
+# =========================================================================
+class Gfx:
+	static func chamfer_poly(w: float, h: float, cut: float, inset: float = 2.0, top_pad: float = 0.0) -> PackedVector2Array:
+		var c: float = minf(cut, minf(w, h) * 0.36)
+		var l: float = inset
+		var r: float = w - inset
+		var t: float = inset + top_pad
+		var b: float = h - inset
+		return PackedVector2Array([
+			Vector2(l + c, t),
+			Vector2(r - c, t),
+			Vector2(r, t + c),
+			Vector2(r, b - c),
+			Vector2(r - c, b),
+			Vector2(l + c, b),
+			Vector2(l, b - c),
+			Vector2(l, t + c),
+		])
+
+	static func hex_poly(center: Vector2, r: float, rot_deg: float = -30.0) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		for i in range(6):
+			var a: float = deg_to_rad(60.0 * float(i) + rot_deg)
+			pts.append(center + Vector2(cos(a), sin(a)) * r)
+		return pts
+
+	static func draw_star5(canvas: CanvasItem, center: Vector2, r: float, col: Color) -> void:
+		var pts := PackedVector2Array()
+		var r_in: float = r * 0.44
+		for i in range(10):
+			var ang: float = -PI * 0.5 + float(i) * (PI / 5.0)
+			var rad: float = r if (i % 2 == 0) else r_in
+			pts.append(center + Vector2(cos(ang), sin(ang)) * rad)
+		canvas.draw_colored_polygon(pts, col)
+
+	static func draw_crown(canvas: CanvasItem, center: Vector2, r: float, fill_col: Color, hi_col: Color) -> void:
+		var hw: float = r * 1.12
+		var top_y: float = center.y - r * 0.76
+		var mid_y: float = center.y + r * 0.04
+		var bot_y: float = center.y + r * 0.64
+		var body := PackedVector2Array([
+			Vector2(center.x - hw * 0.78, bot_y),
+			Vector2(center.x - hw, top_y + r * 0.28),
+			Vector2(center.x - hw * 0.40, mid_y),
+			Vector2(center.x, top_y),
+			Vector2(center.x + hw * 0.40, mid_y),
+			Vector2(center.x + hw, top_y + r * 0.28),
+			Vector2(center.x + hw * 0.78, bot_y),
+		])
+		canvas.draw_colored_polygon(body, fill_col)
+		var facet := PackedVector2Array([
+			Vector2(center.x, top_y),
+			Vector2(center.x + hw * 0.40, mid_y),
+			Vector2(center.x, bot_y),
+			Vector2(center.x - hw * 0.40, mid_y),
+		])
+		canvas.draw_colored_polygon(facet, Color(hi_col.r, hi_col.g, hi_col.b, 0.48))
+		canvas.draw_line(
+			Vector2(center.x - hw * 0.76, bot_y + r * 0.16),
+			Vector2(center.x + hw * 0.76, bot_y + r * 0.16),
+			hi_col,
+			maxf(1.4, r * 0.16),
+			true
+		)
+
+	static func draw_trophy(canvas: CanvasItem, center: Vector2, r: float, col: Color) -> void:
+		var cup := PackedVector2Array([
+			Vector2(center.x - r * 0.60, center.y - r * 0.62),
+			Vector2(center.x + r * 0.60, center.y - r * 0.62),
+			Vector2(center.x + r * 0.38, center.y + r * 0.12),
+			Vector2(center.x - r * 0.38, center.y + r * 0.12),
+		])
+		canvas.draw_colored_polygon(cup, col)
+		canvas.draw_arc(Vector2(center.x - r * 0.56, center.y - r * 0.30), r * 0.24, PI * 0.5, PI * 1.5, 10, col, 1.8, true)
+		canvas.draw_arc(Vector2(center.x + r * 0.56, center.y - r * 0.30), r * 0.24, -PI * 0.5, PI * 0.5, 10, col, 1.8, true)
+		canvas.draw_line(Vector2(center.x, center.y + r * 0.10), Vector2(center.x, center.y + r * 0.50), col, 2.2, true)
+		canvas.draw_line(Vector2(center.x - r * 0.42, center.y + r * 0.56), Vector2(center.x + r * 0.42, center.y + r * 0.56), col.lightened(0.28), 2.4, true)
+
+	static func draw_gem(canvas: CanvasItem, center: Vector2, r: float, col: Color) -> void:
+		var pts := PackedVector2Array([
+			center + Vector2(-r * 0.52, -r * 0.78),
+			center + Vector2(r * 0.52, -r * 0.78),
+			center + Vector2(r * 0.92, -r * 0.18),
+			center + Vector2(0.0, r * 0.92),
+			center + Vector2(-r * 0.92, -r * 0.18),
+		])
+		canvas.draw_colored_polygon(pts, col)
+		var hi := PackedVector2Array([
+			center + Vector2(-r * 0.52, -r * 0.78),
+			center + Vector2(r * 0.52, -r * 0.78),
+			center + Vector2(0.0, -r * 0.18),
+		])
+		canvas.draw_colored_polygon(hi, Color(1.0, 1.0, 1.0, 0.42))
+		var loop := pts.duplicate()
+		loop.append(pts[0])
+		canvas.draw_polyline(loop, col.lightened(0.32), 1.5, true)
+
+	static func draw_check(canvas: CanvasItem, center: Vector2, r: float, col: Color, width: float = 2.4) -> void:
+		var p1: Vector2 = center + Vector2(-r * 0.66, r * 0.04)
+		var p2: Vector2 = center + Vector2(-r * 0.14, r * 0.56)
+		var p3: Vector2 = center + Vector2(r * 0.72, -r * 0.52)
+		canvas.draw_line(p1, p2, col, width, true)
+		canvas.draw_line(p2, p3, col, width, true)
+
+	static func draw_lock(canvas: CanvasItem, center: Vector2, r: float, col: Color) -> void:
+		var bw: float = r * 1.14
+		var bh: float = r * 0.88
+		var body_rect := Rect2(Vector2(center.x - bw * 0.5, center.y - r * 0.06), Vector2(bw, bh))
+		canvas.draw_arc(Vector2(center.x, center.y - r * 0.12), r * 0.38, PI, TAU, 14, col, 2.0, true)
+		canvas.draw_rect(body_rect, Color(col.r, col.g, col.b, 0.28), true)
+		canvas.draw_rect(body_rect, col, false, 1.8)
+		canvas.draw_circle(Vector2(center.x, center.y + r * 0.36), maxf(1.4, r * 0.15), col)
+
+	static func draw_dice(canvas: CanvasItem, center: Vector2, r: float, col: Color) -> void:
+		var s: float = r * 1.48
+		var rect := Rect2(center - Vector2(s * 0.5, s * 0.5), Vector2(s, s))
+		canvas.draw_rect(rect, Color(col.r, col.g, col.b, 0.24), true)
+		canvas.draw_rect(rect, col, false, 1.7)
+		var off: float = s * 0.24
+		var dr: float = maxf(1.3, r * 0.14)
+		canvas.draw_circle(center, dr, col)
+		canvas.draw_circle(center + Vector2(-off, -off), dr, col)
+		canvas.draw_circle(center + Vector2(off, -off), dr, col)
+		canvas.draw_circle(center + Vector2(-off, off), dr, col)
+		canvas.draw_circle(center + Vector2(off, off), dr, col)
+
+	static func draw_shield(canvas: CanvasItem, center: Vector2, r: float, col: Color) -> void:
+		var pts := PackedVector2Array([
+			center + Vector2(0.0, -r * 0.88),
+			center + Vector2(r * 0.78, -r * 0.52),
+			center + Vector2(r * 0.66, r * 0.22),
+			center + Vector2(0.0, r * 0.90),
+			center + Vector2(-r * 0.66, r * 0.22),
+			center + Vector2(-r * 0.78, -r * 0.52),
+		])
+		canvas.draw_colored_polygon(pts, Color(col.r, col.g, col.b, 0.32))
+		var loop := pts.duplicate()
+		loop.append(pts[0])
+		canvas.draw_polyline(loop, col, 1.6, true)
+		draw_check(canvas, center + Vector2(0.0, r * 0.04), r * 0.46, Color(0.98, 0.99, 1.0), 1.8)
+
+	static func draw_wings(canvas: CanvasItem, center: Vector2, r: float, col: Color) -> void:
+		var hi: Color = col.lightened(0.36)
+		var lw := PackedVector2Array([
+			center + Vector2(-r * 0.18, r * 0.12),
+			center + Vector2(-r * 1.18, -r * 0.52),
+			center + Vector2(-r * 0.94, r * 0.04),
+			center + Vector2(-r * 0.58, r * 0.42),
+		])
+		var rw := PackedVector2Array([
+			center + Vector2(r * 0.18, r * 0.12),
+			center + Vector2(r * 1.18, -r * 0.52),
+			center + Vector2(r * 0.94, r * 0.04),
+			center + Vector2(r * 0.58, r * 0.42),
+		])
+		canvas.draw_colored_polygon(lw, col)
+		canvas.draw_colored_polygon(rw, col)
+		var gem := PackedVector2Array([
+			center + Vector2(0.0, -r * 0.48),
+			center + Vector2(r * 0.32, r * 0.08),
+			center + Vector2(0.0, r * 0.56),
+			center + Vector2(-r * 0.32, r * 0.08),
+		])
+		canvas.draw_colored_polygon(gem, hi)
+
+	static func draw_pencil(canvas: CanvasItem, center: Vector2, r: float, col: Color) -> void:
+		var p1: Vector2 = center + Vector2(-r * 0.62, r * 0.62)
+		var p2: Vector2 = center + Vector2(r * 0.58, -r * 0.58)
+		canvas.draw_line(p1, p2, col, 2.2, true)
+		var tip := PackedVector2Array([
+			p1 + Vector2(-r * 0.14, r * 0.14),
+			p1 + Vector2(r * 0.24, -r * 0.02),
+			p1 + Vector2(r * 0.02, -r * 0.24),
+		])
+		canvas.draw_colored_polygon(tip, col.lightened(0.25))
+
+	static func draw_double_chevron(canvas: CanvasItem, center: Vector2, r: float, dir: float, col: Color) -> void:
+		var offs: Array = [-r * 0.30, r * 0.26]
+		for ox in offs:
+			var cx: float = center.x + float(ox)
+			canvas.draw_line(Vector2(cx - dir * r * 0.28, center.y - r * 0.54), Vector2(cx + dir * r * 0.26, center.y), col, 2.5, true)
+			canvas.draw_line(Vector2(cx + dir * r * 0.26, center.y), Vector2(cx - dir * r * 0.28, center.y + r * 0.54), col, 2.5, true)
+
+	static func draw_wave_bolt(canvas: CanvasItem, center: Vector2, r: float, col: Color) -> void:
+		var pts := PackedVector2Array([
+			center + Vector2(r * 0.14, -r * 0.84),
+			center + Vector2(-r * 0.56, r * 0.08),
+			center + Vector2(-r * 0.02, r * 0.08),
+			center + Vector2(-r * 0.20, r * 0.86),
+			center + Vector2(r * 0.58, -r * 0.10),
+			center + Vector2(r * 0.04, -r * 0.10),
+		])
+		canvas.draw_colored_polygon(pts, col)
+
+
+# =========================================================================
+# IKON VEKTOR RINGAN
+# =========================================================================
+class VectorIcon extends Control:
+	var kind: String = "star"
+	var accent: Color = Color(1.0, 1.0, 1.0)
+	var accent_hi: Color = Color(1.0, 0.96, 0.72)
+
+	func _init(icon_kind: String, col: Color, sz: Vector2 = Vector2(20, 20), hi: Color = Color(1.0, 0.96, 0.72)) -> void:
+		kind = icon_kind
+		accent = col
+		accent_hi = hi
+		custom_minimum_size = sz
+		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_accent(col: Color) -> void:
+		accent = col
+		queue_redraw()
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r: float = minf(size.x, size.y) * 0.44
+		if kind == "back":
+			draw_circle(c, r * 0.98, Color(accent.r, accent.g, accent.b, 0.22))
+			draw_arc(c, r * 0.98, 0.0, TAU, 22, Color(accent.r, accent.g, accent.b, 0.86), 1.6, true)
+			Gfx.draw_double_chevron(self, c, r * 0.62, -1.0, Color(0.96, 0.99, 1.0))
+		elif kind == "chevron_r":
+			Gfx.draw_double_chevron(self, c, r * 0.72, 1.0, accent)
+		elif kind == "crown":
+			Gfx.draw_crown(self, c, r, accent, accent_hi)
+		elif kind == "trophy":
+			Gfx.draw_trophy(self, c, r, accent)
+		elif kind == "gem":
+			Gfx.draw_gem(self, c, r, accent)
+		elif kind == "check":
+			Gfx.draw_check(self, c, r, accent, 2.5)
+		elif kind == "lock":
+			Gfx.draw_lock(self, c, r, accent)
+		elif kind == "dice":
+			Gfx.draw_dice(self, c, r, accent)
+		elif kind == "shield":
+			Gfx.draw_shield(self, c, r, accent)
+		elif kind == "pencil":
+			Gfx.draw_pencil(self, c, r, accent)
+		elif kind == "wings":
+			Gfx.draw_wings(self, c, r * 0.96, accent)
+		elif kind == "wave":
+			Gfx.draw_wave_bolt(self, c, r, accent)
+		elif kind == "dot":
+			draw_circle(c, r * 0.84, Color(accent.r, accent.g, accent.b, 0.28))
+			draw_circle(c, r * 0.50, accent)
+		elif kind == "hexcoin":
+			var hex := Gfx.hex_poly(c, r * 0.96, -30.0)
+			var loop := hex.duplicate()
+			loop.append(hex[0])
+			draw_colored_polygon(hex, Color(accent.r, accent.g, accent.b, 0.24))
+			draw_polyline(loop, accent, 1.6, true)
+			Gfx.draw_star5(self, c, r * 0.48, accent_hi)
+		else:
+			Gfx.draw_star5(self, c, r, accent)
+
+
+# =========================================================================
+# TOMBOL AKSI CYBER CHAMFERED (Cyan / Violet / Emerald / Gold CTA)
+# =========================================================================
+class CyberActionBtn extends Button:
+	var accent: Color = NEON
+	var left_icon: String = ""
+	var right_icon: String = ""
+	var label_text: String = ""
+	var font_sz: int = 14
+	var is_gold_cta: bool = false
+	var _lbl: Label = null
+
+	func _init(
+		txt: String,
+		col: Color,
+		l_ico: String = "",
+		sz: Vector2 = Vector2(130, 44),
+		fsize: int = 14,
+		gold_cta: bool = false,
+		r_ico: String = ""
+	) -> void:
+		label_text = txt
+		accent = col
+		left_icon = l_ico
+		right_icon = r_ico
+		font_sz = fsize
+		is_gold_cta = gold_cta
+		custom_minimum_size = sz
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		text = ""
+
+		var emp := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", emp)
+		add_theme_stylebox_override("hover", emp)
+		add_theme_stylebox_override("pressed", emp)
+		add_theme_stylebox_override("disabled", emp)
+		add_theme_stylebox_override("focus", emp)
+
+		var hb := HBoxContainer.new()
+		hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		hb.add_theme_constant_override("separation", 7)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(hb)
+
+		var text_col: Color = Color(0.08, 0.05, 0.02) if is_gold_cta else Color(0.98, 0.99, 1.0)
+		var out_sz: int = 0 if is_gold_cta else 4
+
+		if left_icon != "":
+			var ic_col: Color = text_col if is_gold_cta else (accent.lightened(0.45) if left_icon == "back" else Color(0.98, 0.99, 1.0))
+			var ic_sz: Vector2 = Vector2(22, 22) if left_icon == "back" else Vector2(17, 17)
+			hb.add_child(VectorIcon.new(left_icon, ic_col, ic_sz))
+
+		_lbl = UiTheme.label(label_text, font_sz, text_col, out_sz)
+		LobbyKit.slant(_lbl)
+		_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(_lbl)
+
+		if right_icon != "":
+			hb.add_child(VectorIcon.new(right_icon, text_col, Vector2(18, 18)))
+
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+		button_down.connect(queue_redraw)
+		button_up.connect(queue_redraw)
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 10.0 or h < 10.0:
+			return
+		var hov: bool = is_hovered() and not disabled
+		var prs: bool = button_pressed and not disabled
+		var cut: float = minf(13.0, h * 0.30)
+		var poly := Gfx.chamfer_poly(w, h, cut, 2.0, 0.0)
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+
+		if is_gold_cta:
+			draw_polyline(loop, Color(GOLD.r, GOLD.g, GOLD.b, 0.42 if hov else 0.28), 8.0 if hov else 6.0, true)
+			var base_gold := Color(0.96, 0.68, 0.10, 0.98)
+			var fill_col := base_gold.lightened(0.14 if prs else (0.08 if hov else 0.0))
+			draw_colored_polygon(poly, fill_col)
+			var top_hi := PackedVector2Array([
+				Vector2(2.0 + cut, 3.0),
+				Vector2(w - 2.0 - cut, 3.0),
+				Vector2(w - 4.0, h * 0.48),
+				Vector2(4.0, h * 0.48),
+			])
+			draw_colored_polygon(top_hi, Color(1.0, 0.94, 0.56, 0.42 if hov else 0.32))
+			# Aksen strip diagonal tech di kiri & kanan CTA emas
+			for i in range(3):
+				var ox: float = 16.0 + float(i) * 8.0
+				draw_line(Vector2(ox, h - 8.0), Vector2(ox + 6.0, 8.0), Color(0.28, 0.16, 0.02, 0.22), 2.2, true)
+				draw_line(Vector2(w - ox, h - 8.0), Vector2(w - ox - 6.0, 8.0), Color(0.28, 0.16, 0.02, 0.22), 2.2, true)
+			draw_polyline(loop, Color(1.0, 0.94, 0.58), 2.4, true)
+		else:
+			var base_bg := Color(accent.r * 0.24 + 0.04, accent.g * 0.28 + 0.06, accent.b * 0.36 + 0.10, 0.95)
+			var bg: Color = base_bg.lightened(0.16 if prs else (0.10 if hov else 0.0))
+			var bd: Color = accent.lightened(0.24 if hov else 0.08)
+			draw_polyline(loop, Color(accent.r, accent.g, accent.b, 0.38 if hov else 0.22), 7.0 if hov else 5.0, true)
+			draw_colored_polygon(poly, bg)
+			var sheen := PackedVector2Array([
+				Vector2(2.0 + cut, 3.0),
+				Vector2(w - 2.0 - cut, 3.0),
+				Vector2(w - 4.0, h * 0.44),
+				Vector2(4.0, h * 0.44),
+			])
+			draw_colored_polygon(sheen, Color(1.0, 1.0, 1.0, 0.12 if hov else 0.08))
+			draw_polyline(loop, bd, 2.2, true)
+
+
+# =========================================================================
+# BANNER HEADER TENGAH: PROFIL & AVATAR PEMAIN
+# =========================================================================
+class CyberHeaderBanner extends Control:
+	func _init() -> void:
+		custom_minimum_size = Vector2(400, 60)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		var vb := VBoxContainer.new()
+		vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", 1)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(vb)
+
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 8)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(row)
+
+		var l_a := UiTheme.label("PROFIL & AVATAR", 24, Color(0.96, 0.99, 1.0), 6)
+		LobbyKit.slant(l_a)
+		l_a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(l_a)
+
+		var l_b := UiTheme.label("PEMAIN", 24, GOLD, 6)
+		LobbyKit.slant(l_b)
+		l_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(l_b)
+
+		var sub := UiTheme.label("CUSTOMIZE YOUR IDENTITY", 11, Color(0.84, 0.94, 1.0), 3)
+		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(sub)
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 140.0 or h < 34.0:
+			return
+		var cx: float = w * 0.5
+		var half_top: float = minf(w * 0.48, 290.0)
+		var half_bot: float = half_top - 32.0
+		var wing := PackedVector2Array([
+			Vector2(cx - half_top, 3.0),
+			Vector2(cx + half_top, 3.0),
+			Vector2(cx + half_bot, h - 3.0),
+			Vector2(cx - half_bot, h - 3.0),
+		])
+		draw_colored_polygon(wing, Color(0.03, 0.08, 0.22, 0.88))
+		var top_glaze := PackedVector2Array([
+			Vector2(cx - half_top + 6.0, 4.0),
+			Vector2(cx + half_top - 6.0, 4.0),
+			Vector2(cx + half_top - 16.0, h * 0.46),
+			Vector2(cx - half_top + 16.0, h * 0.46),
+		])
+		draw_colored_polygon(top_glaze, Color(0.10, 0.44, 0.88, 0.22))
+
+		var loop := wing.duplicate()
+		loop.append(wing[0])
+		draw_polyline(loop, Color(NEON.r, NEON.g, NEON.b, 0.22), 7.0, true)
+		# Sisi kiri cyan, sisi kanan emas
+		draw_line(wing[0], Vector2(cx, 3.0), Color(NEON.r, NEON.g, NEON.b, 0.95), 2.2, true)
+		draw_line(Vector2(cx, 3.0), wing[1], Color(GOLD.r, GOLD.g, GOLD.b, 0.95), 2.2, true)
+		draw_line(wing[0], wing[3], Color(NEON.r, NEON.g, NEON.b, 0.90), 2.2, true)
+		draw_line(wing[1], wing[2], Color(GOLD.r, GOLD.g, GOLD.b, 0.90), 2.2, true)
+		draw_line(wing[3], Vector2(cx, h - 3.0), Color(NEON.r, NEON.g, NEON.b, 0.82), 2.0, true)
+		draw_line(Vector2(cx, h - 3.0), wing[2], Color(GOLD.r, GOLD.g, GOLD.b, 0.82), 2.0, true)
+
+		# Sayap diagonal cyber kiri (cyan) & kanan (emas)
+		for i in range(2):
+			var off: float = float(i) * 11.0
+			draw_line(Vector2(cx - half_top - 12.0 - off, 9.0), Vector2(cx - half_bot - 6.0 - off, h - 7.0), Color(NEON.r, NEON.g, NEON.b, 0.86 - float(i) * 0.28), 3.0 - float(i) * 0.8, true)
+			draw_line(Vector2(cx + half_top + 12.0 + off, 9.0), Vector2(cx + half_bot + 6.0 + off, h - 7.0), Color(GOLD.r, GOLD.g, GOLD.b, 0.86 - float(i) * 0.28), 3.0 - float(i) * 0.8, true)
+
+		# Garis tipis di sisi subtitle
+		var sy: float = h - 14.0
+		draw_line(Vector2(cx - half_bot + 26.0, sy), Vector2(cx - 94.0, sy), Color(NEON.r, NEON.g, NEON.b, 0.50), 1.4, true)
+		draw_line(Vector2(cx + 94.0, sy), Vector2(cx + half_bot - 26.0, sy), Color(GOLD.r, GOLD.g, GOLD.b, 0.50), 1.4, true)
+
+
+# =========================================================================
+# PIL STATUS KANAN HEADER (RANK/LEVEL + KOIN)
+# =========================================================================
+class HeaderStatusPill extends PanelContainer:
+	var _rank_lbl: Label = null
+	var _coin_lbl: Label = null
+
+	func _init() -> void:
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var emp := StyleBoxEmpty.new()
+		emp.content_margin_left = 12
+		emp.content_margin_right = 12
+		emp.content_margin_top = 7
+		emp.content_margin_bottom = 7
+		add_theme_stylebox_override("panel", emp)
+
+		var hb := HBoxContainer.new()
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		hb.add_theme_constant_override("separation", 10)
+		add_child(hb)
+
+		var c1 := HBoxContainer.new()
+		c1.alignment = BoxContainer.ALIGNMENT_CENTER
+		c1.add_theme_constant_override("separation", 5)
+		hb.add_child(c1)
+		c1.add_child(VectorIcon.new("gem", MAGENTA.lightened(0.18), Vector2(16, 16)))
+		_rank_lbl = UiTheme.label("LV.1 · ROOKIE", 12, Color(0.95, 0.98, 1.0), 3)
+		c1.add_child(_rank_lbl)
+
+		var sep := ColorRect.new()
+		sep.custom_minimum_size = Vector2(1.5, 18)
+		sep.color = Color(NEON.r, NEON.g, NEON.b, 0.45)
+		hb.add_child(sep)
+
+		var c2 := HBoxContainer.new()
+		c2.alignment = BoxContainer.ALIGNMENT_CENTER
+		c2.add_theme_constant_override("separation", 5)
+		hb.add_child(c2)
+		c2.add_child(VectorIcon.new("hexcoin", GOLD, Vector2(17, 17)))
+		_coin_lbl = UiTheme.label("0", 13, Color(1.0, 0.93, 0.65), 3)
+		c2.add_child(_coin_lbl)
+
+	func set_data(rank_txt: String, coin_txt: String) -> void:
+		if _rank_lbl != null:
+			_rank_lbl.text = rank_txt
+		if _coin_lbl != null:
+			_coin_lbl.text = coin_txt
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 12.0 or h < 12.0:
+			return
+		var poly := Gfx.chamfer_poly(w, h, 10.0, 1.5, 0.0)
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		draw_colored_polygon(poly, Color(0.05, 0.08, 0.22, 0.92))
+		draw_polyline(loop, Color(MAGENTA.r, MAGENTA.g, MAGENTA.b, 0.24), 5.0, true)
+		draw_line(poly[0], poly[1], NEON, 1.8, true)
+		draw_line(poly[1], poly[2], NEON.lerp(MAGENTA, 0.4), 1.8, true)
+		draw_line(poly[2], poly[3], MAGENTA, 1.8, true)
+		draw_line(poly[3], poly[4], MAGENTA, 1.8, true)
+		draw_line(poly[4], poly[5], GOLD.lerp(MAGENTA, 0.4), 1.8, true)
+		draw_line(poly[5], poly[6], NEON, 1.8, true)
+		draw_line(poly[6], poly[7], NEON, 1.8, true)
+		draw_line(poly[7], poly[0], NEON, 1.8, true)
+
+
+# =========================================================================
+# BINGKAI HUD CYBER-GLASS CYAN-KE-MAGENTA + ARMOR SUDUT EMAS
+# =========================================================================
+class HudFrame extends PanelContainer:
+	func _init(pad_x: int = 14, pad_y: int = 12) -> void:
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var emp := StyleBoxEmpty.new()
+		emp.content_margin_left = pad_x
+		emp.content_margin_right = pad_x
+		emp.content_margin_top = pad_y
+		emp.content_margin_bottom = pad_y
+		add_theme_stylebox_override("panel", emp)
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 30.0 or h < 30.0:
+			return
+		var cut: float = 16.0
+		var poly := Gfx.chamfer_poly(w, h, cut, 2.5, 0.0)
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+
+		draw_polyline(loop, Color(NEON.r, NEON.g, NEON.b, 0.16), 9.0, true)
+		draw_colored_polygon(poly, Color(0.03, 0.07, 0.16, 0.94))
+
+		# Pendar atas tipis
+		var top_glaze := PackedVector2Array([
+			Vector2(2.5 + cut, 3.0),
+			Vector2(w - 2.5 - cut, 3.0),
+			Vector2(w - 6.0, minf(56.0, h * 0.14)),
+			Vector2(6.0, minf(56.0, h * 0.14)),
+		])
+		draw_colored_polygon(top_glaze, Color(0.10, 0.42, 0.86, 0.12))
+
+		# Bingkai gradasi cyan -> magenta
+		var seg_cols: Array = [
+			NEON,
+			NEON.lerp(AQUA, 0.3),
+			NEON.lerp(MAGENTA, 0.55),
+			MAGENTA,
+			MAGENTA.lerp(NEON, 0.55),
+			NEON,
+			NEON.lerp(AQUA, 0.4),
+			NEON,
+		]
+		for i in range(8):
+			var p_a: Vector2 = poly[i]
+			var p_b: Vector2 = poly[(i + 1) % 8]
+			var c: Color = seg_cols[i]
+			draw_line(p_a, p_b, Color(c.r, c.g, c.b, 0.92), 2.3, true)
+
+		# Armor sudut emas di 4 pojok
+		var arm: float = 18.0
+		var gold_col := Color(GOLD.r, GOLD.g, GOLD.b, 0.92)
+		# Kiri atas
+		draw_line(Vector2(2.5 + cut, 2.5), Vector2(2.5 + cut + arm, 2.5), gold_col, 3.0, true)
+		draw_line(Vector2(2.5, 2.5 + cut), Vector2(2.5, 2.5 + cut + arm), gold_col, 3.0, true)
+		# Kanan atas
+		draw_line(Vector2(w - 2.5 - cut, 2.5), Vector2(w - 2.5 - cut - arm, 2.5), gold_col, 3.0, true)
+		draw_line(Vector2(w - 2.5, 2.5 + cut), Vector2(w - 2.5, 2.5 + cut + arm), gold_col, 3.0, true)
+		# Kiri bawah
+		draw_line(Vector2(2.5 + cut, h - 2.5), Vector2(2.5 + cut + arm, h - 2.5), gold_col, 3.0, true)
+		draw_line(Vector2(2.5, h - 2.5 - cut), Vector2(2.5, h - 2.5 - cut - arm), gold_col, 3.0, true)
+		# Kanan bawah
+		draw_line(Vector2(w - 2.5 - cut, h - 2.5), Vector2(w - 2.5 - cut - arm, h - 2.5), gold_col, 3.0, true)
+		draw_line(Vector2(w - 2.5, h - 2.5 - cut), Vector2(w - 2.5, h - 2.5 - cut - arm), gold_col, 3.0, true)
+
+		# Vent diagonal kanan bawah
+		for i in range(4):
+			var vx: float = w - 26.0 - float(i) * 9.0
+			draw_line(Vector2(vx, h - 6.0), Vector2(vx + 5.0, h - 12.0), Color(NEON.r, NEON.g, NEON.b, 0.55), 1.8, true)
+
+
+# =========================================================================
+# PREVIEW AVATAR BESAR DENGAN CINCIN RADAR NEON
+# =========================================================================
+class AvatarPreviewRing extends Control:
+	var frame_col: Color = NEON
+	var _clip_panel: PanelContainer = null
+	var _tex: TextureRect = null
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(114, 114)
+		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		_clip_panel = PanelContainer.new()
+		_clip_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_clip_panel.offset_left = 10
+		_clip_panel.offset_top = 10
+		_clip_panel.offset_right = -10
+		_clip_panel.offset_bottom = -10
+		_clip_panel.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		_clip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.11, 0.24, 1.0)
+		sb.set_corner_radius_all(48)
+		_clip_panel.add_theme_stylebox_override("panel", sb)
+		add_child(_clip_panel)
+
+		_tex = TextureRect.new()
+		_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_clip_panel.add_child(_tex)
+
+	func set_avatar(tex: Texture2D, col: Color) -> void:
+		frame_col = col
+		if _tex != null:
+			_tex.texture = tex
+		queue_redraw()
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r: float = minf(size.x, size.y) * 0.5 - 4.0
+		# Glow berlapis
+		draw_arc(c, r - 3.0, 0.0, TAU, 48, Color(frame_col.r, frame_col.g, frame_col.b, 0.22), 10.0, true)
+		draw_arc(c, r - 4.0, 0.0, TAU, 48, frame_col, 3.2, true)
+		draw_arc(c, r - 7.5, 0.0, TAU, 44, Color(1.0, 1.0, 1.0, 0.55), 1.3, true)
+		# Busur HUD luar terputus
+		for k in range(4):
+			var base_a: float = float(k) * PI * 0.5 - 0.36
+			draw_arc(c, r + 1.5, base_a, base_a + 0.72, 12, Color(frame_col.r, frame_col.g, frame_col.b, 0.78), 2.0, true)
+		# Aksen titik emas atas & bawah
+		draw_circle(Vector2(c.x, c.y - r + 1.0), 3.0, GOLD)
+		draw_circle(Vector2(c.x, c.y + r - 1.0), 3.0, GOLD)
+
+
+# =========================================================================
+# LENCANA STATUS IDENTITAS (RARITY / TERBUKA)
+# =========================================================================
+class StatusBadgePill extends PanelContainer:
+	var accent: Color = NEON
+	var _ico: VectorIcon = null
+	var _lbl: Label = null
+
+	func _init(ico_kind: String, txt: String, col: Color) -> void:
+		accent = col
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var emp := StyleBoxEmpty.new()
+		emp.content_margin_left = 8
+		emp.content_margin_right = 10
+		emp.content_margin_top = 4
+		emp.content_margin_bottom = 4
+		add_theme_stylebox_override("panel", emp)
+
+		var hb := HBoxContainer.new()
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		hb.add_theme_constant_override("separation", 5)
+		add_child(hb)
+
+		_ico = VectorIcon.new(ico_kind, col, Vector2(14, 14))
+		hb.add_child(_ico)
+		_lbl = UiTheme.label(txt, 11, Color(0.95, 0.98, 1.0), 2)
+		hb.add_child(_lbl)
+
+	func set_badge(txt: String, col: Color) -> void:
+		accent = col
+		if _lbl != null:
+			_lbl.text = txt
+		if _ico != null:
+			_ico.set_accent(col)
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 10.0 or h < 10.0:
+			return
+		var poly := Gfx.chamfer_poly(w, h, 7.0, 1.0, 0.0)
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		draw_colored_polygon(poly, Color(accent.r * 0.18 + 0.04, accent.g * 0.18 + 0.06, accent.b * 0.24 + 0.12, 0.92))
+		draw_polyline(loop, Color(accent.r, accent.g, accent.b, 0.85), 1.6, true)
+
+
+# =========================================================================
+# KARTU STATISTIK RINGKAS HUD (4 SEJAJAR)
+# =========================================================================
+class StatHudTile extends PanelContainer:
+	var accent: Color = GOLD
+	var _val_lbl: Label = null
+
+	func _init(ico_kind: String, title_txt: String, val_txt: String, col: Color) -> void:
+		accent = col
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var emp := StyleBoxEmpty.new()
+		emp.content_margin_left = 7
+		emp.content_margin_right = 7
+		emp.content_margin_top = 6
+		emp.content_margin_bottom = 6
+		add_theme_stylebox_override("panel", emp)
+
+		var vb := VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", 2)
+		add_child(vb)
+
+		var top := HBoxContainer.new()
+		top.alignment = BoxContainer.ALIGNMENT_CENTER
+		top.add_theme_constant_override("separation", 4)
+		vb.add_child(top)
+		top.add_child(VectorIcon.new(ico_kind, col, Vector2(14, 14)))
+		var tl := UiTheme.label(title_txt, 10, Color(0.70, 0.84, 0.98), 2)
+		top.add_child(tl)
+
+		_val_lbl = UiTheme.label(val_txt, 16, Color(0.98, 0.99, 1.0), 4)
+		_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		vb.add_child(_val_lbl)
+
+	func set_value(v: String) -> void:
+		if _val_lbl != null:
+			_val_lbl.text = v
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 12.0 or h < 12.0:
+			return
+		var poly := Gfx.chamfer_poly(w, h, 9.0, 1.5, 0.0)
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		draw_colored_polygon(poly, Color(0.05, 0.11, 0.24, 0.92))
+		draw_polyline(loop, Color(accent.r, accent.g, accent.b, 0.22), 4.5, true)
+		draw_polyline(loop, Color(accent.r, accent.g, accent.b, 0.72), 1.6, true)
+		# Strip atas warna aksen
+		draw_line(Vector2(12.0, 2.0), Vector2(w - 12.0, 2.0), accent, 2.0, true)
+
+
+# =========================================================================
+# PELAT PEMILIH WARNA TIM BERSAYAP
+# =========================================================================
+class TeamColorTile extends Button:
+	signal selected(idx: int)
+
+	var team_idx: int = 0
+	var team_col: Color = NEON
+	var is_active: bool = false
+	var _lbl: Label = null
+
+	func _init(idx: int, nm: String, col: Color) -> void:
+		team_idx = idx
+		team_col = col
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		custom_minimum_size = Vector2(0, 56)
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		text = ""
+
+		var emp := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", emp)
+		add_theme_stylebox_override("hover", emp)
+		add_theme_stylebox_override("pressed", emp)
+		add_theme_stylebox_override("disabled", emp)
+		add_theme_stylebox_override("focus", emp)
+
+		var vb := VBoxContainer.new()
+		vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", 2)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(vb)
+
+		vb.add_child(VectorIcon.new("wings", col.lightened(0.28), Vector2(28, 20)))
+		_lbl = UiTheme.label(nm, 12, Color(0.96, 0.99, 1.0), 3)
+		LobbyKit.slant(_lbl)
+		_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(_lbl)
+
+		pressed.connect(func(): selected.emit(team_idx))
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+
+	func set_active(active: bool) -> void:
+		is_active = active
+		if _lbl != null:
+			_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0) if active else Color(0.84, 0.90, 0.98))
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 12.0 or h < 12.0:
+			return
+		var hov: bool = is_hovered()
+		var poly := Gfx.chamfer_poly(w, h, 10.0, 2.0, 0.0)
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+
+		var bg_alpha: float = 0.46 if is_active else (0.28 if hov else 0.18)
+		var bg := Color(
+			team_col.r * bg_alpha + 0.04,
+			team_col.g * bg_alpha + 0.07,
+			team_col.b * bg_alpha + 0.14,
+			0.95
+		)
+		if is_active:
+			draw_polyline(loop, Color(team_col.r, team_col.g, team_col.b, 0.45), 8.0, true)
+		draw_colored_polygon(poly, bg)
+		if is_active:
+			var hi := PackedVector2Array([
+				Vector2(12.0, 3.0),
+				Vector2(w - 12.0, 3.0),
+				Vector2(w - 5.0, h * 0.45),
+				Vector2(5.0, h * 0.45),
+			])
+			draw_colored_polygon(hi, Color(1.0, 1.0, 1.0, 0.16))
+		var bd: Color = team_col.lightened(0.32) if is_active else Color(team_col.r, team_col.g, team_col.b, 0.65)
+		draw_polyline(loop, bd, 2.8 if is_active else 1.7, true)
+
+
+# =========================================================================
+# TAB KATEGORI HEKSAGONAL (5 TAB AVATAR)
+# =========================================================================
+class HexTabBtn extends Button:
+	var accent: Color = GOLD
+	var is_active: bool = false
+	var _crown: VectorIcon = null
+	var _lbl: Label = null
+
+	func _init(txt: String, col: Color) -> void:
+		accent = col
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		custom_minimum_size = Vector2(0, 38)
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		text = ""
+
+		var emp := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", emp)
+		add_theme_stylebox_override("hover", emp)
+		add_theme_stylebox_override("pressed", emp)
+		add_theme_stylebox_override("disabled", emp)
+		add_theme_stylebox_override("focus", emp)
+
+		var hb := HBoxContainer.new()
+		hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		hb.add_theme_constant_override("separation", 5)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(hb)
+
+		_crown = VectorIcon.new("crown", GOLD, Vector2(15, 14))
+		_crown.visible = false
+		hb.add_child(_crown)
+
+		_lbl = UiTheme.label(txt, 12, Color(0.82, 0.90, 0.98), 3)
+		LobbyKit.slant(_lbl)
+		_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(_lbl)
+
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+
+	func set_active(active: bool) -> void:
+		is_active = active
+		if _crown != null:
+			_crown.visible = active
+			_crown.set_accent(accent.lerp(GOLD, 0.45))
+		if _lbl != null:
+			_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.78) if active else Color(0.74, 0.84, 0.95))
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 12.0 or h < 12.0:
+			return
+		var hov: bool = is_hovered()
+		var cut: float = 11.0
+		var poly := PackedVector2Array([
+			Vector2(cut, 2.0),
+			Vector2(w - cut, 2.0),
+			Vector2(w - 2.0, h - 2.0),
+			Vector2(2.0, h - 2.0),
+		])
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		var glow_col: Color = accent.lerp(GOLD, 0.42)
+		if is_active:
+			draw_polyline(loop, Color(glow_col.r, glow_col.g, glow_col.b, 0.40), 6.5, true)
+			draw_colored_polygon(poly, Color(glow_col.r * 0.34 + 0.08, glow_col.g * 0.28 + 0.06, glow_col.b * 0.16 + 0.05, 0.96))
+			draw_polyline(loop, glow_col.lightened(0.24), 2.3, true)
+			draw_line(Vector2(cut + 4.0, h - 3.5), Vector2(w - cut - 4.0, h - 3.5), GOLD, 2.4, true)
+		else:
+			var bg := Color(0.06, 0.12, 0.25, 0.90) if not hov else Color(0.09, 0.18, 0.36, 0.94)
+			draw_colored_polygon(poly, bg)
+			draw_polyline(loop, Color(NEON.r, NEON.g, NEON.b, 0.56 if hov else 0.34), 1.5, true)
+
+
+# =========================================================================
+# CHIP PEMILIH BINGKAI NEON (6 WARNA)
+# =========================================================================
+class FrameChipBtn extends Button:
+	var frame_col: Color = NEON
+	var is_active: bool = false
+	var _lbl: Label = null
+
+	func _init(txt: String, col: Color) -> void:
+		frame_col = col
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		custom_minimum_size = Vector2(0, 28)
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		text = ""
+
+		var emp := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", emp)
+		add_theme_stylebox_override("hover", emp)
+		add_theme_stylebox_override("pressed", emp)
+		add_theme_stylebox_override("disabled", emp)
+		add_theme_stylebox_override("focus", emp)
+
+		var hb := HBoxContainer.new()
+		hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		hb.add_theme_constant_override("separation", 4)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(hb)
+
+		hb.add_child(VectorIcon.new("dot", col, Vector2(11, 11)))
+		_lbl = UiTheme.label(txt, 10, Color(0.84, 0.92, 1.0), 2)
+		_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(_lbl)
+
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+
+	func set_active(active: bool) -> void:
+		is_active = active
+		if _lbl != null:
+			_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0) if active else Color(0.76, 0.86, 0.96))
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 10.0 or h < 10.0:
+			return
+		var hov: bool = is_hovered()
+		var poly := Gfx.chamfer_poly(w, h, 7.0, 1.2, 0.0)
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		if is_active:
+			draw_polyline(loop, Color(frame_col.r, frame_col.g, frame_col.b, 0.36), 5.0, true)
+			draw_colored_polygon(poly, Color(frame_col.r * 0.32 + 0.06, frame_col.g * 0.32 + 0.08, frame_col.b * 0.36 + 0.12, 0.96))
+			draw_polyline(loop, frame_col.lightened(0.28), 2.1, true)
+		else:
+			draw_colored_polygon(poly, Color(0.05, 0.10, 0.22, 0.88 if not hov else 0.95))
+			draw_polyline(loop, Color(frame_col.r, frame_col.g, frame_col.b, 0.62 if hov else 0.38), 1.4, true)
+
+
+# =========================================================================
+# OVERLAY KARTU AVATAR (BORDER GLOW + CENTANG EMAS + BINTANG + GEMBOK)
+# =========================================================================
+class AvatarCardOverlay extends Control:
+	var rarity_col: Color = NEON
+	var star_count: int = 1
+	var is_unlocked: bool = true
+	var is_selected: bool = false
+
+	func _init(rcol: Color, stars: int, unlocked: bool) -> void:
+		rarity_col = rcol
+		star_count = stars
+		is_unlocked = unlocked
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_selected(sel: bool) -> void:
+		is_selected = sel
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 18.0 or h < 18.0:
+			return
+		var cut: float = 10.0
+		var poly := Gfx.chamfer_poly(w, h, cut, 2.0, 0.0)
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+
+		var bd_col: Color = GOLD if is_selected else (rarity_col if is_unlocked else Color(0.32, 0.42, 0.60, 0.72))
+		if is_selected:
+			draw_polyline(loop, Color(GOLD.r, GOLD.g, GOLD.b, 0.44), 8.5, true)
+			draw_polyline(loop, Color(1.0, 0.92, 0.46), 3.0, true)
+		elif is_unlocked:
+			draw_polyline(loop, Color(bd_col.r, bd_col.g, bd_col.b, 0.24), 5.0, true)
+			draw_polyline(loop, bd_col.lightened(0.14), 2.0, true)
+		else:
+			draw_polyline(loop, bd_col, 1.5, true)
+
+		# Bintang rarity di bagian bawah kartu
+		var star_y: float = h - 11.0
+		var star_r: float = 4.6
+		var gap: float = 11.0
+		var total_w: float = float(star_count - 1) * gap
+		var start_x: float = w * 0.5 - total_w * 0.5
+		var star_col: Color = GOLD if is_unlocked else Color(0.46, 0.54, 0.66, 0.75)
+		for i in range(star_count):
+			Gfx.draw_star5(self, Vector2(start_x + float(i) * gap, star_y), star_r, star_col)
+
+		# Lencana centang emas kanan atas bila terpilih
+		if is_selected:
+			var bc := Vector2(w - 15.0, 15.0)
+			draw_circle(bc, 11.0, Color(GOLD.r, GOLD.g, GOLD.b, 0.35))
+			draw_circle(bc, 8.8, GOLD)
+			draw_arc(bc, 8.8, 0.0, TAU, 20, Color(1.0, 0.97, 0.78), 1.5, true)
+			Gfx.draw_check(self, bc, 5.2, Color(0.12, 0.06, 0.01), 2.2)
+
+
+# =========================================================================
+# KARTU AVATAR GRID 5×2
+# =========================================================================
+class AvatarCardTile extends Button:
+	signal tapped
+
+	var _overlay: AvatarCardOverlay = null
+
+	func _init(aid: String, aname: String, rar: String, rcol: Color, unlocked: bool, gtag: String) -> void:
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		custom_minimum_size = Vector2(0, 120)
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		text = ""
+
+		var emp := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", emp)
+		add_theme_stylebox_override("hover", emp)
+		add_theme_stylebox_override("pressed", emp)
+		add_theme_stylebox_override("disabled", emp)
+		add_theme_stylebox_override("focus", emp)
+
+		# Container potret terklip
+		var clip := PanelContainer.new()
+		clip.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		clip.offset_left = 3
+		clip.offset_top = 3
+		clip.offset_right = -3
+		clip.offset_bottom = -3
+		clip.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var clip_sb := StyleBoxFlat.new()
+		clip_sb.bg_color = Color(0.05, 0.10, 0.22, 0.96) if unlocked else Color(0.03, 0.06, 0.13, 0.94)
+		clip_sb.set_corner_radius_all(8)
+		clip.add_theme_stylebox_override("panel", clip_sb)
+		add_child(clip)
+
+		var tex := TextureRect.new()
+		tex.texture = AvatarCatalog.load_avatar(aid)
+		tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not unlocked:
+			tex.modulate = Color(0.28, 0.34, 0.46, 0.78)
+		clip.add_child(tex)
+
+		# Scrim gelap bagian bawah agar nama & bintang selalu terbaca tajam
+		var scrim := ColorRect.new()
+		scrim.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		scrim.offset_top = -42
+		scrim.color = Color(0.02, 0.05, 0.12, 0.84)
+		scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip.add_child(scrim)
+
+		# Overlay gembok bila terkunci
+		if not unlocked:
+			var veil := ColorRect.new()
+			veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			veil.color = Color(0.02, 0.04, 0.10, 0.42)
+			veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			clip.add_child(veil)
+
+			var lock_cc := CenterContainer.new()
+			lock_cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			lock_cc.offset_bottom = -24
+			lock_cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			clip.add_child(lock_cc)
+
+			var lvb := VBoxContainer.new()
+			lvb.alignment = BoxContainer.ALIGNMENT_CENTER
+			lvb.add_theme_constant_override("separation", 4)
+			lvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			lock_cc.add_child(lvb)
+
+			var lock_ico := VectorIcon.new("lock", Color(0.84, 0.92, 1.0), Vector2(24, 24))
+			lvb.add_child(lock_ico)
+
+			var tag_pn := PanelContainer.new()
+			tag_pn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var tsb := StyleBoxFlat.new()
+			tsb.bg_color = Color(0.12, 0.08, 0.02, 0.92)
+			tsb.border_color = GOLD
+			tsb.set_border_width_all(1)
+			tsb.set_corner_radius_all(6)
+			tsb.content_margin_left = 6
+			tsb.content_margin_right = 6
+			tsb.content_margin_top = 2
+			tsb.content_margin_bottom = 2
+			tag_pn.add_theme_stylebox_override("panel", tsb)
+			lvb.add_child(tag_pn)
+
+			var tag_lbl := UiTheme.label(gtag, 9, GOLD, 2)
+			tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tag_pn.add_child(tag_lbl)
+
+		# Nama avatar di bagian bawah
+		var nl := UiTheme.label(aname.to_upper(), 10, Color(0.96, 0.99, 1.0) if unlocked else Color(0.64, 0.72, 0.84), 3)
+		nl.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		nl.offset_left = 5
+		nl.offset_right = -5
+		nl.offset_top = -34
+		nl.offset_bottom = -17
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip.add_child(nl)
+
+		var stars: int = 1
+		if rar == "RARE":
+			stars = 2
+		elif rar == "EPIC":
+			stars = 3
+		elif rar == "LEGEND":
+			stars = 5
+
+		_overlay = AvatarCardOverlay.new(rcol, stars, unlocked)
+		add_child(_overlay)
+
+		pressed.connect(func(): tapped.emit())
+
+	func set_selected(sel: bool) -> void:
+		if _overlay != null:
+			_overlay.set_selected(sel)
+
+
+# =========================================================================
+# LIFECYCLE & SINKRONISASI SERVER
+# =========================================================================
 func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -53,6 +1231,7 @@ func _ready() -> void:
 	if rc != null and rc.has_signal("profile_bootstrapped") and not rc.profile_bootstrapped.is_connected(_on_server_profile_bootstrapped):
 		rc.profile_bootstrapped.connect(_on_server_profile_bootstrapped)
 	refresh(_color_idx)
+
 
 func _sync_profile_online() -> void:
 	var rc: Node = get_node_or_null("/root/RankingClient")
@@ -66,43 +1245,77 @@ func _sync_profile_online() -> void:
 			_save_status.add_theme_color_override("font_color", NEON)
 		rc.sync_profile_to_server()
 
+
 func _on_server_profile_synced(ok: bool, _pl: Dictionary) -> void:
 	if _save_status == null:
 		return
 	if ok:
-		_save_status.text = "✓ Tersimpan & tersinkron ke server!"
-		_save_status.add_theme_color_override("font_color", UiTheme.COL_GREEN)
+		_save_status.text = "Tersimpan & tersinkron ke server!"
+		_save_status.add_theme_color_override("font_color", EMERALD)
 	else:
-		_save_status.text = "✓ Tersimpan lokal (offline · akan sync saat online)"
-		_save_status.add_theme_color_override("font_color", UiTheme.COL_GOLD)
+		_save_status.text = "Tersimpan lokal (offline · akan sync saat online)"
+		_save_status.add_theme_color_override("font_color", GOLD)
 
-func _neon_panel(bg: Color, radius: int, border: Color, bw: int = 2, pad: int = 12) -> StyleBoxFlat:
+
+func _input_box_style(border_col: Color, bw: int = 2) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(radius)
-	sb.border_color = border
+	sb.bg_color = Color(0.03, 0.07, 0.16, 0.96)
+	sb.set_corner_radius_all(10)
+	sb.border_color = border_col
 	sb.set_border_width_all(bw)
-	sb.shadow_color = Color(border.r, border.g, border.b, 0.28)
-	sb.shadow_size = 10
-	sb.set_content_margin_all(pad)
+	sb.shadow_color = Color(border_col.r, border_col.g, border_col.b, 0.24)
+	sb.shadow_size = 6
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
 	return sb
 
+
+func _make_section_divider(title_txt: String) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hb.add_theme_constant_override("separation", 8)
+
+	var l_line := ColorRect.new()
+	l_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l_line.custom_minimum_size = Vector2(20, 1.5)
+	l_line.color = Color(GOLD.r, GOLD.g, GOLD.b, 0.45)
+	hb.add_child(l_line)
+
+	var lbl := UiTheme.label(title_txt, 12, GOLD, 3)
+	LobbyKit.slant(lbl)
+	hb.add_child(lbl)
+
+	var r_line := ColorRect.new()
+	r_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r_line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r_line.custom_minimum_size = Vector2(20, 1.5)
+	r_line.color = Color(GOLD.r, GOLD.g, GOLD.b, 0.45)
+	hb.add_child(r_line)
+	return hb
+
+
+# =========================================================================
+# PEMBANGUNAN UI UTAMA
+# =========================================================================
 func _build_ui() -> void:
-	# 1. Header Bar
+	# 1. Header Bar Cyber-Esports
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 12)
+	head.add_theme_constant_override("separation", 10)
+	head.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(head)
 
-	var back := LobbyKit.cyber_back("KEMBALI", NEON, Vector2(154, 48))
+	var back := CyberActionBtn.new("KEMBALI", NEON, "back", Vector2(142, 46), 14, false)
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	back.pressed.connect(func(): back_requested.emit())
 	head.add_child(back)
 
-	var title := UiTheme.label("PROFIL & AVATAR PEMAIN", 30, UiTheme.COL_GOLD, 9)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(title)
+	head.add_child(CyberHeaderBanner.new())
 
-	_rank_pill = UiTheme.pill("★ LV.12 · ROOKIE PLAYER", Color(0.08, 0.22, 0.44), UiTheme.COL_GOLD)
-	head.add_child(_rank_pill)
+	_header_pill = HeaderStatusPill.new()
+	head.add_child(_header_pill)
 
 	# 2. Body 2 Kolom Full-Height
 	var body := HBoxContainer.new()
@@ -111,12 +1324,9 @@ func _build_ui() -> void:
 	body.add_theme_constant_override("separation", 14)
 	add_child(body)
 
-	# ---------------- KIRI: Preview Avatar + Edit Nama + Statistik + Warna Tim ----------------
-	var left := PanelContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.size_flags_stretch_ratio = 0.88
-	left.add_theme_stylebox_override("panel", _neon_panel(Color(0.04, 0.09, 0.20, 0.94), 22, Color(NEON.r, NEON.g, NEON.b, 0.78), 3, 14))
+	# ---------------- KOLOM KIRI: Identitas + Edit Nama + Statistik + Warna Tim + CTA ----------------
+	var left := HudFrame.new(14, 12)
+	left.size_flags_stretch_ratio = 0.86
 	body.add_child(left)
 
 	var lv := VBoxContainer.new()
@@ -125,23 +1335,14 @@ func _build_ui() -> void:
 	lv.add_theme_constant_override("separation", 9)
 	left.add_child(lv)
 
-	# Preview Avatar Besar + Nama & Rarity
+	# Kartu Identitas Atas (Preview Avatar Cincin Neon + Nama + Rarity/Status)
 	var top_card := HBoxContainer.new()
 	top_card.alignment = BoxContainer.ALIGNMENT_CENTER
 	top_card.add_theme_constant_override("separation", 14)
 	lv.add_child(top_card)
 
-	_avatar_ring = PanelContainer.new()
-	_avatar_ring.custom_minimum_size = Vector2(126, 126)
-	_avatar_ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_avatar_ring.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-	top_card.add_child(_avatar_ring)
-
-	_avatar_tex = TextureRect.new()
-	_avatar_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_avatar_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_avatar_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_avatar_ring.add_child(_avatar_tex)
+	_avatar_preview = AvatarPreviewRing.new()
+	top_card.add_child(_avatar_preview)
 
 	var info_col := VBoxContainer.new()
 	info_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -149,109 +1350,107 @@ func _build_ui() -> void:
 	info_col.add_theme_constant_override("separation", 5)
 	top_card.add_child(info_col)
 
-	_name_display = UiTheme.label(PlayerProfile.player_name(), 25, Color(1, 1, 1), 6)
-	_name_display.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	info_col.add_child(_name_display)
+	var name_row := HBoxContainer.new()
+	name_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	name_row.add_theme_constant_override("separation", 7)
+	info_col.add_child(name_row)
 
-	_avatar_title_lbl = UiTheme.label("Cyber Rookie", 15, Color(0.68, 0.92, 1.0), 4)
+	_name_display = UiTheme.label(PlayerProfile.player_name(), 24, Color(1.0, 1.0, 1.0), 5)
+	_name_display.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_name_display.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_name_display.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_row.add_child(_name_display)
+	name_row.add_child(VectorIcon.new("pencil", NEON.lightened(0.25), Vector2(16, 16)))
+
+	var sub_row := HBoxContainer.new()
+	sub_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	sub_row.add_theme_constant_override("separation", 5)
+	info_col.add_child(sub_row)
+	sub_row.add_child(VectorIcon.new("star", NEON, Vector2(13, 13)))
+	_avatar_title_lbl = UiTheme.label("Cyber Rookie", 14, Color(0.72, 0.92, 1.0), 3)
 	_avatar_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	info_col.add_child(_avatar_title_lbl)
+	sub_row.add_child(_avatar_title_lbl)
 
 	var badge_row := HBoxContainer.new()
-	badge_row.add_theme_constant_override("separation", 6)
+	badge_row.add_theme_constant_override("separation", 7)
 	info_col.add_child(badge_row)
-	_avatar_rarity_pill = UiTheme.pill("COMMON", Color(0.24, 0.36, 0.56), Color(1, 1, 1))
+	_avatar_rarity_pill = StatusBadgePill.new("shield", "COMMON", NEON)
 	badge_row.add_child(_avatar_rarity_pill)
-	_unlock_pill = UiTheme.pill("26/50 TERBUKA", Color(0.08, 0.36, 0.48), Color(0.88, 0.98, 1.0))
+	_unlock_pill = StatusBadgePill.new("dot", "26/50 TERBUKA", EMERALD)
 	badge_row.add_child(_unlock_pill)
 
-	# Kotak Edit Nama Pemain
-	var edit_box := PanelContainer.new()
-	edit_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	edit_box.add_theme_stylebox_override("panel", _neon_panel(Color(0.06, 0.13, 0.26, 0.95), 16, Color(NEON.r, NEON.g, NEON.b, 0.60), 2, 10))
-	lv.add_child(edit_box)
-
-	var ev := VBoxContainer.new()
-	ev.add_theme_constant_override("separation", 6)
-	edit_box.add_child(ev)
-	ev.add_child(UiTheme.label("UBAH NAMA PEMAIN (MAKS %d KARAKTER)" % PlayerProfile.MAX_NAME, 13, UiTheme.COL_GOLD, 4))
+	# Bagian Ubah Nama Pemain
+	lv.add_child(_make_section_divider("UBAH NAMA PEMAIN (MAKS %d KARAKTER)" % PlayerProfile.MAX_NAME))
 
 	var input_row := HBoxContainer.new()
-	input_row.add_theme_constant_override("separation", 8)
-	ev.add_child(input_row)
+	input_row.add_theme_constant_override("separation", 7)
+	lv.add_child(input_row)
 
 	_name_input = LineEdit.new()
 	_name_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_name_input.custom_minimum_size = Vector2(0, 46)
+	_name_input.custom_minimum_size = Vector2(0, 42)
 	_name_input.max_length = PlayerProfile.MAX_NAME
 	_name_input.placeholder_text = "Ketik nama kamu..."
 	_name_input.text = PlayerProfile.player_name()
-	_name_input.add_theme_font_size_override("font_size", 18)
-	_name_input.add_theme_color_override("font_color", Color(1, 1, 1))
-	_name_input.add_theme_color_override("font_placeholder_color", Color(0.55, 0.68, 0.84))
-	_name_input.add_theme_stylebox_override("normal", _neon_panel(Color(0.03, 0.07, 0.16, 0.98), 12, NEON, 2, 8))
-	_name_input.add_theme_stylebox_override("focus", _neon_panel(Color(0.05, 0.11, 0.24, 0.98), 12, UiTheme.COL_GOLD, 3, 8))
+	_name_input.add_theme_font_size_override("font_size", 16)
+	_name_input.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
+	_name_input.add_theme_color_override("font_placeholder_color", Color(0.54, 0.68, 0.84))
+	_name_input.add_theme_stylebox_override("normal", _input_box_style(NEON, 2))
+	_name_input.add_theme_stylebox_override("focus", _input_box_style(GOLD, 2))
 	_name_input.text_submitted.connect(func(_t: String): _on_save_name())
 	input_row.add_child(_name_input)
 
-	var reroll_btn := UiTheme.btn("🎲 ACAK", Color(0.56, 0.28, 0.92), 16, Vector2(106, 46))
+	var reroll_btn := CyberActionBtn.new("ACAK", VIOLET, "dice", Vector2(96, 42), 13, false)
 	reroll_btn.pressed.connect(_on_reroll_profile)
 	input_row.add_child(reroll_btn)
 
-	var save_btn := UiTheme.btn("SIMPAN", UiTheme.COL_GREEN, 17, Vector2(114, 46))
+	var save_btn := CyberActionBtn.new("SIMPAN", EMERALD, "check", Vector2(108, 42), 13, false)
 	save_btn.pressed.connect(_on_save_name)
 	input_row.add_child(save_btn)
 
-	_save_status = UiTheme.label("Avatar & nama otomatis tersimpan lokal", 11, UiTheme.COL_MUTED)
-	ev.add_child(_save_status)
+	_save_status = UiTheme.label("Avatar & nama otomatis tersimpan lokal", 11, Color(0.62, 0.78, 0.94), 2)
+	_save_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	lv.add_child(_save_status)
 
-	# Statistik & Dompet Ringkas (4 kartu sejajar)
+	# Statistik & Dompet Ringkas (4 Kartu HUD Sejajar)
 	var stat_row := HBoxContainer.new()
 	stat_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	stat_row.add_theme_constant_override("separation", 8)
+	stat_row.add_theme_constant_override("separation", 7)
 	lv.add_child(stat_row)
-	var c_coin := _make_stat_card("KOIN", "125.000", UiTheme.COL_GOLD)
-	_coins_lbl = c_coin["val"]; stat_row.add_child(c_coin["panel"])
-	var c_gem := _make_stat_card("PERMATA", "2.500", NEON)
-	_gems_lbl = c_gem["val"]; stat_row.add_child(c_gem["panel"])
-	var c_wave := _make_stat_card("WAVE", "0", Color(0.20, 0.94, 0.56))
-	_wave_lbl = c_wave["val"]; stat_row.add_child(c_wave["panel"])
-	var c_tr := _make_stat_card("PIALA", "0", Color(1.0, 0.68, 0.16))
-	_trophy_lbl = c_tr["val"]; stat_row.add_child(c_tr["panel"])
+	_coins_tile = StatHudTile.new("hexcoin", "KOIN", "0", GOLD)
+	stat_row.add_child(_coins_tile)
+	_gems_tile = StatHudTile.new("gem", "PERMATA", "0", NEON)
+	stat_row.add_child(_gems_tile)
+	_wave_tile = StatHudTile.new("wave", "WAVE", "W0", EMERALD)
+	stat_row.add_child(_wave_tile)
+	_trophy_tile = StatHudTile.new("trophy", "PIALA", "0", COPPER)
+	stat_row.add_child(_trophy_tile)
 
-	# Warna Tim Favorit
-	var color_box := PanelContainer.new()
-	color_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	color_box.add_theme_stylebox_override("panel", _neon_panel(Color(0.06, 0.13, 0.26, 0.95), 16, Color(NEON.r, NEON.g, NEON.b, 0.55), 2, 10))
-	lv.add_child(color_box)
-	var cv := VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 6)
-	color_box.add_child(cv)
-	cv.add_child(UiTheme.label("WARNA TIM FAVORIT", 13, UiTheme.COL_GOLD, 4))
+	# Warna Tim Favorit (4 Pelat Bersayap)
+	lv.add_child(_make_section_divider("WARNA TIM FAVORIT"))
+
 	var color_bar := HBoxContainer.new()
 	color_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	color_bar.add_theme_constant_override("separation", 8)
-	cv.add_child(color_bar)
+	color_bar.add_theme_constant_override("separation", 7)
+	lv.add_child(color_bar)
 	for i in range(TeamColors.NAMES.size()):
-		var sw := Button.new()
-		sw.focus_mode = Control.FOCUS_NONE
-		sw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sw.custom_minimum_size = Vector2(0, 48)
-		var idx_cap: int = i
-		sw.pressed.connect(func():
-			_color_idx = idx_cap
+		var pal: Dictionary = TeamColors.palette(i)
+		var nm: String = String(TeamColors.NAMES[i]).to_upper()
+		var tile := TeamColorTile.new(i, nm, pal["main"])
+		tile.selected.connect(func(ci: int):
+			_color_idx = ci
 			_refresh_colors()
-			color_selected.emit(idx_cap)
+			color_selected.emit(ci)
 			_sync_profile_online()
 		)
-		color_bar.add_child(sw)
-		_swatches[i] = sw
+		color_bar.add_child(tile)
+		_swatches[i] = tile
 
 	var l_grow := Control.new()
 	l_grow.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lv.add_child(l_grow)
 
-	var done_btn := UiTheme.btn("SELESAI & KEMBALI ▶", UiTheme.COL_GREEN, 22, Vector2(0, 58))
+	var done_btn := CyberActionBtn.new("SELESAI & KEMBALI", GOLD, "check", Vector2(0, 52), 18, true, "chevron_r")
 	done_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	done_btn.pressed.connect(func():
 		_on_save_name()
@@ -259,66 +1458,24 @@ func _build_ui() -> void:
 	)
 	lv.add_child(done_btn)
 
-	# ---------------- KANAN: Pilih Bingkai Neon + 5 Tab Ringan (10 Avatar / Tab) ----------------
-	var right := PanelContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# ---------------- KOLOM KANAN: 5 Tab Heksagonal + Galeri Info + Bingkai Neon + Grid 5×2 ----------------
+	var right := HudFrame.new(14, 10)
 	right.size_flags_stretch_ratio = 1.18
-	right.add_theme_stylebox_override("panel", _neon_panel(Color(0.04, 0.09, 0.20, 0.94), 22, Color(NEON.r, NEON.g, NEON.b, 0.78), 3, 14))
 	body.add_child(right)
 
 	var rv := VBoxContainer.new()
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rv.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rv.add_theme_constant_override("separation", 10)
+	rv.add_theme_constant_override("separation", 8)
 	right.add_child(rv)
 
-	# Baris Pilih Bingkai Neon (6 warna)
-	var frame_hdr := HBoxContainer.new()
-	frame_hdr.add_theme_constant_override("separation", 8)
-	rv.add_child(frame_hdr)
-	frame_hdr.add_child(UiTheme.label("BINGKAI NEON:", 14, UiTheme.COL_GOLD, 4))
-	for f in AvatarCatalog.FRAMES:
-		var fid: String = String(f["id"])
-		var fcol: Color = f["col"]
-		var fb := Button.new()
-		fb.focus_mode = Control.FOCUS_NONE
-		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		fb.custom_minimum_size = Vector2(0, 34)
-		fb.text = String(f["name"]).split(" ")[0].to_upper()
-		fb.add_theme_font_size_override("font_size", 12)
-		fb.pressed.connect(func():
-			_sel_frame = fid
-			PlayerProfile.set_frame_id(fid)
-			_refresh_avatar_preview()
-			_refresh_frame_btns()
-			profile_updated.emit()
-			_sync_profile_online()
-		)
-		frame_hdr.add_child(fb)
-		_frame_btns[fid] = {"btn": fb, "col": fcol}
-
-	# Header Info Tab + 5 Tab (10 Avatar per tab, tanpa tab SEMUA agar ringan)
-	var tab_hdr := HBoxContainer.new()
-	tab_hdr.add_theme_constant_override("separation", 8)
-	rv.add_child(tab_hdr)
-	tab_hdr.add_child(UiTheme.label("GALERI AVATAR (10 / TAB)", 14, UiTheme.COL_GOLD, 4))
-	_tab_meta_lbl = UiTheme.label("10 Terbuka · 0 Gift", 12, Color(0.68, 0.88, 1.0), 3)
-	_tab_meta_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_tab_meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	tab_hdr.add_child(_tab_meta_lbl)
-
+	# 5 Tab Kategori Heksagonal
 	var tab_row := HBoxContainer.new()
 	tab_row.add_theme_constant_override("separation", 6)
 	rv.add_child(tab_row)
 	for ti in range(AvatarCatalog.TABS.size()):
 		var tinfo: Dictionary = AvatarCatalog.TABS[ti]
-		var tb := Button.new()
-		tb.focus_mode = Control.FOCUS_NONE
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.custom_minimum_size = Vector2(0, 36)
-		tb.text = String(tinfo["label"])
-		tb.add_theme_font_size_override("font_size", 12)
+		var tb := HexTabBtn.new(String(tinfo["label"]), tinfo["col"])
 		var idx_cap: int = ti
 		tb.pressed.connect(func():
 			if _active_tab == idx_cap:
@@ -330,7 +1487,46 @@ func _build_ui() -> void:
 		tab_row.add_child(tb)
 		_tab_btns[ti] = tb
 
-	# Grid Ringan 5 Kolom × 2 Baris (10 Avatar, pas layar tanpa perlu scroll berat)
+	# Baris Info Galeri Avatar
+	var gal_hdr := HBoxContainer.new()
+	gal_hdr.alignment = BoxContainer.ALIGNMENT_CENTER
+	gal_hdr.add_theme_constant_override("separation", 7)
+	rv.add_child(gal_hdr)
+	gal_hdr.add_child(VectorIcon.new("crown", GOLD, Vector2(18, 16)))
+	_gallery_hdr_lbl = UiTheme.label("GALERI AVATAR (26 / 50)", 13, GOLD, 3)
+	LobbyKit.slant(_gallery_hdr_lbl)
+	gal_hdr.add_child(_gallery_hdr_lbl)
+
+	_tab_meta_lbl = UiTheme.label("10 Terbuka Gratis", 11, Color(0.70, 0.88, 1.0), 2)
+	_tab_meta_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tab_meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	gal_hdr.add_child(_tab_meta_lbl)
+
+	# Baris Pilih Bingkai Neon (6 Warna)
+	var frame_hdr := HBoxContainer.new()
+	frame_hdr.alignment = BoxContainer.ALIGNMENT_CENTER
+	frame_hdr.add_theme_constant_override("separation", 5)
+	rv.add_child(frame_hdr)
+	var f_lbl := UiTheme.label("BINGKAI:", 11, Color(0.76, 0.88, 1.0), 2)
+	LobbyKit.slant(f_lbl)
+	frame_hdr.add_child(f_lbl)
+	for f in AvatarCatalog.FRAMES:
+		var fid: String = String(f["id"])
+		var fcol: Color = f["col"]
+		var short_name: String = String(f["name"]).split(" ")[0].to_upper()
+		var fb := FrameChipBtn.new(short_name, fcol)
+		fb.pressed.connect(func():
+			_sel_frame = fid
+			PlayerProfile.set_frame_id(fid)
+			_refresh_avatar_preview()
+			_refresh_frame_btns()
+			profile_updated.emit()
+			_sync_profile_online()
+		)
+		frame_hdr.add_child(fb)
+		_frame_btns[fid] = fb
+
+	# Grid Ringan 5 Kolom × 2 Baris (10 Avatar)
 	_avatar_grid = GridContainer.new()
 	_avatar_grid.columns = 5
 	_avatar_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -341,6 +1537,10 @@ func _build_ui() -> void:
 
 	_rebuild_avatar_grid()
 
+
+# =========================================================================
+# PEMBARUAN GRID & WIDGET
+# =========================================================================
 func _rebuild_avatar_grid() -> void:
 	if _avatar_grid == null:
 		return
@@ -364,67 +1564,9 @@ func _rebuild_avatar_grid() -> void:
 		else:
 			locked_in_tab += 1
 
-		var tile := PanelContainer.new()
-		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		tile.custom_minimum_size = Vector2(0, 118)
-		_avatar_grid.add_child(tile)
-
-		var tv := VBoxContainer.new()
-		tv.add_theme_constant_override("separation", 3)
-		tile.add_child(tv)
-
-		var pic_wrap := PanelContainer.new()
-		pic_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pic_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		pic_wrap.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		var pw_sb := StyleBoxFlat.new()
-		pw_sb.bg_color = Color(0.05, 0.10, 0.22)
-		pw_sb.set_corner_radius_all(12)
-		pic_wrap.add_theme_stylebox_override("panel", pw_sb)
-		tv.add_child(pic_wrap)
-
-		var tex := TextureRect.new()
-		tex.texture = AvatarCatalog.load_avatar(aid)
-		tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		if not is_unlocked:
-			tex.modulate = Color(0.34, 0.38, 0.48, 0.86)
-		pic_wrap.add_child(tex)
-
-		if not is_unlocked:
-			var lock_ov := ColorRect.new()
-			lock_ov.color = Color(0.02, 0.05, 0.12, 0.45)
-			lock_ov.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			pic_wrap.add_child(lock_ov)
-
-			var lock_center := CenterContainer.new()
-			lock_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			pic_wrap.add_child(lock_center)
-
-			var lock_box := PanelContainer.new()
-			var lb_sb := StyleBoxFlat.new()
-			lb_sb.bg_color = Color(0.10, 0.07, 0.02, 0.90)
-			lb_sb.border_color = UiTheme.COL_GOLD
-			lb_sb.set_border_width_all(2)
-			lb_sb.set_corner_radius_all(8)
-			lb_sb.content_margin_left = 7; lb_sb.content_margin_right = 7
-			lb_sb.content_margin_top = 3; lb_sb.content_margin_bottom = 3
-			lock_box.add_theme_stylebox_override("panel", lb_sb)
-			lock_center.add_child(lock_box)
-
-			var lock_lbl := UiTheme.label("🔒 %s" % gtag, 10, UiTheme.COL_GOLD, 3)
-			lock_box.add_child(lock_lbl)
-
-		var name_col: Color = Color(0.95, 0.98, 1.0) if is_unlocked else Color(0.62, 0.68, 0.78)
-		var nl := UiTheme.label(aname, 11, name_col, 3)
-		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		tv.add_child(nl)
-
-		UiTheme.ignore_mouse(tile)
+		var tile := AvatarCardTile.new(aid, aname, rar, rcol, is_unlocked, gtag)
 		if is_unlocked:
-			UiTheme.make_tap(tile, func():
+			tile.tapped.connect(func():
 				_sel_avatar = aid
 				PlayerProfile.set_avatar_id(aid)
 				_refresh_avatar_preview()
@@ -433,76 +1575,63 @@ func _rebuild_avatar_grid() -> void:
 				_sync_profile_online()
 			)
 		else:
-			UiTheme.make_tap(tile, func():
+			tile.tapped.connect(func():
 				if _save_status != null:
-					_save_status.text = "🎁 %s terkunci (%s) — dapatkan dari Hadiah / Gift!" % [aname, gtag]
-					_save_status.add_theme_color_override("font_color", UiTheme.COL_GOLD)
+					_save_status.text = "%s terkunci (%s) — dapatkan dari Hadiah / Gift!" % [aname, gtag]
+					_save_status.add_theme_color_override("font_color", GOLD)
 			)
-		_avatar_tiles[aid] = {"tile": tile, "rcol": rcol, "unlocked": is_unlocked}
+		_avatar_grid.add_child(tile)
+		_avatar_tiles[aid] = tile
 
 	if _tab_meta_lbl != null:
 		var tlabel: String = String(AvatarCatalog.TABS[clampi(_active_tab, 0, AvatarCatalog.TABS.size() - 1)]["label"])
 		if locked_in_tab > 0:
-			_tab_meta_lbl.text = "%s · %d Terbuka · 🔒 %d Gift" % [tlabel, unlocked_in_tab, locked_in_tab]
+			_tab_meta_lbl.text = "%s · %d Terbuka · %d Gift" % [tlabel, unlocked_in_tab, locked_in_tab]
 		else:
 			_tab_meta_lbl.text = "%s · %d Terbuka Gratis" % [tlabel, unlocked_in_tab]
 
 	_refresh_avatar_tiles()
 
+
 func _refresh_avatar_tiles() -> void:
 	for aid in _avatar_tiles.keys():
-		var info: Dictionary = _avatar_tiles[aid]
-		var tile: PanelContainer = info["tile"]
-		var rcol: Color = info["rcol"]
-		var is_unlocked: bool = bool(info.get("unlocked", true))
-		var sel: bool = (String(aid) == _sel_avatar)
-		var border: Color = UiTheme.COL_GOLD if sel else (Color(rcol.r, rcol.g, rcol.b, 0.58) if is_unlocked else Color(0.55, 0.44, 0.16, 0.55))
-		var bg: Color = Color(0.12, 0.24, 0.44, 0.98) if sel else (Color(0.05, 0.10, 0.22, 0.92) if is_unlocked else Color(0.04, 0.06, 0.13, 0.88))
-		tile.add_theme_stylebox_override("panel", _neon_panel(bg, 14, border, 4 if sel else 2, 4))
+		var tile: AvatarCardTile = _avatar_tiles[aid]
+		if tile != null:
+			tile.set_selected(String(aid) == _sel_avatar)
+
 
 func _refresh_frame_btns() -> void:
 	for fid in _frame_btns.keys():
-		var info: Dictionary = _frame_btns[fid]
-		var b: Button = info["btn"]
-		var col: Color = info["col"]
-		var sel: bool = (String(fid) == _sel_frame)
-		UiTheme.style_segment(b, sel, col)
+		var b: FrameChipBtn = _frame_btns[fid]
+		if b != null:
+			b.set_active(String(fid) == _sel_frame)
+
 
 func _refresh_tab_btns() -> void:
 	for ti in _tab_btns.keys():
-		var b: Button = _tab_btns[ti]
-		var col: Color = AvatarCatalog.TABS[int(ti)]["col"]
-		UiTheme.style_segment(b, int(ti) == _active_tab, col)
+		var b: HexTabBtn = _tab_btns[ti]
+		if b != null:
+			b.set_active(int(ti) == _active_tab)
+
 
 func _refresh_avatar_preview() -> void:
-	if _avatar_tex == null:
-		return
-	_avatar_tex.texture = AvatarCatalog.load_avatar(_sel_avatar)
 	var fcol: Color = AvatarCatalog.frame_color(_sel_frame)
-	_avatar_ring.add_theme_stylebox_override("panel", _neon_panel(Color(0.06, 0.14, 0.30), 63, fcol, 5, 0))
+	if _avatar_preview != null:
+		_avatar_preview.set_avatar(AvatarCatalog.load_avatar(_sel_avatar), fcol)
 	var av_info: Dictionary = AvatarCatalog.get_info(_sel_avatar)
-	_avatar_title_lbl.text = String(av_info["name"])
+	if _avatar_title_lbl != null:
+		_avatar_title_lbl.text = String(av_info["name"])
 	var rar: String = String(av_info["rarity"])
 	var rcol: Color = AvatarCatalog.rarity_color(rar)
-	_avatar_rarity_pill.text = rar
-	var rsb := UiTheme.comic_box(rcol.darkened(0.20), 12, UiTheme.COL_OUTLINE, 2, 4)
-	rsb.content_margin_left = 10; rsb.content_margin_right = 10
-	rsb.content_margin_top = 3; rsb.content_margin_bottom = 3
-	_avatar_rarity_pill.add_theme_stylebox_override("normal", rsb)
+	if _avatar_rarity_pill != null:
+		_avatar_rarity_pill.set_badge(rar, rcol)
+	var unlocked_cnt: int = PlayerProfile.unlocked_avatar_count()
+	var total_cnt: int = AvatarCatalog.AVATARS.size()
 	if _unlock_pill != null:
-		_unlock_pill.text = "%d/%d TERBUKA" % [PlayerProfile.unlocked_avatar_count(), AvatarCatalog.AVATARS.size()]
+		_unlock_pill.set_badge("%d/%d TERBUKA" % [unlocked_cnt, total_cnt], EMERALD)
+	if _gallery_hdr_lbl != null:
+		_gallery_hdr_lbl.text = "GALERI AVATAR (%d / %d)" % [unlocked_cnt, total_cnt]
 
-func _make_stat_card(title_txt: String, val_txt: String, col: Color) -> Dictionary:
-	var pn := PanelContainer.new()
-	pn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pn.add_theme_stylebox_override("panel", _neon_panel(Color(0.06, 0.13, 0.26, 0.95), 14, Color(col.r, col.g, col.b, 0.60), 2, 7))
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 2)
-	pn.add_child(v)
-	v.add_child(UiTheme.label(title_txt, 11, UiTheme.COL_MUTED, 3))
-	var vl := UiTheme.label(val_txt, 17, col, 5)
-	v.add_child(vl)
-	return {"panel": pn, "val": vl}
 
 func _on_reroll_profile() -> void:
 	var loc_name: String = PlayerProfile.roll_local_nickname()
@@ -526,12 +1655,13 @@ func _on_reroll_profile() -> void:
 	var rc: Node = get_node_or_null("/root/RankingClient")
 	if rc != null and rc.has_method("bootstrap_profile"):
 		if _save_status != null:
-			_save_status.text = "🎲 Mengacak gamertag unik dari server..."
+			_save_status.text = "Mengacak gamertag unik dari server..."
 			_save_status.add_theme_color_override("font_color", NEON)
 		rc.bootstrap_profile(true)
 	elif _save_status != null:
-		_save_status.text = "✓ Profil acak lokal siap: %s" % pn
-		_save_status.add_theme_color_override("font_color", UiTheme.COL_GOLD)
+		_save_status.text = "Profil acak lokal siap: %s" % pn
+		_save_status.add_theme_color_override("font_color", GOLD)
+
 
 func _on_server_profile_bootstrapped(ok: bool, _pl: Dictionary) -> void:
 	_sel_avatar = PlayerProfile.avatar_id()
@@ -549,11 +1679,12 @@ func _on_server_profile_bootstrapped(ok: bool, _pl: Dictionary) -> void:
 	profile_updated.emit()
 	if _save_status != null:
 		if ok:
-			_save_status.text = "✓ Profil acak unik: %s" % pn
-			_save_status.add_theme_color_override("font_color", UiTheme.COL_GREEN)
+			_save_status.text = "Profil acak unik: %s" % pn
+			_save_status.add_theme_color_override("font_color", EMERALD)
 		else:
-			_save_status.text = "✓ Profil acak lokal siap (offline)"
-			_save_status.add_theme_color_override("font_color", UiTheme.COL_GOLD)
+			_save_status.text = "Profil acak lokal siap (offline)"
+			_save_status.add_theme_color_override("font_color", GOLD)
+
 
 func _on_save_name() -> void:
 	if _name_input == null:
@@ -562,17 +1693,21 @@ func _on_save_name() -> void:
 	PlayerProfile.set_player_name(raw)
 	var saved: String = PlayerProfile.player_name()
 	_name_input.text = saved
-	_name_display.text = saved
-	_save_status.text = "✓ Disimpan: %s" % saved
-	_save_status.add_theme_color_override("font_color", UiTheme.COL_GREEN)
+	if _name_display != null:
+		_name_display.text = saved
+	if _save_status != null:
+		_save_status.text = "Disimpan: %s" % saved
+		_save_status.add_theme_color_override("font_color", EMERALD)
 	profile_updated.emit()
 	_sync_profile_online()
 
+
 func _refresh_colors() -> void:
 	for i in _swatches.keys():
-		var pal: Dictionary = TeamColors.palette(int(i))
-		var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()
-		UiTheme.style_swatch(_swatches[i], pal["main"], int(i) == _color_idx, nm)
+		var tile: TeamColorTile = _swatches[i]
+		if tile != null:
+			tile.set_active(int(i) == _color_idx)
+
 
 func refresh(color_idx: int) -> void:
 	_color_idx = color_idx
@@ -583,15 +1718,23 @@ func refresh(color_idx: int) -> void:
 		return
 	var pn: String = PlayerProfile.player_name()
 	_name_display.text = pn
-	_name_input.text = pn
-	_rank_pill.text = "★ LV.%d · %s" % [PlayerProfile.level(), PlayerProfile.rank_title().to_upper()]
-	_coins_lbl.text = PlayerWallet.fmt(PlayerWallet.coins())
-	_gems_lbl.text = PlayerWallet.fmt(PlayerWallet.gems())
+	if _name_input != null:
+		_name_input.text = pn
+	var coins_str: String = PlayerWallet.fmt(PlayerWallet.coins())
+	if _header_pill != null:
+		_header_pill.set_data("LV.%d · %s" % [PlayerProfile.level(), PlayerProfile.rank_title().to_upper()], coins_str)
+	if _coins_tile != null:
+		_coins_tile.set_value(coins_str)
+	if _gems_tile != null:
+		_gems_tile.set_value(PlayerWallet.fmt(PlayerWallet.gems()))
 	var prog: Dictionary = SurvivalLobby.load_progress()
-	_wave_lbl.text = "W%d" % int(prog.get("best_wave", 0))
-	_trophy_lbl.text = "🏆 %d" % int(prog.get("cup_trophies", 0))
-	_save_status.text = "Avatar & nama otomatis tersimpan lokal"
-	_save_status.add_theme_color_override("font_color", UiTheme.COL_MUTED)
+	if _wave_tile != null:
+		_wave_tile.set_value("W%d" % int(prog.get("best_wave", 0)))
+	if _trophy_tile != null:
+		_trophy_tile.set_value("%d" % int(prog.get("cup_trophies", 0)))
+	if _save_status != null:
+		_save_status.text = "Avatar & nama otomatis tersimpan lokal"
+		_save_status.add_theme_color_override("font_color", Color(0.62, 0.78, 0.94))
 	_refresh_avatar_preview()
 	_refresh_frame_btns()
 	_refresh_tab_btns()
