@@ -2247,6 +2247,34 @@ func _on_menu_requested() -> void:
 	_clear_node_children(_entities_root)
 	_hud.set_menu_visible(true)
 
+func _record_ranking_match(winning_team: int) -> void:
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc == null or not rc.has_method("record_match_result"):
+		return
+	var won_match: bool = (winning_team == 0)
+	var rivals_arr: Array = []
+	if MabarNet.is_online() and MabarNet.mabar_role == "enemy":
+		for p in MabarNet.peers:
+			if p is Dictionary and not bool(p.get("spectator", false)) and int(p.get("peerId", 0)) != MabarNet.peer_id:
+				rivals_arr.append({
+					"opponent_id": "peer-%d" % int(p.get("peerId", 0)),
+					"opponent_name": String(p.get("name", "Rival")),
+					"won": won_match,
+					"kills_on_opp": 0,
+					"deaths_by_opp": 0,
+				})
+	rc.record_match_result({
+		"match_id": "%s-%d" % [rc.player_id, Time.get_ticks_msec()],
+		"mode": match_mode,
+		"map_id": current_map,
+		"won": won_match,
+		"xp_delta": player_xp + (35 if won_match else 10),
+		"kills": 0,
+		"bases_destroyed": 0,
+		"boss_kills": 0,
+		"rivals": rivals_arr,
+	})
+
 func show_banner(msg: String) -> void:
 	if _hud != null:
 		_hud.show_banner(msg)

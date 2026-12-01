@@ -22,6 +22,7 @@ boot_splash/fullsize=false
 config/icon="res://assets/icon_512.png"
 
 [autoload]
+RankingClient="*res://scripts/RankingClient.gd"
 
 MabarNet="*res://scripts/MabarNet.gd"
 

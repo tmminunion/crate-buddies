@@ -1,0 +1,387 @@
+extends Node
+
+signal sync_completed(ok: bool, info: Dictionary)
+signal leaderboard_loaded(ok: bool, data: Dictionary)
+signal missions_loaded(ok: bool, missions: Array, day_key: String)
+signal mission_claimed(ok: bool, mission_id: String, reward_xp: int, reward_rp: int)
+
+const SAVE_PATH: String = "user://ranking_state.json"
+
+var base_url: String = "https://" + "thecuptip-ranking" + ".vercel.app"
+var player_id: String = ""
+var nickname: String = "Cup Buddy"
+var avatar_color: int = 0
+
+var local_xp: int = 0
+var local_wins: int = 0
+var local_matches: int = 0
+var rank_points: int = 100
+var tier: String = "Bronze"
+var active_season: String = "S1-2026"
+
+var pending_queue: Array = []
+var match_history_local: Array = []
+var rivals_local: Dictionary = {}
+var daily_missions: Array = []
+var day_key_wib: String = ""
+var cached_leaderboard: Array = []
+
+var _http_sync: HTTPRequest = null
+var _http_lb: HTTPRequest = null
+var _http_missions: HTTPRequest = null
+var _http_claim: HTTPRequest = null
+var _is_flushing: bool = false
+
+func _ready() -> void:
+	_load_local()
+	_ensure_player_id()
+	_ensure_http_nodes()
+	if not pending_queue.is_empty():
+		flush_queue()
+
+func _ensure_http_nodes() -> void:
+	if _http_sync == null:
+		_http_sync = HTTPRequest.new()
+		add_child(_http_sync)
+		_http_sync.request_completed.connect(_on_sync_done)
+	if _http_lb == null:
+		_http_lb = HTTPRequest.new()
+		add_child(_http_lb)
+		_http_lb.request_completed.connect(_on_leaderboard_done)
+	if _http_missions == null:
+		_http_missions = HTTPRequest.new()
+		add_child(_http_missions)
+		_http_missions.request_completed.connect(_on_missions_done)
+	if _http_claim == null:
+		_http_claim = HTTPRequest.new()
+		add_child(_http_claim)
+		_http_claim.request_completed.connect(_on_claim_done)
+
+func _ensure_player_id() -> void:
+	if player_id.strip_edges() == "":
+		var rnd: int = randi() % 1000000
+		player_id = "cup-%d-%d" % [Time.get_unix_time_from_system(), rnd]
+		_save_local()
+
+func set_profile(new_name: String, color_idx: int) -> void:
+	var clean: String = new_name.strip_edges().substr(0, 20)
+	if clean != "":
+		nickname = clean
+	avatar_color = clampi(color_idx, 0, 3)
+	_save_local()
+
+func _get_day_key_wib() -> String:
+	var wib_unix: int = int(Time.get_unix_time_from_system()) + 7 * 3600
+	var dt: Dictionary = Time.get_datetime_dict_from_unix_time(wib_unix)
+	return "%04d-%02d-%02d" % [int(dt.get("year", 2026)), int(dt.get("month", 12)), int(dt.get("day", 1))]
+
+func _ensure_local_daily_missions() -> void:
+	var dk: String = _get_day_key_wib()
+	if day_key_wib != dk or daily_missions.is_empty():
+		day_key_wib = dk
+		daily_missions = [
+			{"mission_id": "win_any", "title": "Menangkan 1 Pertandingan", "target": 1, "progress": 0, "reward_xp": 60, "reward_rp": 20, "claimed": 0},
+			{"mission_id": "destroy_obj", "title": "Hancurkan 2 Markas atau 1 Boss Tengah", "target": 2, "progress": 0, "reward_xp": 75, "reward_rp": 25, "claimed": 0},
+			{"mission_id": "elim_rivals", "title": "Kalahkan 4 Unit Lawan", "target": 4, "progress": 0, "reward_xp": 55, "reward_rp": 18, "claimed": 0},
+		]
+
+func record_match_result(report: Dictionary) -> Dictionary:
+	_ensure_player_id()
+	_ensure_local_daily_missions()
+
+	var won: bool = bool(report.get("won", false))
+	var xp_delta: int = int(report.get("xp_delta", 20 if won else 5))
+	var kills: int = maxi(0, int(report.get("kills", 0)))
+	var bases_destroyed: int = maxi(0, int(report.get("bases_destroyed", 0)))
+	var boss_kills: int = maxi(0, int(report.get("boss_kills", 0)))
+	var mode_s: String = String(report.get("mode", "tdm"))
+	var map_s: String = String(report.get("map_id", "island"))
+	var match_id: String = String(report.get("match_id", "%s-%d" % [player_id, Time.get_ticks_msec()]))
+
+	local_xp = maxi(0, local_xp + xp_delta)
+	local_matches += 1
+	if won:
+		local_wins += 1
+
+	var rp_delta: int = (25 + kills * 3 + bases_destroyed * 10 + boss_kills * 12) if won else maxi(-15, -10 + kills * 2 + bases_destroyed * 5)
+	rank_points = maxi(0, rank_points + rp_delta)
+	tier = _compute_tier(rank_points)
+
+	var r_list: Variant = report.get("rivals", [])
+	if r_list is Array:
+		for rv in r_list:
+			if rv is Dictionary:
+				var opp_id: String = String(rv.get("opponent_id", "")).strip_edges()
+				if opp_id == "" or opp_id == player_id:
+					continue
+				var opp_name: String = String(rv.get("opponent_name", opp_id))
+				var entry: Dictionary = rivals_local.get(opp_id, {
+					"opponent_id": opp_id,
+					"opponent_name": opp_name,
+					"wins": 0,
+					"losses": 0,
+					"kills_on_opp": 0,
+					"deaths_by_opp": 0,
+				})
+				entry["opponent_name"] = opp_name
+				entry["wins"] = int(entry.get("wins", 0)) + (1 if bool(rv.get("won", won)) else 0)
+				entry["losses"] = int(entry.get("losses", 0)) + (0 if bool(rv.get("won", won)) else 1)
+				entry["kills_on_opp"] = int(entry.get("kills_on_opp", 0)) + maxi(0, int(rv.get("kills_on_opp", 0)))
+				entry["deaths_by_opp"] = int(entry.get("deaths_by_opp", 0)) + maxi(0, int(rv.get("deaths_by_opp", 0)))
+				rivals_local[opp_id] = entry
+
+	for m in daily_missions:
+		if not (m is Dictionary):
+			continue
+		var mid: String = String(m.get("mission_id", ""))
+		var tgt: int = maxi(1, int(m.get("target", 1)))
+		var prog: int = int(m.get("progress", 0))
+		if mid == "win_any" and won:
+			m["progress"] = mini(tgt, prog + 1)
+		elif mid == "destroy_obj" and (bases_destroyed + boss_kills) > 0:
+			m["progress"] = mini(tgt, prog + bases_destroyed + boss_kills)
+		elif mid == "elim_rivals" and kills > 0:
+			m["progress"] = mini(tgt, prog + kills)
+
+	var history_item: Dictionary = {
+		"match_id": match_id,
+		"mode": mode_s,
+		"map_id": map_s,
+		"won": won,
+		"xp_delta": xp_delta,
+		"rp_delta": rp_delta,
+		"kills": kills,
+		"bases_destroyed": bases_destroyed,
+		"ts": Time.get_unix_time_from_system(),
+	}
+	match_history_local.push_front(history_item)
+	if match_history_local.size() > 50:
+		match_history_local.resize(50)
+
+	var payload: Dictionary = {
+		"match_id": match_id,
+		"player_id": player_id,
+		"nickname": nickname,
+		"avatar_color": avatar_color,
+		"mode": mode_s,
+		"map_id": map_s,
+		"won": won,
+		"xp_delta": xp_delta,
+		"kills": kills,
+		"bases_destroyed": bases_destroyed,
+		"boss_kills": boss_kills,
+		"rivals": r_list if r_list is Array else [],
+	}
+	pending_queue.append(payload)
+	if pending_queue.size() > 100:
+		pending_queue.pop_front()
+
+	_save_local()
+	flush_queue()
+	return history_item
+
+func flush_queue() -> void:
+	_ensure_http_nodes()
+	if _is_flushing or pending_queue.is_empty() or _http_sync == null:
+		return
+	_is_flushing = true
+	var item: Dictionary = pending_queue[0]
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	var body_str: String = JSON.stringify(item)
+	var endpoint_url: String = base_url + "/api/match"
+	var err: int = _http_sync.request(endpoint_url, headers, HTTPClient.METHOD_POST, body_str)
+	if err != OK:
+		_is_flushing = false
+		sync_completed.emit(false, {"error": "request_failed"})
+
+func _on_sync_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_is_flushing = false
+	if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300:
+		sync_completed.emit(false, {"code": code, "pending": pending_queue.size()})
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not pending_queue.is_empty():
+		pending_queue.pop_front()
+	if parsed is Dictionary:
+		var d: Dictionary = parsed as Dictionary
+		if d.has("rank_points"):
+			rank_points = int(d["rank_points"])
+		if d.has("tier"):
+			tier = String(d["tier"])
+		if d.has("season"):
+			active_season = String(d["season"])
+		if d.has("missions") and d["missions"] is Array:
+			daily_missions = d["missions"]
+		_save_local()
+		sync_completed.emit(true, d)
+	else:
+		_save_local()
+		sync_completed.emit(true, {})
+	if not pending_queue.is_empty():
+		flush_queue()
+
+func fetch_leaderboard(limit: int = 25) -> void:
+	_ensure_http_nodes()
+	_ensure_player_id()
+	if _http_lb == null:
+		return
+	var lb_url: String = "%s/api/leaderboard?limit=%d&player_id=%s" % [
+		base_url,
+		clampi(limit, 1, 100),
+		player_id.uri_encode(),
+	]
+	var err: int = _http_lb.request(lb_url)
+	if err != OK:
+		leaderboard_loaded.emit(false, {"leaderboard": cached_leaderboard})
+
+func _on_leaderboard_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		leaderboard_loaded.emit(false, {"leaderboard": cached_leaderboard})
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if parsed is Dictionary:
+		var d: Dictionary = parsed as Dictionary
+		if d.has("leaderboard") and d["leaderboard"] is Array:
+			cached_leaderboard = d["leaderboard"]
+		if d.has("season") and d["season"] is Dictionary:
+			active_season = String((d["season"] as Dictionary).get("season_id", active_season))
+		if d.has("player") and d["player"] is Dictionary:
+			var ps: Dictionary = d["player"] as Dictionary
+			rank_points = int(ps.get("rank_points", rank_points))
+			tier = String(ps.get("tier", tier))
+		_save_local()
+		leaderboard_loaded.emit(true, d)
+	else:
+		leaderboard_loaded.emit(false, {"leaderboard": cached_leaderboard})
+
+func fetch_missions() -> void:
+	_ensure_http_nodes()
+	_ensure_player_id()
+	_ensure_local_daily_missions()
+	if _http_missions == null:
+		missions_loaded.emit(false, daily_missions, day_key_wib)
+		return
+	var m_url: String = "%s/api/missions?player_id=%s" % [base_url, player_id.uri_encode()]
+	var err: int = _http_missions.request(m_url)
+	if err != OK:
+		missions_loaded.emit(false, daily_missions, day_key_wib)
+
+func _on_missions_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		missions_loaded.emit(false, daily_missions, day_key_wib)
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if parsed is Dictionary:
+		var d: Dictionary = parsed as Dictionary
+		if d.has("missions") and d["missions"] is Array:
+			daily_missions = d["missions"]
+		if d.has("day_key"):
+			day_key_wib = String(d["day_key"])
+		_save_local()
+		missions_loaded.emit(true, daily_missions, day_key_wib)
+	else:
+		missions_loaded.emit(false, daily_missions, day_key_wib)
+
+func claim_mission(mission_id: String) -> void:
+	_ensure_http_nodes()
+	_ensure_player_id()
+	if mission_id.strip_edges() == "" or _http_claim == null:
+		return
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	var body_str: String = JSON.stringify({"player_id": player_id, "mission_id": mission_id})
+	var err: int = _http_claim.request(base_url + "/api/missions", headers, HTTPClient.METHOD_POST, body_str)
+	if err != OK:
+		mission_claimed.emit(false, mission_id, 0, 0)
+
+func _on_claim_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300:
+		mission_claimed.emit(false, "", 0, 0)
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if parsed is Dictionary:
+		var d: Dictionary = parsed as Dictionary
+		if d.has("missions") and d["missions"] is Array:
+			daily_missions = d["missions"]
+		if d.has("rank_points"):
+			rank_points = int(d["rank_points"])
+		if d.has("tier"):
+			tier = String(d["tier"])
+		var rxp: int = int(d.get("reward_xp", 0))
+		var rrp: int = int(d.get("reward_rp", 0))
+		local_xp += rxp
+		_save_local()
+		mission_claimed.emit(true, String(d.get("claimed_mission", "")), rxp, rrp)
+	else:
+		mission_claimed.emit(false, "", 0, 0)
+
+static func _compute_tier(rp: int) -> String:
+	if rp >= 1200:
+		return "Master"
+	if rp >= 850:
+		return "Diamond"
+	if rp >= 550:
+		return "Platinum"
+	if rp >= 300:
+		return "Gold"
+	if rp >= 150:
+		return "Silver"
+	return "Bronze"
+
+func _save_local() -> void:
+	var data: Dictionary = {
+		"base_url": base_url,
+		"player_id": player_id,
+		"nickname": nickname,
+		"avatar_color": avatar_color,
+		"local_xp": local_xp,
+		"local_wins": local_wins,
+		"local_matches": local_matches,
+		"rank_points": rank_points,
+		"tier": tier,
+		"active_season": active_season,
+		"pending_queue": pending_queue,
+		"match_history_local": match_history_local,
+		"rivals_local": rivals_local,
+		"daily_missions": daily_missions,
+		"day_key_wib": day_key_wib,
+		"cached_leaderboard": cached_leaderboard,
+	}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+func _load_local() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var raw: String = f.get_as_text()
+	f.close()
+	var parsed: Variant = JSON.parse_string(raw)
+	if not (parsed is Dictionary):
+		return
+	var d: Dictionary = parsed as Dictionary
+	if String(d.get("base_url", "")).strip_edges() != "":
+		base_url = String(d.get("base_url"))
+	player_id = String(d.get("player_id", ""))
+	nickname = String(d.get("nickname", "Cup Buddy"))
+	avatar_color = int(d.get("avatar_color", 0))
+	local_xp = int(d.get("local_xp", 0))
+	local_wins = int(d.get("local_wins", 0))
+	local_matches = int(d.get("local_matches", 0))
+	rank_points = int(d.get("rank_points", 100))
+	tier = String(d.get("tier", "Bronze"))
+	active_season = String(d.get("active_season", "S1-2026"))
+	if d.get("pending_queue") is Array:
+		pending_queue = d["pending_queue"]
+	if d.get("match_history_local") is Array:
+		match_history_local = d["match_history_local"]
+	if d.get("rivals_local") is Dictionary:
+		rivals_local = d["rivals_local"]
+	if d.get("daily_missions") is Array:
+		daily_missions = d["daily_missions"]
+	day_key_wib = String(d.get("day_key_wib", ""))
+	if d.get("cached_leaderboard") is Array:
+		cached_leaderboard = d["cached_leaderboard"]

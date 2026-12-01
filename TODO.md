@@ -148,7 +148,8 @@ Semua belum dites di Godot/HP (Godot tidak ada di Termux; verifikasi lewat `tool
 - [ ] 7. Karakter skuad ikut warna tim yang dipilih (bukan selalu biru)
 - [ ] (opsional) HUD profil mini/koin di header submenu agar tidak terasa lepas dari lobi utama
 
-## Phase 13: Perbaikan & Sinkronisasi TDM Mabar (Done)
+## Phase 13: Perbaikan & Sinkronisasi TDM Mabar & Ranking Cloud (Done)
+- [x] **Klien Ranking Lokal + Antrean Offline + Sinkronisasi Vercel/Turso (`scripts/RankingClient.gd`, `project.godot`)**
 - [x] **Sinkronisasi Slot & Warna Tim Peer (`MabarSync.gd`, `TdmLobby.gd`)**:
   - Pemetaan slot & warna tim antar-peer (`pc` / `ec` / `slot`) konsisten saat bergabung di lobi maupun saat masuk tengah pertandingan (*mid-match*), tanpa bentrok indeks `peer_id - 1`.
 - [x] **Identitas Unit pada Aksi Peer (`MabarSync.gd`, `Main.gd`)**:
