@@ -34,7 +34,7 @@ API: `begin(mode, map, diff)`, `add(kind, n=1)`, `snapshot()`, `finish(won, extr
 - [x] **M3 — TDM penuh.** Markas yang dihancurkan oleh tim pemain → `bases_destroyed`; kill/death/assist; skor MVP (kill×3 + assist + markas×10 + damage/100 − death×1) dan `mvp` bila tertinggi di tim.
 - [x] **M4 — Mode yang sudah memakai `_finish_match`.** Tambahkan statistik khas: Flags (bendera), Kill (kill/streak), Fortress (benteng), KOTH (detik zona), Zombie (selamat/infeksi), Payload (jarak), Boss Raid (`boss_kills`, damage ke boss), Sumo (knockback/ring-out), Tank (tank hancur).
 - [x] **M5 — Mode dengan akhir sendiri.** Hubungkan BR (posisi akhir, kill), Survival Wave (gelombang tercapai), Racing (posisi finis, lap tercepat), Cup Ball (skor gol, menang/kalah), Bomb (ronde menang, pasang/jinakkan) ke `report_match_result`.
-- [ ] **M6 — Server.** Validasi & batas, bobot per mode + pengali kesulitan, VP berbasis posisi, kolom baru `match_history` (migrasi otomatis), respons berisi rincian `vp_parts`; uji lewat curl pada pemain uji.
+- [x] **M6 — Server.** Validasi & batas, bobot per mode + pengali kesulitan, VP berbasis posisi, kolom baru `match_history` (migrasi otomatis), respons berisi rincian `vp_parts`; uji lewat curl pada pemain uji.
 - [ ] **M7 — Mabar.** Host mengumpulkan statistik per peer, paket `result`, pencatatan satu kali per klien, kasus keluar di tengah match (tidak dihitung menang).
 - [ ] **M8 — UI.** Layar hasil menampilkan rincian (kill/mati/assist, markas, MVP badge) di bawah baris hadiah; `RankingPanel` memakai riwayat baru.
 - [ ] **M9 — Uji menyeluruh.** Matriks 15 mode × {menang, kalah, keluar di tengah, offline→sinkron} + 2 HP Mabar; bersihkan data uji (`zz_smoketest`, `test`) dari Turso.

@@ -118,6 +118,27 @@ async function pipeline(requests) {
   return (await res.json())?.results || [];
 }
 
+const MATCH_HISTORY_MIGRATIONS = [
+  "ALTER TABLE match_history ADD COLUMN kills INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE match_history ADD COLUMN bases_destroyed INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE match_history ADD COLUMN deaths INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE match_history ADD COLUMN duration_s INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE match_history ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'normal'",
+];
+
+let migrationsApplied = false;
+async function ensureMatchHistoryColumns() {
+  if (migrationsApplied) return;
+  for (const sql of MATCH_HISTORY_MIGRATIONS) {
+    try {
+      await pipeline([{ type: "execute", stmt: { sql, args: [] } }]);
+    } catch {
+      // Kolom sudah ada; abaikan error duplicate column
+    }
+  }
+  migrationsApplied = true;
+}
+
 let schemaReady = false;
 async function ensureSchema() {
   if (schemaReady) return;
@@ -125,10 +146,14 @@ async function ensureSchema() {
   const bad = results.find((r) => r?.type === "error");
   if (bad) throw new Error(`Turso schema error: ${bad.error?.message || "unknown"}`);
   schemaReady = true;
+  await ensureMatchHistoryColumns();
 }
 
 export async function queryTurso(sql, args = [], retried = false) {
   const results = await pipeline([{ type: "execute", stmt: { sql, args: args.map(encodeArg) } }]);
+  if (/\bmatch_history\b/i.test(sql) && !migrationsApplied) {
+    await ensureMatchHistoryColumns();
+  }
   const execRes = results[0];
   if (execRes?.type === "error") {
     const msg = execRes.error?.message || "unknown";

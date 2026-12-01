@@ -8,7 +8,16 @@ import {
   setCors,
   verifyOptionalSignature,
 } from "./_turso.js";
-import { applyVp, getVpSummary } from "./_vp.js";
+import {
+  ALLOWED_MODES,
+  MIN_VALID_DURATION_S,
+  MODE_BASE,
+  applyVp,
+  difficultyMultiplier,
+  getVpSummary,
+  normalizeDifficulty,
+  placementBonusVp,
+} from "./_vp.js";
 
 function clampInt(val, min, max, fallback = 0) {
   const n = Number(val);
@@ -35,14 +44,29 @@ export default async function handler(req, res) {
 
     const nickname = String(body.nickname || playerId).trim().slice(0, 24) || playerId;
     const avatarColor = clampInt(body.avatar_color, 0, 3, 0);
-    const mode = String(body.mode || "tdm").trim().slice(0, 20);
-    const mapId = String(body.map_id || "island").trim().slice(0, 24);
+    const rawMode = String(body.mode || "tdm").trim().toLowerCase().slice(0, 20);
+    const mode = ALLOWED_MODES.has(rawMode) ? rawMode : "tdm";
+    const mapId = String(body.map_id || "island").trim().slice(0, 24) || "island";
     const won = body.won ? 1 : 0;
 
-    const rawXpDelta = clampInt(body.xp_delta, -250, 1000, won ? 60 : 15);
-    const kills = clampInt(body.kills, 0, 100, 0);
+    const difficulty = normalizeDifficulty(body.difficulty || "normal");
+    const diffMult = difficultyMultiplier(difficulty);
+    const durationS = clampInt(body.duration_s, 0, 7200, 0);
+    const placement = clampInt(body.placement, 0, 100, 0);
+    const assists = clampInt(body.assists, 0, 100, 0);
+    const deaths = clampInt(body.deaths, 0, 100, 0);
+
+    // Batas kill per menit (maks 12 kill/menit, minimal 60s saat menghitung rate) & batas objektif
+    const effectiveMinutes = Math.max(1.0, durationS / 60.0);
+    const maxKillsByRate = Math.max(4, Math.ceil(effectiveMinutes * 12));
+    const kills = clampInt(body.kills, 0, Math.min(100, maxKillsByRate), 0);
     const basesDestroyed = clampInt(body.bases_destroyed, 0, 10, 0);
     const bossKills = clampInt(body.boss_kills, 0, 10, 0);
+    const objectives = clampInt(body.objectives, 0, 50, basesDestroyed + bossKills);
+    const effectiveObj = Math.min(50, Math.max(objectives, basesDestroyed + bossKills));
+
+    const isShortMatch = durationS > 0 && durationS < MIN_VALID_DURATION_S;
+    const rawXpDelta = clampInt(body.xp_delta, -250, 1000, won ? 60 : 15);
     const matchId = String(body.match_id || `${playerId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 80);
 
     const season = await ensureActiveSeason();
@@ -52,7 +76,10 @@ export default async function handler(req, res) {
     const bonusXp = activeEvent ? clampInt(activeEvent.bonus_xp, 0, 500, 0) : 0;
     const bonusRp = activeEvent ? clampInt(activeEvent.bonus_rp, 0, 200, 0) : 0;
 
-    const finalXpDelta = Math.round(rawXpDelta * xpMult) + (won ? bonusXp : Math.floor(bonusXp * 0.25));
+    const scaledXp = Math.round(rawXpDelta * diffMult);
+    const finalXpDelta = isShortMatch
+      ? 0
+      : Math.round(scaledXp * xpMult) + (won ? bonusXp : Math.floor(bonusXp * 0.25));
     const nowIso = new Date().toISOString();
     const dayKey = getDayKeyWib(new Date());
 
@@ -84,11 +111,16 @@ export default async function handler(req, res) {
       [playerId, nickname, avatarColor, finalXpDelta, won, nowIso]
     );
 
-    // 2. Hitung perubahan Rank Points (RP) musim aktif + event multiplier/bonus
-    const baseRpGain = won
-      ? 25 + kills * 3 + basesDestroyed * 10 + bossKills * 12
-      : Math.max(-15, -10 + kills * 2 + basesDestroyed * 5);
-    const rpGain = Math.round(baseRpGain * rpMult) + (won ? bonusRp : 0);
+    // 2. Hitung perubahan Rank Points (RP) dengan bobot mode, posisi, kesulitan AI & event
+    const modeBaseRp = Math.round(((MODE_BASE[mode] ?? 20) + 5) * diffMult);
+    const posVp = placementBonusVp(mode, placement);
+    const posRp = posVp > 0 ? Math.round(posVp * 0.75) : 0;
+    const baseRpGain = isShortMatch
+      ? 0
+      : (won
+        ? Math.round((modeBaseRp + kills * 3 + assists * 1 + basesDestroyed * 10 + bossKills * 12 + posRp) * diffMult)
+        : Math.max(-15, Math.round((-10 + kills * 2 + assists * 1 + basesDestroyed * 5 + posRp) * diffMult)));
+    const rpGain = isShortMatch ? 0 : Math.round(baseRpGain * rpMult) + (won ? bonusRp : 0);
 
     const existingSeason = await queryTurso(
       `SELECT rank_points, wins, matches_played FROM season_ranks
@@ -113,12 +145,12 @@ export default async function handler(req, res) {
       [season.season_id, playerId, nextRp, nextTier, nextWins, nextMatches, nowIso]
     );
 
-    // 3. Simpan riwayat pertandingan (idempotent via match_id)
+    // 3. Simpan riwayat pertandingan (idempotent via match_id, termasuk kolom statistik tambahan)
     await queryTurso(
       `INSERT OR IGNORE INTO match_history
-       (match_id, player_id, season_id, mode, map_id, won, xp_delta, rp_delta, kills, bases_destroyed, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [matchId, playerId, season.season_id, mode, mapId, won, finalXpDelta, rpGain, kills, basesDestroyed, nowIso]
+       (match_id, player_id, season_id, mode, map_id, won, xp_delta, rp_delta, kills, bases_destroyed, deaths, duration_s, difficulty, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [matchId, playerId, season.season_id, mode, mapId, won, finalXpDelta, rpGain, kills, basesDestroyed, deaths, durationS, difficulty, nowIso]
     );
 
     // 4. Update rekam jejak Head-to-Head terhadap rival player lain (jika ada)
@@ -148,35 +180,50 @@ export default async function handler(req, res) {
       );
     }
 
-    // 5. Update progres misi harian berdasarkan template aktif
+    // 5. Update progres misi harian berdasarkan template aktif (match >= 60s agar sah)
     const missionsList = await ensureDailyMissions(playerId, dayKey);
-    const objDelta = basesDestroyed + bossKills;
-    for (const m of missionsList) {
-      const metric = String(m.metric || "wins");
-      let inc = 0;
-      if (metric === "wins" && won) inc = 1;
-      else if (metric === "matches") inc = 1;
-      else if (metric === "objectives" && objDelta > 0) inc = objDelta;
-      else if (metric === "kills" && kills > 0) inc = kills;
-      else if (metric === "bases" && basesDestroyed > 0) inc = basesDestroyed;
-      else if (metric === "bosses" && bossKills > 0) inc = bossKills;
-      else if (String(m.mission_id) === "win_any" && won) inc = 1;
-      else if (String(m.mission_id) === "destroy_obj" && objDelta > 0) inc = objDelta;
-      else if (String(m.mission_id) === "elim_rivals" && kills > 0) inc = kills;
+    if (!isShortMatch) {
+      const objDelta = effectiveObj;
+      for (const m of missionsList) {
+        const metric = String(m.metric || "wins");
+        let inc = 0;
+        if (metric === "wins" && won) inc = 1;
+        else if (metric === "matches") inc = 1;
+        else if (metric === "objectives" && objDelta > 0) inc = objDelta;
+        else if (metric === "kills" && kills > 0) inc = kills;
+        else if (metric === "bases" && basesDestroyed > 0) inc = basesDestroyed;
+        else if (metric === "bosses" && bossKills > 0) inc = bossKills;
+        else if (String(m.mission_id) === "win_any" && won) inc = 1;
+        else if (String(m.mission_id) === "destroy_obj" && objDelta > 0) inc = objDelta;
+        else if (String(m.mission_id) === "elim_rivals" && kills > 0) inc = kills;
 
-      if (inc > 0) {
-        await queryTurso(
-          `UPDATE player_daily_missions
-           SET progress = MIN(target, progress + ?), updated_at = ?
-           WHERE day_key = ? AND player_id = ? AND mission_id = ?`,
-          [inc, nowIso, dayKey, playerId, String(m.mission_id)]
-        );
+        if (inc > 0) {
+          await queryTurso(
+            `UPDATE player_daily_missions
+             SET progress = MIN(target, progress + ?), updated_at = ?
+             WHERE day_key = ? AND player_id = ? AND mission_id = ?`,
+            [inc, nowIso, dayKey, playerId, String(m.mission_id)]
+          );
+        }
       }
     }
 
     const vpRes = await applyVp(queryTurso, {
-      seasonId: season.season_id, playerId, dayKey, nowIso,
-      match: { mode, won: !!won, kills, basesDestroyed, bossKills, mvp: !!body.mvp },
+      seasonId: season.season_id,
+      playerId,
+      dayKey,
+      nowIso,
+      match: {
+        mode,
+        won: !!won,
+        kills,
+        basesDestroyed,
+        bossKills,
+        mvp: !!body.mvp,
+        durationS,
+        difficulty,
+        placement,
+      },
     });
 
     const missions = await ensureDailyMissions(playerId, dayKey);
@@ -186,6 +233,10 @@ export default async function handler(req, res) {
       match_id: matchId,
       season: season.season_id,
       active_event: activeEvent,
+      difficulty,
+      diff_mult: diffMult,
+      duration_s: durationS,
+      placement,
       xp_delta: finalXpDelta,
       rank_points: nextRp,
       rp_delta: rpGain,
