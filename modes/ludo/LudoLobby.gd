@@ -10,6 +10,7 @@ const LudoCatalog = preload("res://modes/ludo/LudoCatalog.gd")
 const ACCENT: Color = Color(0.24, 0.88, 1.0)
 const GOLD: Color = Color(1.0, 0.84, 0.20)
 const EMERALD: Color = Color(0.16, 0.96, 0.60)
+const PAWN_ICON_BASES: Array = ["pawn_biru", "pawn_merah", "pawn_kuning", "pawn_hijau"]
 
 signal back_requested
 signal state_changed(state: Dictionary)
@@ -36,6 +37,45 @@ var _preview_tex: TextureRect = null
 var _board_sub_lbl: Label = null
 var _summary_lbl: Label = null
 var _start_btn: Button = null
+
+const PAWN_COLOR_ICONS: Dictionary = {
+	0: "res://assets/ludo/pawn_blue.jpg",
+	1: "res://assets/ludo/pawn_red.jpg",
+	2: "res://assets/ludo/pawn_yellow.jpg",
+	3: "res://assets/ludo/pawn_green.jpg",
+}
+
+static func _load_pawn_color_icon(team_idx: int) -> Texture2D:
+	var path: String = String(PAWN_COLOR_ICONS.get(team_idx, ""))
+	if path == "" or not ResourceLoader.exists(path):
+		return null
+	var tex: Texture2D = load(path) as Texture2D
+	if tex == null:
+		return null
+	var img: Image = tex.get_image()
+	if img != null:
+		img = img.duplicate() as Image
+		if img.is_compressed():
+			img.decompress()
+		img.convert(Image.FORMAT_RGBA8)
+		var w: int = img.get_width()
+		var h: int = img.get_height()
+		var rad_f: float = float(mini(w, h)) * 0.5
+		var cx: float = float(w) * 0.5
+		var cy: float = float(h) * 0.5
+		for y in range(h):
+			for x in range(w):
+				var dx: float = float(x) + 0.5 - cx
+				var dy: float = float(y) + 0.5 - cy
+				var dist: float = sqrt(dx * dx + dy * dy)
+				if dist >= rad_f:
+					img.set_pixel(x, y, Color(0, 0, 0, 0))
+				elif dist > rad_f - 1.5:
+					var a: float = clampf((rad_f - dist) / 1.5, 0.0, 1.0)
+					var c: Color = img.get_pixel(x, y)
+					img.set_pixel(x, y, Color(c.r, c.g, c.b, a))
+		return ImageTexture.create_from_image(img)
+	return tex
 
 func _ready() -> void:
 	LobbyKit.mode_accent = ACCENT
@@ -129,9 +169,14 @@ func _build_ui() -> void:
 		var cname: String = TeamColors.short_name(i).to_upper()
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(0, 44)
+		b.custom_minimum_size = Vector2(0, 54)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.text = cname
+		var p_tex: Texture2D = _load_pawn_color_icon(i)
+		if p_tex != null:
+			b.icon = p_tex
+			b.expand_icon = true
+			b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var cap_i: int = i
 		b.pressed.connect(func():
 			_state["pc"] = cap_i
@@ -418,6 +463,14 @@ func _on_start_pressed() -> void:
 		"dice_id": _dice_id,
 		"flag_id": _flag_id,
 	})
+
+static func _load_pawn_color_icon(idx: int) -> Texture2D:
+	var base: String = String(PAWN_ICON_BASES[clampi(idx, 0, PAWN_ICON_BASES.size() - 1)])
+	for ext in ["jpg", "png", "webp"]:
+		var path: String = "res://assets/ludo/%s.%s" % [base, ext]
+		if ResourceLoader.exists(path):
+			return load(path) as Texture2D
+	return null
 
 func _sec_lbl(t: String) -> Label:
 	var l := UiTheme.label(t, 12, GOLD, 3)
