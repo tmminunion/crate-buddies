@@ -135,7 +135,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **R11 — Model mobil lebih variatif** (6 livery garis/pita + 5 aksesori per pembalap secara deterministik, warna lawan digeser sedikit, 5 lawan memakai kelas berbeda dan bukan kelas pemain; kelas formula/truk/hot rod belum dapat livery; `KartRacer._apply_livery`, `RaceMode._spawn_racers`; belum dites di Godot/HP)
 - [x] **R12 — NOS bertambah dari boost pad (+20) dan item box (+15)** (`KartRacer.NOS_PAD_GAIN/NOS_BOX_GAIN`; belum dites di Godot/HP)
 - [x] **R7b-1 — Siklus waktu peta island** (siang → senja ±3,5 mnt: warna matahari/ambien/kabut/langit + sudut matahari; `_update_time_of_day` di `RaceMode.gd`, dipulihkan saat keluar mode; belum dites di Godot/HP)
-- [ ] **R7b-2 — Mesin pres factory** (dekor bergerak naik-turun di tepi trek)
+- [x] **R7b-2 — Mesin pres factory** (8 mesin pres [4 bila EFEK RENDAH] di tepi trek: kepala naik-turun lewat Tween berulang + debu saat menghantam; `_build_factory_presses`; hanya dekor, tidak mengganggu jalan; belum dites di Godot/HP)
 - [ ] **R7b-3 — Aurora arctic** (pita cahaya di langit)
 - [ ] **R8 — Street Runner** (S11)
 - [ ] **R9 — Poles performa & tes 4 peta × 2 mode** (S12)

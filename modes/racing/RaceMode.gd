@@ -455,6 +455,7 @@ func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node
 	_track.build_track(track_file if track_file != "" else map_key, map_key)   # track_file kosong = trek klasik peta
 	_fx_q = 1.0 if fx_quality != "low" else 0.35
 	_build_weather(map_key)
+	_build_factory_presses()
 
 	_cam = Camera3D.new()
 	_cam.fov = 56.0
@@ -1085,6 +1086,68 @@ func _spawn_bomb(owner_r: Node3D) -> void:
 	mi.position = bpos
 	add_child(mi)
 	_bombs.append({"node": mi, "owner": owner_r, "pos": bpos, "arm": 0.45, "life": 18.0})
+
+# R7b-2: mesin pres factory — dekor bergerak naik-turun di tepi trek (tidak menghalangi jalan)
+func _build_factory_presses() -> void:
+	if track_id != "factory" or _track == null:
+		return
+	var count: int = 8 if _fx_q >= 1.0 else 4
+	var step: int = maxi(1, int(_track.SAMPLES / count))
+	var mat_dark := StandardMaterial3D.new()
+	mat_dark.albedo_color = Color(0.16, 0.18, 0.22)
+	mat_dark.metallic = 0.6
+	mat_dark.roughness = 0.5
+	var mat_head := StandardMaterial3D.new()
+	mat_head.albedo_color = Color(0.95, 0.72, 0.12)
+	mat_head.metallic = 0.5
+	mat_head.roughness = 0.4
+	var mat_lamp := StandardMaterial3D.new()
+	mat_lamp.albedo_color = Color(1.0, 0.45, 0.1)
+	mat_lamp.emission_enabled = true
+	mat_lamp.emission = Color(1.0, 0.4, 0.05)
+	mat_lamp.emission_energy_multiplier = 2.5
+	var placed: int = 0
+	for n in range(count):
+		var i: int = (n * step + int(step * 0.5)) % _track.SAMPLES
+		var clear: bool = true
+		for k in range(i - 4, i + 5):
+			if String(_track.section_kind[posmod(k, _track.SAMPLES)]) != "":
+				clear = false
+				break
+		if not clear:
+			continue
+		var side: float = 1.0 if n % 2 == 0 else -1.0
+		var p: Vector3 = _track.points[i] + _track.rights[i] * side * (float(_track.widths[i]) + 11.0)
+		var root := Node3D.new()
+		root.position = Vector3(p.x, p.y, p.z)
+		root.rotation.y = atan2(_track.rights[i].x, _track.rights[i].z)
+		add_child(root)
+		_fx_box(root, Vector3(6.4, 0.8, 6.4), Vector3(0, 0.4, 0), mat_dark)
+		for sx in [-2.6, 2.6]:
+			_fx_box(root, Vector3(0.9, 8.0, 0.9), Vector3(sx, 4.4, 0), mat_dark)
+		_fx_box(root, Vector3(6.4, 0.7, 1.4), Vector3(0, 8.6, 0), mat_dark)
+		_fx_box(root, Vector3(0.5, 0.5, 0.5), Vector3(0, 9.2, 0), mat_lamp)
+		var head := _fx_box(root, Vector3(4.6, 1.5, 4.6), Vector3(0, 6.0, 0), mat_head)
+		_fx_box(head, Vector3(4.8, 0.25, 4.8), Vector3(0, -0.6, 0), mat_dark)
+		head.position.y = randf_range(1.8, 6.0)
+		var wp: Vector3 = root.position
+		var tw := create_tween().set_loops()
+		tw.tween_property(head, "position:y", 6.0, 1.1).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_interval(0.4)
+		tw.tween_property(head, "position:y", 1.7, 0.32).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_callback(func(): _vfx_burst(wp + Vector3(0, 0.6, 0), Color(0.85, 0.85, 0.85, 0.5), Color(0.5, 0.5, 0.5), 6, 0.22, 2.6, 0.45))
+		tw.tween_interval(0.5)
+		placed += 1
+
+func _fx_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
 
 # R7: partikel atmosfer per peta; jumlah mengikuti opsi EFEK (TINGGI / RENDAH)
 func _build_weather(map_key: String) -> void:
