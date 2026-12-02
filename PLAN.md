@@ -135,6 +135,13 @@ Warna = array `[r, g, b]` atau `[r, g, b, a]` bernilai 0..1.
   - **UI Rank, Battle Pass, Shop & Leaderboard Futuristik (`CyberPageKit.gd`, `SeasonProgressPage.gd`, `MissionsPage.gd`, `RankingPanel.gd`, `WorkshopPage.gd`, `LobbyMenu.gd`):**
     - 7 Emblem Rank transparan 256×256 (`assets/ranks/rank_0.png`..`rank_6.png`, diekstrak bersih via `tools/extract_rank_emblems.py` — flood-fill interior solid + unpremultiplied glow tanpa nameplate/halo; fallback prosedural `tools/gen_rank_emblems.py`, tercakup di `include_filter` `export_presets.cfg`).
     - Seluruh halaman overlay di `LobbyMenu.gd` memakai backdrop stadion siberpunk `assets/submenu_bg.jpg`, header pita heksagon ganda `LobbyKit.ModeBanner` + huruf miring `LobbyKit.slant`, panel kaca semi-transparan ber-glow & siku HUD sudut (`CyberPageKit.CyberGlassPanel`), `CyberPageKit.RankEmblemWidget` bercincin radar berputar, serta `CyberPageKit.cyber_bar`.
+  - **Startup Loading Sync & Local Disk Cache (`LauncherScreen.gd`, `RankingClient.gd`, `SponsorAds.gd`, `LobbyMenu.gd`, `MissionsPage.gd`):**
+    - Saat game dibuka (`LauncherScreen.begin_boot()`), layar loading menjalankan sinkronisasi paralel ke server cloud (`https://thecuptip.nufat.id` + `https://dev.bungtemin.net/api/drive/*`) dan menyimpan seluruh snapshot ke cache disk lokal (`user://ranking_state.json` & `user://ads_cache/`) sebelum masuk lobi (minimum 1.8 dtk, batas timeout aman 6.5 dtk, HTTP timeout 8 dtk agar startup offline tidak pernah macet):
+      1. **Leaderboard, Ranking, Season, Stats & Rivals** (`RankingClient.fetch_leaderboard(25)`): menyimpan `cached_leaderboard`, `active_season`, `active_season_title`, `season_ends_at`, `rank_points`, `tier`, `local_xp` (penggerak level Battle Pass), `local_wins`, `local_matches`, `vp_total`, `streak`, `best_streak`, serta `rivals_local`.
+      2. **Battle Pass & Misi Harian** (`RankingClient.fetch_missions()`): menyimpan `daily_missions`, `day_key_wib`, dan masa aktif season.
+      3. **Victory Shop & Loadout** (`RankingClient.fetch_shop()`): menyimpan `vp_total`, `shop_catalog`, `owned_cosmetics`, dan `equipped_cosmetics`.
+      4. **Banner Sponsor Ads** (`SponsorAds.gd`): menyimpan manifest (`ads_manifest.json`) + file gambar (`<id>.img`) ke `user://ads_cache/`.
+    - `LobbyMenu.gd` & `MissionsPage.gd` terhubung langsung ke sinyal `leaderboard_loaded`, `missions_loaded`, dan `shop_loaded` sehingga badge misi, level Battle Pass, rank, dan lobi langsung ter-refresh begitu sinkronisasi startup selesai (dan langsung menampilkan cache lokal 0 ms saat offline).
 
 ---
 

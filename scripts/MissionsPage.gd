@@ -1193,6 +1193,13 @@ func _connect_client() -> void:
 		rc.missions_loaded.connect(_on_missions_loaded)
 	if rc.has_signal("mission_claimed") and not rc.mission_claimed.is_connected(_on_mission_claimed):
 		rc.mission_claimed.connect(_on_mission_claimed)
+	if rc.has_signal("leaderboard_loaded") and not rc.leaderboard_loaded.is_connected(_on_leaderboard_synced):
+		rc.leaderboard_loaded.connect(_on_leaderboard_synced)
+
+func _on_leaderboard_synced(_ok: bool, _data: Dictionary) -> void:
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	var xp: int = int(rc.local_xp) if (rc != null and "local_xp" in rc) else 0
+	_refresh_bp_track(xp)
 
 func _scroll_bp(delta: int) -> void:
 	if _bp_scroll == null:

@@ -219,15 +219,12 @@ func _build() -> void:
 
 func begin_boot() -> void:
 	_boot_sync = true
-	_boot_max_time = 6.0
-	_custom_status = "Sinkronisasi data server..."
+	_boot_max_time = 6.5
+	_custom_status = "Sinkronisasi ranking, leaderboard & battle pass..."
 	_start("", 1.8, false)
 	var rc: Node = get_node_or_null("/root/RankingClient")
-	if rc != null:
-		if rc.has_method("fetch_missions"):
-			rc.call("fetch_missions")
-		if rc.has_method("fetch_shop"):
-			rc.call("fetch_shop")
+	if rc != null and rc.has_method("begin_startup_sync"):
+		rc.call("begin_startup_sync")
 
 
 func begin_match(arena_name: String) -> void:
@@ -272,29 +269,50 @@ func _process(delta: float) -> void:
 	# bar naik halus; saat boot sync tunggu server/cache siap (maks _boot_max_time dtk)
 	var target: float = minf(1.0, _t / _min_time)
 	if _boot_sync:
+		var rc: Node = get_node_or_null("/root/RankingClient")
+		var rc_done: bool = true
+		var rc_counts: Vector2i = Vector2i.ZERO
+		var rc_status: String = ""
+		if rc != null:
+			if rc.has_method("is_startup_sync_done"):
+				rc_done = bool(rc.call("is_startup_sync_done"))
+			if rc.has_method("get_startup_sync_counts"):
+				rc_counts = rc.call("get_startup_sync_counts") as Vector2i
+			if rc.has_method("get_startup_sync_status_text"):
+				rc_status = String(rc.call("get_startup_sync_status_text"))
+
 		var sa: Node = get_node_or_null("/root/SponsorAds")
-		var sync_done: bool = true
-		var counts: Vector2i = Vector2i.ZERO
-		var status_txt: String = ""
+		var sa_done: bool = true
+		var sa_counts: Vector2i = Vector2i.ZERO
+		var sa_status: String = ""
 		if sa != null:
 			if sa.has_method("is_initial_sync_done"):
-				sync_done = bool(sa.call("is_initial_sync_done"))
+				sa_done = bool(sa.call("is_initial_sync_done"))
 			if sa.has_method("get_sync_counts"):
-				counts = sa.call("get_sync_counts") as Vector2i
+				sa_counts = sa.call("get_sync_counts") as Vector2i
 			if sa.has_method("get_sync_status_text"):
-				status_txt = String(sa.call("get_sync_status_text"))
+				sa_status = String(sa.call("get_sync_status_text"))
+
+		var all_done: bool = rc_done and sa_done
 		var sync_ratio: float = 1.0
-		if not sync_done:
-			if counts.y > 0:
-				sync_ratio = 0.30 + 0.62 * (float(counts.x) / float(counts.y))
-			else:
-				sync_ratio = minf(0.35, _t * 0.25)
+		if not all_done:
+			var sa_total: int = sa_counts.y if sa_counts.y > 0 else (0 if sa_done else 1)
+			var total_done: int = rc_counts.x + sa_counts.x
+			var total_steps: int = maxi(1, rc_counts.y + sa_total)
+			sync_ratio = 0.20 + 0.72 * clampf(float(total_done) / float(total_steps), 0.0, 1.0)
 		var timed_out: bool = _t >= _boot_max_time
-		if not sync_done and not timed_out:
+		if not all_done and not timed_out:
 			target = minf(maxf(target * 0.5, sync_ratio), 0.92)
 		elif _t >= _min_time:
 			target = 1.0
-		_custom_status = status_txt if _progress < 0.95 else Loc.t("load.stage3", STAGES[3])
+		if _progress >= 0.95:
+			_custom_status = Loc.t("load.stage3", STAGES[3])
+		elif not rc_done and rc_status != "":
+			_custom_status = rc_status
+		elif not sa_done and sa_status != "":
+			_custom_status = sa_status
+		else:
+			_custom_status = "Cache lokal siap"
 	elif _hold:
 		target = minf(target, 0.9)
 	_progress = move_toward(_progress, target, delta * 0.9)

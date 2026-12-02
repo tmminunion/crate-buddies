@@ -52,6 +52,16 @@ var equipped_cosmetics: Dictionary = {
 }
 var shop_catalog: Array = []
 
+var active_season_title: String = ""
+var last_server_sync_unix: int = 0
+var _startup_sync_active: bool = false
+var _sync_lb_done: bool = false
+var _sync_missions_done: bool = false
+var _sync_shop_done: bool = false
+var _sync_lb_ok: bool = false
+var _sync_missions_ok: bool = false
+var _sync_shop_ok: bool = false
+
 var _http_sync: HTTPRequest = null
 var _http_lb: HTTPRequest = null
 var _http_missions: HTTPRequest = null
@@ -77,37 +87,81 @@ func _ready() -> void:
 	if not pending_queue.is_empty():
 		flush_queue()
 
+func begin_startup_sync() -> void:
+	_ensure_http_nodes()
+	_ensure_player_id()
+	_startup_sync_active = true
+	_sync_lb_done = false
+	_sync_missions_done = false
+	_sync_shop_done = false
+	_sync_lb_ok = false
+	_sync_missions_ok = false
+	_sync_shop_ok = false
+	if not pending_queue.is_empty():
+		flush_queue()
+	fetch_leaderboard(25)
+	fetch_missions()
+	fetch_shop()
+
+func is_startup_sync_done() -> bool:
+	if not _startup_sync_active:
+		return true
+	return _sync_lb_done and _sync_missions_done and _sync_shop_done
+
+func get_startup_sync_counts() -> Vector2i:
+	var done: int = (1 if _sync_lb_done else 0) + (1 if _sync_missions_done else 0) + (1 if _sync_shop_done else 0)
+	return Vector2i(done, 3)
+
+func get_startup_sync_status_text() -> String:
+	if not _sync_lb_done:
+		return "Sinkronisasi leaderboard & ranking..."
+	if not _sync_missions_done:
+		return "Sinkronisasi battle pass & misi..."
+	if not _sync_shop_done:
+		return "Sinkronisasi shop & VP..."
+	if _sync_lb_ok or _sync_missions_ok or _sync_shop_ok:
+		return "Ranking, leaderboard & battle pass tersinkron"
+	return "Mode offline · memuat cache lokal"
+
 func _ensure_http_nodes() -> void:
 	if _http_sync == null:
 		_http_sync = HTTPRequest.new()
+		_http_sync.timeout = 8.0
 		add_child(_http_sync)
 		_http_sync.request_completed.connect(_on_sync_done)
 	if _http_lb == null:
 		_http_lb = HTTPRequest.new()
+		_http_lb.timeout = 8.0
 		add_child(_http_lb)
 		_http_lb.request_completed.connect(_on_leaderboard_done)
 	if _http_missions == null:
 		_http_missions = HTTPRequest.new()
+		_http_missions.timeout = 8.0
 		add_child(_http_missions)
 		_http_missions.request_completed.connect(_on_missions_done)
 	if _http_claim == null:
 		_http_claim = HTTPRequest.new()
+		_http_claim.timeout = 8.0
 		add_child(_http_claim)
 		_http_claim.request_completed.connect(_on_claim_done)
 	if _http_shop == null:
 		_http_shop = HTTPRequest.new()
+		_http_shop.timeout = 8.0
 		add_child(_http_shop)
 		_http_shop.request_completed.connect(_on_shop_done)
 	if _http_shop_act == null:
 		_http_shop_act = HTTPRequest.new()
+		_http_shop_act.timeout = 8.0
 		add_child(_http_shop_act)
 		_http_shop_act.request_completed.connect(_on_shop_act_done)
 	if _http_profile == null:
 		_http_profile = HTTPRequest.new()
+		_http_profile.timeout = 8.0
 		add_child(_http_profile)
 		_http_profile.request_completed.connect(_on_profile_sync_done)
 	if _http_bootstrap == null:
 		_http_bootstrap = HTTPRequest.new()
+		_http_bootstrap.timeout = 8.0
 		add_child(_http_bootstrap)
 		_http_bootstrap.request_completed.connect(_on_bootstrap_done)
 
@@ -449,7 +503,10 @@ func fetch_leaderboard(limit: int = 25) -> void:
 	_ensure_http_nodes()
 	_ensure_player_id()
 	if _http_lb == null:
+		_sync_lb_done = true
+		leaderboard_loaded.emit(false, {"leaderboard": cached_leaderboard})
 		return
+	_http_lb.cancel_request()
 	var lb_url: String = "%s/api/leaderboard?limit=%d&player_id=%s" % [
 		base_url,
 		clampi(limit, 1, 100),
@@ -457,27 +514,66 @@ func fetch_leaderboard(limit: int = 25) -> void:
 	]
 	var err: int = _http_lb.request(lb_url)
 	if err != OK:
+		_sync_lb_done = true
 		leaderboard_loaded.emit(false, {"leaderboard": cached_leaderboard})
 
 func _on_leaderboard_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_sync_lb_done = true
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		leaderboard_loaded.emit(false, {"leaderboard": cached_leaderboard})
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if parsed is Dictionary:
 		var d: Dictionary = parsed as Dictionary
+		_sync_lb_ok = true
+		last_server_sync_unix = int(Time.get_unix_time_from_system())
 		if d.has("leaderboard") and d["leaderboard"] is Array:
 			cached_leaderboard = d["leaderboard"]
 		if d.has("season") and d["season"] is Dictionary:
 			var s_dict: Dictionary = d["season"] as Dictionary
 			active_season = String(s_dict.get("season_id", active_season))
+			var st: String = String(s_dict.get("title", "")).strip_edges()
+			if st != "":
+				active_season_title = st
 			var ea: String = String(s_dict.get("ends_at", "")).strip_edges()
 			if ea != "":
 				season_ends_at = ea
 		if d.has("player") and d["player"] is Dictionary:
 			var ps: Dictionary = d["player"] as Dictionary
-			rank_points = int(ps.get("rank_points", rank_points))
-			tier = String(ps.get("tier", tier))
+			var no_pending: bool = pending_queue.is_empty()
+			if no_pending:
+				rank_points = int(ps.get("rank_points", rank_points))
+				var srv_tier: String = String(ps.get("tier", tier)).strip_edges()
+				if srv_tier != "":
+					tier = srv_tier
+			var srv_xp: int = int(ps.get("total_xp", local_xp))
+			local_xp = srv_xp if no_pending else maxi(local_xp, srv_xp)
+			var srv_wins: int = int(ps.get("lifetime_wins", ps.get("season_wins", local_wins)))
+			local_wins = srv_wins if no_pending else maxi(local_wins, srv_wins)
+			var srv_matches: int = int(ps.get("lifetime_matches", ps.get("season_matches", local_matches)))
+			local_matches = srv_matches if no_pending else maxi(local_matches, srv_matches)
+			if ps.has("vp_total"):
+				var srv_vp: int = maxi(0, int(ps["vp_total"]))
+				vp_total = srv_vp if no_pending else maxi(vp_total, srv_vp)
+			if ps.has("streak") and no_pending:
+				streak = maxi(0, int(ps["streak"]))
+			if ps.has("best_streak"):
+				best_streak = maxi(best_streak, int(ps["best_streak"]))
+		if d.has("rivals") and d["rivals"] is Array:
+			for rv in (d["rivals"] as Array):
+				if rv is Dictionary:
+					var rvd: Dictionary = rv as Dictionary
+					var opp_id: String = String(rvd.get("opponent_id", "")).strip_edges()
+					if opp_id == "" or opp_id == player_id:
+						continue
+					rivals_local[opp_id] = {
+						"opponent_id": opp_id,
+						"opponent_name": String(rvd.get("opponent_name", opp_id)),
+						"wins": maxi(0, int(rvd.get("wins", 0))),
+						"losses": maxi(0, int(rvd.get("losses", 0))),
+						"kills_on_opp": maxi(0, int(rvd.get("kills_on_opp", 0))),
+						"deaths_by_opp": maxi(0, int(rvd.get("deaths_by_opp", 0))),
+					}
 		_save_local()
 		leaderboard_loaded.emit(true, d)
 	else:
@@ -488,20 +584,26 @@ func fetch_missions() -> void:
 	_ensure_player_id()
 	_ensure_local_daily_missions()
 	if _http_missions == null:
+		_sync_missions_done = true
 		missions_loaded.emit(false, daily_missions, day_key_wib)
 		return
+	_http_missions.cancel_request()
 	var m_url: String = "%s/api/missions?player_id=%s" % [base_url, player_id.uri_encode()]
 	var err: int = _http_missions.request(m_url)
 	if err != OK:
+		_sync_missions_done = true
 		missions_loaded.emit(false, daily_missions, day_key_wib)
 
 func _on_missions_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_sync_missions_done = true
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		missions_loaded.emit(false, daily_missions, day_key_wib)
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if parsed is Dictionary:
 		var d: Dictionary = parsed as Dictionary
+		_sync_missions_ok = true
+		last_server_sync_unix = int(Time.get_unix_time_from_system())
 		if d.has("missions") and d["missions"] is Array:
 			daily_missions = d["missions"]
 		if d.has("day_key"):
@@ -509,6 +611,9 @@ func _on_missions_done(result: int, code: int, _headers: PackedStringArray, body
 		if d.has("season") and d["season"] is Dictionary:
 			var ms_dict: Dictionary = d["season"] as Dictionary
 			active_season = String(ms_dict.get("season_id", active_season))
+			var mst: String = String(ms_dict.get("title", "")).strip_edges()
+			if mst != "":
+				active_season_title = mst
 			var mea: String = String(ms_dict.get("ends_at", "")).strip_edges()
 			if mea != "":
 				season_ends_at = mea
@@ -763,21 +868,26 @@ func fetch_shop() -> void:
 	_ensure_player_id()
 	_ensure_default_owned()
 	if _http_shop == null:
+		_sync_shop_done = true
 		shop_loaded.emit(false, {"vp_total": vp_total, "owned": owned_cosmetics, "loadout": equipped_cosmetics, "catalog": shop_catalog})
 		return
 	_http_shop.cancel_request()
 	var s_url: String = "%s/api/shop?player_id=%s" % [base_url, player_id.uri_encode()]
 	var err: int = _http_shop.request(s_url)
 	if err != OK:
+		_sync_shop_done = true
 		shop_loaded.emit(false, {"vp_total": vp_total, "owned": owned_cosmetics, "loadout": equipped_cosmetics, "catalog": shop_catalog})
 
 func _on_shop_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	_sync_shop_done = true
 	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
 		shop_loaded.emit(false, {"vp_total": vp_total, "owned": owned_cosmetics, "loadout": equipped_cosmetics, "catalog": shop_catalog})
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if parsed is Dictionary:
 		var d: Dictionary = parsed as Dictionary
+		_sync_shop_ok = true
+		last_server_sync_unix = int(Time.get_unix_time_from_system())
 		if d.has("vp_total"):
 			vp_total = maxi(0, int(d["vp_total"]))
 		if d.has("catalog") and d["catalog"] is Array:
@@ -895,7 +1005,9 @@ func _save_local() -> void:
 		"rank_points": rank_points,
 		"tier": tier,
 		"active_season": active_season,
+		"active_season_title": active_season_title,
 		"season_ends_at": season_ends_at,
+		"last_server_sync_unix": last_server_sync_unix,
 		"vp_total": vp_total,
 		"streak": streak,
 		"best_streak": best_streak,
@@ -943,7 +1055,9 @@ func _load_local() -> void:
 	rank_points = int(d.get("rank_points", 100))
 	tier = String(d.get("tier", "Rookie C"))
 	active_season = String(d.get("active_season", "S1-2026"))
+	active_season_title = String(d.get("active_season_title", ""))
 	season_ends_at = String(d.get("season_ends_at", "2027-01-01T00:00:00Z"))
+	last_server_sync_unix = int(d.get("last_server_sync_unix", 0))
 	vp_total = int(d.get("vp_total", 0))
 	streak = int(d.get("streak", 0))
 	best_streak = int(d.get("best_streak", 0))

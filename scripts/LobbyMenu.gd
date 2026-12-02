@@ -928,6 +928,12 @@ func _ready() -> void:
 			rc_init.profile_bootstrapped.connect(_on_rc_profile_updated)
 		if rc_init.has_signal("profile_synced") and not rc_init.profile_synced.is_connected(_on_rc_profile_updated):
 			rc_init.profile_synced.connect(_on_rc_profile_updated)
+		if rc_init.has_signal("leaderboard_loaded") and not rc_init.leaderboard_loaded.is_connected(_on_rc_data_synced):
+			rc_init.leaderboard_loaded.connect(_on_rc_data_synced)
+		if rc_init.has_signal("shop_loaded") and not rc_init.shop_loaded.is_connected(_on_rc_data_synced):
+			rc_init.shop_loaded.connect(_on_rc_data_synced)
+		if rc_init.has_signal("missions_loaded") and not rc_init.missions_loaded.is_connected(_on_rc_missions_synced):
+			rc_init.missions_loaded.connect(_on_rc_missions_synced)
 	_build_registered_lobbies()
 	show_home()
 
@@ -935,6 +941,21 @@ func _on_rc_profile_updated(_ok: bool, _pl: Dictionary) -> void:
 	if _prof_name_l != null:
 		_prof_name_l.text = PlayerProfile.player_name()
 	_refresh()
+
+func _on_rc_data_synced(_ok: bool, _data: Dictionary) -> void:
+	_refresh_lobby_badges()
+	_refresh()
+
+func _on_rc_missions_synced(_ok: bool, _missions: Array, _day_key: String) -> void:
+	_refresh_lobby_badges()
+	_refresh()
+
+func _refresh_lobby_badges() -> void:
+	if _lobby_mission_btn != null:
+		var rc_m: Node = get_node_or_null("/root/RankingClient")
+		var claim_n: int = int(rc_m.claimable_missions_count()) if (rc_m != null and rc_m.has_method("claimable_missions_count")) else 0
+		if _lobby_mission_btn.has_method("set_badge"):
+			_lobby_mission_btn.set_badge(claim_n)
 
 func _build_registered_lobbies() -> void:
 	_lobbies.clear()
