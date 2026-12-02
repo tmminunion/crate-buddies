@@ -49,6 +49,8 @@ var _frame_btns: Dictionary = {}
 var _tab_btns: Dictionary = {}
 var _avatar_grid: GridContainer = null
 var _avatar_tiles: Dictionary = {}
+var _google_lbl: Label = null
+var _google_btn: Button = null
 
 
 # =========================================================================
@@ -1230,6 +1232,17 @@ func _ready() -> void:
 		rc.profile_synced.connect(_on_server_profile_synced)
 	if rc != null and rc.has_signal("profile_bootstrapped") and not rc.profile_bootstrapped.is_connected(_on_server_profile_bootstrapped):
 		rc.profile_bootstrapped.connect(_on_server_profile_bootstrapped)
+	var ga: Node = get_node_or_null("/root/GoogleAuth")
+	if ga != null:
+		if ga.has_signal("state_changed"):
+			ga.connect("state_changed", _refresh_google_account)
+		if ga.has_signal("sign_in_finished"):
+			ga.connect("sign_in_finished", func(ok: bool, msg: String):
+				_refresh_google_account()
+				if _google_lbl != null and msg != "":
+					_google_lbl.text = msg
+					_google_lbl.add_theme_color_override("font_color", EMERALD if ok else GOLD)
+			)
 	refresh(_color_idx)
 
 
@@ -1445,6 +1458,30 @@ func _build_ui() -> void:
 		)
 		color_bar.add_child(tile)
 		_swatches[i] = tile
+
+	# Bagian Akun Google (tautkan & pulihkan progres lintas HP)
+	lv.add_child(_make_section_divider("AKUN GOOGLE · SIMPAN PROGRES"))
+	var g_box := PanelContainer.new()
+	g_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g_box.add_theme_stylebox_override("panel", _input_box_style(NEON, 1))
+	lv.add_child(g_box)
+	var g_row := HBoxContainer.new()
+	g_row.add_theme_constant_override("separation", 8)
+	g_box.add_child(g_row)
+	_google_lbl = UiTheme.label("Mode Tamu · Tautkan Google agar progres & VP aman", 12, Color(0.76, 0.90, 1.0), 2)
+	_google_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_google_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	g_row.add_child(_google_lbl)
+	_google_btn = Button.new()
+	_google_btn.text = "MASUK GOOGLE"
+	_google_btn.focus_mode = Control.FOCUS_NONE
+	_google_btn.custom_minimum_size = Vector2(150, 38)
+	_google_btn.add_theme_font_size_override("font_size", 13)
+	_google_btn.add_theme_stylebox_override("normal", _input_box_style(EMERALD, 2))
+	_google_btn.add_theme_stylebox_override("hover", _input_box_style(GOLD, 2))
+	_google_btn.add_theme_stylebox_override("pressed", _input_box_style(NEON, 2))
+	_google_btn.pressed.connect(_on_google_btn_pressed)
+	g_row.add_child(_google_btn)
 
 	var l_grow := Control.new()
 	l_grow.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1740,3 +1777,43 @@ func refresh(color_idx: int) -> void:
 	_refresh_tab_btns()
 	_rebuild_avatar_grid()
 	_refresh_colors()
+	_refresh_google_account()
+
+
+func _refresh_google_account() -> void:
+	if _google_lbl == null or _google_btn == null:
+		return
+	var ga: Node = get_node_or_null("/root/GoogleAuth")
+	if ga == null or not ga.has_method("plugin_available") or not bool(ga.call("plugin_available")):
+		_google_lbl.text = "Mode Tamu · Login Google aktif di build Play Store (AAB)"
+		_google_lbl.add_theme_color_override("font_color", Color(0.68, 0.80, 0.94))
+		_google_btn.visible = false
+		return
+	if bool(ga.call("is_linked")):
+		_google_lbl.text = "✓ Tertaut: %s (Data aman lintas HP)" % String(ga.email_masked)
+		_google_lbl.add_theme_color_override("font_color", EMERALD)
+		_google_btn.visible = true
+		_google_btn.text = "KELUAR"
+		_google_btn.disabled = bool(ga.call("is_busy"))
+	else:
+		if ga.has_method("login_ready") and not bool(ga.call("login_ready")) and ga.has_method("retry_probe"):
+			ga.call("retry_probe")
+		_google_lbl.text = "Mode Tamu · Tautkan Google agar VP & progres aman"
+		_google_lbl.add_theme_color_override("font_color", Color(0.82, 0.94, 1.0))
+		_google_btn.visible = true
+		_google_btn.text = "MASUK GOOGLE"
+		_google_btn.disabled = bool(ga.call("is_busy"))
+
+
+func _on_google_btn_pressed() -> void:
+	var ga: Node = get_node_or_null("/root/GoogleAuth")
+	if ga == null:
+		return
+	if bool(ga.call("is_linked")):
+		ga.call("sign_out")
+	else:
+		if _google_lbl != null:
+			_google_lbl.text = "Membuka login Google..."
+			_google_lbl.add_theme_color_override("font_color", GOLD)
+		ga.call("sign_in")
+	_refresh_google_account()

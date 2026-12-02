@@ -26,6 +26,7 @@ func _ready() -> void:
 	_load()
 	_http = HTTPRequest.new()
 	_http.timeout = 20.0
+	_http.accept_gzip = false
 	add_child(_http)
 	_http.request_completed.connect(_on_http_done)
 	if Engine.has_singleton(PLUGIN_NAME):
@@ -37,9 +38,15 @@ func _ready() -> void:
 		# Tombol login baru tampil bila server sudah mengaktifkan login Google
 		_probe = HTTPRequest.new()
 		_probe.timeout = 10.0
+		_probe.accept_gzip = false
 		add_child(_probe)
 		_probe.request_completed.connect(_on_probe_done)
 		_probe.request(_base_url() + "/api/auth")
+
+func retry_probe() -> void:
+	if _plugin != null and not _login_ready and _probe != null:
+		if _probe.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
+			_probe.request(_base_url() + "/api/auth")
 
 func plugin_available() -> bool:
 	return _plugin != null
