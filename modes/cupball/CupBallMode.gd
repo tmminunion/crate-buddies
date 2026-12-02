@@ -1000,8 +1000,13 @@ func _shoot_dir(p: Dictionary) -> Vector2:
 			gk_z = (m["pos"] as Vector3).z
 	var tz: float = GOAL_HALF_Z * 0.72 * (-1.0 if gk_z > 0.0 else 1.0)
 	var to_goal: Vector2 = (Vector2(gx, tz) - p2).normalized()
-	if _last_move_in.length() > 0.2 and _aim_dir.length_squared() > 0.04 and _aim_dir.normalized().dot(to_goal) > 0.35:
-		return to_goal.lerp(_aim_dir.normalized(), 0.35).normalized()
+	# Joystick ditahan -> tembakan MENGIKUTI arah joystick (bukan arah halus yang tertinggal).
+	# Bantuan ke gawang hanya bila bidikan sudah hampir mengarah ke gawang (< ~20 derajat); joystick lepas -> ke gawang.
+	if _last_move_in.length() > 0.2:
+		var aim: Vector2 = _last_move_in.normalized()
+		if absf(aim.angle_to(to_goal)) < 0.35:
+			return aim.lerp(to_goal, 0.5).normalized()
+		return aim
 	return to_goal
 
 func _do_shoot(p: Dictionary) -> void:
