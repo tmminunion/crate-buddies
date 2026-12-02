@@ -1,0 +1,7 @@
+[config]
+name="CupTipGoogleSignIn"
+binary_type="local"
+binary="CupTipGoogleSignIn.aar"
+
+[dependencies]
+remote=["androidx.credentials:credentials:1.5.0", "androidx.credentials:credentials-play-services-auth:1.5.0", "com.google.android.libraries.identity.googleid:googleid:1.1.1"]

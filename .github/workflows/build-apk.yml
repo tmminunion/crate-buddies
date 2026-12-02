@@ -170,6 +170,27 @@ jobs:
           PYEOF
           fi
 
+      - name: Build plugin Google Sign-In (Android, Credential Manager)
+        id: gsignin
+        continue-on-error: true
+        run: |
+          set -e
+          gradle --version | head -4
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          (cd android_plugin && gradle --no-daemon --console=plain -q assembleRelease)
+          mkdir -p android/plugins
+          cp android_plugin/build/outputs/aar/*-release.aar android/plugins/CupTipGoogleSignIn.aar
+          cp android_plugin/CupTipGoogleSignIn.gdap android/plugins/
+          python3 - <<PYEOF
+          p = "export_presets.cfg"
+          s = open(p, encoding="utf-8").read()
+          key = "[preset.1.options]\n"
+          assert key in s
+          s = s.replace(key, key + "\nplugins/CupTipGoogleSignIn=true\n", 1)
+          open(p, "w", encoding="utf-8").write(s)
+          PYEOF
+          echo "Plugin Google Sign-In aktif di preset Android AAB"
+
       - name: Import Assets & Export Android APK + Signed AAB
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -188,6 +209,7 @@ jobs:
           fi
 
       - name: Publish GitHub Release
+        if: github.ref_name == 'main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}
@@ -200,7 +222,7 @@ jobs:
           make_latest: true
 
       - name: Keep Only Latest GitHub Release (Delete Older Releases & Tags)
-        if: success()
+        if: success() && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           KEEP_TAG: "v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}"

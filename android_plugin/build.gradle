@@ -1,0 +1,25 @@
+plugins {
+    id 'com.android.library' version '8.7.3'
+}
+
+android {
+    namespace 'id.nufat.thecuptip.gsignin'
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 24
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Mesin Godot hanya dibutuhkan saat kompilasi; saat runtime disediakan oleh game.
+    compileOnly 'org.godotengine:godot:4.5.2.stable'
+    // Pustaka login Google (Credential Manager) dipasang lewat file .gdap -> [dependencies] agar ikut ke APK/AAB.
+    compileOnly 'androidx.credentials:credentials:1.5.0'
+    compileOnly 'androidx.credentials:credentials-play-services-auth:1.5.0'
+    compileOnly 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+}
