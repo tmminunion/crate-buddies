@@ -134,38 +134,49 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 	var tile_h: float = float(brd_d.get("tile_height", 0.22))
 	var glow_e: float = float(brd_d.get("glow_intensity", 1.6))
 
-	# 1. WorldEnvironment & Lighting
-	var we := WorldEnvironment.new()
+	# 1. Environment (ACES Filmic + Saturation/Contrast) & Single Balanced Lighting
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = _col(env_d.get("sky_top", "#1c6ee8"), Color(0.11, 0.43, 0.91))
-	sky_mat.sky_horizon_color = _col(env_d.get("sky_horizon", "#7ad0ff"), Color(0.48, 0.82, 1.0))
-	sky_mat.ground_bottom_color = _col(env_d.get("ground_bottom", "#19386b"), Color(0.10, 0.22, 0.42))
-	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.25)
+	sky_mat.sky_top_color = _col(env_d.get("sky_top", "#1060d8"), Color(0.06, 0.38, 0.85))
+	sky_mat.sky_horizon_color = _col(env_d.get("sky_horizon", "#5cb8ff"), Color(0.36, 0.72, 1.0))
+	sky_mat.ground_bottom_color = _col(env_d.get("ground_bottom", "#16305e"), Color(0.09, 0.19, 0.37))
+	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.28)
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = _col(env_d.get("ambient_color", "#b8dcff"), Color(0.72, 0.86, 1.0))
-	env.ambient_light_energy = float(env_d.get("ambient_energy", 0.65))
+	env.ambient_light_color = _col(env_d.get("ambient_color", "#8ebdf0"), Color(0.56, 0.74, 0.94))
+	env.ambient_light_energy = clampf(float(env_d.get("ambient_energy", 0.36)), 0.15, 0.55)
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.98
+	env.tonemap_white = 6.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.22
+	env.glow_bloom = 0.03
+	env.glow_hdr_threshold = 1.45
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 0.96
+	env.adjustment_contrast = float(env_d.get("contrast", 1.12))
+	env.adjustment_saturation = float(env_d.get("saturation", 1.22))
 	env.fog_enabled = true
-	env.fog_light_color = _col(env_d.get("fog_color", "#6ec2ff"), Color(0.43, 0.76, 1.0))
-	env.fog_density = float(env_d.get("fog_density", 0.004))
-	we.environment = env
-	root.add_child(we)
+	env.fog_light_color = _col(env_d.get("fog_color", "#4ea8f5"), Color(0.31, 0.66, 0.96))
+	env.fog_density = float(env_d.get("fog_density", 0.0028))
 
 	var sun := DirectionalLight3D.new()
-	sun.light_color = _col(env_d.get("sun_color", "#fff8e8"), Color(1.0, 0.97, 0.91))
-	sun.light_energy = float(env_d.get("sun_energy", 1.25))
-	sun.rotation_degrees = Vector3(-52.0, 32.0, 0.0)
+	sun.light_color = _col(env_d.get("sun_color", "#fff4e0"), Color(1.0, 0.96, 0.88))
+	sun.light_energy = clampf(float(env_d.get("sun_energy", 0.95)), 0.5, 1.15)
+	sun.rotation_degrees = Vector3(-48.0, 34.0, 0.0)
 	sun.shadow_enabled = true
+	sun.shadow_opacity = 0.52
+	sun.shadow_blur = 1.4
 	root.add_child(sun)
 
 	var fill_l := DirectionalLight3D.new()
-	fill_l.light_color = trim_col.lightened(0.35)
-	fill_l.light_energy = 0.35
-	fill_l.rotation_degrees = Vector3(-28.0, -140.0, 0.0)
+	fill_l.light_color = trim_col.lightened(0.20)
+	fill_l.light_energy = 0.20
+	fill_l.rotation_degrees = Vector3(-26.0, -142.0, 0.0)
+	fill_l.shadow_enabled = false
 	root.add_child(fill_l)
 
 	# 2. Rangka Panggung Papan Futuristik
@@ -193,21 +204,21 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 		tm.material_override = trim_mat
 		root.add_child(tm)
 
-	# 3. 52 Petak Jalur Keliling
-	var tile_m_a := _mat(tile_col, 0.35, 0.06)
-	var tile_m_b := _mat(tile_alt, 0.38, 0.06)
-	var star_m := _mat(star_col, 0.22, 0.65, 0.75)
+	# 3. 52 Petak Jalur Keliling (matte-satin tegas tanpa silau)
+	var tile_m_a := _mat(tile_col, 0.60, 0.04, 0.0)
+	var tile_m_b := _mat(tile_alt, 0.62, 0.04, 0.0)
+	var star_m := _mat(star_col, 0.28, 0.55, 0.22)
 
 	for idx in range(TRACK_GRID.size()):
 		var cell: Vector2i = TRACK_GRID[idx]
 		var tmi := MeshInstance3D.new()
 		var tbm := BoxMesh.new()
-		tbm.size = Vector3(TILE_STEP * 0.92, tile_h, TILE_STEP * 0.92)
+		tbm.size = Vector3(TILE_STEP * 0.88, tile_h, TILE_STEP * 0.88)
 		tmi.mesh = tbm
 		tmi.position = grid_to_world(cell, tile_h * 0.5)
 		var start_team: int = START_TRACK_INDEX.find(idx)
 		if start_team >= 0:
-			tmi.material_override = _mat((team_cols[start_team] as Color).lightened(0.08), 0.30, 0.12, 0.22)
+			tmi.material_override = _mat(team_cols[start_team] as Color, 0.42, 0.08, 0.06)
 		else:
 			tmi.material_override = tile_m_a if (idx % 2 == 0) else tile_m_b
 		root.add_child(tmi)
@@ -216,29 +227,29 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 		if safe_stars.has(idx):
 			var st := MeshInstance3D.new()
 			var stm := CylinderMesh.new()
-			stm.top_radius = 0.26
-			stm.bottom_radius = 0.30
-			stm.height = 0.06
+			stm.top_radius = 0.28
+			stm.bottom_radius = 0.32
+			stm.height = 0.07
 			stm.radial_segments = 5
 			st.mesh = stm
-			st.position = grid_to_world(cell, tile_h + 0.03)
+			st.position = grid_to_world(cell, tile_h + 0.035)
 			st.material_override = star_m
 			root.add_child(st)
 
-	# 4. 4x5 Petak Jalur Pulang Warna Tim
+	# 4. 4x5 Petak Jalur Pulang Warna Tim (jenuh & kontras)
 	for ti in range(4):
 		var lane: Array = HOME_LANES[ti] as Array
-		var lmat := _mat(team_cols[ti] as Color, 0.28, 0.18, 0.28)
+		var lmat := _mat(team_cols[ti] as Color, 0.40, 0.10, 0.06)
 		for cell in lane:
 			var lmi := MeshInstance3D.new()
 			var lbm := BoxMesh.new()
-			lbm.size = Vector3(TILE_STEP * 0.90, tile_h + 0.03, TILE_STEP * 0.90)
+			lbm.size = Vector3(TILE_STEP * 0.88, tile_h + 0.03, TILE_STEP * 0.88)
 			lmi.mesh = lbm
 			lmi.position = grid_to_world(cell, (tile_h + 0.03) * 0.5)
 			lmi.material_override = lmat
 			root.add_child(lmi)
 
-	# 5. 4 Markas Yard Tim + 4 Lubang Slot Pion
+	# 5. 4 Markas Yard Tim (warna pekat + bingkai putih halus + soket pion cekung)
 	for ti in range(4):
 		var orig: Vector2i = YARD_ORIGINS[ti]
 		var tc: Color = team_cols[ti] as Color
@@ -246,32 +257,41 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 		var y_pos := Vector3((center_cell.x - BOARD_ORIGIN_OFFSET) * TILE_STEP, tile_h * 0.55, (center_cell.y - BOARD_ORIGIN_OFFSET) * TILE_STEP)
 		var ymi := MeshInstance3D.new()
 		var ybm := BoxMesh.new()
-		ybm.size = Vector3(TILE_STEP * 5.85, tile_h + 0.06, TILE_STEP * 5.85)
+		ybm.size = Vector3(TILE_STEP * 5.82, tile_h + 0.08, TILE_STEP * 5.82)
 		ymi.mesh = ybm
 		ymi.position = y_pos
-		ymi.material_override = _mat(tc, 0.26, 0.20, 0.18)
+		ymi.material_override = _mat(tc, 0.38, 0.10, 0.0)
 		root.add_child(ymi)
 
-		# Panel dalam terang
+		# Bingkai aksen tipis terang di dalam markas
+		var rim_mi := MeshInstance3D.new()
+		var rim_bm := BoxMesh.new()
+		rim_bm.size = Vector3(TILE_STEP * 4.88, 0.04, TILE_STEP * 4.88)
+		rim_mi.mesh = rim_bm
+		rim_mi.position = y_pos + Vector3(0.0, tile_h * 0.5 + 0.04, 0.0)
+		rim_mi.material_override = _mat(tc.lightened(0.24), 0.44, 0.06, 0.0)
+		root.add_child(rim_mi)
+
+		# Panel dalam pekat (tidak pucat!) agar pion mencolok
 		var imi := MeshInstance3D.new()
 		var ibm := BoxMesh.new()
-		ibm.size = Vector3(TILE_STEP * 4.55, 0.05, TILE_STEP * 4.55)
+		ibm.size = Vector3(TILE_STEP * 4.52, 0.055, TILE_STEP * 4.52)
 		imi.mesh = ibm
-		imi.position = y_pos + Vector3(0.0, tile_h * 0.5 + 0.03, 0.0)
-		imi.material_override = _mat(tc.lightened(0.28), 0.32, 0.12)
+		imi.position = y_pos + Vector3(0.0, tile_h * 0.5 + 0.045, 0.0)
+		imi.material_override = _mat(tc.darkened(0.10), 0.46, 0.08, 0.0)
 		root.add_child(imi)
 
-		# 4 cincin slot pion
+		# 4 soket pion gelap cekung
 		for scell in (YARD_SLOTS[ti] as Array):
 			var smi := MeshInstance3D.new()
 			var scm := CylinderMesh.new()
-			scm.top_radius = 0.42
-			scm.bottom_radius = 0.46
-			scm.height = 0.08
+			scm.top_radius = 0.44
+			scm.bottom_radius = 0.48
+			scm.height = 0.07
 			scm.radial_segments = 18
 			smi.mesh = scm
-			smi.position = grid_to_world(scell, tile_h + 0.06)
-			smi.material_override = _mat(Color(0.96, 0.98, 1.0), 0.25, 0.12)
+			smi.position = grid_to_world(scell, tile_h + 0.075)
+			smi.material_override = _mat(tc.darkened(0.42), 0.52, 0.12, 0.0)
 			root.add_child(smi)
 
 	# 6. Panggung Tengah + Mahkota Emas 3D berputar
@@ -322,6 +342,7 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 
 	return {
 		"root": root,
+		"environment": env,
 		"crown": crown_node,
 		"tile_height": tile_h,
 		"team_colors": team_cols,
@@ -409,6 +430,7 @@ static func _spawn_prop(root: Node3D, pd: Dictionary) -> void:
 # ---------------------------------------------------------------- BUILDER PION CUP TIP 3D
 static func create_pawn_mesh(team_col: Color) -> Dictionary:
 	var root := Node3D.new()
+	root.scale = Vector3(1.26, 1.26, 1.26)
 
 	# Cincin sorotan (menyala saat pion bisa dipilih!)
 	var ring := MeshInstance3D.new()
@@ -483,12 +505,12 @@ static func create_pawn_mesh(team_col: Color) -> Dictionary:
 # ---------------------------------------------------------------- BUILDER DADU 3D BER-PIP (1..6) + DLC TEXTURE
 static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
 	var root := Node3D.new()
-	var base_c: Color = _col(dice_def.get("base_color", "#f7faff"), Color(0.97, 0.98, 1.0))
-	var pip_c: Color = _col(dice_def.get("pip_color", "#1a3db8"), Color(0.10, 0.24, 0.72))
-	var rough: float = float(dice_def.get("roughness", 0.20))
-	var metal: float = float(dice_def.get("metallic", 0.08))
-	var emit_e: float = float(dice_def.get("emission_energy", 0.16))
-	var pip_emit: float = float(dice_def.get("pip_emission", 0.25))
+	var base_c: Color = _col(dice_def.get("base_color", "#f2f5fb"), Color(0.95, 0.96, 0.98))
+	var pip_c: Color = _col(dice_def.get("pip_color", "#12329e"), Color(0.07, 0.20, 0.62))
+	var rough: float = float(dice_def.get("roughness", 0.42))
+	var metal: float = float(dice_def.get("metallic", 0.04))
+	var emit_e: float = float(dice_def.get("emission_energy", 0.0))
+	var pip_emit: float = float(dice_def.get("pip_emission", 0.0))
 	var show_pips: bool = bool(dice_def.get("show_pips", true))
 	var tex: Texture2D = dice_def.get("texture", null) as Texture2D
 

@@ -37,6 +37,9 @@ var _bonus_on_capture: bool = true
 
 var _cam: Camera3D = null
 var _cam_top_mode: bool = false
+var _saved_parent_env: Environment = null
+var _parent_world_env: WorldEnvironment = null
+var _hidden_parent_lights: Array = []
 var _crown_node: Node3D = null
 var _dice_node: Node3D = null
 
@@ -135,6 +138,7 @@ func start_mode(cfg: Dictionary) -> void:
 	_bonus_on_capture = bool(rules.get("bonus_on_capture", true))
 
 	var built: Dictionary = LudoBoardBuilder.build_scene(self, _board_def)
+	_apply_exclusive_environment(built.get("environment", null) as Environment)
 	_crown_node = built.get("crown", null) as Node3D
 	_tile_h = float(built.get("tile_height", 0.22))
 	_team_colors = built.get("team_colors", []) as Array
@@ -152,9 +156,39 @@ func start_mode(cfg: Dictionary) -> void:
 	_refresh_hud()
 	_begin_turn()
 
+func _apply_exclusive_environment(ludo_env: Environment) -> void:
+	var par: Node = get_parent()
+	_hidden_parent_lights.clear()
+	if par != null:
+		for ch in par.get_children():
+			if ch == self:
+				continue
+			if ch is DirectionalLight3D and (ch as DirectionalLight3D).visible:
+				(ch as DirectionalLight3D).visible = false
+				_hidden_parent_lights.append(ch)
+			elif ch is WorldEnvironment and _parent_world_env == null:
+				_parent_world_env = ch as WorldEnvironment
+				_saved_parent_env = _parent_world_env.environment
+				if ludo_env != null:
+					_parent_world_env.environment = ludo_env
+	if _parent_world_env == null and ludo_env != null:
+		var own_we := WorldEnvironment.new()
+		own_we.environment = ludo_env
+		add_child(own_we)
+
+func _exit_tree() -> void:
+	for lt in _hidden_parent_lights:
+		if is_instance_valid(lt):
+			(lt as DirectionalLight3D).visible = true
+	_hidden_parent_lights.clear()
+	if is_instance_valid(_parent_world_env) and _saved_parent_env != null:
+		_parent_world_env.environment = _saved_parent_env
+	_parent_world_env = null
+	_saved_parent_env = null
+
 func _setup_camera() -> void:
 	_cam = Camera3D.new()
-	_cam.fov = 44.0
+	_cam.fov = 42.0
 	_cam.current = true
 	add_child(_cam)
 	_apply_camera_pose()
@@ -166,13 +200,13 @@ func _apply_camera_pose() -> void:
 		_cam.position = Vector3(0.0, 21.5, 3.2)
 		_cam.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
 	else:
-		_cam.position = Vector3(0.0, 15.8, 14.6)
-		_cam.look_at(Vector3(0.0, 0.0, 0.4), Vector3.UP)
+		_cam.position = Vector3(0.0, 12.6, 15.2)
+		_cam.look_at(Vector3(0.0, -0.35, 0.25), Vector3.UP)
 
 func _setup_dice() -> void:
 	var d_def: Dictionary = LudoCatalog.load_dice_def(_dice_id)
 	_dice_node = LudoBoardBuilder.create_dice_mesh(d_def)
-	_dice_node.position = Vector3(0.0, 4.4, -2.0)
+	_dice_node.position = Vector3(0.0, 3.8, -5.6)
 	add_child(_dice_node)
 
 func _setup_players_and_pawns() -> void:
@@ -731,10 +765,10 @@ func _process(delta: float) -> void:
 			_dice_spin_t -= delta
 			_dice_node.rotate_x(delta * 14.0)
 			_dice_node.rotate_y(delta * 17.0)
-			_dice_node.position.y = 4.6 + absf(sin(_anim_t * 16.0)) * 1.2
+			_dice_node.position.y = 4.2 + absf(sin(_anim_t * 16.0)) * 1.1
 			if _dice_spin_t <= 0.0:
 				_dice_node.rotation_degrees = LudoBoardBuilder.dice_rotation_for_value(_dice_val)
-				_dice_node.position.y = 4.2
+				_dice_node.position.y = 3.8
 				_on_roll_finished()
 		else:
-			_dice_node.position.y = 4.2 + sin(_anim_t * 2.4) * 0.14
+			_dice_node.position.y = 3.8 + sin(_anim_t * 2.4) * 0.14

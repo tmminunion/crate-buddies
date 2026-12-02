@@ -14,12 +14,12 @@ const DEFAULT_DICE_ID: String = "classic"
 const BUILTIN_DICE: Dictionary = {
 	"classic": {
 		"title": "Klasik Putih",
-		"base_color": "#f7faff",
-		"pip_color": "#1a3db8",
-		"metallic": 0.08,
-		"roughness": 0.20,
-		"emission_energy": 0.16,
-		"pip_emission": 0.25,
+		"base_color": "#f2f5fb",
+		"pip_color": "#12329e",
+		"metallic": 0.04,
+		"roughness": 0.42,
+		"emission_energy": 0.0,
+		"pip_emission": 0.0,
 		"show_pips": true,
 	},
 	"copper_neon": {
