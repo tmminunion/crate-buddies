@@ -81,6 +81,8 @@ const NOS_MAX: float = 100.0
 const NOS_DRAIN: float = 30.0         # per detik saat tombol petir ditahan (tangki penuh ≈ 3,3 dtk)
 const NOS_REFILL: float = 5.0         # isi ulang pasif per detik
 const NOS_DRIFT_REFILL: float = 16.0  # tambahan isi ulang per detik saat drift
+const NOS_PAD_GAIN: float = 20.0      # R12: isi NOS sekali lewat boost pad
+const NOS_BOX_GAIN: float = 15.0      # R12: isi NOS sekali ambil item box
 var nos: float = 60.0                 # R10: tangki NOS 0..100
 var nos_held: bool = false            # diisi RaceMode tiap frame (tombol petir / tombol N)
 var nos_locked: bool = false          # habis: terkunci sampai terisi >= 25
@@ -1150,6 +1152,8 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 			if Vector2(global_position.x - bpos.x, global_position.z - bpos.z).length() < float(bp["radius"]):
 				apply_boost(1.45)
 				_pad_cd = 1.0
+				if is_player:
+					nos = minf(NOS_MAX, nos + NOS_PAD_GAIN)
 				if is_player and race_mode != null and race_mode.has_method("on_player_pad_boost"):
 					race_mode.on_player_pad_boost()
 				break
@@ -1185,6 +1189,8 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 			var ipos: Vector3 = ib["pos"]
 			if Vector2(global_position.x - ipos.x, global_position.z - ipos.z).length() < 2.2:
 				ib["cooldown"] = 5.0
+				if is_player:
+					nos = minf(NOS_MAX, nos + NOS_BOX_GAIN)
 				var ib_node: Node3D = ib["node"]
 				if ib_node != null and is_instance_valid(ib_node):
 					ib_node.visible = false
