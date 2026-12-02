@@ -505,7 +505,7 @@ func _sync_zone_visuals() -> void:
 
 func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 42.0, ammo_amt: int = -1) -> void:
 	var is_mine: bool = (kind == "mine")
-	var gy: float = _gh(p.x, p.y) + (0.14 if is_mine else 0.52)
+	var gy: float = _gh(p.x, p.y) + (0.14 if is_mine else 0.64)
 	var start_y: float = gy + sky_h if from_sky else gy
 	var node := Node3D.new()
 	node.position = Vector3(p.x, start_y, p.y)
@@ -532,6 +532,7 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 		var bm := BoxMesh.new(); bm.size = Vector3(1.16, 0.68, 0.90)
 		box.mesh = bm
 		var wmat := StandardMaterial3D.new(); wmat.albedo_color = Color(0.96, 0.98, 0.98); wmat.emission_enabled = true; wmat.emission = Color(0.18, 0.88, 0.42); wmat.emission_energy_multiplier = 0.35
+		_apply_loot_tex(wmat, kind, col)
 		box.material_override = wmat
 		node.add_child(box)
 		var rmat := StandardMaterial3D.new(); rmat.albedo_color = Color(0.95, 0.16, 0.20); rmat.emission_enabled = true; rmat.emission = Color(1.0, 0.18, 0.22); rmat.emission_energy_multiplier = 1.4
@@ -546,6 +547,7 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 		var bm := BoxMesh.new(); bm.size = Vector3(1.06, 0.72, 1.06)
 		box.mesh = bm
 		var smat := StandardMaterial3D.new(); smat.albedo_color = Color(0.10, 0.20, 0.38); smat.metallic = 0.55; smat.roughness = 0.3
+		_apply_loot_tex(smat, kind, col)
 		box.material_override = smat
 		node.add_child(box)
 		var core := MeshInstance3D.new()
@@ -560,6 +562,7 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 		var bm := BoxMesh.new(); bm.size = Vector3(1.10, 0.64, 0.76)
 		box.mesh = bm
 		var amat := StandardMaterial3D.new(); amat.albedo_color = Color(0.22, 0.28, 0.16); amat.roughness = 0.6
+		_apply_loot_tex(amat, kind, col)
 		box.material_override = amat
 		node.add_child(box)
 		var band := MeshInstance3D.new()
@@ -579,6 +582,7 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 		wcase.metallic = 0.45; wcase.roughness = 0.35
 		if from_sky:
 			wcase.emission_enabled = true; wcase.emission = col; wcase.emission_energy_multiplier = 1.15
+		_apply_loot_tex(wcase, kind, col, 0.6 if from_sky else 0.22)
 		box.material_override = wcase
 		node.add_child(box)
 		var trim := MeshInstance3D.new()
@@ -587,6 +591,20 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 		var tmat := StandardMaterial3D.new(); tmat.albedo_color = col; tmat.emission_enabled = true; tmat.emission = col; tmat.emission_energy_multiplier = 1.85
 		trim.material_override = tmat
 		node.add_child(trim)
+
+	if not is_mine:
+		# tumpuan logam gelap mengisi celah ke tanah: kotak tidak tampak tenggelam di salju maupun melayang
+		var ped := MeshInstance3D.new()
+		var pbm := BoxMesh.new()
+		pbm.size = Vector3(0.78, 0.66, 0.62)
+		ped.mesh = pbm
+		ped.position = Vector3(0, -0.34, 0)
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = Color(0.09, 0.11, 0.15)
+		pmat.metallic = 0.6
+		pmat.roughness = 0.45
+		ped.material_override = pmat
+		node.add_child(ped)
 
 	var lbl := Label3D.new()
 	lbl.text = ("⚠ RANJAU" if is_mine else ("+ MEDKIT" if kind == "medkit" else (("AIRDROP: " + kind.to_upper()) if from_sky else kind.to_upper())))
@@ -597,7 +615,7 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 	lbl.modulate = col
 	node.add_child(lbl)
 
-	# Parasut 3D + Sinar Oranye ke Langit untuk Supply Drop!
+	# Parasut 3D untuk Supply Drop (tanpa sinar ke langit)
 	var chute: Node3D = null
 	var beam: MeshInstance3D = null
 	if from_sky:
@@ -618,38 +636,6 @@ func _spawn_loot_item(p: Vector2, kind: String, from_sky: bool, sky_h: float = 4
 		chute.add_child(dome)
 		node.add_child(chute)
 
-		beam = MeshInstance3D.new()
-		var bcyl := CylinderMesh.new()
-		bcyl.top_radius = 0.35
-		bcyl.bottom_radius = 0.55
-		bcyl.height = 46.0
-		beam.mesh = bcyl
-		beam.position = Vector3(0, 23.0, 0)
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = Color(1.0, 0.58, 0.12, 0.28)
-		bmat.emission_enabled = true
-		bmat.emission = Color(1.0, 0.52, 0.10)
-		bmat.emission_energy_multiplier = 1.8
-		bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		beam.material_override = bmat
-		node.add_child(beam)
-	elif is_wep:
-		# Pilar cahaya lembut untuk senjata di lantai agar langsung terlihat saat turun parasut
-		var gbeam := MeshInstance3D.new()
-		var gcyl := CylinderMesh.new()
-		gcyl.top_radius = 0.08
-		gcyl.bottom_radius = 0.28
-		gcyl.height = 9.5
-		gbeam.mesh = gcyl
-		gbeam.position = Vector3(0, 4.75, 0)
-		var gmat := StandardMaterial3D.new()
-		gmat.albedo_color = Color(col.r, col.g, col.b, 0.24)
-		gmat.emission_enabled = true
-		gmat.emission = col
-		gmat.emission_energy_multiplier = 1.2
-		gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		gbeam.material_override = gmat
-		node.add_child(gbeam)
 
 	add_child(node)
 	_loots.append({
@@ -2413,7 +2399,7 @@ func _build_hud() -> void:
 		{"id": "drop",   "label": "AIRDROP",   "col": Color(0.96, 0.68, 0.12)},
 		{"id": "zone",   "label": "ZONA AMAN", "col": Color(0.18, 0.62, 0.96)},
 	], "follow")
-	_cmd_bar.visible = squad_size > 1
+	_cmd_bar.visible = false
 	_cmd_bar.command_selected.connect(func(cid: String, lbl: String, col: Color):
 		_squad_order = cid
 		_touch_pad.update_button("order", lbl, col)
@@ -2937,3 +2923,93 @@ func _drop_death_weapons(u: Dictionary) -> void:
 		_spawn_loot_item(Vector2(dp.x, dp.z) + off, k, false, 42.0, amt)
 		slots[i] = "none"
 		ammo[i] = 0
+
+
+# ------------------------------------------------------------------ tekstur prosedural kotak loot
+var _loot_tex_cache: Dictionary = {}
+
+func _apply_loot_tex(m: StandardMaterial3D, kind: String, col: Color, glow: float = 0.22) -> void:
+	var tex: ImageTexture = _loot_tex(kind, col)
+	m.albedo_texture = tex
+	m.albedo_color = Color(1, 1, 1)
+	m.emission_enabled = true
+	m.emission_texture = tex
+	m.emission = Color(1, 1, 1)
+	m.emission_energy_multiplier = glow
+	m.roughness = 0.55
+	m.metallic = 0.15
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+# Satu sel 64x64 (bingkai aksen, paku keling, strip bahaya, lambang di tengah) diulang pada atlas 3x2
+# sehingga keenam sisi BoxMesh memakai gambar yang sama. Hasil di-cache per jenis.
+func _loot_tex(kind: String, col: Color) -> ImageTexture:
+	if _loot_tex_cache.has(kind):
+		return _loot_tex_cache[kind]
+	var cs: int = 64
+	var base: Color = Color(0.15, 0.19, 0.28)
+	if kind == "medkit":
+		base = Color(0.92, 0.95, 0.96)
+	elif kind == "shield":
+		base = Color(0.10, 0.20, 0.38)
+	elif kind == "ammo":
+		base = Color(0.24, 0.30, 0.17)
+	var cell: Image = Image.create(cs, cs, false, Image.FORMAT_RGBA8)
+	cell.fill(base)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind)
+	for _i in range(220):   # bintik / goresan halus
+		var px: int = rng.randi_range(0, cs - 1)
+		var py: int = rng.randi_range(0, cs - 1)
+		var sh: float = rng.randf_range(-0.08, 0.08)
+		cell.set_pixel(px, py, Color(clampf(base.r + sh, 0.0, 1.0), clampf(base.g + sh, 0.0, 1.0), clampf(base.b + sh, 0.0, 1.0)))
+	var dk: Color = Color(0.03, 0.05, 0.10)
+	cell.fill_rect(Rect2i(0, 0, cs, 4), col)
+	cell.fill_rect(Rect2i(0, cs - 4, cs, 4), col)
+	cell.fill_rect(Rect2i(0, 0, 4, cs), col)
+	cell.fill_rect(Rect2i(cs - 4, 0, 4, cs), col)
+	cell.fill_rect(Rect2i(4, 4, cs - 8, 2), dk)
+	cell.fill_rect(Rect2i(4, cs - 6, cs - 8, 2), dk)
+	cell.fill_rect(Rect2i(4, 4, 2, cs - 8), dk)
+	cell.fill_rect(Rect2i(cs - 6, 4, 2, cs - 8), dk)
+	for pt in [Vector2i(10, 10), Vector2i(cs - 11, 10), Vector2i(10, cs - 11), Vector2i(cs - 11, cs - 11)]:   # paku keling
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				if dx * dx + dy * dy <= 5:
+					cell.set_pixel(pt.x + dx, pt.y + dy, Color(0.72, 0.76, 0.82))
+	if kind != "medkit":   # strip bahaya kuning-hitam
+		for x in range(8, cs - 8):
+			for y in range(cs - 17, cs - 10):
+				var on: bool = (floori(float(x + y) / 5.0) % 2) == 0
+				cell.set_pixel(x, y, Color(0.96, 0.78, 0.12) if on else Color(0.06, 0.07, 0.10))
+	var gold: Color = Color(1.0, 0.82, 0.22)
+	if kind == "medkit":
+		var rd: Color = Color(0.86, 0.14, 0.18)
+		cell.fill_rect(Rect2i(26, 14, 12, 34), rd)
+		cell.fill_rect(Rect2i(15, 25, 34, 12), rd)
+	elif kind == "shield":
+		for y in range(13, 49):
+			var hw: float = 16.0 * (1.0 - float(y - 13) / 40.0)
+			for x in range(int(32.0 - hw), int(32.0 + hw) + 1):
+				var inner: bool = absf(float(x) - 32.0) < hw - 3.0 and y > 16 and y < 45
+				cell.set_pixel(x, y, col.darkened(0.25) if inner else col.lightened(0.35))
+	elif kind == "ammo":
+		for x0 in [17, 28, 39]:
+			cell.fill_rect(Rect2i(x0, 28, 8, 18), gold)
+			cell.fill_rect(Rect2i(x0, 42, 8, 4), Color(0.80, 0.46, 0.20))
+			for y in range(17, 28):
+				var hw2: int = int(4.0 * float(y - 17) / 10.0)
+				for x in range(x0 + 4 - hw2, x0 + 4 + hw2):
+					cell.set_pixel(x, y, gold)
+	else:   # siluet senjata
+		cell.fill_rect(Rect2i(12, 24, 38, 7), col)
+		cell.fill_rect(Rect2i(12, 24, 20, 14), col.darkened(0.15))
+		cell.fill_rect(Rect2i(22, 36, 8, 12), col.darkened(0.30))
+		cell.fill_rect(Rect2i(46, 21, 6, 4), col.lightened(0.3))
+	var atlas: Image = Image.create(cs * 3, cs * 2, false, Image.FORMAT_RGBA8)
+	for cy in range(2):
+		for cx in range(3):
+			atlas.blit_rect(cell, Rect2i(0, 0, cs, cs), Vector2i(cx * cs, cy * cs))
+	atlas.generate_mipmaps()
+	var tex: ImageTexture = ImageTexture.create_from_image(atlas)
+	_loot_tex_cache[kind] = tex
+	return tex
