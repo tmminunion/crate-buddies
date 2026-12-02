@@ -35,8 +35,8 @@ var streak: int = 0          # menang beruntun
 var best_streak: int = 0
 const VP_MODE_BASE: Dictionary = {
 	"tdm": 20, "br": 30, "racing": 15, "survival": 20, "bomb": 20,
-	"flags": 20, "kill": 20, "koth": 20, "zombie": 20, "payload": 20,
-	"bossraid": 25, "sumo": 18, "tank": 20, "cupball": 20, "ranked": 25, "tournament": 30,
+	"flags": 20, "kill": 20, "koth": 20, "zombie": 20,
+	"bossraid": 25, "tank": 20, "cupball": 20, "ranked": 25, "tournament": 30,
 }
 
 var pending_queue: Array = []
@@ -422,8 +422,6 @@ func record_match_result(report: Dictionary) -> Dictionary:
 				mode_filter = "bossraid"
 			elif mid.begins_with("koth_"):
 				mode_filter = "koth"
-			elif mid.begins_with("payload_"):
-				mode_filter = "payload"
 		if mode_filter != "" and mode_filter != mode_s:
 			continue
 		var metric: String = String(m.get("metric", "")).strip_edges().to_lower()

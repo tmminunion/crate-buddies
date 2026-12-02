@@ -865,16 +865,10 @@ class ModePosterArt extends Control:
 			for zi in range(3):
 				var zr: float = sz.x * (0.12 + float(zi) * 0.11 + fmod(_t * 0.08, 0.08))
 				draw_arc(ctr, zr, 0.0, TAU, 32, Color(0.32, 1.0, 0.38, 0.34), 2.2, true)
-		elif theme_id == "payload":
-			var px2: float = sz.x * (0.30 + (sin(_t * 1.6) * 0.5 + 0.5) * 0.40)
-			draw_rect(Rect2(px2 - 20.0, sz.y * 0.24, 40.0, 24.0), Color(1.0, 0.80, 0.22, 0.48))
 		elif theme_id == "bossraid":
 			var ang: float = _t * 1.5
 			draw_arc(ctr, sz.x * 0.24, 0.0, TAU, 36, Color(1.0, 0.34, 0.18, 0.48), 3.0, true)
 			draw_line(ctr, ctr + Vector2(cos(ang), sin(ang)) * sz.x * 0.42, Color(1.0, 0.20, 0.32, 0.58), 4.0, true)
-		elif theme_id == "sumo":
-			var sr: float = sz.x * (0.34 - fmod(_t * 0.07, 0.18))
-			draw_arc(ctr, sr, 0.0, TAU, 44, Color(0.98, 0.24, 0.68, 0.52), 3.5, true)
 		elif theme_id == "tank":
 			var tang: float = sin(_t * 1.1) * 0.45
 			draw_rect(Rect2(ctr.x - 32.0, ctr.y - 36.0, 64.0, 30.0), Color(accent.r, accent.g, accent.b, 0.34))
