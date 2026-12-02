@@ -122,9 +122,11 @@ func _build_ui() -> void:
 
 	for i in range(4):
 		var cname: String = TeamColors.short_name(i).to_upper()
-		var cval: Color = (TeamColors.palette(i)["main"] as Color)
-		var b := UiTheme.btn(cname, cval.darkened(0.18), 13, Vector2(0, 40))
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 44)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.text = cname
 		var cap_i: int = i
 		b.pressed.connect(func():
 			_state["pc"] = cap_i
@@ -160,7 +162,11 @@ func _build_ui() -> void:
 	rv.add_child(cnt_row)
 	for entry in [[2, "2 PEMAIN (1v1)"], [4, "4 PEMAIN (1 vs 3 AI)"]]:
 		var n_p: int = int(entry[0])
-		var b := UiTheme.btn(String(entry[1]), Color(0.10, 0.22, 0.42), 13, Vector2(0, 38))
+		var b := Button.new()
+		b.text = String(entry[1])
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 38)
+		b.add_theme_font_size_override("font_size", 13)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func():
 			_player_count = n_p
@@ -176,7 +182,11 @@ func _build_ui() -> void:
 	rv.add_child(fmt_row)
 	for entry in [[4, "KLASIK (4 PION)"], [2, "CEPAT (2 PION)"]]:
 		var n_pw: int = int(entry[0])
-		var b := UiTheme.btn(String(entry[1]), Color(0.10, 0.22, 0.42), 13, Vector2(0, 38))
+		var b := Button.new()
+		b.text = String(entry[1])
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 38)
+		b.add_theme_font_size_override("font_size", 13)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func():
 			_pawns_per_player = n_pw
@@ -216,7 +226,11 @@ func _build_ui() -> void:
 	rv.add_child(df_row)
 	for entry in [["easy", "EASY"], ["normal", "NORMAL"], ["hard", "HARD"]]:
 		var did: String = String(entry[0])
-		var b := UiTheme.btn(String(entry[1]), Color(0.10, 0.22, 0.42), 13, Vector2(0, 38))
+		var b := Button.new()
+		b.text = String(entry[1])
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 38)
+		b.add_theme_font_size_override("font_size", 13)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func():
 			_state["diff"] = did
@@ -234,8 +248,7 @@ func _build_ui() -> void:
 	_summary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	rv.add_child(_summary_lbl)
 
-	_start_btn = UiTheme.btn("🎲 MULAI LUDO 3D ▶", Color(0.10, 0.62, 0.94), 20, Vector2(0, 54))
-	_start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_start_btn = LobbyKit.cta("MULAI LUDO 3D ▶", ACCENT, 58.0, 21)
 	_start_btn.pressed.connect(_on_start_pressed)
 	rv.add_child(_start_btn)
 
@@ -260,7 +273,11 @@ func _rebuild_board_buttons() -> void:
 			ttl = "%s (%s)" % [ttl, badge]
 		elif LudoCatalog.is_dlc_board(bid):
 			ttl = "★ " + ttl
-		var b := UiTheme.btn(ttl, Color(0.10, 0.22, 0.42), 12, Vector2(138, 40))
+		var b := Button.new()
+		b.text = ttl
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(142, 40)
+		b.add_theme_font_size_override("font_size", 12)
 		var cap_id: String = bid
 		b.pressed.connect(func():
 			_board_id = cap_id
@@ -290,7 +307,11 @@ func _rebuild_dice_buttons() -> void:
 			ttl = "%s (%s)" % [ttl, badge]
 		elif LudoCatalog.is_dlc_dice(did):
 			ttl = "★ " + ttl
-		var b := UiTheme.btn(ttl, Color(0.10, 0.22, 0.42), 11, Vector2(126, 36))
+		var b := Button.new()
+		b.text = ttl
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(130, 36)
+		b.add_theme_font_size_override("font_size", 11)
 		var cap_id: String = did
 		b.pressed.connect(func():
 			_dice_id = cap_id
@@ -346,26 +367,11 @@ func sync_state(st: Dictionary) -> void:
 		var b: Button = _swatches[k] as Button
 		var cval: Color = (TeamColors.palette(idx)["main"] as Color)
 		var sel: bool = (idx == pc)
-		b.text = ("★ " + TeamColors.short_name(idx).to_upper()) if sel else TeamColors.short_name(idx).to_upper()
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = cval if sel else cval.darkened(0.45)
-		sb.border_color = GOLD if sel else cval.lightened(0.25)
-		sb.set_border_width_all(3 if sel else 1)
-		sb.set_corner_radius_all(10)
-		b.add_theme_stylebox_override("normal", sb)
-		b.add_theme_stylebox_override("hover", sb)
-		b.add_theme_stylebox_override("pressed", sb)
+		LobbyKit.style_swatch(b, cval, sel, TeamColors.short_name(idx).to_upper())
 	_refresh_option_buttons()
 
 func _style_opt(b: Button, active: bool, col: Color) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = col if active else Color(0.06, 0.14, 0.28, 0.92)
-	sb.border_color = GOLD if active else Color(0.28, 0.46, 0.72, 0.7)
-	sb.set_border_width_all(2 if active else 1)
-	sb.set_corner_radius_all(10)
-	b.add_theme_stylebox_override("normal", sb)
-	b.add_theme_stylebox_override("hover", sb)
-	b.add_theme_stylebox_override("pressed", sb)
+	LobbyKit.style_segment(b, active, col)
 
 func _refresh_option_buttons() -> void:
 	for k in _count_btns.keys():
@@ -391,11 +397,12 @@ func _refresh_option_buttons() -> void:
 	var d_unlocked: bool = bool(dli.get("unlocked", true))
 	if _start_btn != null:
 		if not unlocked:
-			_start_btn.text = ("🔒 BUKA PAPAN (%d VP)" % int(li.get("cost_vp", 0))) if bool(li.get("can_buy", false)) else ("🔒 TERKUNCI (%s)" % String(li.get("badge", "DLC")))
+			_start_btn.text = ("BUKA PAPAN (%d VP)" % int(li.get("cost_vp", 0))) if bool(li.get("can_buy", false)) else ("TERKUNCI (%s)" % String(li.get("badge", "DLC")))
 		elif not d_unlocked:
-			_start_btn.text = ("🔒 BUKA DADU (%d VP)" % int(dli.get("cost_vp", 0))) if bool(dli.get("can_buy", false)) else ("🔒 DADU (%s)" % String(dli.get("badge", "DLC")))
+			_start_btn.text = ("BUKA DADU (%d VP)" % int(dli.get("cost_vp", 0))) if bool(dli.get("can_buy", false)) else ("DADU (%s)" % String(dli.get("badge", "DLC")))
 		else:
-			_start_btn.text = "🎲 MULAI LUDO 3D ▶"
+			_start_btn.text = "MULAI LUDO 3D ▶"
+		_start_btn.queue_redraw()
 	if _summary_lbl != null:
 		if not unlocked:
 			_summary_lbl.text = String(li.get("hint", "Papan DLC terkunci"))

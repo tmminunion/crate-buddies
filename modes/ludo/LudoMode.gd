@@ -4,6 +4,7 @@ extends Node3D
 # pion Cup Tip 3D, tap 3D raycast + tombol cepat pion, minimap 2D live, & RankingClient.
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
 const LudoCatalog = preload("res://modes/ludo/LudoCatalog.gd")
@@ -285,14 +286,14 @@ func _build_hud() -> void:
 	_status_lbl = UiTheme.label("Giliranmu! Ketuk ROLL untuk melempar dadu.", 14, Color(1, 1, 1), 3)
 	status_box.add_child(_status_lbl)
 
-	var cam_b := UiTheme.btn("📷 KAMERA", Color(0.12, 0.36, 0.68), 12, Vector2(98, 42))
+	var cam_b := LobbyKit.hex_btn("KAMERA", NEON, 13, Vector2(114, 42))
 	cam_b.pressed.connect(func():
 		_cam_top_mode = not _cam_top_mode
 		_apply_camera_pose()
 	)
 	top_bar.add_child(cam_b)
 
-	var exit_b := UiTheme.btn("✖ KELUAR", Color(0.72, 0.18, 0.22), 12, Vector2(96, 42))
+	var exit_b := LobbyKit.hex_btn("KELUAR", Color(0.95, 0.24, 0.28), 13, Vector2(110, 42))
 	exit_b.pressed.connect(func(): exit_requested.emit())
 	top_bar.add_child(exit_b)
 
@@ -379,20 +380,17 @@ func _build_hud() -> void:
 	var roll_vb := VBoxContainer.new()
 	roll_vb.anchor_left = 1.0; roll_vb.anchor_right = 1.0
 	roll_vb.anchor_top = 1.0; roll_vb.anchor_bottom = 1.0
-	roll_vb.offset_left = -142; roll_vb.offset_right = -14
-	roll_vb.offset_top = -142; roll_vb.offset_bottom = -14
+	roll_vb.offset_left = -182; roll_vb.offset_right = -14
+	roll_vb.offset_top = -104; roll_vb.offset_bottom = -14
 	roll_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	roll_vb.add_theme_constant_override("separation", 4)
+	roll_vb.add_theme_constant_override("separation", 6)
 	root.add_child(roll_vb)
 
 	_dice_val_lbl = UiTheme.label("DADU: -", 13, GOLD, 4)
 	roll_vb.add_child(_dice_val_lbl)
 
-	_roll_btn = UiTheme.btn("🎲\nROLL", Color(0.10, 0.48, 0.94), 20, Vector2(114, 96))
-	var r_sb := _panel_sb(Color(0.10, 0.48, 0.94, 0.96), Color(0.55, 0.94, 1.0), 48, 6)
-	_roll_btn.add_theme_stylebox_override("normal", r_sb)
-	_roll_btn.add_theme_stylebox_override("hover", _panel_sb(Color(0.16, 0.60, 1.0, 0.98), GOLD, 48, 6))
-	_roll_btn.add_theme_stylebox_override("pressed", _panel_sb(Color(0.06, 0.34, 0.72, 0.98), NEON, 48, 6))
+	_roll_btn = LobbyKit.cta("ROLL DADU", NEON, 62.0, 20)
+	_roll_btn.custom_minimum_size = Vector2(164, 58)
 	_roll_btn.pressed.connect(_on_roll_pressed)
 	roll_vb.add_child(_roll_btn)
 
@@ -423,7 +421,9 @@ func _refresh_hud() -> void:
 	var can_human_roll: bool = (_phase == "wait_roll" and not bool(cur_p["is_ai"]))
 	if _roll_btn != null:
 		_roll_btn.disabled = not can_human_roll
-		_roll_btn.modulate = Color(1, 1, 1, 1.0) if can_human_roll else Color(0.65, 0.72, 0.85, 0.70)
+		if _roll_btn.has_method("set_accent") and _team_colors.size() > _human_team:
+			_roll_btn.call("set_accent", (_team_colors[_human_team] as Color) if can_human_roll else Color(0.28, 0.40, 0.58))
+		_roll_btn.queue_redraw()
 	if _minimap != null:
 		_minimap.queue_redraw()
 
@@ -578,7 +578,7 @@ func _show_pawn_choice_bar(team_idx: int, cands: Array) -> void:
 	var tc: Color = _team_colors[team_idx] as Color
 	for pi_v in cands:
 		var pi: int = int(pi_v)
-		var b := UiTheme.btn("PION %d" % (pi + 1), tc, 14, Vector2(82, 44))
+		var b := LobbyKit.hex_btn("PION %d" % (pi + 1), tc, 14, Vector2(96, 44))
 		var cap_pi: int = pi
 		b.pressed.connect(func():
 			if _phase == "choose_pawn" and _current_team() == team_idx:
@@ -747,11 +747,12 @@ func _show_victory_modal(human_won: bool, winner_name: String, stars: int, caps:
 	btn_row.add_theme_constant_override("separation", 12)
 	vb.add_child(btn_row)
 
-	var replay_b := UiTheme.btn("🔄 MAIN LAGI", Color(0.14, 0.68, 0.42), 16, Vector2(160, 48))
+	var replay_b := LobbyKit.cta("MAIN LAGI", Color(0.14, 0.86, 0.48), 52.0, 17)
+	replay_b.custom_minimum_size = Vector2(174, 50)
 	replay_b.pressed.connect(func(): restart_requested.emit())
 	btn_row.add_child(replay_b)
 
-	var home_b := UiTheme.btn("◀ LOBI UTAMA", Color(0.20, 0.34, 0.58), 16, Vector2(160, 48))
+	var home_b := LobbyKit.hex_btn("LOBI UTAMA", NEON, 16, Vector2(174, 50))
 	home_b.pressed.connect(func(): exit_requested.emit())
 	btn_row.add_child(home_b)
 
