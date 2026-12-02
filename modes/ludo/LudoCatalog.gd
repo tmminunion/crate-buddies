@@ -11,6 +11,45 @@ const DLC_DICE_DIR: String = "user://dlc/dice"
 const BUILTIN_DICE_ORDER: Array = ["classic", "copper_neon", "gold_24k", "cyber_carbon"]
 const DEFAULT_DICE_ID: String = "classic"
 
+const DLC_FLAG_DIR: String = "user://dlc/flags"
+const BUILTIN_FLAG_ORDER: Array = ["classic", "royal_crown", "neon_cyber", "flame_star"]
+const DEFAULT_FLAG_ID: String = "classic"
+
+const BUILTIN_FLAGS: Dictionary = {
+	"classic": {
+		"title": "Klasik Tim",
+		"pattern": "stripe",
+		"pole_color": "#dce6f5",
+		"accent_color": "#ffffff",
+		"emission_energy": 0.14,
+		"tint_with_team": true,
+	},
+	"royal_crown": {
+		"title": "Royal Crown",
+		"pattern": "crown",
+		"pole_color": "#ffcc29",
+		"accent_color": "#ffd84d",
+		"emission_energy": 0.22,
+		"tint_with_team": true,
+	},
+	"neon_cyber": {
+		"title": "Neon Cyber",
+		"pattern": "cyber",
+		"pole_color": "#28dcff",
+		"accent_color": "#28dcff",
+		"emission_energy": 0.36,
+		"tint_with_team": true,
+	},
+	"flame_star": {
+		"title": "Bintang Juara",
+		"pattern": "star",
+		"pole_color": "#f5b014",
+		"accent_color": "#fff2a8",
+		"emission_energy": 0.24,
+		"tint_with_team": true,
+	},
+}
+
 const BUILTIN_DICE: Dictionary = {
 	"classic": {
 		"title": "Klasik Putih",
@@ -388,6 +427,143 @@ static func load_dice_def(dice_id: String) -> Dictionary:
 
 	var fb: Dictionary = (BUILTIN_DICE[DEFAULT_DICE_ID] as Dictionary).duplicate(true)
 	fb["id"] = DEFAULT_DICE_ID
+	return fb
+
+
+# ---------------------------------------------------------------- KATALOG BENDERA MARKAS 3D (BAWAAN + DLC + BATTLE PASS)
+static func list_flag_ids() -> Array:
+	var out: Array = []
+	var seen: Dictionary = {}
+	for fid in BUILTIN_FLAG_ORDER:
+		var s: String = String(fid)
+		seen[s] = true
+		out.append(s)
+
+	var da := DirAccess.open(DLC_FLAG_DIR)
+	if da != null:
+		var extra: Array = []
+		for fn in da.get_files():
+			var f: String = String(fn)
+			var base: String = f.get_basename().strip_edges().to_lower()
+			var ext: String = f.get_extension().to_lower()
+			if base != "" and ext in ["img", "png", "jpg", "jpeg", "webp", "json"] and not seen.has(base):
+				seen[base] = true
+				extra.append(base)
+		extra.sort()
+		for eid in extra:
+			out.append(eid)
+
+	var dlc: Node = _get_singleton("DlcManager")
+	if dlc != null and dlc.has_method("get_packages"):
+		var pkgs: Array = dlc.call("get_packages") as Array
+		for p_var in pkgs:
+			if p_var is Dictionary:
+				var pkg: Dictionary = p_var as Dictionary
+				if String(pkg.get("kind", "")).strip_edges().to_lower() == "flag":
+					var pid: String = String(pkg.get("id", "")).strip_edges().to_lower()
+					if pid != "" and not seen.has(pid):
+						seen[pid] = true
+						out.append(pid)
+	return out
+
+static func is_dlc_flag(flag_id: String) -> bool:
+	var fid: String = flag_id.strip_edges().to_lower()
+	return not BUILTIN_FLAGS.has(fid)
+
+static func get_flag_title(flag_id: String) -> String:
+	var fid: String = flag_id.strip_edges().to_lower()
+	if BUILTIN_FLAGS.has(fid):
+		return String((BUILTIN_FLAGS[fid] as Dictionary).get("title", fid.capitalize()))
+	var dlc: Node = _get_singleton("DlcManager")
+	if dlc != null and dlc.has_method("get_package"):
+		var pkg: Dictionary = dlc.call("get_package", fid) as Dictionary
+		var pt: String = String(pkg.get("title", "")).strip_edges()
+		if pt != "":
+			return pt
+	var jd: Dictionary = _read_json_file("%s/%s.json" % [DLC_FLAG_DIR, fid])
+	if jd.is_empty():
+		jd = _read_json_file("%s/%s.img" % [DLC_FLAG_DIR, fid])
+	var jt: String = String(jd.get("title", "")).strip_edges()
+	if jt != "":
+		return jt
+	return fid.replace("_", " ").capitalize()
+
+static func get_flag_lock_info(flag_id: String) -> Dictionary:
+	var fid: String = flag_id.strip_edges().to_lower()
+	if not is_dlc_flag(fid):
+		return {"unlocked": true, "unlock_type": "free", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false, "buy_id": ""}
+	var dlc: Node = _get_singleton("DlcManager")
+	if dlc != null and dlc.has_method("get_lock_info"):
+		var info: Dictionary = (dlc.call("get_lock_info", fid) as Dictionary).duplicate()
+		info["buy_id"] = "dlc_" + fid
+		return info
+	return {"unlocked": true, "unlock_type": "free", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false, "buy_id": ""}
+
+static func _resolve_flag_texture(tex_val: Variant) -> Texture2D:
+	if tex_val is Texture2D:
+		return tex_val as Texture2D
+	if tex_val is String:
+		var tp: String = String(tex_val).strip_edges()
+		if tp == "":
+			return null
+		if tp.begins_with("res://"):
+			if ResourceLoader.exists(tp):
+				return load(tp) as Texture2D
+			return null
+		var tex: Texture2D = load_image_texture_from_file(tp)
+		if tex != null:
+			return tex
+		if not tp.begins_with("user://") and not tp.begins_with("/"):
+			return load_image_texture_from_file("%s/%s" % [DLC_FLAG_DIR, tp])
+		return null
+	return null
+
+static func load_flag_def(flag_id: String) -> Dictionary:
+	var fid: String = flag_id.strip_edges().to_lower()
+	if fid == "":
+		fid = DEFAULT_FLAG_ID
+	if BUILTIN_FLAGS.has(fid):
+		var cp: Dictionary = (BUILTIN_FLAGS[fid] as Dictionary).duplicate(true)
+		cp["id"] = fid
+		return cp
+
+	var jd: Dictionary = _read_json_file("%s/%s.json" % [DLC_FLAG_DIR, fid])
+	if jd.is_empty():
+		jd = _read_json_file("%s/%s.img" % [DLC_FLAG_DIR, fid])
+	if not jd.is_empty():
+		jd["id"] = fid
+		if jd.has("texture"):
+			var resolved_tex: Texture2D = _resolve_flag_texture(jd["texture"])
+			if resolved_tex != null:
+				jd["texture"] = resolved_tex
+			else:
+				jd.erase("texture")
+		if not jd.has("texture"):
+			for ext in ["img", "png", "jpg", "jpeg", "webp"]:
+				var tp: String = "%s/%s.%s" % [DLC_FLAG_DIR, fid, ext]
+				var tex: Texture2D = load_image_texture_from_file(tp)
+				if tex != null:
+					jd["texture"] = tex
+					break
+		return jd
+
+	for ext in ["img", "png", "jpg", "jpeg", "webp"]:
+		var ip: String = "%s/%s.%s" % [DLC_FLAG_DIR, fid, ext]
+		var tex: Texture2D = load_image_texture_from_file(ip)
+		if tex != null:
+			return {
+				"id": fid,
+				"title": get_flag_title(fid),
+				"pattern": "custom",
+				"pole_color": "#ffd236",
+				"accent_color": "#ffffff",
+				"emission_energy": 0.16,
+				"tint_with_team": false,
+				"texture": tex,
+			}
+
+	var fb: Dictionary = (BUILTIN_FLAGS[DEFAULT_FLAG_ID] as Dictionary).duplicate(true)
+	fb["id"] = DEFAULT_FLAG_ID
 	return fb
 
 

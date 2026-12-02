@@ -403,7 +403,160 @@ static func _build_cafe_table(steam_puffs: Array, accent_col: Color) -> Node3D:
 		})
 	return tb
 
-static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
+# ---------------------------------------------------------------- BENDERA MARKAS 3D MODULAR (BAWAAN + DLC + BATTLE PASS)
+static func _generate_flag_texture(flag_def: Dictionary, team_col: Color) -> Texture2D:
+	var src_tex: Texture2D = flag_def.get("texture", null) as Texture2D
+	if src_tex != null:
+		return src_tex
+	var w: int = 192
+	var h: int = 128
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var pattern: String = String(flag_def.get("pattern", "stripe")).strip_edges().to_lower()
+	var base_c: Color = team_col if bool(flag_def.get("tint_with_team", true)) else _col(flag_def.get("base_color", "#1c2b4a"), team_col)
+	var acc_c: Color = _col(flag_def.get("accent_color", "#ffffff"), Color(1.0, 1.0, 1.0))
+	var dark_c: Color = base_c.darkened(0.32)
+	img.fill(base_c)
+
+	# Bingkai tepi bendera
+	for b in range(6):
+		var bc: Color = acc_c if b < 4 else dark_c
+		for x in range(b, w - b):
+			img.set_pixel(x, b, bc)
+			img.set_pixel(x, h - 1 - b, bc)
+		for y in range(b, h - b):
+			img.set_pixel(b, y, bc)
+			img.set_pixel(w - 1 - b, y, bc)
+
+	if pattern == "cyber":
+		# Latar gelap futuristik + garis diagonal neon & chevron warna tim
+		var bg_dark: Color = Color(0.06, 0.11, 0.22)
+		for y in range(6, h - 6):
+			for x in range(6, w - 6):
+				var d_val: int = (x + y) % 24
+				img.set_pixel(x, y, base_c if d_val < 6 else bg_dark)
+		for y in range(28, h - 28):
+			var dy: int = absi(y - h / 2)
+			var cx: int = w / 2 - dy + 18
+			for dx in range(-8, 9):
+				var px: int = clampi(cx + dx, 8, w - 9)
+				img.set_pixel(px, y, acc_c)
+	elif pattern == "crown":
+		# Pita emas bawah + ikon mahkota di tengah
+		for y in range(h - 24, h - 8):
+			for x in range(8, w - 8):
+				img.set_pixel(x, y, acc_c)
+		for y in range(36, 92):
+			for x in range(56, 136):
+				var in_base: bool = (y >= 72)
+				var in_l: bool = (x < 82 and (y - 36) >= (x - 56) * 2)
+				var in_m: bool = (absi(x - 96) * 2 <= (y - 34))
+				var in_r: bool = (x > 110 and (y - 36) >= (136 - x) * 2)
+				if in_base or in_l or in_m or in_r:
+					img.set_pixel(x, y, acc_c)
+	elif pattern == "star":
+		# Garis horizontal kembar + bintang besar di tengah
+		for y in range(14, 22):
+			for x in range(8, w - 8):
+				img.set_pixel(x, y, acc_c)
+		for y in range(h - 22, h - 14):
+			for x in range(8, w - 8):
+				img.set_pixel(x, y, acc_c)
+		var cx_f: float = float(w) * 0.5
+		var cy_f: float = float(h) * 0.5
+		for y in range(26, h - 26):
+			for x in range(56, w - 56):
+				var dx: float = float(x) - cx_f
+				var dy: float = float(y) - cy_f
+				var ang: float = atan2(dy, dx) + PI * 0.5
+				var rad: float = sqrt(dx * dx + dy * dy)
+				var star_r: float = 20.0 + 14.0 * cos(ang * 5.0)
+				if rad <= star_r:
+					img.set_pixel(x, y, acc_c)
+	else:
+		# Klasik: pita putih diagonal bersih + emblem lingkaran tengah
+		for y in range(6, h - 6):
+			for x in range(6, w - 6):
+				if absi(y - int(float(h) * 0.5)) < 11:
+					img.set_pixel(x, y, acc_c)
+		var cx2: float = float(w) * 0.5
+		var cy2: float = float(h) * 0.5
+		for y in range(34, h - 34):
+			for x in range(66, w - 66):
+				var d2: float = (float(x) - cx2) * (float(x) - cx2) + (float(y) - cy2) * (float(y) - cy2)
+				if d2 <= 24.0 * 24.0:
+					img.set_pixel(x, y, dark_c if d2 >= 18.0 * 18.0 else acc_c)
+
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+static func _build_yard_flag(team_col: Color, flag_def: Dictionary, yaw_rad: float) -> Dictionary:
+	var holder := Node3D.new()
+	holder.rotation.y = yaw_rad
+
+	var pole_c: Color = _col(flag_def.get("pole_color", "#dce6f5"), Color(0.86, 0.90, 0.96))
+	var emit_e: float = clampf(float(flag_def.get("emission_energy", 0.16)), 0.0, 0.65)
+
+	# Dudukan pedestal tiang bendera
+	var ped := MeshInstance3D.new()
+	var ped_m := CylinderMesh.new()
+	ped_m.top_radius = 0.16
+	ped_m.bottom_radius = 0.24
+	ped_m.height = 0.16
+	ped_m.radial_segments = 12
+	ped.mesh = ped_m
+	ped.position = Vector3(0.0, 0.08, 0.0)
+	ped.material_override = _mat(pole_c.darkened(0.25), 0.30, 0.55)
+	holder.add_child(ped)
+
+	# Tiang bendera
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.042
+	pm.bottom_radius = 0.056
+	pm.height = 2.05
+	pm.radial_segments = 10
+	pole.mesh = pm
+	pole.position = Vector3(0.0, 1.08, 0.0)
+	pole.material_override = _mat(pole_c, 0.22, 0.68, 0.12)
+	holder.add_child(pole)
+
+	# Bola puncak tiang
+	var fin := MeshInstance3D.new()
+	var fm := SphereMesh.new()
+	fm.radius = 0.095
+	fm.height = 0.19
+	fin.mesh = fm
+	fin.position = Vector3(0.0, 2.14, 0.0)
+	fin.material_override = _mat(pole_c, 0.18, 0.78, 0.25)
+	holder.add_child(fin)
+
+	# Pivot kain bendera agar berkibar halus dari poros tiang
+	var pivot := Node3D.new()
+	pivot.position = Vector3(0.04, 1.72, 0.0)
+	holder.add_child(pivot)
+
+	var tex: Texture2D = _generate_flag_texture(flag_def, team_col)
+	var cloth := MeshInstance3D.new()
+	var cpm := BoxMesh.new()
+	cpm.size = Vector3(0.96, 0.58, 0.045)
+	cloth.mesh = cpm
+	cloth.position = Vector3(0.48, 0.0, 0.0)
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(1.0, 1.0, 1.0)
+	cmat.albedo_texture = tex
+	cmat.roughness = 0.34
+	cmat.metallic = 0.06
+	if emit_e > 0.0:
+		cmat.emission_enabled = true
+		cmat.emission_texture = tex
+		cmat.emission = Color(1.0, 1.0, 1.0)
+		cmat.emission_energy_multiplier = emit_e
+	cloth.material_override = cmat
+	pivot.add_child(cloth)
+
+	return {"root": holder, "pivot": pivot}
+
+static func build_scene(parent: Node3D, board_def: Dictionary, team_flag_defs: Dictionary = {}) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "LudoBoardRoot"
 	parent.add_child(root)
@@ -579,7 +732,14 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 			l_nodes.append(lmi)
 		home_tiles[ti] = l_nodes
 
-	# 5. 4 Markas Yard Tim Bertingkat (+yard_elev) + Tangga Kecil ke Petak Start
+	# 5. 4 Markas Yard Tim Bertingkat (+yard_elev) + Tangga Kecil + Bendera Kustom Tiap Markas
+	var yard_flags: Array = []
+	var flag_corners: Array = [
+		[Vector2(-2.52, -2.52), deg_to_rad(-35.0)],
+		[Vector2(2.52, -2.52), deg_to_rad(-145.0)],
+		[Vector2(2.52, 2.52), deg_to_rad(145.0)],
+		[Vector2(-2.52, 2.52), deg_to_rad(35.0)],
+	]
 	for ti in range(4):
 		var orig: Vector2i = YARD_ORIGINS[ti]
 		var tc: Color = team_cols[ti] as Color
@@ -651,7 +811,19 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 				smi2.material_override = stair_mat
 				root.add_child(smi2)
 
-	# 6. Panggung Tengah + Blackhole Portal / Mahkota Emas + Bendera Pemimpin
+		# Bendera kustom di sudut luar podium masing-masing markas (DLC / Battle Pass)
+		var fc_info: Array = flag_corners[ti] as Array
+		var fc_off: Vector2 = fc_info[0] as Vector2
+		var fc_yaw: float = float(fc_info[1])
+		var f_def: Dictionary = team_flag_defs.get(ti, {}) as Dictionary
+		var f_built: Dictionary = _build_yard_flag(tc, f_def, fc_yaw)
+		var f_root: Node3D = f_built["root"] as Node3D
+		f_root.name = "YardFlag_%d" % ti
+		f_root.position = Vector3(y_pos.x + fc_off.x, yard_h, y_pos.z + fc_off.y)
+		root.add_child(f_root)
+		yard_flags.append({"pivot": f_built["pivot"], "phase": float(ti) * 1.45})
+
+	# 6. Panggung Tengah + Blackhole Portal / Mahkota Emas (tanpa bendera tengah)
 	var center_h: float = tile_h + 0.30
 	var cmi := MeshInstance3D.new()
 	var cbm := BoxMesh.new()
@@ -754,32 +926,6 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 			sp.material_override = crown_mat
 			crown_node.add_child(sp)
 
-	# Bendera Klasemen di sudut panggung tengah (warna ikut tim pemimpin!)
-	var flag_root := Node3D.new()
-	flag_root.name = "LeaderFlag"
-	flag_root.position = Vector3(1.18, center_h, -1.18)
-	root.add_child(flag_root)
-
-	var pole := MeshInstance3D.new()
-	var pm := CylinderMesh.new()
-	pm.top_radius = 0.035
-	pm.bottom_radius = 0.05
-	pm.height = 1.85
-	pm.radial_segments = 8
-	pole.mesh = pm
-	pole.position = Vector3(0.0, 0.92, 0.0)
-	pole.material_override = _mat(crown_col, 0.20, 0.85, 0.25)
-	flag_root.add_child(pole)
-
-	var cloth_mat := _mat(crown_col, 0.38, 0.10, 0.35)
-	var cloth := MeshInstance3D.new()
-	var cpm := BoxMesh.new()
-	cpm.size = Vector3(0.74, 0.42, 0.04)
-	cloth.mesh = cpm
-	cloth.position = Vector3(0.38, 1.58, 0.0)
-	cloth.material_override = cloth_mat
-	flag_root.add_child(cloth)
-
 	# 7. Area "Ngopi Santai" (Chill Cafe Lounge) di Sisi Luar 4 Markas untuk Pion Finish
 	var steam_puffs: Array = []
 	if lounge_enabled:
@@ -842,8 +988,7 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 		"environment": env,
 		"crown": crown_node,
 		"blackhole": blackhole_info,
-		"leader_flag_cloth": cloth,
-		"leader_flag_mat": cloth_mat,
+		"yard_flags": yard_flags,
 		"cam_fill_light": cam_fill,
 		"track_tiles": track_tiles,
 		"home_tiles": home_tiles,

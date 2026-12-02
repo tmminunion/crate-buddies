@@ -20,6 +20,7 @@ var _player_count: int = 4     # 2 (1v1 Diagonal) | 4 (4 Pemain)
 var _pawns_per_player: int = 4 # 4 (Klasik) | 2 (Cepat)
 var _board_id: String = LudoCatalog.DEFAULT_BOARD_ID
 var _dice_id: String = LudoCatalog.DEFAULT_DICE_ID
+var _flag_id: String = LudoCatalog.DEFAULT_FLAG_ID
 
 var _swatches: Dictionary = {}
 var _count_btns: Dictionary = {}
@@ -28,6 +29,8 @@ var _board_row: HBoxContainer = null
 var _board_btns: Dictionary = {}
 var _dice_row: HBoxContainer = null
 var _dice_btns: Dictionary = {}
+var _flag_row: HBoxContainer = null
+var _flag_btns: Dictionary = {}
 var _diff_btns: Dictionary = {}
 var _preview_tex: TextureRect = null
 var _board_sub_lbl: Label = null
@@ -43,6 +46,7 @@ func _ready() -> void:
 	_connect_dlc()
 	_rebuild_board_buttons()
 	_rebuild_dice_buttons()
+	_rebuild_flag_buttons()
 	sync_state(_state)
 
 func _connect_dlc() -> void:
@@ -53,6 +57,7 @@ func _connect_dlc() -> void:
 func _on_dlc_updated() -> void:
 	_rebuild_board_buttons()
 	_rebuild_dice_buttons()
+	_rebuild_flag_buttons()
 	_refresh_option_buttons()
 
 func _build_ui() -> void:
@@ -219,6 +224,18 @@ func _build_ui() -> void:
 	_dice_row.add_theme_constant_override("separation", 8)
 	dice_sc.add_child(_dice_row)
 
+	# 3c. Pilihan Bendera Markas 3D (Bawaan + DLC / Battle Pass)
+	rv.add_child(_sec_lbl("BENDERA MARKAS (DLC / BATTLE PASS)"))
+	var flag_sc := ScrollContainer.new()
+	flag_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flag_sc.custom_minimum_size = Vector2(0, 44)
+	flag_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rv.add_child(flag_sc)
+
+	_flag_row = HBoxContainer.new()
+	_flag_row.add_theme_constant_override("separation", 8)
+	flag_sc.add_child(_flag_row)
+
 	# 4. AI Level
 	rv.add_child(_sec_lbl("LEVEL AI LAWAN"))
 	var df_row := HBoxContainer.new()
@@ -320,6 +337,40 @@ func _rebuild_dice_buttons() -> void:
 		_dice_row.add_child(b)
 		_dice_btns[did] = b
 
+func _rebuild_flag_buttons() -> void:
+	if _flag_row == null:
+		return
+	for ch in _flag_row.get_children():
+		ch.queue_free()
+	_flag_btns.clear()
+
+	var ids: Array = LudoCatalog.list_flag_ids()
+	if not ids.has(_flag_id) and not ids.is_empty():
+		_flag_id = String(ids[0])
+
+	for fid_v in ids:
+		var fid: String = String(fid_v)
+		var li: Dictionary = LudoCatalog.get_flag_lock_info(fid)
+		var unlocked: bool = bool(li.get("unlocked", true))
+		var badge: String = String(li.get("badge", ""))
+		var ttl: String = "🚩 " + LudoCatalog.get_flag_title(fid).to_upper()
+		if not unlocked and badge != "":
+			ttl = "%s (%s)" % [ttl, badge]
+		elif LudoCatalog.is_dlc_flag(fid):
+			ttl = "★ " + ttl
+		var b := Button.new()
+		b.text = ttl
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(132, 36)
+		b.add_theme_font_size_override("font_size", 11)
+		var cap_id: String = fid
+		b.pressed.connect(func():
+			_flag_id = cap_id
+			_refresh_option_buttons()
+		)
+		_flag_row.add_child(b)
+		_flag_btns[fid] = b
+
 func _on_start_pressed() -> void:
 	var li: Dictionary = LudoCatalog.get_lock_info(_board_id)
 	if not bool(li.get("unlocked", true)):
@@ -347,11 +398,25 @@ func _on_start_pressed() -> void:
 			if _summary_lbl != null:
 				_summary_lbl.text = String(dli.get("hint", "Skin dadu DLC ini masih terkunci."))
 		return
+	var fli: Dictionary = LudoCatalog.get_flag_lock_info(_flag_id)
+	if not bool(fli.get("unlocked", true)):
+		var can_buy_f: bool = bool(fli.get("can_buy", false))
+		var buy_id_f: String = String(fli.get("buy_id", ""))
+		var rc3: Node = get_node_or_null("/root/RankingClient")
+		if can_buy_f and buy_id_f != "" and rc3 != null and rc3.has_method("buy_cosmetic"):
+			rc3.call("buy_cosmetic", buy_id_f)
+			if _summary_lbl != null:
+				_summary_lbl.text = "Membeli bendera DLC %s..." % LudoCatalog.get_flag_title(_flag_id)
+		else:
+			if _summary_lbl != null:
+				_summary_lbl.text = String(fli.get("hint", "Bendera markas ini masih terkunci."))
+		return
 	start_mode_requested.emit("ludo", {
 		"player_count": _player_count,
 		"pawns_per_player": _pawns_per_player,
 		"board_id": _board_id,
 		"dice_id": _dice_id,
+		"flag_id": _flag_id,
 	})
 
 func _sec_lbl(t: String) -> Label:
@@ -382,6 +447,8 @@ func _refresh_option_buttons() -> void:
 		_style_opt(_board_btns[k] as Button, String(k) == _board_id, Color(0.76, 0.48, 0.10))
 	for k in _dice_btns.keys():
 		_style_opt(_dice_btns[k] as Button, String(k) == _dice_id, Color(0.56, 0.24, 0.84))
+	for k in _flag_btns.keys():
+		_style_opt(_flag_btns[k] as Button, String(k) == _flag_id, Color(0.86, 0.34, 0.16))
 	var d_cur: String = String(_state.get("diff", "normal"))
 	for k in _diff_btns.keys():
 		_style_opt(_diff_btns[k] as Button, String(k) == d_cur, Color(0.86, 0.52, 0.12))
@@ -395,11 +462,15 @@ func _refresh_option_buttons() -> void:
 	var unlocked: bool = bool(li.get("unlocked", true))
 	var dli: Dictionary = LudoCatalog.get_dice_lock_info(_dice_id)
 	var d_unlocked: bool = bool(dli.get("unlocked", true))
+	var fli: Dictionary = LudoCatalog.get_flag_lock_info(_flag_id)
+	var f_unlocked: bool = bool(fli.get("unlocked", true))
 	if _start_btn != null:
 		if not unlocked:
 			_start_btn.text = ("BUKA PAPAN (%d VP)" % int(li.get("cost_vp", 0))) if bool(li.get("can_buy", false)) else ("TERKUNCI (%s)" % String(li.get("badge", "DLC")))
 		elif not d_unlocked:
 			_start_btn.text = ("BUKA DADU (%d VP)" % int(dli.get("cost_vp", 0))) if bool(dli.get("can_buy", false)) else ("DADU (%s)" % String(dli.get("badge", "DLC")))
+		elif not f_unlocked:
+			_start_btn.text = ("BUKA BENDERA (%d VP)" % int(fli.get("cost_vp", 0))) if bool(fli.get("can_buy", false)) else ("BENDERA (%s)" % String(fli.get("badge", "BP/DLC")))
 		else:
 			_start_btn.text = "MULAI LUDO 3D ▶"
 		_start_btn.queue_redraw()
@@ -408,5 +479,7 @@ func _refresh_option_buttons() -> void:
 			_summary_lbl.text = String(li.get("hint", "Papan DLC terkunci"))
 		elif not d_unlocked:
 			_summary_lbl.text = String(dli.get("hint", "Skin dadu DLC terkunci"))
+		elif not f_unlocked:
+			_summary_lbl.text = String(fli.get("hint", "Bendera markas terkunci (DLC / Battle Pass)"))
 		else:
-			_summary_lbl.text = "%dP · %d Pion · %s · Dadu %s" % [_player_count, _pawns_per_player, LudoCatalog.get_board_title(_board_id), LudoCatalog.get_dice_title(_dice_id)]
+			_summary_lbl.text = "%dP · %d Pion · %s · Dadu %s · Bendera %s" % [_player_count, _pawns_per_player, LudoCatalog.get_board_title(_board_id), LudoCatalog.get_dice_title(_dice_id), LudoCatalog.get_flag_title(_flag_id)]

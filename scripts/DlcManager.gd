@@ -78,7 +78,7 @@ func _bind_ranking_signals() -> void:
 
 
 func _ensure_dirs() -> void:
-	for d in [DLC_ROOT, DLC_ROOT + "/maps", DLC_ROOT + "/tracks", DLC_ROOT + "/stadiums", DLC_ROOT + "/ludo", DLC_ROOT + "/dice", DLC_ROOT + "/cosmetics", DLC_ROOT + "/pcks", DLC_ROOT + "/config"]:
+	for d in [DLC_ROOT, DLC_ROOT + "/maps", DLC_ROOT + "/tracks", DLC_ROOT + "/stadiums", DLC_ROOT + "/ludo", DLC_ROOT + "/dice", DLC_ROOT + "/flags", DLC_ROOT + "/cosmetics", DLC_ROOT + "/pcks", DLC_ROOT + "/config"]:
 		DirAccess.make_dir_recursive_absolute(d)
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
 
@@ -109,6 +109,11 @@ func _dest_path_for(pkg_id: String, kind: String, url: String) -> String:
 		if c_url.ends_with(".json"):
 			return "%s/dice/%s.json" % [DLC_ROOT, sid]
 		return "%s/dice/%s.img" % [DLC_ROOT, sid]
+	if kind == "flag":
+		var f_url: String = url.split("?")[0].to_lower()
+		if f_url.ends_with(".json"):
+			return "%s/flags/%s.json" % [DLC_ROOT, sid]
+		return "%s/flags/%s.img" % [DLC_ROOT, sid]
 	if kind == "pck":
 		return "%s/pcks/%s.pck" % [DLC_ROOT, sid]
 	if kind == "config":
@@ -281,7 +286,7 @@ func _enqueue_pkg_if_needed(pkg: Dictionary, force: bool) -> bool:
 		queued = true
 
 	var thumb_url: String = String(pkg.get("thumb_url", "")).strip_edges()
-	if (kind == "map" or kind == "track" or kind == "stadium" or kind == "ludo" or kind == "dice") and thumb_url.begins_with("http"):
+	if (kind == "map" or kind == "track" or kind == "stadium" or kind == "ludo" or kind == "dice" or kind == "flag") and thumb_url.begins_with("http"):
 		var tdest: String = _thumb_path_for(pid)
 		var local_turl: String = String(rec.get("thumb_url", ""))
 		var needs_thumb: bool = force or local_ver < ver or local_turl != thumb_url or not FileAccess.file_exists(tdest)
@@ -403,6 +408,24 @@ func _on_dl_done(result: int, code: int, _headers: PackedStringArray, body: Pack
 					dest = "%s/dice/%s.json" % [DLC_ROOT, _safe_id(pid)]
 					if FileAccess.file_exists(old_img):
 						DirAccess.remove_absolute(ProjectSettings.globalize_path(old_img))
+			elif ok_valid and kind == "flag":
+				var f_png: bool = body.size() >= 8 and body[0] == 0x89 and body[1] == 0x50 and body[2] == 0x4E and body[3] == 0x47
+				var f_jpg: bool = body.size() >= 3 and body[0] == 0xFF and body[1] == 0xD8
+				var f_webp: bool = body.size() >= 12 and body[0] == 0x52 and body[1] == 0x49 and body[2] == 0x46 and body[3] == 0x46 and body[8] == 0x57 and body[9] == 0x45 and body[10] == 0x42 and body[11] == 0x50
+				var f_json: bool = false
+				if not (f_png or f_jpg or f_webp):
+					var parsed_f: Variant = JSON.parse_string(body.get_string_from_utf8())
+					f_json = (typeof(parsed_f) == TYPE_DICTIONARY)
+				if not (f_png or f_jpg or f_webp or f_json):
+					push_error("DlcManager: File flag '%s' bukan PNG/JPG/WEBP atau JSON valid" % pid)
+					last_debug_status = "DLC ERR flag %s" % pid
+					dlc_updated.emit()
+					ok_valid = false
+				elif f_json and not dest.ends_with(".json"):
+					var old_fimg: String = dest
+					dest = "%s/flags/%s.json" % [DLC_ROOT, _safe_id(pid)]
+					if FileAccess.file_exists(old_fimg):
+						DirAccess.remove_absolute(ProjectSettings.globalize_path(old_fimg))
 
 		if ok_valid:
 			if _write_bytes_safe(dest, body):

@@ -25,6 +25,7 @@ const TEAM_COLOR_TO_LUDO: Array = [1, 0, 3, 2]
 
 var _board_id: String = "sky_island"
 var _dice_id: String = "classic"
+var _flag_id: String = "classic"
 var _board_def: Dictionary = {}
 var _difficulty: String = "normal"
 var _player_count: int = 4
@@ -53,8 +54,7 @@ var _parent_world_env: WorldEnvironment = null
 var _hidden_parent_lights: Array = []
 var _crown_node: Node3D = null
 var _blackhole: Dictionary = {}
-var _leader_flag_cloth: MeshInstance3D = null
-var _leader_flag_mat: StandardMaterial3D = null
+var _yard_flags: Array = []
 var _cam_fill_light: DirectionalLight3D = null
 var _track_tiles: Dictionary = {}
 var _home_tiles: Dictionary = {}
@@ -482,6 +482,7 @@ func start_mode(cfg: Dictionary) -> void:
 	_pawns_per_player = clampi(int(opts.get("pawns_per_player", 4)), 2, 4)
 	_board_id = String(opts.get("board_id", String(opts.get("board_theme", LudoCatalog.DEFAULT_BOARD_ID))))
 	_dice_id = String(opts.get("dice_id", LudoCatalog.DEFAULT_DICE_ID))
+	_flag_id = String(opts.get("flag_id", LudoCatalog.DEFAULT_FLAG_ID))
 	if _board_id == "sky":
 		_board_id = "sky_island"
 	elif _board_id == "copper":
@@ -501,13 +502,17 @@ func start_mode(cfg: Dictionary) -> void:
 	_bonus_on_six = bool(rules.get("bonus_on_six", true))
 	_bonus_on_capture = bool(rules.get("bonus_on_capture", true))
 
-	var built: Dictionary = LudoBoardBuilder.build_scene(self, _board_def)
+	# Bendera kustom di markas pemain memakai pilihan DLC/Battle Pass, sedangkan markas lawan memakai bendera klasik
+	var team_flag_defs: Dictionary = {}
+	var default_flag_def: Dictionary = LudoCatalog.load_flag_def(LudoCatalog.DEFAULT_FLAG_ID)
+	for ti_f in range(4):
+		team_flag_defs[ti_f] = LudoCatalog.load_flag_def(_flag_id) if ti_f == _human_team else default_flag_def
+	var built: Dictionary = LudoBoardBuilder.build_scene(self, _board_def, team_flag_defs)
 	_ludo_env = built.get("environment", null) as Environment
 	_apply_exclusive_environment(_ludo_env)
 	_crown_node = built.get("crown", null) as Node3D
 	_blackhole = built.get("blackhole", {}) as Dictionary
-	_leader_flag_cloth = built.get("leader_flag_cloth", null) as MeshInstance3D
-	_leader_flag_mat = built.get("leader_flag_mat", null) as StandardMaterial3D
+	_yard_flags = built.get("yard_flags", []) as Array
 	_cam_fill_light = built.get("cam_fill_light", null) as DirectionalLight3D
 	_track_tiles = built.get("track_tiles", {}) as Dictionary
 	_home_tiles = built.get("home_tiles", {}) as Dictionary
@@ -1496,7 +1501,6 @@ func _after_move_landed(team_idx: int, _pawn_idx: int, final_st: int, roll: int)
 			_finish_game(team_idx)
 			return
 
-	_update_leader_flag()
 	_refresh_hud()
 	if bonus_turn:
 		_begin_turn()
@@ -1522,22 +1526,6 @@ func _pulse_tile(team_idx: int, step_idx: int) -> void:
 	var ttw := create_tween()
 	ttw.tween_property(tile_n, "position:y", base_y - 0.06, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	ttw.tween_property(tile_n, "position:y", base_y, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-func _update_leader_flag() -> void:
-	if _leader_flag_mat == null:
-		return
-	var best_t: int = -1
-	var best_score: int = -1
-	for ti in _active_teams:
-		var pd: Dictionary = _players[ti] as Dictionary
-		var sc: int = int(pd["finished"]) * 1000 + int(pd["stars"])
-		if sc > best_score:
-			best_score = sc
-			best_t = int(ti)
-	if best_t >= 0 and best_t < _team_colors.size() and best_score > 0:
-		var lc: Color = _team_colors[best_t] as Color
-		_leader_flag_mat.albedo_color = lc
-		_leader_flag_mat.emission = lc
 
 func _advance_turn() -> void:
 	_turn_ptr = (_turn_ptr + 1) % _active_teams.size()
@@ -1629,9 +1617,12 @@ func _process(delta: float) -> void:
 		if motes != null:
 			motes.rotate_y(delta * 1.9)
 
-	# Animasi kibaran bendera klasemen
-	if _leader_flag_cloth != null:
-		_leader_flag_cloth.rotation.y = sin(_anim_t * 3.8) * 0.18
+	# Animasi kibaran 4 bendera markas
+	for yf_v in _yard_flags:
+		var yf: Dictionary = yf_v as Dictionary
+		var piv: Node3D = yf.get("pivot", null) as Node3D
+		if piv != null:
+			piv.rotation.y = sin(_anim_t * 3.6 + float(yf.get("phase", 0.0))) * 0.18
 
 	# Animasi uap kopi naik di teras kafe
 	for sp_v in _steam_puffs:
