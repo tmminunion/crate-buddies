@@ -22,3 +22,4 @@ Layanan API & dashboard web ranking di **Vercel** yang terhubung ke database **T
 - `POST /api/match` — Kirim hasil pertandingan (`player_id`, `nickname`, `avatar_color`, `mode`, `map_id`, `won`, `xp_delta`, `kills`, `bases_destroyed`, `boss_kills`, `rivals[]`) untuk memperbarui XP, RP/Tier *season*, rekam jejak lawan, dan progres misi harian.
 - `GET /api/missions?player_id=<id>` — Ambil daftar misi harian aktif (reset harian WIB).
 - `POST /api/missions` — Klaim hadiah misi harian (`player_id`, `mission_id`) yang sudah memenuhi target.
+
