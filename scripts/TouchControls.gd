@@ -136,14 +136,16 @@ func _ready() -> void:
 	_reposition_layout()
 	_launcher = LauncherScript.new()
 	add_child(_launcher)
+	move_child(_launcher, get_child_count() - 1)
 	_launcher_active = true
 	_launcher.finished.connect(func():
 		_launcher_active = false
 		if _menu_open:
+			_setup_center.visible = true
 			_pop_in(_setup_panel)
 	)
-	set_menu_visible(true)
 	_launcher.begin_boot()
+	set_menu_visible(true)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_RESIZED:
@@ -837,7 +839,7 @@ func _set_settings_open(opened: bool) -> void:
 func set_menu_visible(vis: bool) -> void:
 	_menu_open = vis
 	_set_settings_open(false)
-	_setup_center.visible = vis
+	_setup_center.visible = vis and not _launcher_active
 	_setup_dim.visible = vis
 	_end_center.visible = false
 	_end_dim.visible = false

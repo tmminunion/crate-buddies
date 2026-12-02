@@ -52,6 +52,7 @@ var _custom_status: String = ""
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	z_index = 100
 	visible = false
 	_build()
 	set_process(false)
@@ -221,7 +222,7 @@ func begin_boot() -> void:
 	_boot_sync = true
 	_boot_max_time = 6.5
 	_custom_status = "Sinkronisasi ranking, leaderboard & battle pass..."
-	_start("", 1.8, false)
+	_start("", 1.8, false, true)
 	var rc: Node = get_node_or_null("/root/RankingClient")
 	if rc != null and rc.has_method("begin_startup_sync"):
 		rc.call("begin_startup_sync")
@@ -230,14 +231,14 @@ func begin_boot() -> void:
 func begin_match(arena_name: String) -> void:
 	_boot_sync = false
 	_custom_status = ""
-	_start(arena_name, 1.1, true)
+	_start(arena_name, 1.1, true, false)
 
 
 func release() -> void:
 	_hold = false
 
 
-func _start(prefix: String, min_time: float, hold: bool) -> void:
+func _start(prefix: String, min_time: float, hold: bool, instant_cover: bool = false) -> void:
 	busy = true
 	_closing = false
 	_covered_sent = false
@@ -248,16 +249,21 @@ func _start(prefix: String, min_time: float, hold: bool) -> void:
 	_progress = 0.0
 	var ti: int = randi() % 4
 	_tip.text = "Tips: " + Loc.t("load.tip%d" % ti, TIPS[ti])
-	modulate.a = 0.0
 	visible = true
 	_update_bar()
 	set_process(true)
-	var tw := create_tween()
-	tw.tween_property(self, "modulate:a", 1.0, 0.2)
-	tw.tween_callback(func():
+	if instant_cover:
+		modulate.a = 1.0
 		_covered_sent = true
 		covered.emit()
-	)
+	else:
+		modulate.a = 0.0
+		var tw := create_tween()
+		tw.tween_property(self, "modulate:a", 1.0, 0.2)
+		tw.tween_callback(func():
+			_covered_sent = true
+			covered.emit()
+		)
 	# logo masuk dengan membesar sedikit
 	_logo_box.pivot_offset = _logo_box.custom_minimum_size * 0.5
 	_logo_box.scale = Vector2(0.84, 0.84)
