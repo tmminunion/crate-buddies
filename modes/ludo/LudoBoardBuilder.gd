@@ -529,7 +529,7 @@ static func create_pawn_mesh(team_col: Color, cosmetics_loadout: Dictionary = {}
 
 	return {"root": root, "ring": ring, "callout": callout, "callout_lbl": lbl, "callout_arrow": arrow, "body": sb}
 
-# ---------------------------------------------------------------- MESH DADU 3D SUDUT MEMBULAT HALUS (ROUNDED CUBE)
+# ---------------------------------------------------------------- MESH DADU 3D SUDUT MEMBULAT HALUS + UV ATLAS 3x2
 static func _build_rounded_dice_mesh(box_size: float = 1.5, radius: float = 0.24) -> ArrayMesh:
 	var half: float = box_size * 0.5
 	var r: float = clampf(radius, 0.04, half * 0.45)
@@ -551,23 +551,31 @@ static func _build_rounded_dice_mesh(box_size: float = 1.5, radius: float = 0.24
 	]
 	var n: int = coords.size()
 
-	# 6 sisi kubus dengan u_axis x v_axis = normal
+	# 6 sisi kubus dengan [nilai_dadu, normal, u_axis, v_axis] (u_axis x v_axis = normal)
+	# +Y=1, -Y=6, +Z=2, -Z=5, +X=3, -X=4 (sinkron dengan dice_rotation_for_value)
 	var face_defs: Array = [
-		[Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)],
-		[Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)],
-		[Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)],
-		[Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)],
-		[Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)],
-		[Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
+		[1, Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)],
+		[6, Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)],
+		[2, Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)],
+		[5, Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)],
+		[3, Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)],
+		[4, Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
 	]
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var uv_pad: float = 0.006
 
 	for fd in face_defs:
-		var fn: Vector3 = fd[0]
-		var u_ax: Vector3 = fd[1]
-		var v_ax: Vector3 = fd[2]
+		var face_val: int = int(fd[0])
+		var fn: Vector3 = fd[1]
+		var u_ax: Vector3 = fd[2]
+		var v_ax: Vector3 = fd[3]
+
+		# Petakan sisi 1..6 ke sel atlas 3 kolom x 2 baris (baris 0: 1,2,3 | baris 1: 4,5,6)
+		var cell_idx: int = clampi(face_val - 1, 0, 5)
+		var col_i: int = cell_idx % 3
+		var row_i: int = int(cell_idx / 3)
 
 		var pts: Array = []
 		var norms: Array = []
@@ -578,8 +586,13 @@ static func _build_rounded_dice_mesh(box_size: float = 1.5, radius: float = 0.24
 
 		for iy in range(n):
 			var v_val: float = float(coords[iy])
+			var lv: float = clampf(1.0 - (v_val + half) / box_size, uv_pad, 1.0 - uv_pad)
+			var av: float = (float(row_i) + lv) / 2.0
 			for ix in range(n):
 				var u_val: float = float(coords[ix])
+				var lu: float = clampf((u_val + half) / box_size, uv_pad, 1.0 - uv_pad)
+				var au: float = (float(col_i) + lu) / 3.0
+
 				var raw_p: Vector3 = fn * half + u_ax * u_val + v_ax * v_val
 				var clamped: Vector3 = Vector3(
 					clampf(raw_p.x, -c, c),
@@ -592,7 +605,7 @@ static func _build_rounded_dice_mesh(box_size: float = 1.5, radius: float = 0.24
 				var idx: int = iy * n + ix
 				pts[idx] = vp
 				norms[idx] = vn
-				uvs[idx] = Vector2((u_val + half) / box_size, 1.0 - (v_val + half) / box_size)
+				uvs[idx] = Vector2(au, av)
 
 		for iy in range(n - 1):
 			for ix in range(n - 1):
@@ -600,7 +613,6 @@ static func _build_rounded_dice_mesh(box_size: float = 1.5, radius: float = 0.24
 				var i10: int = iy * n + (ix + 1)
 				var i11: int = (iy + 1) * n + (ix + 1)
 				var i01: int = (iy + 1) * n + ix
-				# Winding CW dilihat dari luar (+fn)
 				for tri_i in [i00, i01, i11, i00, i11, i10]:
 					st.set_normal(norms[tri_i] as Vector3)
 					st.set_uv(uvs[tri_i] as Vector2)
@@ -608,37 +620,96 @@ static func _build_rounded_dice_mesh(box_size: float = 1.5, radius: float = 0.24
 
 	return st.commit()
 
-# ---------------------------------------------------------------- BUILDER DADU 3D BER-PIP (1..6) + DLC TEXTURE
-static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
-	var root := Node3D.new()
-	var base_c: Color = _col(dice_def.get("base_color", "#f2f5fb"), Color(0.95, 0.96, 0.98))
-	var pip_c: Color = _col(dice_def.get("pip_color", "#12329e"), Color(0.07, 0.20, 0.62))
-	var rough: float = float(dice_def.get("roughness", 0.42))
-	var metal: float = float(dice_def.get("metallic", 0.04))
-	var emit_e: float = float(dice_def.get("emission_energy", 0.0))
-	var pip_emit: float = float(dice_def.get("pip_emission", 0.0))
-	var show_pips: bool = bool(dice_def.get("show_pips", true))
-	var tex: Texture2D = dice_def.get("texture", null) as Texture2D
+# ---------------------------------------------------------------- GENERATOR TEXTURE ATLAS DADU 3x2 (SERAGAM & SIAP DLC)
+static func _blend_px(dst: Color, src: Color, a: float) -> Color:
+	var k: float = clampf(a, 0.0, 1.0)
+	return Color(
+		lerpf(dst.r, src.r, k),
+		lerpf(dst.g, src.g, k),
+		lerpf(dst.b, src.b, k),
+		1.0
+	)
 
-	var cube := MeshInstance3D.new()
-	cube.mesh = _build_rounded_dice_mesh(1.5, 0.24)
-	var cmat: StandardMaterial3D = _mat(base_c, rough, metal, emit_e)
-	if tex != null:
-		cmat.albedo_texture = tex
-		cmat.albedo_color = Color(1.0, 1.0, 1.0)
-		if emit_e > 0.0:
-			cmat.emission_texture = tex
-			cmat.emission = Color(1.0, 1.0, 1.0)
-			cmat.emission_energy_multiplier = emit_e
-	cube.material_override = cmat
-	root.add_child(cube)
+static func _paint_uniform_pip(img: Image, cx: float, cy: float, radius: float, pip_c: Color, rim_c: Color) -> void:
+	var r_outer: float = radius + 2.2
+	var x0: int = maxi(0, int(floor(cx - r_outer - 1.0)))
+	var x1: int = mini(img.get_width() - 1, int(ceil(cx + r_outer + 1.0)))
+	var y0: int = maxi(0, int(floor(cy - r_outer - 1.0)))
+	var y1: int = mini(img.get_height() - 1, int(ceil(cy + r_outer + 1.0)))
+	var pip_dark: Color = pip_c.darkened(0.26)
+	var pip_hi: Color = pip_c.lightened(0.24)
+
+	for py in range(y0, y1 + 1):
+		var dy: float = float(py) - cy
+		for px in range(x0, x1 + 1):
+			var dx: float = float(px) - cx
+			var dist: float = sqrt(dx * dx + dy * dy)
+			if dist > r_outer:
+				continue
+			var bg: Color = img.get_pixel(px, py)
+			if dist <= radius + 0.8:
+				# Efek lekukan pip halus (gelap di atas-kiri, kilau lembut di bawah-kanan)
+				var grad_t: float = clampf(0.5 + (dx + dy) / (radius * 2.8), 0.0, 1.0)
+				var fill_c: Color = pip_dark.lerp(pip_hi, grad_t)
+				var edge_a: float = clampf((radius + 0.8 - dist) / 1.5, 0.0, 1.0)
+				img.set_pixel(px, py, _blend_px(bg, fill_c, edge_a))
+			else:
+				# Cincin bevel cekung tipis di sekeliling pip
+				var rim_a: float = clampf((r_outer - dist) / 1.6, 0.0, 1.0) * 0.32
+				img.set_pixel(px, py, _blend_px(bg, rim_c, rim_a))
+
+static func _generate_dice_atlas_texture(dice_def: Dictionary, base_c: Color, pip_c: Color, show_pips: bool, src_tex: Texture2D) -> Texture2D:
+	# 1. Jika DLC sudah berupa atlas 3x2 (rasio ~1.5:1 atau flag atlas=true), pakai langsung tanpa ditimpa!
+	if src_tex != null:
+		var tsz: Vector2 = src_tex.get_size()
+		var is_atlas: bool = bool(dice_def.get("atlas", false)) or (tsz.y > 1.0 and (tsz.x / tsz.y) >= 1.32)
+		if is_atlas:
+			return src_tex
+
+	# 2. Buat atlas 3x2 seragam (384x256 -> 128x128 per sisi) dengan pip tergambar tajam
+	var cell: int = 128
+	var atlas_w: int = cell * 3
+	var atlas_h: int = cell * 2
+	var img := Image.create(atlas_w, atlas_h, false, Image.FORMAT_RGBA8)
+
+	if src_tex != null:
+		var src_img: Image = src_tex.get_image()
+		if src_img != null:
+			var tile_img: Image = src_img.duplicate() as Image
+			if tile_img.is_compressed():
+				tile_img.decompress()
+			tile_img.convert(Image.FORMAT_RGBA8)
+			tile_img.resize(cell, cell, Image.INTERPOLATE_BILINEAR)
+			var src_rect := Rect2i(0, 0, cell, cell)
+			for r_i in range(2):
+				for c_i in range(3):
+					img.blit_rect(tile_img, src_rect, Vector2i(c_i * cell, r_i * cell))
+		else:
+			img.fill(base_c)
+	else:
+		img.fill(base_c)
+		# Bingkai bevel tipis di pinggir tiap sel agar permukaan dadu terasa halus & premium
+		var shade_c: Color = base_c.darkened(0.08)
+		for r_i in range(2):
+			for c_i in range(3):
+				var ox: int = c_i * cell
+				var oy: int = r_i * cell
+				for b in range(6):
+					var k: float = (1.0 - float(b) / 6.0) * 0.45
+					var bc: Color = _blend_px(base_c, shade_c, k)
+					for x in range(ox + b, ox + cell - b):
+						img.set_pixel(x, oy + b, bc)
+						img.set_pixel(x, oy + cell - 1 - b, bc)
+					for y in range(oy + b, oy + cell - b):
+						img.set_pixel(ox + b, y, bc)
+						img.set_pixel(ox + cell - 1 - b, y, bc)
 
 	if show_pips:
-		var pip_mat := _mat(pip_c, 0.22, 0.14, pip_emit)
-		var d: float = 0.34
-		var h: float = 0.74
-		# Definisi 6 sisi: [normal_axis, nilai, posisi 2D pip]
-		# +Y=1, -Y=6, +Z=2, -Z=5, +X=3, -X=4
+		# Semua pip memakai ukuran & jarak identik 100% seragam di seluruh 6 sisi
+		var pip_r: float = 11.2
+		var d: float = 27.5
+		var mid: float = float(cell) * 0.5
+		var rim_c: Color = Color(1.0, 1.0, 1.0) if base_c.get_luminance() < 0.45 else base_c.darkened(0.32)
 		var layouts: Dictionary = {
 			1: [Vector2(0, 0)],
 			2: [Vector2(-d, -d), Vector2(d, d)],
@@ -647,28 +718,40 @@ static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
 			5: [Vector2(-d, -d), Vector2(d, -d), Vector2(0, 0), Vector2(-d, d), Vector2(d, d)],
 			6: [Vector2(-d, -d), Vector2(d, -d), Vector2(-d, 0), Vector2(d, 0), Vector2(-d, d), Vector2(d, d)],
 		}
-		var faces: Array = [
-			[1, Vector3(0, h, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)],
-			[6, Vector3(0, -h, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)],
-			[2, Vector3(0, 0, h), Vector3(1, 0, 0), Vector3(0, 1, 0)],
-			[5, Vector3(0, 0, -h), Vector3(-1, 0, 0), Vector3(0, 1, 0)],
-			[3, Vector3(h, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)],
-			[4, Vector3(-h, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
-		]
-		var pip_mesh := SphereMesh.new()
-		pip_mesh.radius = 0.125
-		pip_mesh.height = 0.11
-		for f in faces:
-			var val: int = int(f[0])
-			var center_v: Vector3 = f[1]
-			var u_ax: Vector3 = f[2]
-			var v_ax: Vector3 = f[3]
+		for val in range(1, 7):
+			var c_idx: int = val - 1
+			var ox: float = float(c_idx % 3) * float(cell) + mid
+			var oy: float = float(int(c_idx / 3)) * float(cell) + mid
 			for p2 in (layouts[val] as Array):
-				var pm := MeshInstance3D.new()
-				pm.mesh = pip_mesh
-				pm.position = center_v + u_ax * (p2 as Vector2).x + v_ax * (p2 as Vector2).y
-				pm.material_override = pip_mat
-				root.add_child(pm)
+				var v2: Vector2 = p2 as Vector2
+				_paint_uniform_pip(img, ox + v2.x, oy + v2.y, pip_r, pip_c, rim_c)
+
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+# ---------------------------------------------------------------- BUILDER DADU 3D BER-TEXTURE ATLAS (1..6) + DLC
+static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
+	var root := Node3D.new()
+	var base_c: Color = _col(dice_def.get("base_color", "#f2f5fb"), Color(0.95, 0.96, 0.98))
+	var pip_c: Color = _col(dice_def.get("pip_color", "#12329e"), Color(0.07, 0.20, 0.62))
+	var rough: float = float(dice_def.get("roughness", 0.34))
+	var metal: float = float(dice_def.get("metallic", 0.06))
+	var emit_e: float = float(dice_def.get("emission_energy", 0.0))
+	var show_pips: bool = bool(dice_def.get("show_pips", true))
+	var src_tex: Texture2D = dice_def.get("texture", null) as Texture2D
+
+	var atlas_tex: Texture2D = _generate_dice_atlas_texture(dice_def, base_c, pip_c, show_pips, src_tex)
+
+	var cube := MeshInstance3D.new()
+	cube.mesh = _build_rounded_dice_mesh(1.5, 0.24)
+	var cmat: StandardMaterial3D = _mat(Color(1.0, 1.0, 1.0), rough, metal, emit_e)
+	cmat.albedo_texture = atlas_tex
+	if emit_e > 0.0:
+		cmat.emission_texture = atlas_tex
+		cmat.emission = Color(1.0, 1.0, 1.0)
+		cmat.emission_energy_multiplier = emit_e
+	cube.material_override = cmat
+	root.add_child(cube)
 
 	# Collider interaktif agar dadu 3D bisa langsung diketuk/diklik di layar
 	var sb := StaticBody3D.new()

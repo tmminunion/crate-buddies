@@ -64,9 +64,8 @@ var _recorded: bool = false
 # HUD refs
 var _hud_layer: CanvasLayer = null
 var _player_cards: Dictionary = {} # team_idx -> {panel, stars_l, dice_l, turn_dot}
-var _roll_btn: Button = null
+var _roll_btn: GlassCircleBtn = null
 var _dice_val_lbl: Label = null
-var _status_lbl: Label = null
 var _chat_lbl: Label = null
 var _pawn_bar: HBoxContainer = null
 var _minimap: Control = null
@@ -126,6 +125,119 @@ class LudoMinimap extends Control:
 				var pt := Vector2(pad + clampf(gx + 0.5, 0.5, 14.5) * cell, pad + clampf(gz + 0.5, 0.5, 14.5) * cell)
 				draw_circle(pt, 4.0, Color(1, 1, 1, 0.95))
 				draw_circle(pt, 2.8, tc)
+
+
+# Tombol kaca bulat 3D transparan seragam gaya Cup Racing (UnifiedTouchPad / GlassBack)
+class GlassCircleBtn extends Control:
+	signal pressed
+	var accent: Color = Color(0.18, 0.88, 1.0)
+	var icon_kind: String = "dice" # "back" | "camera" | "dice" | "number"
+	var label_text: String = ""
+	var sub_text: String = ""
+	var disabled: bool = false
+	var pulse_glow: bool = false
+	var _down: bool = false
+	var _t: float = 0.0
+
+	func _init(sz: float, col: Color, kind: String, txt: String = "", sub: String = "") -> void:
+		custom_minimum_size = Vector2(sz, sz)
+		accent = col
+		icon_kind = kind
+		label_text = txt
+		sub_text = sub
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+	func set_accent(col: Color) -> void:
+		accent = col
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if pulse_glow and not disabled:
+			_t += delta
+			queue_redraw()
+
+	func _gui_input(ev: InputEvent) -> void:
+		if disabled:
+			return
+		if ev is InputEventMouseButton:
+			var mb := ev as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					_down = true
+				elif _down:
+					_down = false
+					pressed.emit()
+				queue_redraw()
+				accept_event()
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r: float = minf(size.x, size.y) * 0.44
+		var off: float = 4.0 if _down else 0.0
+		var fc: Vector2 = c + Vector2(0.0, off)
+		var base_c := Color(accent.r, accent.g, accent.b, 1.0)
+		var a_mul: float = 0.48 if disabled else 1.0
+
+		# Halo & cincin berputar saat tombol siap ditekan (seperti tombol aktif Racing)
+		if pulse_glow and not disabled:
+			var pulse: float = 0.5 + 0.5 * sin(_t * 5.6)
+			draw_circle(c, r + 9.0 + 4.5 * pulse, Color(base_c.r, base_c.g, base_c.b, 0.10 + 0.14 * pulse))
+			draw_arc(c, r + 5.5, _t * 2.2, _t * 2.2 + TAU * 0.68, 36, base_c.lightened(0.45), 3.6, true)
+			draw_arc(c, r + 5.5, _t * 2.2 + TAU * 0.78, _t * 2.2 + TAU * 0.92, 14, base_c.lightened(0.45), 3.6, true)
+
+		# Bayangan jatuh & sisi ketebalan extrude 3D
+		draw_circle(c + Vector2(0.0, 9.0), r * 0.96, Color(0.0, 0.0, 0.0, 0.20 * a_mul))
+		var rim_y: float = 2.0 if _down else 5.0
+		draw_circle(c + Vector2(0.0, rim_y), r, Color(base_c.r * 0.30, base_c.g * 0.34, base_c.b * 0.40, 0.58 * a_mul))
+
+		# Permukaan kaca bulat transparan + kubah gradasi lembut
+		var face_a: float = (0.56 if _down else 0.34) * a_mul
+		draw_circle(fc, r, Color(base_c.r, base_c.g, base_c.b, face_a))
+		for k in range(1, 5):
+			var kr: float = r * (1.0 - float(k) * 0.16)
+			draw_circle(fc + Vector2(0.0, -float(k) * 1.2), kr, Color(1.0, 1.0, 1.0, (0.036 + float(k) * 0.008) * a_mul))
+
+		# Bevel 3D (terang di atas, gelap di bawah) + bingkai luar + kilau kaca
+		draw_arc(fc, r - 1.5, deg_to_rad(190.0), deg_to_rad(350.0), 24, Color(1.0, 1.0, 1.0, 0.80 * a_mul), 3.0, true)
+		draw_arc(fc, r - 1.5, deg_to_rad(10.0), deg_to_rad(170.0), 24, Color(0.0, 0.0, 0.0, 0.32 * a_mul), 3.0, true)
+		var ring_c: Color = base_c.lightened(0.45)
+		draw_arc(fc, r, 0.0, TAU, 36, Color(ring_c.r, ring_c.g, ring_c.b, 0.72 * a_mul), 2.0, true)
+		draw_arc(fc, r * 0.72, deg_to_rad(205.0), deg_to_rad(320.0), 16, Color(1.0, 1.0, 1.0, 0.48 * a_mul), maxf(2.0, r * 0.09), true)
+
+		var fg := Color(1.0, 1.0, 1.0, 0.97 * a_mul)
+		var sh := Color(0.0, 0.0, 0.0, 0.36 * a_mul)
+		if icon_kind == "back":
+			draw_polyline(PackedVector2Array([fc + Vector2(5, -11), fc + Vector2(-7, 0), fc + Vector2(5, 11)]), sh, 4.2, true)
+			draw_polyline(PackedVector2Array([fc + Vector2(5, -12), fc + Vector2(-7, -1), fc + Vector2(5, 10)]), fg, 3.8, true)
+		elif icon_kind == "camera":
+			var bw: float = r * 0.96
+			var bh: float = r * 0.64
+			draw_rect(Rect2(fc - Vector2(bw * 0.5, bh * 0.5 - 2.0), Vector2(bw, bh)), fg, false, 2.8)
+			draw_rect(Rect2(fc + Vector2(-bw * 0.22, -bh * 0.5 - 3.5), Vector2(bw * 0.44, 5.5)), fg, true)
+			draw_arc(fc + Vector2(0.0, 2.0), r * 0.20, 0.0, TAU, 18, fg, 2.6, true)
+		elif icon_kind == "dice":
+			var ds: float = r * 0.66
+			var dc: Vector2 = fc + Vector2(0.0, -r * 0.14)
+			draw_rect(Rect2(dc - Vector2(ds * 0.5, ds * 0.5), Vector2(ds, ds)), Color(1.0, 1.0, 1.0, 0.18 * a_mul), true)
+			draw_rect(Rect2(dc - Vector2(ds * 0.5, ds * 0.5), Vector2(ds, ds)), fg, false, 3.0)
+			var pd: float = ds * 0.26
+			for p_off in [Vector2(-pd, -pd), Vector2(pd, -pd), Vector2(0, 0), Vector2(-pd, pd), Vector2(pd, pd)]:
+				draw_circle(dc + p_off, maxf(2.4, ds * 0.095), fg)
+			var font: Font = get_theme_font("font")
+			var l_sz: int = int(maxf(12.0, r * 0.28))
+			var ly: float = fc.y + r * 0.58
+			draw_string(font, Vector2(0.0, ly + 1.5), "ROLL", HORIZONTAL_ALIGNMENT_CENTER, size.x, l_sz, sh)
+			draw_string(font, Vector2(0.0, ly), "ROLL", HORIZONTAL_ALIGNMENT_CENTER, size.x, l_sz, fg)
+		elif icon_kind == "number":
+			var font: Font = get_theme_font("font")
+			var fsz: int = int(maxf(20.0, r * 0.88))
+			var ty: float = fc.y + float(fsz) * 0.34 - (4.0 if sub_text != "" else 0.0)
+			draw_string(font, Vector2(0.0, ty + 2.0), label_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fsz, sh)
+			draw_string(font, Vector2(0.0, ty), label_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, fsz, fg)
+			if sub_text != "":
+				var s_sz: int = 12
+				draw_string(font, Vector2(0.0, fc.y + r * 0.64), sub_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, s_sz, Color(1.0, 0.92, 0.45, a_mul))
 
 func start_mode(cfg: Dictionary) -> void:
 	var opts: Dictionary = cfg.get("options", {}) as Dictionary
@@ -375,45 +487,29 @@ func _build_hud() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_layer.add_child(root)
 
-	# --- TOP BAR: Judul Papan + Status Giliran + Minimap + Kamera + Keluar ---
-	var top_bar := HBoxContainer.new()
-	top_bar.anchor_left = 0.0; top_bar.anchor_right = 1.0
-	top_bar.anchor_top = 0.0; top_bar.anchor_bottom = 0.0
-	top_bar.offset_left = 12; top_bar.offset_right = -12
-	top_bar.offset_top = 10; top_bar.offset_bottom = 58
-	top_bar.add_theme_constant_override("separation", 8)
-	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(top_bar)
-
-	var title_box := PanelContainer.new()
-	title_box.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.09, 0.22, 0.88), GOLD, 12, 8))
-	top_bar.add_child(title_box)
-	var board_lbl := UiTheme.label("🎲 LUDO 3D · %s" % String(_board_def.get("title", "ARENA")).to_upper(), 14, GOLD, 4)
-	title_box.add_child(board_lbl)
-
-	var status_box := PanelContainer.new()
-	status_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	status_box.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.09, 0.22, 0.84), NEON, 12, 8))
-	top_bar.add_child(status_box)
-	_status_lbl = UiTheme.label("Giliranmu! Ketuk ROLL untuk melempar dadu.", 14, Color(1, 1, 1), 3)
-	status_box.add_child(_status_lbl)
-
-	var cam_b := LobbyKit.hex_btn("KAMERA", NEON, 13, Vector2(114, 42))
+	# --- KANAN ATAS: Tombol Bulat Kaca 3D Transparan (Kamera & Kembali, tanpa bar tulisan atas) ---
+	var cam_b := GlassCircleBtn.new(54.0, NEON, "camera")
+	cam_b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	cam_b.offset_left = -132; cam_b.offset_right = -78
+	cam_b.offset_top = 14; cam_b.offset_bottom = 68
 	cam_b.pressed.connect(func():
 		_cam_top_mode = not _cam_top_mode
 		_apply_camera_pose()
 	)
-	top_bar.add_child(cam_b)
+	root.add_child(cam_b)
 
-	var exit_b := LobbyKit.hex_btn("KELUAR", Color(0.95, 0.24, 0.28), 13, Vector2(110, 42))
+	var exit_b := GlassCircleBtn.new(54.0, Color(0.32, 0.44, 0.64), "back")
+	exit_b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	exit_b.offset_left = -68; exit_b.offset_right = -14
+	exit_b.offset_top = 14; exit_b.offset_bottom = 68
 	exit_b.pressed.connect(func(): exit_requested.emit())
-	top_bar.add_child(exit_b)
+	root.add_child(exit_b)
 
-	# --- KIRI: 4 Kartu Pemain (seperti konsep 188138) ---
+	# --- KIRI ATAS: 4 Kartu Pemain ---
 	var left_col := VBoxContainer.new()
 	left_col.anchor_left = 0.0; left_col.anchor_top = 0.0
-	left_col.offset_left = 12; left_col.offset_top = 74
-	left_col.offset_right = 202; left_col.offset_bottom = 370
+	left_col.offset_left = 14; left_col.offset_top = 16
+	left_col.offset_right = 204; left_col.offset_bottom = 320
 	left_col.add_theme_constant_override("separation", 8)
 	left_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(left_col)
@@ -457,8 +553,8 @@ func _build_hud() -> void:
 	var mm_wrap := PanelContainer.new()
 	mm_wrap.anchor_left = 1.0; mm_wrap.anchor_right = 1.0
 	mm_wrap.anchor_top = 0.0; mm_wrap.anchor_bottom = 0.0
-	mm_wrap.offset_left = -138; mm_wrap.offset_right = -12
-	mm_wrap.offset_top = 72; mm_wrap.offset_bottom = 198
+	mm_wrap.offset_left = -138; mm_wrap.offset_right = -14
+	mm_wrap.offset_top = 78; mm_wrap.offset_bottom = 204
 	mm_wrap.add_theme_stylebox_override("panel", _panel_sb(Color(0.02, 0.06, 0.16, 0.80), NEON, 12, 4))
 	root.add_child(mm_wrap)
 	_minimap = LudoMinimap.new(self)
@@ -477,32 +573,31 @@ func _build_hud() -> void:
 	_chat_lbl.clip_text = true
 	chat_box.add_child(_chat_lbl)
 
-	# --- TENGAH BAWAH: Tombol Pilihan Pion Cepat (saat harus pilih pion) ---
+	# --- TENGAH BAWAH: Tombol Pilihan Unit Bulat 3D Transparan (1 / 2 / 3 / 4) ---
 	_pawn_bar = HBoxContainer.new()
 	_pawn_bar.anchor_left = 0.5; _pawn_bar.anchor_right = 0.5
 	_pawn_bar.anchor_top = 1.0; _pawn_bar.anchor_bottom = 1.0
-	_pawn_bar.offset_left = -170; _pawn_bar.offset_right = 170
-	_pawn_bar.offset_top = -64; _pawn_bar.offset_bottom = -14
+	_pawn_bar.offset_left = -190; _pawn_bar.offset_right = 190
+	_pawn_bar.offset_top = -90; _pawn_bar.offset_bottom = -14
 	_pawn_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	_pawn_bar.add_theme_constant_override("separation", 8)
+	_pawn_bar.add_theme_constant_override("separation", 14)
 	_pawn_bar.visible = false
 	root.add_child(_pawn_bar)
 
-	# --- KANAN BAWAH: Tombol ROLL Besar + Indikator Nilai Dadu ---
+	# --- KANAN BAWAH: Tombol ROLL Bulat Kaca 3D Transparan (gaya Racing) ---
 	var roll_vb := VBoxContainer.new()
 	roll_vb.anchor_left = 1.0; roll_vb.anchor_right = 1.0
 	roll_vb.anchor_top = 1.0; roll_vb.anchor_bottom = 1.0
-	roll_vb.offset_left = -182; roll_vb.offset_right = -14
-	roll_vb.offset_top = -104; roll_vb.offset_bottom = -14
+	roll_vb.offset_left = -142; roll_vb.offset_right = -18
+	roll_vb.offset_top = -152; roll_vb.offset_bottom = -14
 	roll_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	roll_vb.add_theme_constant_override("separation", 6)
+	roll_vb.add_theme_constant_override("separation", 4)
 	root.add_child(roll_vb)
 
-	_dice_val_lbl = UiTheme.label("DADU: -", 13, GOLD, 4)
+	_dice_val_lbl = UiTheme.label("", 13, GOLD, 4)
 	roll_vb.add_child(_dice_val_lbl)
 
-	_roll_btn = LobbyKit.cta("ROLL DADU", NEON, 62.0, 20)
-	_roll_btn.custom_minimum_size = Vector2(164, 58)
+	_roll_btn = GlassCircleBtn.new(112.0, NEON, "dice")
 	_roll_btn.pressed.connect(_on_roll_pressed)
 	roll_vb.add_child(_roll_btn)
 
@@ -533,9 +628,9 @@ func _refresh_hud() -> void:
 	var can_human_roll: bool = (_phase == "wait_roll" and not bool(cur_p["is_ai"]))
 	if _roll_btn != null:
 		_roll_btn.disabled = not can_human_roll
-		if _roll_btn.has_method("set_accent") and _team_colors.size() > _human_team:
-			_roll_btn.call("set_accent", (_team_colors[_human_team] as Color) if can_human_roll else Color(0.28, 0.40, 0.58))
-		_roll_btn.queue_redraw()
+		_roll_btn.pulse_glow = can_human_roll
+		if _team_colors.size() > _human_team:
+			_roll_btn.set_accent((_team_colors[_human_team] as Color) if can_human_roll else Color(0.28, 0.40, 0.58))
 	if _minimap != null:
 		_minimap.queue_redraw()
 
@@ -549,8 +644,6 @@ func _begin_turn() -> void:
 		_pawn_bar.visible = false
 	var cur_t: int = _current_team()
 	var pd: Dictionary = _players[cur_t]
-	if _status_lbl != null:
-		_status_lbl.text = "Giliranmu (%s)! Ketuk DADU 3D atau ROLL." % String(TEAM_LABELS[cur_t]) if not bool(pd["is_ai"]) else "Giliran %s (%s)..." % [String(pd["name"]), String(TEAM_LABELS[cur_t])]
 	_lift_dice_to_ready()
 	_refresh_hud()
 	if bool(pd["is_ai"]):
@@ -626,8 +719,7 @@ func _on_roll_finished() -> void:
 
 	_movable_pawns = _get_movable_pawns(cur_t, _dice_val)
 	if _movable_pawns.is_empty():
-		if _status_lbl != null:
-			_status_lbl.text = "%s tidak bisa jalan (dadu %d)." % [String(pd["name"]), _dice_val]
+		_set_chat("%s tidak bisa jalan (dadu %d)." % [String(pd["name"]), _dice_val])
 		get_tree().create_timer(0.75).timeout.connect(func():
 			if is_inside_tree() and _phase != "game_over":
 				_advance_turn()
@@ -646,8 +738,7 @@ func _on_roll_finished() -> void:
 			_execute_move(cur_t, int(_movable_pawns[0]), _dice_val)
 		else:
 			_phase = "choose_pawn"
-			if _status_lbl != null:
-				_status_lbl.text = "Dadu %d! Ketuk pion yang menyala atau pilih tombol di bawah." % _dice_val
+			_set_chat("Dadu %d! Pilih unit 1-4 atau ketuk langsung di papan." % _dice_val)
 			_highlight_movable_pawns(cur_t, _movable_pawns)
 			_show_pawn_choice_bar(cur_t, _movable_pawns)
 	_refresh_hud()
@@ -828,8 +919,8 @@ func _show_pawn_choice_bar(team_idx: int, cands: Array) -> void:
 	for pi_v in cands:
 		var pi: int = int(pi_v)
 		var can_cap: bool = _can_pawn_capture(team_idx, pi, _dice_val)
-		var btn_txt: String = ("PION %d ⚔" % (pi + 1)) if can_cap else ("PION %d" % (pi + 1))
-		var b := LobbyKit.hex_btn(btn_txt, Color(0.96, 0.28, 0.22) if can_cap else tc, 14, Vector2(106, 44))
+		var b := GlassCircleBtn.new(68.0, Color(0.98, 0.26, 0.22) if can_cap else tc, "number", str(pi + 1), "⚔" if can_cap else "")
+		b.pulse_glow = true
 		var cap_pi: int = pi
 		b.pressed.connect(func():
 			if _phase == "choose_pawn" and _current_team() == team_idx:
