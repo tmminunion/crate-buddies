@@ -38,6 +38,10 @@ var _bonus_on_capture: bool = true
 
 var _cam: Camera3D = null
 var _cam_top_mode: bool = false
+var _cam_orbit_yaw: float = 0.0
+var _cam_drag_active: bool = false
+var _cam_drag_touch_id: int = -1
+var _cam_drag_last_pos: Vector2 = Vector2.ZERO
 var _ludo_env: Environment = null
 var _backdrop_quad: MeshInstance3D = null
 var _backdrop_mode: String = "quad"
@@ -383,12 +387,17 @@ func _fit_backdrop() -> void:
 func _apply_camera_pose() -> void:
 	if _cam == null:
 		return
-	if _cam_top_mode:
-		_cam.position = Vector3(0.0, 21.5, 3.2)
-		_cam.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
-	else:
-		_cam.position = Vector3(0.0, 12.6, 15.2)
-		_cam.look_at(Vector3(0.0, -0.35, 0.25), Vector3.UP)
+	var target := Vector3(0.0, -0.25 if not _cam_top_mode else 0.0, 0.25 if not _cam_top_mode else 0.0)
+	var radius: float = 15.2 if not _cam_top_mode else 3.2
+	var height_y: float = 12.6 if not _cam_top_mode else 21.5
+	var pos := Vector3(
+		sin(_cam_orbit_yaw) * radius,
+		height_y,
+		cos(_cam_orbit_yaw) * radius
+	)
+	_cam.position = pos
+	_cam.look_at(target, Vector3.UP)
+	_fit_backdrop()
 	_fit_backdrop()
 
 func _setup_dice() -> void:
@@ -929,29 +938,85 @@ func _show_pawn_choice_bar(team_idx: int, cands: Array) -> void:
 		_pawn_bar.add_child(b)
 	_pawn_bar.visible = true
 
-func _unhandled_input(event: InputEvent) -> void:
-	if (_phase != "choose_pawn" and _phase != "wait_roll") or _cam == null:
-		return
+func _try_raycast_3d(screen_pos: Vector2) -> bool:
+	if _cam == null:
+		return false
 	var cur_t: int = _current_team()
 	if bool((_players[cur_t] as Dictionary)["is_ai"]):
+		return false
+	var from: Vector3 = _cam.project_ray_origin(screen_pos)
+	var to: Vector3 = from + _cam.project_ray_normal(screen_pos) * 90.0
+	var query := PhysicsRayQueryParameters3D.create(from, to)
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return false
+	var col_obj: Object = hit.get("collider", null)
+	if col_obj is StaticBody3D:
+		var sb: StaticBody3D = col_obj as StaticBody3D
+		if _phase == "wait_roll" and sb.has_meta("dice"):
+			_do_roll()
+			return true
+		if _phase == "choose_pawn" and sb.has_meta("team") and int(sb.get_meta("team")) == cur_t:
+			var pi: int = int(sb.get_meta("pawn"))
+			if _movable_pawns.has(pi):
+				_execute_move(cur_t, pi, _dice_val)
+				return true
+	return false
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _cam == null or _phase == "game_over":
 		return
-	var mb := event as InputEventMouseButton
-	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
-		var from: Vector3 = _cam.project_ray_origin(mb.position)
-		var to: Vector3 = from + _cam.project_ray_normal(mb.position) * 80.0
-		var query := PhysicsRayQueryParameters3D.create(from, to)
-		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-		if not hit.is_empty():
-			var col_obj: Object = hit.get("collider", null)
-			if col_obj is StaticBody3D:
-				var sb: StaticBody3D = col_obj as StaticBody3D
-				if _phase == "wait_roll" and sb.has_meta("dice"):
-					_do_roll()
-					return
-				if _phase == "choose_pawn" and sb.has_meta("team") and int(sb.get_meta("team")) == cur_t:
-					var pi: int = int(sb.get_meta("pawn"))
-					if _movable_pawns.has(pi):
-						_execute_move(cur_t, pi, _dice_val)
+
+	# Touch screen (HP/Tablet): geser kiri-kanan untuk orbit 360°, tap singkat untuk pilih unit/dadu
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed and _cam_drag_touch_id == -1:
+			_cam_drag_touch_id = st.index
+			_cam_drag_last_pos = st.position
+			_cam_drag_active = false
+		elif not st.pressed and st.index == _cam_drag_touch_id:
+			var was_drag: bool = _cam_drag_active
+			_cam_drag_touch_id = -1
+			_cam_drag_active = false
+			if not was_drag:
+				_try_raycast_3d(st.position)
+		return
+
+	if event is InputEventScreenDrag:
+		var sd := event as InputEventScreenDrag
+		if sd.index == _cam_drag_touch_id:
+			var dx: float = sd.position.x - _cam_drag_last_pos.x
+			if absf(dx) > 4.0 or _cam_drag_active:
+				_cam_drag_active = true
+				_cam_orbit_yaw = wrapf(_cam_orbit_yaw - dx * 0.0085, -PI, PI)
+				_apply_camera_pose()
+			_cam_drag_last_pos = sd.position
+		return
+
+	# Mouse / Emulator: drag kiri untuk orbit 360°, klik tanpa geser untuk pilih unit/dadu
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_cam_drag_touch_id = 99
+				_cam_drag_last_pos = mb.position
+				_cam_drag_active = false
+			elif _cam_drag_touch_id == 99:
+				var was_drag_m: bool = _cam_drag_active
+				_cam_drag_touch_id = -1
+				_cam_drag_active = false
+				if not was_drag_m:
+					_try_raycast_3d(mb.position)
+		return
+
+	if event is InputEventMouseMotion and _cam_drag_touch_id == 99:
+		var mm := event as InputEventMouseMotion
+		var dx_m: float = mm.position.x - _cam_drag_last_pos.x
+		if absf(dx_m) > 4.0 or _cam_drag_active:
+			_cam_drag_active = true
+			_cam_orbit_yaw = wrapf(_cam_orbit_yaw - dx_m * 0.0085, -PI, PI)
+			_apply_camera_pose()
+		_cam_drag_last_pos = mm.position
 
 func _execute_move(team_idx: int, pawn_idx: int, roll: int) -> void:
 	_phase = "moving"
