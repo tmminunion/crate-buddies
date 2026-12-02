@@ -30,7 +30,7 @@ export default async function handler(req, res) {
     // GET /api/ads-upload -> daftar gambar yang ada di Google Drive NUDB
     if (req.method === "GET") {
       const limit = Math.max(1, Math.min(50, parseInt(req.query?.limit || "25", 10) || 25));
-      const r = await fetch(`${GDRIVE_BASE}/list?type=image&limit=${limit}`, {
+      const r = await fetch(`${GDRIVE_BASE}/list?category=story&type=image&limit=${limit}`, {
         headers: { "x-gdrive-key": gkey },
       });
       const data = await r.json().catch(() => ({}));
