@@ -43,11 +43,14 @@ function newPlayerId() {
 export default async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(200).end();
-  if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
-
   if (!authConfigured()) {
     return res.status(503).json({ ok: false, error: "auth_not_configured" });
   }
+  // GET: konfigurasi publik untuk klien (Web Client ID bukan rahasia)
+  if (req.method === "GET") {
+    return res.status(200).json({ ok: true, web_client_id: process.env.GOOGLE_WEB_CLIENT_ID });
+  }
+  if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
 
   try {
     const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};

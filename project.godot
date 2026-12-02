@@ -23,6 +23,7 @@ config/icon="res://assets/icon_512.png"
 
 [autoload]
 RankingClient="*res://scripts/RankingClient.gd"
+GoogleAuth="*res://scripts/GoogleAuth.gd"
 
 MabarNet="*res://scripts/MabarNet.gd"
 SponsorAds="*res://scripts/SponsorAds.gd"

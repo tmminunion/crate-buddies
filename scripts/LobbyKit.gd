@@ -1088,7 +1088,43 @@ class ProfileHud extends PanelContainer:
 		le.max_length = PlayerProfile.MAX_NAME
 		le.custom_minimum_size = Vector2(280, 44)
 		le.select_all_on_focus = true
-		dlg.add_child(le)
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 10)
+		dlg.add_child(vb)
+		vb.add_child(le)
+		var dlg_h: int = 130
+		var ga: Node = get_node_or_null("/root/GoogleAuth")
+		if ga != null and ga.has_method("plugin_available") and ga.plugin_available():
+			dlg_h = 230
+			var g_lbl := Label.new()
+			g_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			g_lbl.custom_minimum_size = Vector2(280, 0)
+			vb.add_child(g_lbl)
+			var g_btn := Button.new()
+			g_btn.custom_minimum_size = Vector2(280, 44)
+			vb.add_child(g_btn)
+			var refresh_g := func():
+				if ga.is_linked():
+					g_lbl.text = "Akun Google tertaut: %s\nVP, item, dan progres musim aman." % String(ga.email_masked)
+					g_btn.text = "Keluar dari akun Google"
+				else:
+					g_lbl.text = "Main sebagai tamu. Masuk dengan Google agar data tidak hilang saat ganti HP."
+					g_btn.text = "Masuk dengan Google"
+				g_btn.disabled = ga.is_busy()
+			refresh_g.call()
+			g_btn.pressed.connect(func():
+				if ga.is_linked():
+					ga.sign_out()
+				else:
+					ga.sign_in()
+				refresh_g.call()
+			)
+			ga.sign_in_finished.connect(func(_ok: bool, msg: String):
+				if is_instance_valid(g_lbl):
+					refresh_g.call()
+					if msg != "":
+						g_lbl.text = msg
+			)
 		dlg.confirmed.connect(func():
 			PlayerProfile.set_player_name(le.text)
 			refresh()
@@ -1096,7 +1132,7 @@ class ProfileHud extends PanelContainer:
 		dlg.canceled.connect(func(): dlg.queue_free())
 		dlg.confirmed.connect(func(): dlg.queue_free())
 		add_child(dlg)
-		dlg.popup_centered(Vector2i(340, 130))
+		dlg.popup_centered(Vector2i(340, dlg_h))
 		le.grab_focus()
 
 static func profile_hud() -> Control:

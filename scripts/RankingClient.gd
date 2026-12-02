@@ -167,6 +167,30 @@ func _ensure_http_nodes() -> void:
 		add_child(_http_bootstrap)
 		_http_bootstrap.request_completed.connect(_on_bootstrap_done)
 
+# Header JSON + token akun Google (bila sudah login). Server memakai token untuk mengenali pemain.
+func _json_headers() -> PackedStringArray:
+	var h := PackedStringArray(["Content-Type: application/json"])
+	h.append_array(_auth_headers())
+	return h
+
+func _auth_headers() -> PackedStringArray:
+	var ga: Node = get_node_or_null("/root/GoogleAuth")
+	if ga != null and ga.has_method("auth_headers"):
+		return ga.auth_headers()
+	return PackedStringArray()
+
+# Dipanggil GoogleAuth setelah login berhasil: pakai player_id akun (pulihkan data di HP baru) lalu muat ulang data server.
+func on_account_linked(new_player_id: String, _restored: bool) -> void:
+	var clean: String = new_player_id.strip_edges()
+	if clean != "" and clean != player_id:
+		player_id = clean
+		owned_cosmetics = []
+		_ensure_default_owned()
+		_save_local()
+	fetch_shop()
+	fetch_missions()
+	bootstrap_profile(false)
+
 func _ensure_player_id() -> void:
 	if player_id.strip_edges() == "":
 		var rnd: int = randi() % 1000000
@@ -190,7 +214,7 @@ func sync_profile_to_server() -> void:
 	if _http_profile == null:
 		return
 	_http_profile.cancel_request()
-	var headers := PackedStringArray(["Content-Type: application/json"])
+	var headers := _json_headers()
 	var body_str: String = JSON.stringify({
 		"player_id": player_id,
 		"nickname": nickname,
@@ -210,7 +234,7 @@ func bootstrap_profile(force_reroll: bool = false) -> void:
 		return
 	_http_bootstrap.cancel_request()
 	_bootstrap_is_reroll = force_reroll
-	var headers := PackedStringArray(["Content-Type: application/json"])
+	var headers := _json_headers()
 	var body_str: String = JSON.stringify({
 		"player_id": player_id,
 		"avatar_color": avatar_color,
@@ -449,7 +473,7 @@ func flush_queue() -> void:
 		return
 	_is_flushing = true
 	var item: Dictionary = pending_queue[0]
-	var headers := PackedStringArray(["Content-Type: application/json"])
+	var headers := _json_headers()
 	var body_str: String = JSON.stringify(item)
 	var endpoint_url: String = base_url + "/api/match"
 	var err: int = _http_sync.request(endpoint_url, headers, HTTPClient.METHOD_POST, body_str)
@@ -591,7 +615,7 @@ func fetch_missions() -> void:
 		return
 	_http_missions.cancel_request()
 	var m_url: String = "%s/api/missions?player_id=%s" % [base_url, player_id.uri_encode()]
-	var err: int = _http_missions.request(m_url)
+	var err: int = _http_missions.request(m_url, _auth_headers())
 	if err != OK:
 		_sync_missions_done = true
 		missions_loaded.emit(false, daily_missions, day_key_wib)
@@ -692,7 +716,7 @@ func claim_mission(mission_id: String) -> void:
 			mission_claimed.emit(false, cid, 0, 0)
 		return
 	_pending_claim_id = cid
-	var headers := PackedStringArray(["Content-Type: application/json"])
+	var headers := _json_headers()
 	var body_str: String = JSON.stringify({"player_id": player_id, "mission_id": cid})
 	var err: int = _http_claim.request(base_url + "/api/missions", headers, HTTPClient.METHOD_POST, body_str)
 	if err != OK:
@@ -960,7 +984,7 @@ func fetch_shop() -> void:
 		return
 	_http_shop.cancel_request()
 	var s_url: String = "%s/api/shop?player_id=%s" % [base_url, player_id.uri_encode()]
-	var err: int = _http_shop.request(s_url)
+	var err: int = _http_shop.request(s_url, _auth_headers())
 	if err != OK:
 		_sync_shop_done = true
 		shop_loaded.emit(false, {"vp_total": vp_total, "owned": owned_cosmetics, "loadout": equipped_cosmetics, "catalog": shop_catalog})
@@ -1052,7 +1076,7 @@ func buy_cosmetic(item_id: String) -> void:
 		return
 	_http_shop_act.cancel_request()
 	_pending_shop_action = {"action": "buy", "item_id": clean_id}
-	var headers := PackedStringArray(["Content-Type: application/json"])
+	var headers := _json_headers()
 	var body_str: String = JSON.stringify({
 		"action": "buy",
 		"player_id": player_id,
@@ -1082,7 +1106,7 @@ func equip_cosmetic(slot: String, item_id: String) -> bool:
 	if _http_shop_act != null:
 		_http_shop_act.cancel_request()
 		_pending_shop_action = {"action": "equip", "slot": clean_slot, "item_id": clean_id}
-		var headers := PackedStringArray(["Content-Type: application/json"])
+		var headers := _json_headers()
 		var body_str: String = JSON.stringify({
 			"action": "equip",
 			"player_id": player_id,
