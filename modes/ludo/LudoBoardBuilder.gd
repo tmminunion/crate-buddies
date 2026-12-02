@@ -502,6 +502,85 @@ static func create_pawn_mesh(team_col: Color) -> Dictionary:
 
 	return {"root": root, "ring": ring, "body": sb}
 
+# ---------------------------------------------------------------- MESH DADU 3D SUDUT MEMBULAT HALUS (ROUNDED CUBE)
+static func _build_rounded_dice_mesh(box_size: float = 1.5, radius: float = 0.24) -> ArrayMesh:
+	var half: float = box_size * 0.5
+	var r: float = clampf(radius, 0.04, half * 0.45)
+	var c: float = half - r
+
+	# Koordinat grid 1D rapat di area bevel agar pinggiran & sudut mulus
+	var coords: Array = [
+		-half,
+		-c - r * 0.86,
+		-c - r * 0.62,
+		-c - r * 0.32,
+		-c,
+		0.0,
+		c,
+		c + r * 0.32,
+		c + r * 0.62,
+		c + r * 0.86,
+		half,
+	]
+	var n: int = coords.size()
+
+	# 6 sisi kubus dengan u_axis x v_axis = normal
+	var face_defs: Array = [
+		[Vector3(0, 1, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)],
+		[Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)],
+		[Vector3(0, 0, 1), Vector3(1, 0, 0), Vector3(0, 1, 0)],
+		[Vector3(0, 0, -1), Vector3(-1, 0, 0), Vector3(0, 1, 0)],
+		[Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)],
+		[Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
+	]
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	for fd in face_defs:
+		var fn: Vector3 = fd[0]
+		var u_ax: Vector3 = fd[1]
+		var v_ax: Vector3 = fd[2]
+
+		var pts: Array = []
+		var norms: Array = []
+		var uvs: Array = []
+		pts.resize(n * n)
+		norms.resize(n * n)
+		uvs.resize(n * n)
+
+		for iy in range(n):
+			var v_val: float = float(coords[iy])
+			for ix in range(n):
+				var u_val: float = float(coords[ix])
+				var raw_p: Vector3 = fn * half + u_ax * u_val + v_ax * v_val
+				var clamped: Vector3 = Vector3(
+					clampf(raw_p.x, -c, c),
+					clampf(raw_p.y, -c, c),
+					clampf(raw_p.z, -c, c)
+				)
+				var delta: Vector3 = raw_p - clamped
+				var vn: Vector3 = delta.normalized() if delta.length_squared() > 0.000001 else fn
+				var vp: Vector3 = clamped + vn * r
+				var idx: int = iy * n + ix
+				pts[idx] = vp
+				norms[idx] = vn
+				uvs[idx] = Vector2((u_val + half) / box_size, 1.0 - (v_val + half) / box_size)
+
+		for iy in range(n - 1):
+			for ix in range(n - 1):
+				var i00: int = iy * n + ix
+				var i10: int = iy * n + (ix + 1)
+				var i11: int = (iy + 1) * n + (ix + 1)
+				var i01: int = (iy + 1) * n + ix
+				# Winding CW dilihat dari luar (+fn)
+				for tri_i in [i00, i01, i11, i00, i11, i10]:
+					st.set_normal(norms[tri_i] as Vector3)
+					st.set_uv(uvs[tri_i] as Vector2)
+					st.add_vertex(pts[tri_i] as Vector3)
+
+	return st.commit()
+
 # ---------------------------------------------------------------- BUILDER DADU 3D BER-PIP (1..6) + DLC TEXTURE
 static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
 	var root := Node3D.new()
@@ -515,9 +594,7 @@ static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
 	var tex: Texture2D = dice_def.get("texture", null) as Texture2D
 
 	var cube := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(1.5, 1.5, 1.5)
-	cube.mesh = bm
+	cube.mesh = _build_rounded_dice_mesh(1.5, 0.24)
 	var cmat: StandardMaterial3D = _mat(base_c, rough, metal, emit_e)
 	if tex != null:
 		cmat.albedo_texture = tex
@@ -529,44 +606,42 @@ static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
 	cube.material_override = cmat
 	root.add_child(cube)
 
-	if not show_pips:
-		return root
-
-	var pip_mat := _mat(pip_c, 0.20, 0.15, pip_emit)
-	var d: float = 0.36
-	var h: float = 0.76
-	# Definisi 6 sisi: [normal_axis, nilai, posisi 2D pip]
-	# +Y=1, -Y=6, +Z=2, -Z=5, +X=3, -X=4
-	var layouts: Dictionary = {
-		1: [Vector2(0, 0)],
-		2: [Vector2(-d, -d), Vector2(d, d)],
-		3: [Vector2(-d, -d), Vector2(0, 0), Vector2(d, d)],
-		4: [Vector2(-d, -d), Vector2(d, -d), Vector2(-d, d), Vector2(d, d)],
-		5: [Vector2(-d, -d), Vector2(d, -d), Vector2(0, 0), Vector2(-d, d), Vector2(d, d)],
-		6: [Vector2(-d, -d), Vector2(d, -d), Vector2(-d, 0), Vector2(d, 0), Vector2(-d, d), Vector2(d, d)],
-	}
-	var faces: Array = [
-		[1, Vector3(0, h, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)],
-		[6, Vector3(0, -h, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)],
-		[2, Vector3(0, 0, h), Vector3(1, 0, 0), Vector3(0, 1, 0)],
-		[5, Vector3(0, 0, -h), Vector3(-1, 0, 0), Vector3(0, 1, 0)],
-		[3, Vector3(h, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)],
-		[4, Vector3(-h, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
-	]
-	var pip_mesh := SphereMesh.new()
-	pip_mesh.radius = 0.13
-	pip_mesh.height = 0.14
-	for f in faces:
-		var val: int = int(f[0])
-		var center_v: Vector3 = f[1]
-		var u_ax: Vector3 = f[2]
-		var v_ax: Vector3 = f[3]
-		for p2 in (layouts[val] as Array):
-			var pm := MeshInstance3D.new()
-			pm.mesh = pip_mesh
-			pm.position = center_v + u_ax * (p2 as Vector2).x + v_ax * (p2 as Vector2).y
-			pm.material_override = pip_mat
-			root.add_child(pm)
+	if show_pips:
+		var pip_mat := _mat(pip_c, 0.22, 0.14, pip_emit)
+		var d: float = 0.34
+		var h: float = 0.74
+		# Definisi 6 sisi: [normal_axis, nilai, posisi 2D pip]
+		# +Y=1, -Y=6, +Z=2, -Z=5, +X=3, -X=4
+		var layouts: Dictionary = {
+			1: [Vector2(0, 0)],
+			2: [Vector2(-d, -d), Vector2(d, d)],
+			3: [Vector2(-d, -d), Vector2(0, 0), Vector2(d, d)],
+			4: [Vector2(-d, -d), Vector2(d, -d), Vector2(-d, d), Vector2(d, d)],
+			5: [Vector2(-d, -d), Vector2(d, -d), Vector2(0, 0), Vector2(-d, d), Vector2(d, d)],
+			6: [Vector2(-d, -d), Vector2(d, -d), Vector2(-d, 0), Vector2(d, 0), Vector2(-d, d), Vector2(d, d)],
+		}
+		var faces: Array = [
+			[1, Vector3(0, h, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)],
+			[6, Vector3(0, -h, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)],
+			[2, Vector3(0, 0, h), Vector3(1, 0, 0), Vector3(0, 1, 0)],
+			[5, Vector3(0, 0, -h), Vector3(-1, 0, 0), Vector3(0, 1, 0)],
+			[3, Vector3(h, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)],
+			[4, Vector3(-h, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
+		]
+		var pip_mesh := SphereMesh.new()
+		pip_mesh.radius = 0.125
+		pip_mesh.height = 0.11
+		for f in faces:
+			var val: int = int(f[0])
+			var center_v: Vector3 = f[1]
+			var u_ax: Vector3 = f[2]
+			var v_ax: Vector3 = f[3]
+			for p2 in (layouts[val] as Array):
+				var pm := MeshInstance3D.new()
+				pm.mesh = pip_mesh
+				pm.position = center_v + u_ax * (p2 as Vector2).x + v_ax * (p2 as Vector2).y
+				pm.material_override = pip_mat
+				root.add_child(pm)
 
 	# Collider interaktif agar dadu 3D bisa langsung diketuk/diklik di layar
 	var sb := StaticBody3D.new()
