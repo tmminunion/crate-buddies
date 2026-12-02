@@ -2216,11 +2216,13 @@ func _animate_unit_limbs(u: Dictionary, spd_xz: float, delta: float) -> void:
 
 	if has_gun:
 		var kick: float = 0.36 if recoil_t > 0.0 else 0.0
-		if arm_r != null:
-			arm_r.rotation.x = lerpf(arm_r.rotation.x, -1.35 - kick, minf(1.0, 18.0 * delta))
+		# Model BR diputar PI di sumbu-Y dan depan model = -Z lokal: ArmL ada di sisi pegangan senjata (+X),
+		# dan sudut POSITIF mengayun tangan ke DEPAN (sebelumnya sudut negatif = tangan terus ke belakang).
 		if arm_l != null:
-			var l_tgt: float = (-0.45 - sin(phase) * 0.28) if moving else -0.32
-			arm_l.rotation.x = lerpf(arm_l.rotation.x, l_tgt, minf(1.0, 12.0 * delta))
+			arm_l.rotation.x = lerpf(arm_l.rotation.x, 1.35 + kick, minf(1.0, 18.0 * delta))
+		if arm_r != null:
+			var r_tgt: float = (0.45 + sin(phase) * 0.28) if moving else 0.32
+			arm_r.rotation.x = lerpf(arm_r.rotation.x, r_tgt, minf(1.0, 12.0 * delta))
 	else:
 		var arm_sw: float = (sin(phase) * 0.58) if moving else 0.0
 		if arm_l != null:
