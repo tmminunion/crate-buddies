@@ -243,8 +243,8 @@
         </div>
         <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-bottom:10px;">
           <div>
-            <label style="font-size:12px;color:#9bb6d8;">Image URL (Google Drive NUDB Proxy)</label>
-            <input id="adImageUrl" placeholder="https://nudb.bungtemin.net/gdrive/file/..." oninput="updateAdPreview()" style="width:100%;margin-top:4px;" />
+            <label style="font-size:12px;color:#9bb6d8;">Image URL (Imageproxy dev.bungtemin.net)</label>
+            <input id="adImageUrl" placeholder="https://dev.bungtemin.net/api/drive/..." oninput="updateAdPreview()" style="width:100%;margin-top:4px;" />
           </div>
           <div>
             <label style="font-size:12px;color:#9bb6d8;">Link Tujuan saat Diklik (click_url)</label>
@@ -546,7 +546,7 @@
     function normalizeDriveUrl(u) {
       const val = String(u || "").trim();
       const m = val.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) || val.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-      if (m && m[1]) return `https://nudb.bungtemin.net/gdrive/file/${m[1]}`;
+      if (m && m[1]) return `https://dev.bungtemin.net/api/drive/${m[1]}`;
       return val;
     }
 
@@ -649,7 +649,7 @@
       const f = inp && inp.files && inp.files[0];
       if (!f) { showAdminMsg("Pilih file gambar (JPG/PNG/WEBP) terlebih dahulu.", false); return; }
       if (f.size > 4 * 1024 * 1024) { showAdminMsg("Ukuran file maks 4 MB.", false); return; }
-      showAdminMsg("Mengunggah gambar ke Google Drive NUDB...", true);
+      showAdminMsg("Mengunggah gambar ke Imageproxy (dev.bungtemin.net)...", true);
       const reader = new FileReader();
       reader.onload = async () => {
         const res = await fetch("/api/ads-upload", {
@@ -673,7 +673,7 @@
       const box = document.getElementById("gdrivePickerBox");
       const grid = document.getElementById("gdriveGrid");
       box.style.display = "block";
-      grid.innerHTML = '<div style="color:#8aa4c8;font-size:12px;">Memuat galeri Google Drive NUDB...</div>';
+      grid.innerHTML = '<div style="color:#8aa4c8;font-size:12px;">Memuat galeri Imageproxy (dev.bungtemin.net)...</div>';
       const res = await fetch("/api/ads-upload?limit=24", { headers: adminHeaders() });
       const data = await res.json();
       if (!data.ok) {
@@ -682,12 +682,12 @@
       }
       const items = data.items || [];
       if (!items.length) {
-        grid.innerHTML = '<div style="color:#8aa4c8;font-size:12px;">Belum ada gambar di Google Drive NUDB.</div>';
+        grid.innerHTML = '<div style="color:#8aa4c8;font-size:12px;">Belum ada gambar di Imageproxy (dev.bungtemin.net).</div>';
         return;
       }
       grid.innerHTML = items.map((it) => `
         <div onclick="document.getElementById('adImageUrl').value='${escapeHtml(it.proxyUrl)}';updateAdPreview();document.getElementById('gdrivePickerBox').style.display='none';" style="cursor:pointer;background:#0f1d38;border:1px solid #243b61;border-radius:8px;padding:6px;text-align:center;">
-          <img src="${escapeHtml(it.proxyUrl)}" style="width:100%;height:70px;object-fit:cover;border-radius:6px;" />
+          <img src="${escapeHtml(it.thumbUrl || it.proxyUrl)}" style="width:100%;height:70px;object-fit:cover;border-radius:6px;" />
           <div style="font-size:11px;color:#cde0f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px;">${escapeHtml(it.name)}</div>
         </div>
       `).join("");
