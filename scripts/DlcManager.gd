@@ -14,6 +14,7 @@ const DEFAULT_API_BASE: String = "https://thecuptip.nufat.id"
 const DLC_ROOT: String = "user://dlc"
 const MANIFEST_PATH: String = "user://dlc/manifest.json"
 const MapLoader = preload("res://scripts/MapLoader.gd")
+const UiTheme = preload("res://scripts/UiTheme.gd")
 
 var api_base: String = DEFAULT_API_BASE
 var packages: Array = []
@@ -109,6 +110,25 @@ func _load_local_manifest() -> void:
 		_installed = d["installed"] as Dictionary
 
 
+func _write_bytes_safe(dest: String, data: PackedByteArray) -> bool:
+	_ensure_dirs()
+	var tmp: String = dest + ".tmp"
+	var f: FileAccess = FileAccess.open(tmp, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(data)
+		f.close()
+		var ren_err: int = DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp), ProjectSettings.globalize_path(dest))
+		if ren_err == OK:
+			return true
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	var f2: FileAccess = FileAccess.open(dest, FileAccess.WRITE)
+	if f2 != null:
+		f2.store_buffer(data)
+		f2.close()
+		return true
+	return false
+
+
 func _save_local_manifest() -> void:
 	_ensure_dirs()
 	var payload: Dictionary = {
@@ -116,13 +136,11 @@ func _save_local_manifest() -> void:
 		"installed": _installed,
 		"updated_unix": int(Time.get_unix_time_from_system()),
 	}
-	var tmp: String = MANIFEST_PATH + ".tmp"
-	var f: FileAccess = FileAccess.open(tmp, FileAccess.WRITE)
+	var f: FileAccess = FileAccess.open(MANIFEST_PATH, FileAccess.WRITE)
 	if f == null:
 		return
 	f.store_string(JSON.stringify(payload))
 	f.close()
-	DirAccess.rename_absolute(tmp, MANIFEST_PATH)
 
 
 func _mount_all_installed_pcks() -> void:
@@ -291,37 +309,29 @@ func _on_dl_done(result: int, code: int, _headers: PackedStringArray, body: Pack
 					ok_valid = false
 
 		if ok_valid:
-			_ensure_dirs()
-			var tmp: String = dest + ".tmp"
-			var f: FileAccess = FileAccess.open(tmp, FileAccess.WRITE)
-			if f != null:
-				f.store_buffer(body)
-				f.close()
-				var ren_err: int = DirAccess.rename_absolute(tmp, dest)
-				if ren_err == OK:
-					var rec: Dictionary = (_installed.get(pid, {}) as Dictionary).duplicate()
-					if is_thumb:
-						rec["thumb_path"] = dest
-						rec["thumb_url"] = String(job.get("url", ""))
-						_installed[pid] = rec
-						_save_local_manifest()
-						dlc_updated.emit()
-					else:
-						rec["version"] = maxi(1, int(pkg.get("version", 1)))
-						rec["sha256"] = String(pkg.get("sha256", "")).strip_edges().to_lower()
-						rec["kind"] = kind
-						rec["path"] = dest
-						_installed[pid] = rec
-						_save_local_manifest()
-						if kind == "pck":
-							_mount_pck(pid, dest)
-						elif kind == "map":
-							MapLoader.clear_cache()
-						package_installed.emit(pid, kind)
-						dlc_updated.emit()
-						_queue_track(pid)
+			if _write_bytes_safe(dest, body):
+				var rec: Dictionary = (_installed.get(pid, {}) as Dictionary).duplicate()
+				if is_thumb:
+					rec["thumb_path"] = dest
+					rec["thumb_url"] = String(job.get("url", ""))
+					_installed[pid] = rec
+					_save_local_manifest()
+					UiTheme.clear_dlc_thumb_cache(pid)
+					dlc_updated.emit()
 				else:
-					DirAccess.remove_absolute(tmp)
+					rec["version"] = maxi(1, int(pkg.get("version", 1)))
+					rec["sha256"] = String(pkg.get("sha256", "")).strip_edges().to_lower()
+					rec["kind"] = kind
+					rec["path"] = dest
+					_installed[pid] = rec
+					_save_local_manifest()
+					if kind == "pck":
+						_mount_pck(pid, dest)
+					elif kind == "map":
+						MapLoader.clear_cache()
+					package_installed.emit(pid, kind)
+					dlc_updated.emit()
+					_queue_track(pid)
 
 	_sync_done += 1
 	_pump_downloads()
@@ -387,13 +397,14 @@ func remove_package(pkg_id: String) -> bool:
 	var tp: String = String(rec.get("thumb_path", ""))
 	var kind: String = String(rec.get("kind", ""))
 	if p != "" and FileAccess.file_exists(p):
-		DirAccess.remove_absolute(p)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 	if tp != "" and FileAccess.file_exists(tp):
-		DirAccess.remove_absolute(tp)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tp))
 	_installed.erase(sid)
 	_save_local_manifest()
 	if kind == "map":
 		MapLoader.clear_cache()
+		UiTheme.clear_dlc_thumb_cache(sid)
 	dlc_updated.emit()
 	return true
 

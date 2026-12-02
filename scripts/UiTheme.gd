@@ -400,6 +400,12 @@ static func make_mode_logo(mode_id: String, fallback_title: String, font_size: i
 
 static var _dlc_map_thumbs: Dictionary = {}
 
+static func clear_dlc_thumb_cache(key: String = "") -> void:
+	if key == "":
+		_dlc_map_thumbs.clear()
+	else:
+		_dlc_map_thumbs.erase(key)
+
 static func _load_map_tex(key: String) -> Texture2D:
 	if MAP_THUMBS.has(key) and MAP_THUMBS[key] != null:
 		return MAP_THUMBS[key]

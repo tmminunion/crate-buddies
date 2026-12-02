@@ -36,6 +36,7 @@ class MapCarousel extends VBoxContainer:
 			var cb := Callable(self, "_on_dlc_updated")
 			if not dlc.is_connected("dlc_updated", cb):
 				dlc.connect("dlc_updated", cb)
+		refresh_keys(MapLoader.list_ids())
 
 	func _on_dlc_updated() -> void:
 		refresh_keys(MapLoader.list_ids())
