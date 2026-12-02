@@ -4,35 +4,35 @@
   "subtitle": "Meja uji elektroda tembaga dengan pendaran plasma cyan",
   "version": 1,
   "environment": {
-    "sky_top": "#0e1526",
-    "sky_horizon": "#263a5c",
-    "ground_bottom": "#080c14",
-    "ambient_color": "#d9a982",
-    "ambient_energy": 0.3,
-    "sun_color": "#ffd8b0",
-    "sun_energy": 0.6,
-    "fog_color": "#18243b",
+    "sky_top": "#233352",
+    "sky_horizon": "#4c6a96",
+    "ground_bottom": "#2a2422",
+    "ambient_color": "#e8c8ae",
+    "ambient_energy": 0.54,
+    "sun_color": "#ffe6cc",
+    "sun_energy": 0.78,
+    "fog_color": "#2f4466",
     "fog_density": 0.004,
-    "saturation": 1.16,
-    "contrast": 1.12,
+    "saturation": 1.00,
+    "contrast": 1.03,
     "lut_preset": "cyber_copper",
-    "fill_color": "#b8d8ff"
+    "fill_color": "#c6e0ff"
   },
   "board": {
-    "frame_color": "#261914",
-    "trim_color": "#ff7a18",
-    "tile_color": "#d4dce8",
-    "tile_alt_color": "#bac6d8",
-    "star_color": "#1ee2ff",
-    "center_color": "#3d2215",
-    "crown_color": "#ffa424",
+    "frame_color": "#3b2a22",
+    "trim_color": "#ff923c",
+    "tile_color": "#e6ecf5",
+    "tile_alt_color": "#d0dae8",
+    "star_color": "#45e6ff",
+    "center_color": "#543424",
+    "crown_color": "#ffb347",
     "tile_height": 0.26,
-    "glow_intensity": 0.95,
+    "glow_intensity": 0.80,
     "team_colors": [
-      "#d92424",
-      "#1876ff",
-      "#14b556",
-      "#f0a40c"
+      "#e65054",
+      "#3d8ff2",
+      "#36c274",
+      "#f5be42"
     ],
     "tile_style": "metallic",
     "yard_elevation": 0.44,
@@ -66,8 +66,8 @@
         2.0,
         17.6
       ],
-      "color": "#2c211d",
-      "accent": "#ff8828"
+      "color": "#44342e",
+      "accent": "#ff9a45"
     },
     {
       "type": "ring",
@@ -81,8 +81,8 @@
         0.14,
         10.4
       ],
-      "color": "#ff8828",
-      "accent": "#ff8828"
+      "color": "#ff9a45",
+      "accent": "#ff9a45"
     }
   ],
   "backdrop": {
@@ -90,6 +90,6 @@
     "texture": "res://assets/ludo/bg_copper_lab.jpg",
     "url": "",
     "tint": "#ffffff",
-    "brightness": 0.94
+    "brightness": 0.96
   }
 }

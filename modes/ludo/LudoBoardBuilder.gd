@@ -125,7 +125,7 @@ static func pawn_world_pos(team_idx: int, pawn_idx: int, steps: int, tile_h: flo
 static func get_team_colors(board_def: Dictionary) -> Array:
 	var b: Dictionary = board_def.get("board", {}) as Dictionary
 	var raw_arr: Array = b.get("team_colors", []) as Array
-	var defaults: Array = [Color(0.90, 0.18, 0.24), Color(0.14, 0.47, 1.0), Color(0.14, 0.76, 0.37), Color(0.97, 0.75, 0.11)]
+	var defaults: Array = [Color(0.91, 0.29, 0.37), Color(0.23, 0.56, 0.95), Color(0.20, 0.77, 0.44), Color(0.96, 0.77, 0.27)]
 	var out: Array = []
 	for i in range(4):
 		if i < raw_arr.size():
@@ -142,29 +142,37 @@ static func get_safe_stars(board_def: Dictionary) -> Array:
 		out.append(int(v))
 	return out
 
-# ---------------------------------------------------------------- CINEMATIC COLOR GRADING LUT (1D CURVE, AMAN GL COMPATIBILITY)
+# ---------------------------------------------------------------- AESTHETIC FILMIC COLOR GRADING LUT (1D CURVE, AMAN GL COMPATIBILITY)
 static func _build_cinematic_lut(env_d: Dictionary) -> Texture2D:
 	var preset: String = String(env_d.get("lut_preset", "cinematic_day")).strip_edges().to_lower()
 	if preset == "none" or preset == "off":
 		return null
-	# Kurva-S 5 titik lembut (bayangan DIANGKAT ~0.20 agar sisi papan/pion yang membelakangi matahari tetap terbaca, bukan hitam pekat)
-	var blk_c := Color(0.02, 0.02, 0.03)
-	var sh_c := Color(0.20, 0.21, 0.24)
-	var md_c := Color(0.50, 0.50, 0.51)
-	var hi_c := Color(0.84, 0.84, 0.82)
-	var wht_c := Color(1.0, 0.99, 0.97)
+	# Kurva filmik estetik (Pixar/Nintendo daylight):
+	# - Titik hitam & shadow (0.0 & 0.25) benar-benar DIANGKAT di atas linear dengan nuansa dingin-lembut agar tidak pernah hitam pekat
+	# - Midtone bersih & seimbang, highlight (0.75 & 1.0) lembut creamy hangat tanpa klipping plastik
+	var blk_c := Color(0.055, 0.065, 0.095)
+	var sh_c := Color(0.275, 0.285, 0.315)
+	var md_c := Color(0.520, 0.522, 0.520)
+	var hi_c := Color(0.775, 0.772, 0.755)
+	var wht_c := Color(0.990, 0.985, 0.965)
 	if preset == "cyber_copper":
-		sh_c = Color(0.19, 0.20, 0.24)
-		md_c = Color(0.51, 0.49, 0.48)
-		hi_c = Color(0.85, 0.82, 0.78)
+		blk_c = Color(0.055, 0.062, 0.088)
+		sh_c = Color(0.270, 0.278, 0.308)
+		md_c = Color(0.525, 0.512, 0.502)
+		hi_c = Color(0.785, 0.768, 0.742)
+		wht_c = Color(0.995, 0.980, 0.955)
 	elif preset == "royal_velvet":
-		sh_c = Color(0.21, 0.18, 0.26)
-		md_c = Color(0.50, 0.49, 0.53)
-		hi_c = Color(0.85, 0.83, 0.80)
+		blk_c = Color(0.065, 0.055, 0.105)
+		sh_c = Color(0.280, 0.268, 0.325)
+		md_c = Color(0.520, 0.514, 0.538)
+		hi_c = Color(0.782, 0.770, 0.755)
+		wht_c = Color(0.992, 0.982, 0.962)
 	elif preset == "warm_sunset":
-		sh_c = Color(0.22, 0.18, 0.23)
-		md_c = Color(0.52, 0.49, 0.47)
-		hi_c = Color(0.86, 0.81, 0.76)
+		blk_c = Color(0.070, 0.055, 0.085)
+		sh_c = Color(0.285, 0.268, 0.295)
+		md_c = Color(0.530, 0.512, 0.498)
+		hi_c = Color(0.790, 0.765, 0.735)
+		wht_c = Color(0.995, 0.978, 0.948)
 	if env_d.has("lut_shadow"):
 		sh_c = _col(env_d.get("lut_shadow"), sh_c)
 	if env_d.has("lut_mid"):
@@ -174,7 +182,7 @@ static func _build_cinematic_lut(env_d: Dictionary) -> Texture2D:
 
 	var grad := Gradient.new()
 	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
-	grad.offsets = PackedFloat32Array([0.0, 0.22, 0.50, 0.78, 1.0])
+	grad.offsets = PackedFloat32Array([0.0, 0.25, 0.50, 0.75, 1.0])
 	grad.colors = PackedColorArray([blk_c, sh_c, md_c, hi_c, wht_c])
 	var tex := GradientTexture1D.new()
 	tex.gradient = grad
@@ -186,7 +194,7 @@ static func _generate_tile_texture(style: String, base_col: Color, accent_col: C
 	var sz: int = 128
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	img.fill(base_col)
-	var border_c: Color = base_col.darkened(0.30)
+	var border_c: Color = base_col.darkened(0.18)
 	var hi_c: Color = base_col.lightened(0.18)
 	var acc_soft: Color = base_col.lerp(accent_col, 0.48)
 
@@ -299,7 +307,7 @@ static func create_coffee_mug(accent_col: Color = Color(0.95, 0.93, 0.88)) -> No
 
 static func _build_lounge_chair(team_col: Color) -> Node3D:
 	var ch := Node3D.new()
-	var wood_m := _mat(Color(0.36, 0.23, 0.13), 0.58, 0.05)
+	var wood_m := _mat(Color(0.58, 0.40, 0.24), 0.54, 0.04)
 	var cushion_m := _mat(team_col.lightened(0.10), 0.72, 0.02)
 
 	# Dudukan kursi
@@ -580,61 +588,64 @@ static func build_scene(parent: Node3D, board_def: Dictionary, team_flag_defs: D
 	var center_style: String = String(brd_d.get("center_style", "blackhole")).strip_edges().to_lower()
 	var lounge_enabled: bool = bool(brd_d.get("lounge_enabled", true))
 
-	# 1. Environment (ACES Filmic + Cinematic LUT + 360° Balanced Studio Lighting)
+	# 1. Environment (Soft Filmic + Sky IBL + Aesthetic Lifted-Shadow LUT + 360° Studio Lighting)
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = _col(env_d.get("sky_top", "#1060d8"), Color(0.06, 0.38, 0.85))
-	sky_mat.sky_horizon_color = _col(env_d.get("sky_horizon", "#5cb8ff"), Color(0.36, 0.72, 1.0))
-	sky_mat.ground_bottom_color = _col(env_d.get("ground_bottom", "#16305e"), Color(0.09, 0.19, 0.37))
-	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.24)
+	sky_mat.sky_top_color = _col(env_d.get("sky_top", "#3a86e8"), Color(0.23, 0.53, 0.91))
+	sky_mat.sky_horizon_color = _col(env_d.get("sky_horizon", "#9ad6ff"), Color(0.60, 0.84, 1.0))
+	sky_mat.ground_bottom_color = _col(env_d.get("ground_bottom", "#4f6d9e"), Color(0.31, 0.43, 0.62))
+	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.lerp(sky_mat.ground_bottom_color, 0.35)
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = _col(env_d.get("ambient_color", "#a9c8ec"), Color(0.66, 0.78, 0.93))
-	env.ambient_light_energy = clampf(float(env_d.get("ambient_energy", 0.34)), 0.26, 0.55)
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.88
-	env.tonemap_white = 8.0 # roll-off highlight lebih halus: petak putih & dadu tidak langsung 'gosong'
+	# Gunakan Sky IBL untuk ambient & refleksi agar material metalik (kepala pion, trim) memantulkan langit lembut, bukan hitam
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_color = _col(env_d.get("ambient_color", "#c8dff8"), Color(0.78, 0.87, 0.97))
+	env.ambient_light_sky_contribution = 0.62
+	env.ambient_light_energy = clampf(float(env_d.get("ambient_energy", 0.58)), 0.44, 0.78)
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.02
+	env.tonemap_white = 6.5 # roll-off highlight creamy: petak putih, dadu & warna tim tetap lembut & harmonis
 	env.glow_enabled = true
-	env.glow_intensity = 0.18
-	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.65
+	env.glow_intensity = 0.22
+	env.glow_strength = 0.85
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.35
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 1.0
-	env.adjustment_contrast = clampf(float(env_d.get("contrast", 1.10)), 1.0, 1.20)
-	env.adjustment_saturation = clampf(float(env_d.get("saturation", 1.14)), 1.0, 1.25)
+	env.adjustment_brightness = 1.01
+	env.adjustment_contrast = clampf(float(env_d.get("contrast", 1.02)), 0.95, 1.08)
+	env.adjustment_saturation = clampf(float(env_d.get("saturation", 0.98)), 0.88, 1.08)
 	var lut_tex: Texture2D = _build_cinematic_lut(env_d)
 	if lut_tex != null:
 		env.adjustment_color_correction = lut_tex
 	# Matikan fog di papan agar warna tajam & tidak berkabut pucat
 	env.fog_enabled = false
 
-	# Balanced Daylight Lighting: matahari tidak lagi dominan sendirian; ambient + lampu isian kamera mengangkat sisi gelap
-	# (rasio sisi-atas : sisi-depan ~ 2:1 supaya bentuk 3D tetap terasa tapi tidak ada dinding yang menghitam)
+	# Soft Daylight Studio 3-Point Lighting: matahari hangat + sky bounce sejuk + orbit fill lembut
 	var sun := DirectionalLight3D.new()
-	sun.light_color = _col(env_d.get("sun_color", "#fff6e8"), Color(1.0, 0.96, 0.91))
-	sun.light_energy = clampf(float(env_d.get("sun_energy", 0.62)), 0.45, 0.90)
-	sun.rotation_degrees = Vector3(-52.0, 34.0, 0.0)
+	sun.light_color = _col(env_d.get("sun_color", "#fff4de"), Color(1.0, 0.96, 0.87))
+	sun.light_energy = clampf(float(env_d.get("sun_energy", 0.82)), 0.60, 1.05)
+	sun.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.50
-	sun.shadow_blur = 1.2
+	sun.shadow_opacity = 0.28
+	sun.shadow_blur = 2.2
 	root.add_child(sun)
 
 	var fill_l := DirectionalLight3D.new()
-	fill_l.light_color = _col(env_d.get("fill_color", "#a8d2ff"), trim_col.lightened(0.25))
-	fill_l.light_energy = 0.12
-	fill_l.rotation_degrees = Vector3(-34.0, -146.0, 0.0)
+	fill_l.light_color = _col(env_d.get("fill_color", "#b8dcff"), trim_col.lightened(0.38))
+	fill_l.light_energy = 0.34
+	fill_l.rotation_degrees = Vector3(-32.0, -146.0, 0.0)
 	fill_l.shadow_enabled = false
 	root.add_child(fill_l)
 
 	# Lampu isian mengikuti orbit kamera 360° — selalu menerangi sisi yang menghadap pemain (dinding markas & wajah pion)
 	var cam_fill := DirectionalLight3D.new()
 	cam_fill.name = "CameraOrbitFill"
-	cam_fill.light_color = Color(0.96, 0.98, 1.0)
-	cam_fill.light_energy = 0.24
-	cam_fill.rotation_degrees = Vector3(-28.0, 0.0, 0.0)
+	cam_fill.light_color = Color(1.0, 0.98, 0.95)
+	cam_fill.light_energy = 0.32
+	cam_fill.rotation_degrees = Vector3(-26.0, 0.0, 0.0)
 	cam_fill.shadow_enabled = false
 	root.add_child(cam_fill)
 

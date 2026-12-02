@@ -4,35 +4,35 @@
   "subtitle": "Panggung langit futuristik dengan menara The Cup Tip",
   "version": 1,
   "environment": {
-    "sky_top": "#1060d8",
-    "sky_horizon": "#5cb8ff",
-    "ground_bottom": "#16305e",
-    "ambient_color": "#8ebdf0",
-    "ambient_energy": 0.34,
-    "sun_color": "#fff4e0",
-    "sun_energy": 0.62,
-    "fog_color": "#4ea8f5",
+    "sky_top": "#3a86e8",
+    "sky_horizon": "#9ad6ff",
+    "ground_bottom": "#4f6d9e",
+    "ambient_color": "#c8dff8",
+    "ambient_energy": 0.58,
+    "sun_color": "#fff4de",
+    "sun_energy": 0.82,
+    "fog_color": "#7ec4fa",
     "fog_density": 0.0028,
-    "saturation": 1.14,
-    "contrast": 1.1,
+    "saturation": 0.98,
+    "contrast": 1.02,
     "lut_preset": "cinematic_day",
-    "fill_color": "#cde6ff"
+    "fill_color": "#c4e2ff"
   },
   "board": {
-    "frame_color": "#1c2b4a",
-    "trim_color": "#1cd4ff",
-    "tile_color": "#dde6f4",
-    "tile_alt_color": "#c4d3ea",
-    "star_color": "#ffc61a",
-    "center_color": "#1a3875",
-    "crown_color": "#ffbe14",
+    "frame_color": "#263e6e",
+    "trim_color": "#48d8ff",
+    "tile_color": "#f0f4fc",
+    "tile_alt_color": "#dce6f7",
+    "star_color": "#ffd24d",
+    "center_color": "#274c96",
+    "crown_color": "#ffc938",
     "tile_height": 0.26,
-    "glow_intensity": 0.85,
+    "glow_intensity": 0.72,
     "team_colors": [
-      "#db1d2e",
-      "#1472ff",
-      "#12b042",
-      "#f2a800"
+      "#e84a5f",
+      "#3b8ef3",
+      "#34c471",
+      "#f6c445"
     ],
     "tile_style": "futuristic",
     "yard_elevation": 0.42,
@@ -66,8 +66,8 @@
         2.2,
         17.8
       ],
-      "color": "#253966",
-      "accent": "#28dcff"
+      "color": "#324d82",
+      "accent": "#48d8ff"
     },
     {
       "type": "ring",
@@ -81,8 +81,8 @@
         0.14,
         10.6
       ],
-      "color": "#28dcff",
-      "accent": "#28dcff"
+      "color": "#48d8ff",
+      "accent": "#48d8ff"
     }
   ],
   "backdrop": {
@@ -90,6 +90,6 @@
     "texture": "res://assets/ludo/bg_sky_island.jpg",
     "url": "",
     "tint": "#ffffff",
-    "brightness": 0.96
+    "brightness": 0.98
   }
 }

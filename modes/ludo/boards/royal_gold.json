@@ -4,35 +4,35 @@
   "subtitle": "Istana juara emas 24K dan neon ungu-biru megah",
   "version": 1,
   "environment": {
-    "sky_top": "#140933",
-    "sky_horizon": "#381878",
-    "ground_bottom": "#0a0518",
-    "ambient_color": "#bfa3e6",
-    "ambient_energy": 0.32,
-    "sun_color": "#ffe29c",
-    "sun_energy": 0.62,
-    "fog_color": "#241152",
+    "sky_top": "#2b1c5c",
+    "sky_horizon": "#6340a8",
+    "ground_bottom": "#2c1e4a",
+    "ambient_color": "#d4c2f2",
+    "ambient_energy": 0.56,
+    "sun_color": "#ffebc0",
+    "sun_energy": 0.80,
+    "fog_color": "#3d2478",
     "fog_density": 0.0035,
-    "saturation": 1.16,
-    "contrast": 1.12,
+    "saturation": 1.00,
+    "contrast": 1.03,
     "lut_preset": "royal_velvet",
-    "fill_color": "#d8c4ff"
+    "fill_color": "#dfd0ff"
   },
   "board": {
-    "frame_color": "#1e123b",
-    "trim_color": "#ffc926",
-    "tile_color": "#e2daf0",
-    "tile_alt_color": "#c9bce3",
-    "star_color": "#ffc926",
-    "center_color": "#341866",
-    "crown_color": "#ffd028",
+    "frame_color": "#2f2057",
+    "trim_color": "#ffd24c",
+    "tile_color": "#eee8f8",
+    "tile_alt_color": "#dad0ee",
+    "star_color": "#ffd24c",
+    "center_color": "#452682",
+    "crown_color": "#ffd84d",
     "tile_height": 0.26,
-    "glow_intensity": 1.0,
+    "glow_intensity": 0.82,
     "team_colors": [
-      "#e01f3f",
-      "#1a78ff",
-      "#14bc5c",
-      "#f2b00e"
+      "#eb4d68",
+      "#4092f5",
+      "#36c77c",
+      "#f7c74a"
     ],
     "tile_style": "marble",
     "yard_elevation": 0.46,
@@ -66,8 +66,8 @@
         2.2,
         18.0
       ],
-      "color": "#231545",
-      "accent": "#ffd236"
+      "color": "#362566",
+      "accent": "#ffd654"
     },
     {
       "type": "ring",
@@ -81,8 +81,8 @@
         0.14,
         10.6
       ],
-      "color": "#ffd236",
-      "accent": "#ffd236"
+      "color": "#ffd654",
+      "accent": "#ffd654"
     }
   ],
   "backdrop": {
@@ -90,6 +90,6 @@
     "texture": "res://assets/ludo/bg_royal_gold.jpg",
     "url": "",
     "tint": "#ffffff",
-    "brightness": 0.95
+    "brightness": 0.96
   }
 }
