@@ -25,6 +25,7 @@ config/icon="res://assets/icon_512.png"
 RankingClient="*res://scripts/RankingClient.gd"
 
 MabarNet="*res://scripts/MabarNet.gd"
+SponsorAds="*res://scripts/SponsorAds.gd"
 
 [display]
 

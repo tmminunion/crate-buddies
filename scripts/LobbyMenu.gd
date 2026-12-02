@@ -16,6 +16,7 @@ const RankingPanelScript = preload("res://scripts/RankingPanel.gd")
 const MissionsPageScript = preload("res://scripts/MissionsPage.gd")
 const SeasonProgressPageScript = preload("res://scripts/SeasonProgressPage.gd")
 const WorkshopPageScript = preload("res://scripts/WorkshopPage.gd")
+const SponsorAdModalScript = preload("res://scripts/SponsorAdModal.gd")
 
 const NEON: Color = Color(0.18, 0.88, 1.0)
 const CARD_W: float = 310.0   # kartu lebar & datar (poster 2:3 hanya terpotong ~7%)
@@ -1017,6 +1018,8 @@ func _currency_pill(kind: String, amount: int) -> Control:
 	var lbl := UiTheme.label(PlayerWallet.fmt(amount), 16, Color(1, 1, 1), 4)
 	lbl.custom_minimum_size = Vector2(62, 0)
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if kind == "coin":
+		_coin_lbl = lbl
 	hb.add_child(lbl)
 	var plus := Button.new()
 	plus.text = "+"
@@ -1028,8 +1031,10 @@ func _currency_pill(kind: String, amount: int) -> Control:
 	for st in ["normal", "hover", "pressed"]:
 		plus.add_theme_stylebox_override(st, _neon_box(Color(0.10, 0.64, 0.96) if st != "pressed" else Color(0.06, 0.42, 0.70), 14, Color(0.75, 0.96, 1.0), 2, 0.0))
 	plus.pressed.connect(func():
-		if _hint != null:
-			_hint.text = "TOKO · SEGERA HADIR"
+		if kind == "coin":
+			_open_sponsor_ad()
+		elif _hint != null:
+			_hint.text = "TOKO PERMATA · SEGERA HADIR"
 			get_tree().create_timer(1.8).timeout.connect(func(): _apply_language())
 	)
 	hb.add_child(plus)
@@ -1818,3 +1823,17 @@ func _restyle_fx_btn(b: Button, bg: Color, rim: Color) -> void:
 	b.add_theme_stylebox_override("normal", n)
 	b.add_theme_stylebox_override("hover", h)
 	b.add_theme_stylebox_override("pressed", p)
+
+func _open_sponsor_ad() -> void:
+	if _sponsor_modal == null:
+		_sponsor_modal = SponsorAdModalScript.new()
+		add_child(_sponsor_modal)
+		_sponsor_modal.reward_claimed.connect(func(rw: int):
+			if _coin_lbl != null:
+				_coin_lbl.text = PlayerWallet.fmt(PlayerWallet.coins())
+			if _hint != null:
+				_hint.text = "🎁 +%d KOIN DARI SPONSOR!" % rw
+				get_tree().create_timer(2.4).timeout.connect(func(): _apply_language())
+		)
+	else:
+		_sponsor_modal.open_ad()
