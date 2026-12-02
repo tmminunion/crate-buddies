@@ -2,6 +2,9 @@ extends RefCounted
 # LudoBoardBuilder.gd — Builder 3D modular untuk papan Ludo 15x15, lingkungan langit/props JSON,
 # pion Cup Tip 3D, dan dadu 3D ber-pip.
 
+const BuddyModel: PackedScene = preload("res://assets/models/buddy.glb")
+const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
+
 const TILE_STEP: float = 1.05
 const BOARD_ORIGIN_OFFSET: float = 7.0 # grid 0..14 berpusat di 7
 
@@ -427,76 +430,66 @@ static func _spawn_prop(root: Node3D, pd: Dictionary) -> void:
 		cap.material_override = _mat(acc, 0.2, 0.4, 1.1)
 		holder.add_child(cap)
 
-# ---------------------------------------------------------------- BUILDER PION CUP TIP 3D
-static func create_pawn_mesh(team_col: Color) -> Dictionary:
-	var root := Node3D.new()
-	root.scale = Vector3(1.26, 1.26, 1.26)
+# ---------------------------------------------------------------- BUILDER PION BUDDY 3D (res://assets/models/buddy.glb)
+static func _apply_buddy_team_mats(node: Node, tcol: Color, pcol: Color, gcol: Color) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			for s in range(mi.mesh.get_surface_count()):
+				var m := mi.mesh.surface_get_material(s)
+				if m == null:
+					continue
+				if m.resource_name.contains("TeamColor"):
+					var d1 := StandardMaterial3D.new()
+					d1.albedo_color = tcol
+					mi.set_surface_override_material(s, d1)
+				elif m.resource_name.contains("Plate"):
+					var d2 := StandardMaterial3D.new()
+					d2.albedo_color = pcol
+					mi.set_surface_override_material(s, d2)
+				elif m.resource_name.contains("Glow"):
+					var d3 := StandardMaterial3D.new()
+					d3.albedo_color = gcol
+					d3.emission_enabled = true
+					d3.emission = gcol
+					d3.emission_energy_multiplier = 1.35
+					mi.set_surface_override_material(s, d3)
+	for ch in node.get_children():
+		_apply_buddy_team_mats(ch, tcol, pcol, gcol)
 
-	# Cincin sorotan (menyala saat pion bisa dipilih!)
+static func create_pawn_mesh(team_col: Color, cosmetics_loadout: Dictionary = {}) -> Dictionary:
+	var root := Node3D.new()
+
+	# Cincin sorotan (menyala saat Buddy bisa dipilih!)
 	var ring := MeshInstance3D.new()
 	var rtm := TorusMesh.new()
-	rtm.inner_radius = 0.36
-	rtm.outer_radius = 0.48
+	rtm.inner_radius = 0.42
+	rtm.outer_radius = 0.54
 	ring.mesh = rtm
 	ring.position = Vector3(0.0, 0.05, 0.0)
 	ring.material_override = _mat(Color(1.0, 0.90, 0.22), 0.15, 0.2, 2.2)
 	ring.visible = false
 	root.add_child(ring)
 
-	# Badan cangkir Cup Tip (putih-tembaga glossy)
-	var body := MeshInstance3D.new()
-	var bcm := CylinderMesh.new()
-	bcm.top_radius = 0.30
-	bcm.bottom_radius = 0.24
-	bcm.height = 0.56
-	bcm.radial_segments = 16
-	body.mesh = bcm
-	body.position = Vector3(0.0, 0.30, 0.0)
-	body.material_override = _mat(Color(0.95, 0.86, 0.76), 0.25, 0.22)
-	root.add_child(body)
-
-	# Collar warna tim
-	var collar := MeshInstance3D.new()
-	var clm := CylinderMesh.new()
-	clm.top_radius = 0.33
-	clm.bottom_radius = 0.32
-	clm.height = 0.12
-	clm.radial_segments = 16
-	collar.mesh = clm
-	collar.position = Vector3(0.0, 0.56, 0.0)
-	collar.material_override = _mat(team_col, 0.24, 0.25, 0.25)
-	root.add_child(collar)
-
-	# Topi kubah warna tim (siluet Cup Tip)
-	var cap := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.31
-	sm.height = 0.46
-	cap.mesh = sm
-	cap.position = Vector3(0.0, 0.66, 0.0)
-	cap.material_override = _mat(team_col, 0.22, 0.32, 0.18)
-	root.add_child(cap)
-
-	# Dua mata mungil di sisi depan (+Z)
-	var eye_mat := _mat(Color(0.06, 0.08, 0.14), 0.15, 0.1)
-	for ex in [-0.11, 0.11]:
-		var eye := MeshInstance3D.new()
-		var esm := SphereMesh.new()
-		esm.radius = 0.055
-		esm.height = 0.11
-		eye.mesh = esm
-		eye.position = Vector3(ex, 0.38, 0.26)
-		eye.material_override = eye_mat
-		root.add_child(eye)
+	# Model 3D Buddy resmi (res://assets/models/buddy.glb)
+	if BuddyModel != null:
+		var buddy_inst: Node3D = BuddyModel.instantiate() as Node3D
+		buddy_inst.scale = Vector3(0.66, 0.66, 0.66)
+		buddy_inst.rotation.y = PI
+		_apply_buddy_team_mats(buddy_inst, team_col, team_col.darkened(0.42), team_col.lightened(0.32))
+		if not cosmetics_loadout.is_empty():
+			var head_n: Node3D = buddy_inst.find_child("Head", true, false) as Node3D
+			BuddyCosmetics.apply_to_buddy(buddy_inst, head_n, cosmetics_loadout)
+		root.add_child(buddy_inst)
 
 	# Collider klik/tap 3D
 	var sb := StaticBody3D.new()
 	var cs := CollisionShape3D.new()
 	var shp := CylinderShape3D.new()
-	shp.radius = 0.48
-	shp.height = 1.15
+	shp.radius = 0.50
+	shp.height = 1.35
 	cs.shape = shp
-	cs.position = Vector3(0.0, 0.55, 0.0)
+	cs.position = Vector3(0.0, 0.68, 0.0)
 	sb.add_child(cs)
 	root.add_child(sb)
 

@@ -271,8 +271,10 @@ func _setup_players_and_pawns() -> void:
 		}
 		var plist: Array = []
 		var tc: Color = _team_colors[ti] as Color
+		var rc_cos: Node = get_node_or_null("/root/RankingClient")
+		var player_ld: Dictionary = rc_cos.get_equipped_cosmetics() if (not is_ai and rc_cos != null and rc_cos.has_method("get_equipped_cosmetics")) else {}
 		for pi in range(_pawns_per_player):
-			var built_p: Dictionary = LudoBoardBuilder.create_pawn_mesh(tc)
+			var built_p: Dictionary = LudoBoardBuilder.create_pawn_mesh(tc, player_ld)
 			var pnode: Node3D = built_p["root"] as Node3D
 			pnode.position = LudoBoardBuilder.pawn_world_pos(ti, pi, -1, _tile_h)
 			add_child(pnode)
