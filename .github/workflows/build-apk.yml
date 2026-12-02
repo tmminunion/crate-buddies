@@ -195,6 +195,22 @@ jobs:
             The-Cup-Tip-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-release.aab
           make_latest: true
 
+      - name: Keep Only Latest GitHub Release (Delete Older Releases & Tags)
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP_TAG: "v${{ steps.meta.outputs.version_name }}+${{ steps.meta.outputs.version_code }}"
+        run: |
+          gh api --paginate "repos/${{ github.repository }}/releases?per_page=100" \
+            --jq '.[] | "\(.id) \(.tag_name)"' | while read -r RID TAG; do
+            if [ -n "$RID" ] && [ "$TAG" != "$KEEP_TAG" ]; then
+              echo "Menghapus release lama: $TAG (id=$RID)"
+              gh api -X DELETE "repos/${{ github.repository }}/releases/${RID}" >/dev/null 2>&1 || true
+              ENC_TAG=$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$TAG")
+              gh api -X DELETE "repos/${{ github.repository }}/git/refs/tags/${ENC_TAG}" >/dev/null 2>&1 || true
+            fi
+          done
+
       - name: Validate Play Store Credentials & Notes
         if: github.event_name == 'workflow_dispatch' && inputs.play_track != 'none'
         id: play_prep
