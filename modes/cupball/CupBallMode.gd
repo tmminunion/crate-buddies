@@ -352,6 +352,51 @@ func _build_stadium() -> void:
 	banner_txt.modulate = Color(1.0, 0.88, 0.20)
 	add_child(banner_txt)
 
+	# Papan LED Sponsor 3D (kiri & kanan banner utama) — sinkron otomatis dengan Admin Panel SponsorAds
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.06, 0.10, 0.20)
+	frame_mat.metallic = 0.45
+	frame_mat.roughness = 0.35
+	var trim_mat := StandardMaterial3D.new()
+	trim_mat.albedo_color = Color(1.0, 0.78, 0.14)
+	trim_mat.emission_enabled = true
+	trim_mat.emission = Color(1.0, 0.78, 0.14)
+	trim_mat.emission_energy_multiplier = 0.8
+	for bx in [-21.5, 21.5]:
+		var holder := Node3D.new()
+		holder.position = Vector3(float(bx), 1.15, -HALF_Z - 0.88)
+		add_child(holder)
+		var backing := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(14.8, 2.25, 0.18)
+		backing.mesh = bm
+		backing.material_override = frame_mat
+		holder.add_child(backing)
+		var top_trim := MeshInstance3D.new()
+		var tm := BoxMesh.new()
+		tm.size = Vector3(15.0, 0.12, 0.22)
+		top_trim.mesh = tm
+		top_trim.position = Vector3(0.0, 1.16, 0.0)
+		top_trim.material_override = trim_mat
+		holder.add_child(top_trim)
+		var fb_lbl := Label3D.new()
+		fb_lbl.text = "THE CUP TIP  ·  SPONSOR LED"
+		fb_lbl.font_size = 42
+		fb_lbl.outline_size = 6
+		fb_lbl.modulate = Color(0.32, 0.90, 1.0)
+		fb_lbl.position = Vector3(0.0, 0.0, 0.12)
+		holder.add_child(fb_lbl)
+		var screen := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(14.4, 2.05)
+		screen.mesh = qm
+		screen.position = Vector3(0.0, 0.0, 0.11)
+		screen.visible = false
+		holder.add_child(screen)
+		var sa: Node = get_node_or_null("/root/SponsorAds")
+		if sa != null and sa.has_method("apply_to_billboard"):
+			sa.apply_to_billboard(screen, "billboard", [fb_lbl])
+
 	# Gawang Kiri & Kanan lengkap dengan jaring 3D (warna neon ikut bertukar di Babak 2)
 	var pal_a: Dictionary = TeamColors.palette(player_color_idx)
 	var pal_b: Dictionary = TeamColors.palette(enemy_color_idx)

@@ -2,7 +2,7 @@ extends Node
 # SponsorAds.gd — Sistem Iklan Mandiri (Self-Hosted Sponsor & House Ads) untuk The Cup Tip.
 # - 100% bebas SDK berat & bebas risiko invalid traffic AdMob.
 # - Mengambil kampanye aktif dari /api/ads (fallback otomatis ke house promo saat offline).
-# - Mendukung Rewarded Sponsor Card di Lobi + 3D Billboard Sponsor di dalam arena.
+# - Mendukung Rewarded Sponsor Card di Lobi + 3D LED Billboard Sponsor di arena (Cup Ball & Cup Racing).
 
 signal ads_loaded(ads: Array)
 signal texture_ready(ad_id: String, tex: Texture2D)
@@ -11,13 +11,18 @@ const DEFAULT_API_BASE: String = "https://thecuptip-ranking.vercel.app"
 
 var api_base: String = DEFAULT_API_BASE
 var ads: Array = []
-var _tex_cache: Dictionary = {}   # ad_id -> Texture2D
+var _tex_cache: Dictionary = {}        # ad_id -> Texture2D
 var _http_list: HTTPRequest = null
 var _http_track: HTTPRequest = null
 var _http_img: HTTPRequest = null
 var _img_queue: Array = []
 var _img_busy_id: String = ""
+var _track_queue: Array = []
+var _track_busy: bool = false
 var _rr_idx: int = 0
+var _billboard_rr: int = 0
+var _billboard_bindings: Array = []    # [{meshes, fallback, placement, ad_id, applied}]
+var _session_impressions: Dictionary = {}
 
 func _ready() -> void:
 	_http_list = HTTPRequest.new()
@@ -26,6 +31,7 @@ func _ready() -> void:
 
 	_http_track = HTTPRequest.new()
 	add_child(_http_track)
+	_http_track.request_completed.connect(_on_track_done)
 
 	_http_img = HTTPRequest.new()
 	add_child(_http_img)
@@ -65,6 +71,7 @@ func _on_list_done(_result: int, code: int, _headers: PackedStringArray, body: P
 		_queue_images()
 	else:
 		_seed_fallback()
+	_refresh_billboards()
 	ads_loaded.emit(ads)
 
 func _queue_images() -> void:
@@ -73,7 +80,14 @@ func _queue_images() -> void:
 			var aid: String = String(a.get("id", ""))
 			var iurl: String = String(a.get("image_url", "")).strip_edges()
 			if aid != "" and iurl.begins_with("http") and not _tex_cache.has(aid):
-				_img_queue.append({"id": aid, "url": iurl})
+				var already: bool = (_img_busy_id == aid)
+				if not already:
+					for q in _img_queue:
+						if String(q.get("id", "")) == aid:
+							already = true
+							break
+				if not already:
+					_img_queue.append({"id": aid, "url": iurl})
 	_pump_img_queue()
 
 func _pump_img_queue() -> void:
@@ -100,6 +114,7 @@ func _on_img_done(_result: int, code: int, _headers: PackedStringArray, body: Pa
 			var tex := ImageTexture.create_from_image(img)
 			_tex_cache[aid] = tex
 			texture_ready.emit(aid, tex)
+			_refresh_billboards()
 	_pump_img_queue()
 
 func pick_ad(placement: String = "lobby") -> Dictionary:
@@ -115,29 +130,115 @@ func pick_ad(placement: String = "lobby") -> Dictionary:
 	_rr_idx = (_rr_idx + 1) % pool.size()
 	return pool[_rr_idx]
 
+func _pick_billboard_ad(placement: String = "billboard") -> Dictionary:
+	var pool: Array = []
+	for a in ads:
+		if a is Dictionary:
+			var pl: String = String(a.get("placement", "all"))
+			var iurl: String = String(a.get("image_url", "")).strip_edges()
+			if (pl == "all" or pl == placement) and iurl.begins_with("http"):
+				pool.append(a)
+	if pool.is_empty():
+		return {}
+	_billboard_rr = (_billboard_rr + 1) % pool.size()
+	return pool[_billboard_rr]
+
 func get_texture(ad_id: String) -> Texture2D:
 	return _tex_cache.get(ad_id, null) as Texture2D
 
 func track_event(ad_id: String, ev: String) -> void:
 	if _http_track == null or ad_id == "":
 		return
-	var headers := PackedStringArray(["Content-Type: application/json"])
-	var payload: String = JSON.stringify({"action": "track", "ad_id": ad_id, "event": ev})
-	_http_track.request(api_base.trim_suffix("/") + "/api/ads", headers, HTTPClient.METHOD_POST, payload)
+	_track_queue.append({"ad_id": ad_id, "event": ev})
+	_pump_track_queue()
 
-# Helper modular untuk menempelkan gambar sponsor ke papan LED 3D di arena (Cup Ball / Cup Racing / TDM)
-func apply_to_billboard(mesh_inst: MeshInstance3D, placement: String = "billboard") -> void:
+func _pump_track_queue() -> void:
+	if _track_busy or _track_queue.is_empty() or _http_track == null:
+		return
+	var item: Dictionary = _track_queue.pop_front()
+	_track_busy = true
+	var headers := PackedStringArray(["Content-Type: application/json"])
+	var payload: String = JSON.stringify({
+		"action": "track",
+		"ad_id": String(item["ad_id"]),
+		"event": String(item["event"]),
+	})
+	var err: int = _http_track.request(api_base.trim_suffix("/") + "/api/ads", headers, HTTPClient.METHOD_POST, payload)
+	if err != OK:
+		_track_busy = false
+		_pump_track_queue()
+
+func _on_track_done(_result: int, _code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+	_track_busy = false
+	_pump_track_queue()
+
+# Helper modular untuk menempelkan gambar sponsor ke papan LED 3D di arena (Cup Ball / Cup Racing / TDM).
+# - Otomatis menunggu jika gambar baru selesai diunduh setelah arena muncul.
+# - Otomatis menyembunyikan fallback_nodes (mis. Label3D default) saat tekstur sponsor aktif.
+# - Aman jika arena ditutup / node sudah di-free (dicek dengan is_instance_valid).
+func apply_to_billboard(mesh_inst: MeshInstance3D, placement: String = "billboard", fallback_nodes: Array = [], extra_meshes: Array = []) -> void:
 	if mesh_inst == null:
 		return
-	var ad: Dictionary = pick_ad(placement)
+	var meshes: Array = [mesh_inst]
+	for em in extra_meshes:
+		if em is MeshInstance3D:
+			meshes.append(em)
+	var ad: Dictionary = _pick_billboard_ad(placement)
 	var aid: String = String(ad.get("id", ""))
+	var binding: Dictionary = {
+		"meshes": meshes,
+		"fallback": fallback_nodes,
+		"placement": placement,
+		"ad_id": aid,
+		"applied": false,
+	}
+	_billboard_bindings.append(binding)
+	_try_apply_binding(binding)
+
+func _refresh_billboards() -> void:
+	var alive: Array = []
+	for b in _billboard_bindings:
+		var meshes: Array = b.get("meshes", [])
+		var has_valid: bool = false
+		for m in meshes:
+			if is_instance_valid(m):
+				has_valid = true
+				break
+		if not has_valid:
+			continue
+		if not bool(b.get("applied", false)):
+			_try_apply_binding(b)
+		alive.append(b)
+	_billboard_bindings = alive
+
+func _try_apply_binding(b: Dictionary) -> void:
+	var aid: String = String(b.get("ad_id", ""))
+	if aid == "":
+		var ad: Dictionary = _pick_billboard_ad(String(b.get("placement", "billboard")))
+		aid = String(ad.get("id", ""))
+		b["ad_id"] = aid
+	if aid == "":
+		return
 	var tex: Texture2D = get_texture(aid)
-	if tex != null:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_texture = tex
-		mat.emission_enabled = true
-		mat.emission_texture = tex
-		mat.emission_energy_multiplier = 0.65
-		mat.roughness = 0.25
-		mesh_inst.material_override = mat
+	if tex == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.emission_enabled = true
+	mat.emission_texture = tex
+	mat.emission_energy_multiplier = 0.72
+	mat.roughness = 0.22
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for m in (b.get("meshes", []) as Array):
+		if is_instance_valid(m):
+			var mi := m as MeshInstance3D
+			mi.material_override = mat
+			mi.visible = true
+	for fn in (b.get("fallback", []) as Array):
+		if is_instance_valid(fn) and fn is Node3D:
+			(fn as Node3D).visible = false
+	b["applied"] = true
+	var key: String = "%s:%s" % [String(b.get("placement", "billboard")), aid]
+	if not _session_impressions.has(key):
+		_session_impressions[key] = true
 		track_event(aid, "impression")

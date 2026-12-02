@@ -506,6 +506,8 @@ func _build_sponsor_boards() -> void:
 		trim.position = Vector3(0.0, 4.15, 0.0)
 		trim.material_override = _mat(Color(1.0, 0.78, 0.14), 0.4, 1.4)
 		root.add_child(trim)
+		var fb_lbls: Array = []
+		var ad_faces: Array = []
 		for zf in [0.14, -0.14]:
 			var lbl := Label3D.new()
 			lbl.text = String(texts[k % texts.size()])
@@ -515,6 +517,19 @@ func _build_sponsor_boards() -> void:
 			lbl.position = Vector3(0.0, 3.0, float(zf))
 			lbl.rotation_degrees = Vector3(0.0, 0.0 if zf > 0.0 else 180.0, 0.0)
 			root.add_child(lbl)
+			fb_lbls.append(lbl)
+			var face := MeshInstance3D.new()
+			var qm := QuadMesh.new()
+			qm.size = Vector2(6.75, 1.98)
+			face.mesh = qm
+			face.position = Vector3(0.0, 3.0, 0.125 if zf > 0.0 else -0.125)
+			face.rotation_degrees = Vector3(0.0, 0.0 if zf > 0.0 else 180.0, 0.0)
+			face.visible = false
+			root.add_child(face)
+			ad_faces.append(face)
+		var sa: Node = get_node_or_null("/root/SponsorAds")
+		if sa != null and sa.has_method("apply_to_billboard") and ad_faces.size() >= 2:
+			sa.apply_to_billboard(ad_faces[0], "billboard", fb_lbls, [ad_faces[1]])
 		side = -side
 		k += 1
 
