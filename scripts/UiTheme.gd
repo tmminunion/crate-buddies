@@ -398,9 +398,13 @@ static func make_mode_logo(mode_id: String, fallback_title: String, font_size: i
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return lbl
 
+static var _dlc_map_thumbs: Dictionary = {}
+
 static func _load_map_tex(key: String) -> Texture2D:
 	if MAP_THUMBS.has(key) and MAP_THUMBS[key] != null:
 		return MAP_THUMBS[key]
+	if _dlc_map_thumbs.has(key) and _dlc_map_thumbs[key] != null:
+		return _dlc_map_thumbs[key] as Texture2D
 	for ext in ["jpg", "png"]:
 		var p: String = "res://assets/maps/%s.%s" % [key, ext]
 		if ResourceLoader.exists(p):
@@ -418,6 +422,6 @@ static func _load_map_tex(key: String) -> Texture2D:
 					ok = img.load_webp_from_buffer(raw)
 				if ok == OK:
 					var tex: ImageTexture = ImageTexture.create_from_image(img)
-					MAP_THUMBS[key] = tex
+					_dlc_map_thumbs[key] = tex
 					return tex
 	return null

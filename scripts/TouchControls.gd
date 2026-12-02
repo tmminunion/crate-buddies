@@ -266,7 +266,7 @@ func _build_hud() -> void:
 
 	# Live Mabar connection & ping pill (top-center, only shown in online Mabar matches)
 	_net_pill = _make_pill_label("🟢 SYNC · ...", Color(0.14, 0.78, 0.42))
-	_net_pill.set_anchors_and_offsets_preset(Control.PRESET_TOP_CENTER)
+	_net_pill.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_net_pill.offset_left = -108
 	_net_pill.offset_right = 108
 	_net_pill.offset_top = 14
