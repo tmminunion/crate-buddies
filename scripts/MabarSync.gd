@@ -8,7 +8,6 @@ var _mabar_peers: Dictionary = {}   # peer_id -> Unit
 var _peer_teams: Dictionary = {}    # peer_id -> team_id (0..3)
 var _net_units: Dictionary = {}     # net_id (team*10+slot) -> Unit
 var _my_nid: int = -1                # net id unit milik pemain lokal
-var _awaiting_death_ack: bool = false # Tamu: unit lokal mati, tunggu Host mengakui (snapshot alive=0) sebelum respawn
 var _pending_nids: Dictionary = {}   # team -> Array net id unit yang menunggu respawn (urut FIFO, sama dengan antrean Main)
 var _peer_nid: Dictionary = {}       # peer_id -> net id slot miliknya
 var _peer_stats: Dictionary = {}     # peer_id -> {kills, deaths, assists, bases_destroyed, damage_dealt, team_id}
@@ -36,7 +35,6 @@ func reset() -> void:
 	_peer_teams.clear()
 	_net_units.clear()
 	_my_nid = -1
-	_awaiting_death_ack = false
 	_pending_nids.clear()
 	_peer_nid.clear()
 	_peer_stats.clear()
@@ -161,13 +159,14 @@ func register_extra_unit(team_id: int, u: Node3D) -> void:
 			_net_units[nid] = u
 			return
 
-func on_unit_died(unit: Node3D) -> void:
-	if not MabarNet.is_online():
-		return
-	# Tamu: unit milik sendiri mati -> beri tahu Host & tunggu Host mengakui sebelum menerima respawn
-	if is_guest() and not MabarNet.is_spectator and int(unit.net_id) == _my_nid and _my_nid >= 0:
-		_awaiting_death_ack = true
-		MabarNet.send_packet({"t": "died", "nid": _my_nid})
+func set_host_active_nid(nid: int) -> void:
+	if MabarNet.is_online() and MabarNet.is_host:
+		_my_nid = nid
+
+func on_unit_died(_unit: Node3D) -> void:
+	# Pure Host-Authoritative: Guest tidak lagi melaporkan kematian sendiri ke Host;
+	# hidup/mati semua unit 100% ditentukan oleh snapshot "world" dari Host.
+	return
 
 # Host: unit pengganti mewarisi net id & kepemilikan peer dari unit yang mati. Return true bila itu slot milik Host sendiri.
 func on_unit_respawned(team_id: int, nu: Node3D, squad_size: int) -> bool:
@@ -203,9 +202,19 @@ func on_local_action(act: String) -> void:
 	var ap: Node3D = _main.get_active_player()
 	var nid: int = ap.net_id if (ap != null and is_instance_valid(ap)) else -1
 	if act == "fire":
-		MabarNet.send_packet({"t": "ufire", "nid": nid})
+		if is_guest():
+			var d: Vector3 = ap.get_facing_dir() if (ap != null and is_instance_valid(ap) and ap.has_method("get_facing_dir")) else Vector3.FORWARD
+			MabarNet.send_packet({"t": "ufire", "nid": nid, "dx": snappedf(d.x, 0.02), "dz": snappedf(d.z, 0.02)})
 	else:
 		MabarNet.send_packet({"t": "act", "a": act, "nid": nid})
+
+func notify_unit_fire(unit: Node3D, dir: Vector3) -> void:
+	if not is_active() or not MabarNet.is_host or unit == null or not is_instance_valid(unit):
+		return
+	var nid: int = int(unit.net_id)
+	if nid < 0:
+		return
+	MabarNet.send_packet({"t": "ufire", "nid": nid, "dx": snappedf(dir.x, 0.02), "dz": snappedf(dir.z, 0.02)})
 
 func notify_crate_spawned(pos_xz: Vector2, ctype: String, cid: int = -1, wkind: String = "") -> void:
 	if is_active() and MabarNet.is_host:
@@ -293,7 +302,8 @@ func tick(delta: float) -> void:
 	if not is_active():
 		return
 	var ap: Node3D = _main.get_active_player()
-	if not MabarNet.is_spectator and ap != null and is_instance_valid(ap) and not ap.is_dead:
+	# Tamu hanya mengirim pose (posisi & arah) — Host tetap otoritas tunggal untuk HP, senjata, amunisi, shield, & tank
+	if is_guest() and not MabarNet.is_spectator and ap != null and is_instance_valid(ap) and not ap.is_dead:
 		_sync_acc += delta
 		if _sync_acc >= 0.05:
 			_sync_acc = 0.0
@@ -304,9 +314,6 @@ func tick(delta: float) -> void:
 				"y": snappedf(ap.global_position.y, 0.05),
 				"z": snappedf(ap.global_position.z, 0.05),
 				"r": snappedf(ap.get_facing_yaw(), 0.05),
-				"hp": int(ap.hp),
-				"w": String(ap.weapon),
-				"am": int(ap.ammo),
 			})
 
 	# Host: daftar peti lepas ~2 Hz agar jumlah & posisi peti 1:1 di semua pemain
@@ -316,10 +323,10 @@ func tick(delta: float) -> void:
 			_crate_acc = 0.0
 			MabarNet.send_packet({"t": "crates", "c": _main.get_loose_crates_snapshot()})
 
-	# Host mengirim snapshot dunia tunggal (~11 Hz): 16 unit + senjata + 4 Base HP + Pads + NPC Netral
+	# Host mengirim snapshot dunia tunggal (~16.6 Hz): 16 unit + senjata + shield + tank + 4 Base HP + team_alive + Pads + NPC Netral
 	if MabarNet.is_host:
 		_world_acc += delta
-		if _world_acc >= 0.09:
+		if _world_acc >= 0.06:
 			_world_acc = 0.0
 			var u_arr: Array = []
 			for nid in _net_units.keys():
@@ -329,8 +336,28 @@ func tick(delta: float) -> void:
 					continue
 				var p: Vector3 = u.global_position
 				var xp_total: int = int(u.unit_xp) + (int(_main.player_xp) if u == _main.get_active_player() else 0)
-				u_arr.append([int(nid), snappedf(p.x, 0.1), snappedf(p.z, 0.1), snappedf(u.get_facing_yaw(), 0.1), int(u.hp), 0 if u.is_dead else 1, String(u.weapon), xp_total, String(u.role), _carry_kind(u), int(u.ammo)])
+				u_arr.append([
+					int(nid),
+					snappedf(p.x, 0.1),
+					snappedf(p.z, 0.1),
+					snappedf(u.get_facing_yaw(), 0.1),
+					int(u.hp),
+					1,
+					String(u.weapon),
+					xp_total,
+					String(u.role),
+					_carry_kind(u),
+					int(u.ammo),
+					int(roundf(u.shield_hp)),
+					1 if u.is_tank else 0,
+				])
 			var b_arr: Array = [int(_main.base_hp[0]), int(_main.base_hp[1]), int(_main.base_hp[2]), int(_main.base_hp[3])]
+			var ta_arr: Array = [
+				1 if bool(_main.team_alive[0]) else 0,
+				1 if bool(_main.team_alive[1]) else 0,
+				1 if bool(_main.team_alive[2]) else 0,
+				1 if bool(_main.team_alive[3]) else 0,
+			]
 			var n_arr: Array = []
 			var npcs: Array = _main.get_tree().get_nodes_in_group("neutral_npcs")
 			for i in range(npcs.size()):
@@ -340,7 +367,7 @@ func tick(delta: float) -> void:
 			var rq_arr: Array = []
 			for rt in range(4):
 				rq_arr.append([(_main._respawn_queues[rt] as Array).size(), snappedf(float(_main._respawn_timers[rt]), 0.1)])
-			MabarNet.send_packet({"t": "world", "u": u_arr, "b": b_arr, "n": n_arr, "p": _collect_pads_snapshot(), "c": _main._unit_counts(), "rq": rq_arr, "rd": _main._respawn_delay()})
+			MabarNet.send_packet({"t": "world", "u": u_arr, "b": b_arr, "ta": ta_arr, "n": n_arr, "p": _collect_pads_snapshot(), "c": _main._unit_counts(), "rq": rq_arr, "rd": _main._respawn_delay()})
 
 # Tamu: buat unit sesuai net id dari snapshot Host (boneka rekan/AI yang hilang, atau unit milikku setelah respawn)
 func _guest_spawn_unit(nid: int, x: float, z: float, is_mine: bool, role: String = "") -> void:
@@ -527,38 +554,66 @@ func _on_packet(pkt: Dictionary) -> void:
 								u.unit_xp = 0
 						elif valid:
 							u.unit_xp = xp_v
+					var role_str: String = String(item[8]) if item.size() >= 9 else ""
+					var w_str: String = String(item[6]) if item.size() >= 7 else ""
+					var ammo_v: int = int(item[10]) if item.size() >= 11 else 0
+					var sh_v: float = float(item[11]) if item.size() >= 12 else -1.0
+					var tk_i: int = int(item[12]) if item.size() >= 13 else -1
 					if nid == _my_nid:
-						# Unit milikku: Host menentukan mati/hidup. Mati di Host -> matikan lokal; hidup lagi -> bangkitkan.
+						# Unit milikku: Host otoritas tunggal untuk hidup/mati, HP, senjata, amunisi, shield, & tank.
 						if not alive:
 							if valid:
-								u.take_damage(99999.0)   # memicu on_unit_died (menyalakan flag tunggu) -> reset sesudahnya
-							_awaiting_death_ack = false
-						elif not valid and not _awaiting_death_ack:
-							_guest_spawn_unit(nid, ux, uz, true, String(item[8]) if item.size() >= 9 else "")
+								u.force_net_death()
+						else:
+							if not valid:
+								_guest_spawn_unit(nid, ux, uz, true, role_str)
+								u = _net_units.get(nid, null)
+							if u != null and is_instance_valid(u) and not u.is_dead:
+								u.apply_authoritative_local_state(
+									float(item[4]),
+									w_str,
+									ammo_v,
+									sh_v if sh_v >= 0.0 else 0.0,
+									tk_i == 1
+								)
+								if Vector2(u.global_position.x - ux, u.global_position.z - uz).length() > 6.5:
+									var tgt_me: Vector3 = Vector3(ux, _main.get_ground_height(ux, uz), uz)
+									u.global_position = u.global_position.lerp(tgt_me, 0.45)
 						continue
 					if not valid:
 						if alive:
-							_guest_spawn_unit(nid, ux, uz, false, String(item[8]) if item.size() >= 9 else "")
+							_guest_spawn_unit(nid, ux, uz, false, role_str)
 						continue
 					if not alive:
 						# mati menurut Host: sembunyikan di posisi terakhir (jangan teleport ke 0,0)
 						u.apply_remote_state(u.global_position, u.get_facing_yaw(), 1.0, false, "")
 						_sync_carry_mirror(nid, u, "")
 						continue
-					var w_str: String = String(item[6]) if item.size() >= 7 else ""
+					if role_str != "" and u.role != role_str:
+						u.queue_free()
+						_net_units.erase(nid)
+						_guest_spawn_unit(nid, ux, uz, false, role_str)
+						u = _net_units.get(nid, null)
+						if u == null or not is_instance_valid(u):
+							continue
 					var tgt: Vector3 = Vector3(ux, _main.get_ground_height(ux, uz), uz)
 					if not u.visible:
 						u.global_position = tgt   # baru respawn: langsung pindah, jangan meluncur dari tempat matinya
-					u.apply_remote_state(tgt, float(item[3]), float(item[4]), true, w_str)
+					u.apply_remote_state(tgt, float(item[3]), float(item[4]), true, w_str, sh_v, tk_i)
 					_sync_carry_mirror(nid, u, String(item[9]) if item.size() >= 10 else "")
 					if item.size() >= 11 and w_str != "" and w_str != "none":
-						u.ammo = int(item[10])   # peluru unit lain ikut Host (apply_remote_state mengisi ulang saat ganti senjata)
+						u.ammo = ammo_v
 		var blist: Variant = pkt.get("b", [])
 		if blist is Array and blist.size() >= 4:
 			for i in range(4):
 				var new_hp: float = float(blist[i])
 				_main.base_hp[i] = new_hp
 				if new_hp <= 0.0 and bool(_main.team_alive[i]) and _main.has_method("sync_remote_base_destroyed"):
+					_main.sync_remote_base_destroyed(i)
+		var talist: Variant = pkt.get("ta", [])
+		if talist is Array and talist.size() >= 4:
+			for i in range(4):
+				if int(talist[i]) == 0 and bool(_main.team_alive[i]) and _main.has_method("sync_remote_base_destroyed"):
 					_main.sync_remote_base_destroyed(i)
 		var clist2: Variant = pkt.get("c", [])
 		if clist2 is Array and (clist2 as Array).size() == 4:
@@ -607,44 +662,34 @@ func _on_packet(pkt: Dictionary) -> void:
 			_main.reconcile_crates(clist)
 		return
 
-	# Host: Tamu melapor unitnya mati -> matikan boneka-nya di Host agar masuk antrean respawn
-	if t == "died" and MabarNet.is_host:
-		var d_from: int = int(pkt.get("from", 0))
-		var d_nid: int = int(pkt.get("nid", -1))
-		var du: Node3D = _net_units.get(d_nid, null)
-		if du != null and is_instance_valid(du) and not du.is_dead and int(du.remote_peer_id) == d_from:
-			du.take_damage(99999.0)
-		return
-
-	# 3. Event tembakan unit (manusia maupun AI)
+	# 3. Event tembakan unit (manusia maupun AI) beserta arah tembak presisi
 	if t == "ufire":
 		var nid: int = int(pkt.get("nid", -1))
 		var target_u: Node3D = _net_units.get(nid, null)
 		if target_u != null and is_instance_valid(target_u) and not target_u.is_dead:
-			target_u.action_fire()
+			if pkt.has("dx") and pkt.has("dz") and target_u.has_method("set_facing_dir"):
+				target_u.set_facing_dir(Vector3(float(pkt["dx"]), 0.0, float(pkt["dz"])))
+			target_u.action_fire(true)
 		return
 
-	# 4. State / Aksi spesifik dari peer manusia lain
+	# 4. State / Aksi spesifik dari peer manusia lain (hanya Host yang memproses pose/aksi Tamu)
+	if not MabarNet.is_host:
+		return
 	var from_id: int = int(pkt.get("from", 0))
 	if from_id <= 0 or not _mabar_peers.has(from_id):
 		return
 	var ru: Node3D = _mabar_peers[from_id]
 	if pkt.has("nid"):
 		var by_nid: Node3D = _net_units.get(int(pkt.get("nid", -1)), null)
-		if by_nid != null and is_instance_valid(by_nid) and not by_nid.is_dead:
+		if by_nid != null and is_instance_valid(by_nid) and not by_nid.is_dead and int(by_nid.remote_peer_id) == from_id:
 			ru = by_nid
 	if ru == null or not is_instance_valid(ru) or ru.is_dead:
 		return
 	if t == "state":
-		ru.apply_remote_state(
+		ru.apply_remote_pose(
 			Vector3(float(pkt.get("x", 0.0)), float(pkt.get("y", 0.0)), float(pkt.get("z", 0.0))),
-			float(pkt.get("r", 0.0)),
-			float(pkt.get("hp", 100.0)),
-			true,
-			String(pkt.get("w", ""))
+			float(pkt.get("r", 0.0))
 		)
-		if pkt.has("am"):
-			ru.ammo = int(pkt["am"])   # proksi pemain Tamu di Host memakai jumlah peluru yang sama dengan miliknya
 	elif t == "act":
 		var a: String = String(pkt.get("a", ""))
 		if a == "crate":

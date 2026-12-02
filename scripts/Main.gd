@@ -1385,10 +1385,9 @@ func _process(delta: float) -> void:
 	if match_over:
 		return
 
-	_update_ai_diplomacy(delta)
-
 	var is_online_guest: bool = (_mabar_sync != null and _mabar_sync.is_guest())
 	if not is_online_guest:
+		_update_ai_diplomacy(delta)
 		_crate_timer -= delta
 		if _crate_timer <= 0.0:
 			_crate_timer = _crate_interval
@@ -1811,6 +1810,8 @@ func get_ai_target_team(team_id: int) -> int:
 func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 	if match_over or not match_started:
 		return
+	if _is_net_guest():
+		return
 	if team_id < 0 or team_id >= NUM_TEAMS or not bool(team_alive[team_id]):
 		return
 	if (match_mode == "bomb" and attacker_team != -99) or (match_mode == "tank" and String(match_options.get("rule", "duel")) != "siege") or match_mode in ["flags", "kill", "fortress", "koth", "zombie", "payload", "bossraid", "sumo"]:
@@ -2128,8 +2129,8 @@ func on_unit_died(unit: Node3D) -> void:
 		_mabar_sync.on_unit_died(unit)
 		if _mabar_sync.has_method("record_host_kill"):
 			var k_att: Node3D = null
-			if "_last_attacker_ref" in unit and unit._last_attacker_ref is WeakRef:
-				var obj: Variant = (unit._last_attacker_ref as WeakRef).get_ref()
+			if "_last_attacker_id" in unit and int(unit._last_attacker_id) != 0:
+				var obj: Object = instance_from_id(int(unit._last_attacker_id))
 				if obj is Node3D and is_instance_valid(obj):
 					k_att = obj as Node3D
 			_mabar_sync.record_host_kill(k_att, unit)
@@ -2206,7 +2207,7 @@ func _assign_next_blue_player() -> void:
 func _on_fire_pressed() -> void:
 	if _active_player != null and is_instance_valid(_active_player):
 		_active_player.action_fire()
-		if _mabar_sync != null:
+		if _mabar_sync != null and _is_net_guest():
 			_mabar_sync.on_local_action("fire")
 
 func _on_crate_pressed() -> void:
@@ -2222,8 +2223,12 @@ func _on_build_pressed() -> void:
 			_mabar_sync.on_local_action("build")
 
 func _on_switch_pressed() -> void:
+	if MabarNet.is_online() and _is_net_guest():
+		return
 	var blues: Array = []
 	for u in get_tree().get_nodes_in_group("units"):
+		if MabarNet.is_online() and u.is_remote_player:
+			continue
 		if is_instance_valid(u) and not u.is_dead and u.team == 0:
 			blues.append(u)
 	if blues.size() <= 1:
@@ -2234,6 +2239,8 @@ func _on_switch_pressed() -> void:
 	var next_u: Node3D = blues[(idx + 1) % blues.size()]
 	next_u.is_player_controlled = true
 	_active_player = next_u
+	if MabarNet.is_online() and MabarNet.is_host and _mabar_sync != null and _mabar_sync.has_method("set_host_active_nid"):
+		_mabar_sync.set_host_active_nid(int(next_u.net_id))
 	play_sfx("switch")
 	show_banner("GANTI KARAKTER")
 

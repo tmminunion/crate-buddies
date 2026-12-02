@@ -119,10 +119,15 @@ Warna = array `[r, g, b]` atau `[r, g, b, a]` bernilai 0..1.
 ---
 
 ## 4b. Kontrak Server Cloud ↔ Klien Game (Mabar & Ranking)
-- **Mabar Relay (`server/mabar-worker/src/index.js` ↔ `scripts/MabarNet.gd`, `scripts/MabarSync.gd`):**
+- **Mabar Relay (`server/mabar-worker/src/index.js` ↔ `scripts/MabarNet.gd`, `scripts/MabarSync.gd`, `scripts/Unit.gd`, `scripts/Projectile.gd`, `scripts/Main.gd`, `scripts/TouchControls.gd`):**
   - Endpoint `wss://mabar.nufat.id/room/<code>` menerima query `name`, `color`, `spectator`, `map`, `diff`, `role` (`coop`|`enemy`), dan `uid` (`RankingClient.player_id`).
-  - Worker menyertakan `role` dan `uid` pada broadcast `roster`, serta mereset `roomMeta.inMatch = false` saat Host mengirim paket `t: "match_result"`.
-  - Di Host, `MabarSync` melacak kill/death/base milik Host maupun Guest, lalu mengirim paket `match_result` di `_record_ranking_match`. Guest menerima hasil otoritatif lewat `Main.apply_authoritative_mabar_result()`; Spectator tidak pernah mencatat ranking.
+  - Worker menyertakan `role` dan `uid` pada broadcast `roster`, melayani `ping`→`pong` (echo `ts`) untuk pengukuran RTT, serta mereset `roomMeta.inMatch = false` saat Host mengirim paket `t: "match_result"`.
+  - **Pure Host-Authoritative 1:1 (`M9.19`):**
+    - Host menjadi otoritas tunggal untuk HP, shield, tank, senjata, amunisi, kematian, respawn, HP markas, `team_alive`, & tembakan AI (`world` snapshot ~16.6 Hz + `ufire` dengan vektor arah `dx/dz`).
+    - Guest hanya mengirim pose (`x, y, z, r`) via `state` (tidak pernah menimpa HP/senjata/amunisi di Host dan tidak pernah mengirim paket `died`); `Unit.take_damage()`, melee `action_fire()`, `Projectile.gd`, & `Main.damage_base()` menjadi visual-only di sisi Guest & Spectator.
+    - Unit lokal Guest (`_my_nid`) menyinkronkan HP/shield/tank/senjata/amunisi lewat `Unit.apply_authoritative_local_state()`, mati hanya lewat `Unit.force_net_death()` saat Host mengirim `alive=0`, dan melakukan rekonsiliasi posisi bila drift > 6.5m.
+    - `MabarNet.gd` menjalankan heartbeat `ping`/`pong` tiap 2 dtk + pelacakan umur snapshot `last_world_rx_ms` (`get_connection_health()`), ditampilkan di HUD atas tengah `TouchControls._net_pill` (`🟢 HOST/SYNC/SPEC · XXms`, `🟡`, `🔴 HOST LAG / KONEKSI TERPUTUS`).
+  - Di Host, `MabarSync` melacak kill/death/base milik Host maupun Guest (menggunakan `unit._last_attacker_id`), lalu mengirim paket `match_result` di `_record_ranking_match`. Guest menerima hasil otoritatif lewat `Main.apply_authoritative_mabar_result()`; Spectator tidak pernah mencatat ranking.
 - **Ranking Server (`server/ranking-vercel/api/*.js` ↔ `scripts/RankingClient.gd`, `scripts/MatchStats.gd`, `scripts/BuddyCosmetics.gd`, `scripts/WorkshopPage.gd`):**
   - Endpoint `https://thecuptip.nufat.id` (`/api/health`, `/api/bootstrap`, `/api/match`, `/api/leaderboard`, `/api/missions`, `/api/profile`, `/api/shop`, `/api/ads`) terhubung ke Turso.
   - **Onboarding Profil Acak Hibrida (`/api/bootstrap`, `PlayerProfile.gd`, `RankingClient.gd`, `LobbyMenu.gd`, `ProfilePage.gd`):**

@@ -15,6 +15,9 @@ var _age: float = 0.0
 func _ready() -> void:
 	_build_visual()
 
+func _is_net_guest() -> bool:
+	return MabarNet.is_online() and (not MabarNet.is_host or MabarNet.is_spectator)
+
 func _shooter() -> Node3D:
 	if shooter_id == 0:
 		return null
@@ -118,9 +121,10 @@ func _physics_process(delta: float) -> void:
 				continue
 			var bdist := Vector2(global_position.x - base_node.global_position.x, global_position.z - base_node.global_position.z).length()
 			if bdist < 2.3:
-				var main_node := get_tree().current_scene
-				if main_node != null and main_node.has_method("damage_base"):
-					main_node.damage_base(base_node.get_meta("team", 1), damage, team)
+				if not _is_net_guest():
+					var main_node := get_tree().current_scene
+					if main_node != null and main_node.has_method("damage_base"):
+						main_node.damage_base(base_node.get_meta("team", 1), damage, team)
 				_spawn_hit_fx()
 				queue_free()
 				return
@@ -144,41 +148,44 @@ func _physics_process(delta: float) -> void:
 
 func _explode_and_damage(direct_target: Node3D = null) -> void:
 	var main_node := get_tree().current_scene
+	var guest_only: bool = _is_net_guest()
 	if splash_radius > 0.1:
-		for unit in get_tree().get_nodes_in_group("units"):
-			if not is_instance_valid(unit) or unit.is_dead:
-				continue
-			if unit.team == team:
-				continue
-			var d := global_position.distance_to(unit.global_position)
-			if d <= splash_radius:
-				var falloff := 1.0 - clampf(d / (splash_radius + 0.5), 0.0, 0.55)
-				var kb := 11.0 if is_tank_shell else 8.0
-				unit.take_damage(damage * falloff, direction * kb, team, _shooter())
-		if team >= 0:
-			for npc in get_tree().get_nodes_in_group("neutral_npcs"):
-				if not is_instance_valid(npc) or npc.is_dead:
+		if not guest_only:
+			for unit in get_tree().get_nodes_in_group("units"):
+				if not is_instance_valid(unit) or unit.is_dead:
 					continue
-				var dn := global_position.distance_to(npc.global_position)
-				if dn <= splash_radius:
-					var fn := 1.0 - clampf(dn / (splash_radius + 0.5), 0.0, 0.55)
-					npc.take_damage(damage * fn, Vector3.ZERO, team)
-		for tur in get_tree().get_nodes_in_group("turrets"):
-			if not is_instance_valid(tur) or tur.is_dead or tur.team == team:
-				continue
-			var dt := global_position.distance_to(tur.global_position)
-			if dt <= splash_radius:
-				var ft := 1.0 - clampf(dt / (splash_radius + 0.5), 0.0, 0.55)
-				tur.take_damage(damage * ft, Vector3.ZERO, team)
+				if unit.team == team:
+					continue
+				var d := global_position.distance_to(unit.global_position)
+				if d <= splash_radius:
+					var falloff := 1.0 - clampf(d / (splash_radius + 0.5), 0.0, 0.55)
+					var kb := 11.0 if is_tank_shell else 8.0
+					unit.take_damage(damage * falloff, direction * kb, team, _shooter())
+			if team >= 0:
+				for npc in get_tree().get_nodes_in_group("neutral_npcs"):
+					if not is_instance_valid(npc) or npc.is_dead:
+						continue
+					var dn := global_position.distance_to(npc.global_position)
+					if dn <= splash_radius:
+						var fn := 1.0 - clampf(dn / (splash_radius + 0.5), 0.0, 0.55)
+						npc.take_damage(damage * fn, Vector3.ZERO, team)
+			for tur in get_tree().get_nodes_in_group("turrets"):
+				if not is_instance_valid(tur) or tur.is_dead or tur.team == team:
+					continue
+				var dt := global_position.distance_to(tur.global_position)
+				if dt <= splash_radius:
+					var ft := 1.0 - clampf(dt / (splash_radius + 0.5), 0.0, 0.55)
+					tur.take_damage(damage * ft, Vector3.ZERO, team)
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("explosion", 1.5 if is_tank_shell else 0.0)
 		if main_node != null and main_node.has_method("add_camera_shake"):
 			main_node.add_camera_shake(0.65 if is_tank_shell else 0.38)
 	elif direct_target != null:
-		if direct_target.is_in_group("units"):
-			direct_target.take_damage(damage, direction * 3.5, team, _shooter())
-		else:
-			direct_target.take_damage(damage, direction * 3.5, team)
+		if not guest_only:
+			if direct_target.is_in_group("units"):
+				direct_target.take_damage(damage, direction * 3.5, team, _shooter())
+			else:
+				direct_target.take_damage(damage, direction * 3.5, team)
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("hit", -2.0)
 

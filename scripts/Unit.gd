@@ -403,6 +403,8 @@ func equip_weapon(kind: String) -> void:
 	else:
 		ammo = 0
 		is_tank = false
+		max_hp = BASE_MAX_HP
+		hp = minf(hp, max_hp)
 	_update_visual_state()
 
 # ambil isi peti Supply Drop: ganti senjata bila lebih baik / peluru habis, kalau tidak tambah amunisi
@@ -596,15 +598,72 @@ func _animate_limbs(moving: bool, delta: float) -> void:
 func get_facing_yaw() -> float:
 	return _body_root.rotation.y if _body_root != null else rotation.y
 
-func apply_remote_state(pos: Vector3, yaw: float, hp_val: float, alive: bool = true, w_kind: String = "") -> void:
+func get_facing_dir() -> Vector3:
+	return _facing.normalized() if _facing.length_squared() > 0.001 else Vector3.FORWARD
+
+func set_facing_dir(dir: Vector3) -> void:
+	var flat := Vector3(dir.x, 0.0, dir.z)
+	if flat.length_squared() > 0.001:
+		_facing = flat.normalized()
+		var yaw: float = atan2(-_facing.x, -_facing.z)
+		_remote_target_yaw = yaw
+		if _body_root != null:
+			_body_root.rotation.y = yaw
+
+func apply_remote_pose(pos: Vector3, yaw: float) -> void:
+	_remote_target_pos = pos
+	_remote_target_yaw = yaw
+	_has_remote_pose = true
+
+func apply_remote_state(pos: Vector3, yaw: float, hp_val: float, alive: bool = true, w_kind: String = "", sh_hp: float = -1.0, tank_flag: int = -1) -> void:
 	_remote_target_pos = pos
 	_remote_target_yaw = yaw
 	_has_remote_pose = true
 	visible = alive
 	if alive:
+		if tank_flag >= 0:
+			var want_tank: bool = (tank_flag == 1)
+			if is_tank != want_tank:
+				is_tank = want_tank
+				max_hp = TANK_MAX_HP if is_tank else BASE_MAX_HP
+		if w_kind != "" and w_kind != weapon:
+			equip_weapon(w_kind)
+		if sh_hp >= 0.0:
+			shield_hp = sh_hp
+			shield_timer = 15.0 if sh_hp > 0.0 else 0.0
 		hp = clampf(hp_val, 1.0, max_hp)
+		_update_visual_state()
+
+func apply_authoritative_local_state(hp_val: float, w_kind: String, ammo_val: int, sh_hp: float, tank_flag: bool) -> void:
+	var prev_hp: float = hp
 	if w_kind != "" and w_kind != weapon:
 		equip_weapon(w_kind)
+	if is_tank != tank_flag:
+		is_tank = tank_flag
+		max_hp = TANK_MAX_HP if is_tank else BASE_MAX_HP
+	if w_kind != "" and w_kind != "none":
+		ammo = ammo_val
+	shield_hp = maxf(0.0, sh_hp)
+	shield_timer = 15.0 if shield_hp > 0.0 else 0.0
+	hp = clampf(hp_val, 1.0, max_hp)
+	if prev_hp - hp >= 5.0:
+		var main_node := get_tree().current_scene
+		if main_node != null and main_node.has_method("spawn_damage_popup"):
+			main_node.spawn_damage_popup(global_position + Vector3(0, 2.95, 0), int(roundf(prev_hp - hp)), Color(1.0, 0.4, 0.35))
+	_update_visual_state()
+
+func force_net_death() -> void:
+	if is_dead:
+		return
+	hp = 0.0
+	is_dead = true
+	if carried_crate != null and is_instance_valid(carried_crate):
+		carried_crate.drop_or_throw(global_position + Vector3(0, 1.0, 0), Vector3(0, 3.0, 0))
+		carried_crate = null
+	var main_node := get_tree().current_scene
+	if main_node != null and main_node.has_method("on_unit_died"):
+		main_node.on_unit_died(self)
+	queue_free()
 
 func _physics_process(delta: float) -> void:
 	if is_dead:
@@ -1377,17 +1436,18 @@ func action_build() -> void:
 	elif is_player_controlled and main_node.has_method("show_banner"):
 		main_node.show_banner("Dekati Pad markas biru untuk build!")
 
-func action_fire() -> void:
-	if is_dead or fire_cooldown > 0.0:
+func action_fire(from_net: bool = false) -> void:
+	if is_dead or (not from_net and fire_cooldown > 0.0):
 		return
 
 	var main_node := get_tree().current_scene
+	var is_net_guest: bool = MabarNet.is_online() and (not MabarNet.is_host or MabarNet.is_spectator)
 
 	if carried_crate != null:
 		action_crate()
 		return
 
-	if is_player_controlled:
+	if is_player_controlled and not from_net:
 		_auto_aim_for_player()
 
 	var cd_mult := 1.0
@@ -1401,19 +1461,22 @@ func action_fire() -> void:
 		_recoil_timer = 0.18
 		var punch_pos := global_position + Vector3(0, 1.05, 0) + _facing.normalized() * 1.15
 		_spawn_muzzle_flash(punch_pos, Color(0.75, 0.95, 1.0, 0.85), 0.34)
-		var enemy := _find_nearest_enemy_unit()
-		if enemy != null and global_position.distance_to(enemy.global_position) < 3.2:
-			enemy.take_damage(18.0, _facing * 5.5, team, self)
-			if main_node != null and main_node.has_method("play_sfx"):
-				main_node.play_sfx("hit")
-			return
-		var ebase := _find_enemy_base()
-		if ebase != null and global_position.distance_to(ebase.global_position) < 3.8:
-			if main_node != null and main_node.has_method("damage_base"):
-				main_node.damage_base(ebase.get_meta("team", 1), 16.0, team)
-			if main_node != null and main_node.has_method("play_sfx"):
-				main_node.play_sfx("hit")
-			return
+		if MabarNet.is_online() and MabarNet.is_host and not is_remote_player and main_node != null and "_mabar_sync" in main_node and main_node._mabar_sync != null:
+			main_node._mabar_sync.notify_unit_fire(self, _facing)
+		if not is_net_guest:
+			var enemy := _find_nearest_enemy_unit()
+			if enemy != null and global_position.distance_to(enemy.global_position) < 3.2:
+				enemy.take_damage(18.0, _facing * 5.5, team, self)
+				if main_node != null and main_node.has_method("play_sfx"):
+					main_node.play_sfx("hit")
+				return
+			var ebase := _find_enemy_base()
+			if ebase != null and global_position.distance_to(ebase.global_position) < 3.8:
+				if main_node != null and main_node.has_method("damage_base"):
+					main_node.damage_base(ebase.get_meta("team", 1), 16.0, team)
+				if main_node != null and main_node.has_method("play_sfx"):
+					main_node.play_sfx("hit")
+				return
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("drop", -4.0)
 		return
@@ -1472,19 +1535,22 @@ func action_fire() -> void:
 		if main_node != null and main_node.has_method("play_sfx"):
 			main_node.play_sfx("bazooka", -1.5)
 
-	ammo -= 1
-	if ammo <= 0:
-		if not weapon_queue.is_empty():
-			var next_w: String = String(weapon_queue.pop_front())
-			equip_weapon(next_w)
-			if team == 0 and is_player_controlled and main_node != null and main_node.has_method("show_banner"):
-				main_node.show_banner("SENJATA ANTREAN AKTIF: %s! (Sisa: %d/3)" % [next_w.to_upper(), weapon_queue.size()])
-		else:
-			weapon = "none"
-			if is_tank:
-				is_tank = false
-				max_hp = BASE_MAX_HP
-				hp = minf(hp, BASE_MAX_HP)
+	if not is_net_guest:
+		ammo -= 1
+		if ammo <= 0:
+			if not weapon_queue.is_empty():
+				var next_w: String = String(weapon_queue.pop_front())
+				equip_weapon(next_w)
+				if team == 0 and is_player_controlled and main_node != null and main_node.has_method("show_banner"):
+					main_node.show_banner("SENJATA ANTREAN AKTIF: %s! (Sisa: %d/3)" % [next_w.to_upper(), weapon_queue.size()])
+			else:
+				weapon = "none"
+				if is_tank:
+					is_tank = false
+					max_hp = BASE_MAX_HP
+					hp = minf(hp, BASE_MAX_HP)
+	elif not from_net:
+		ammo = maxi(ammo - 1, 0)
 
 	get_tree().current_scene.add_child(proj)
 	var muzzle_dist := 1.95 if is_tank else 1.0
@@ -1492,6 +1558,8 @@ func action_fire() -> void:
 	var muzzle_pos := global_position + Vector3(0, muzzle_y, 0) + _facing.normalized() * muzzle_dist
 	proj.global_position = muzzle_pos
 	_spawn_muzzle_flash(muzzle_pos, flash_col, flash_rad)
+	if MabarNet.is_online() and MabarNet.is_host and not is_remote_player and main_node != null and "_mabar_sync" in main_node and main_node._mabar_sync != null:
+		main_node._mabar_sync.notify_unit_fire(self, _facing)
 	_update_visual_state()
 
 # markas timnya hancur: unit langsung lenyap tanpa respawn
@@ -1507,8 +1575,8 @@ func eliminate() -> void:
 func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: int = -1, attacker: Node3D = null) -> void:
 	if is_dead:
 		return
-	# Mabar: unit "boneka" di perangkat Tamu tidak boleh mati sendiri — hidup/mati ditentukan snapshot Host
-	if is_remote_player and MabarNet.is_online() and not MabarNet.is_host:
+	# Mabar: Guest & Spectator tidak boleh memproses damage/mati lokal — hidup/mati & HP 100% dari Host
+	if MabarNet.is_online() and (not MabarNet.is_host or MabarNet.is_spectator):
 		return
 	var main_node := get_tree().current_scene
 	if attacker != null and is_instance_valid(attacker) and attacker != self and int(attacker.get("team")) != team:

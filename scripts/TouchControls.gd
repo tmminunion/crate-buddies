@@ -82,6 +82,8 @@ var _spectate_btn: Button
 var _spec_bar: PanelContainer
 var _spec_target_label: Label
 var _weapon_label: Label
+var _net_pill: Label = null
+var _net_pill_acc: float = 0.0
 var _banner_label: Label
 var _settings_btn: Button
 var _settings_icon: Control
@@ -172,6 +174,29 @@ func _reposition_layout() -> void:
 	queue_redraw()
 
 func _process(delta: float) -> void:
+	if _net_pill != null:
+		if _menu_open:
+			_net_pill.visible = false
+		else:
+			_net_pill_acc += delta
+			if _net_pill_acc >= 0.35:
+				_net_pill_acc = 0.0
+				var h: Dictionary = MabarNet.get_connection_health()
+				if not bool(h.get("visible", false)):
+					_net_pill.visible = false
+				else:
+					_net_pill.visible = true
+					var lvl: String = String(h.get("level", "good"))
+					var prefix: String = "🟢 "
+					var col: Color = Color(0.14, 0.78, 0.42)
+					if lvl == "warn":
+						prefix = "🟡 "
+						col = Color(0.95, 0.68, 0.14)
+					elif lvl == "bad" or lvl == "stale" or lvl == "disconnected":
+						prefix = "🔴 "
+						col = Color(0.92, 0.24, 0.22)
+					_net_pill.text = prefix + String(h.get("label", ""))
+					_restyle_pill(_net_pill, col)
 	if _menu_open or _settings_open or _spectating or (_end_center != null and _end_center.visible):
 		return
 	# Animate futuristic radar sweep & pulse
@@ -226,6 +251,19 @@ func _build_hud() -> void:
 	_weapon_label.offset_bottom = 60
 	_weapon_label.add_theme_font_size_override("font_size", 15)
 	add_child(_weapon_label)
+
+	# Live Mabar connection & ping pill (top-center, only shown in online Mabar matches)
+	_net_pill = _make_pill_label("🟢 SYNC · ...", Color(0.14, 0.78, 0.42))
+	_net_pill.set_anchors_and_offsets_preset(Control.PRESET_TOP_CENTER)
+	_net_pill.offset_left = -108
+	_net_pill.offset_right = 108
+	_net_pill.offset_top = 14
+	_net_pill.offset_bottom = 44
+	_net_pill.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_net_pill.add_theme_font_size_override("font_size", 13)
+	_net_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_net_pill.visible = false
+	add_child(_net_pill)
 
 	# Clean single Settings Gear icon button (top-right corner) + frosted dropdown popover
 	_settings_backdrop = Control.new()

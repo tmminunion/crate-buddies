@@ -27,6 +27,13 @@ var _ws: WebSocketPeer = null
 var _was_open: bool = false
 var _http: HTTPRequest = null
 
+var ping_ms: int = -1
+var last_rx_ms: int = 0
+var last_world_rx_ms: int = 0
+var _ping_acc: float = 0.0
+var _was_in_room: bool = false
+const PING_INTERVAL: float = 2.0
+
 func _ready() -> void:
 	set_process(false)
 	_http = HTTPRequest.new()
@@ -80,6 +87,10 @@ func connect_room(code: String, pname: String = "", color_idx: int = 0, as_spect
 	peers.clear()
 	spectator_count = 0
 	_was_open = false
+	ping_ms = -1
+	last_rx_ms = 0
+	last_world_rx_ms = 0
+	_ping_acc = 0.0
 
 	_ws = WebSocketPeer.new()
 	var q_name: String = player_name.uri_encode()
@@ -102,6 +113,11 @@ func disconnect_room() -> void:
 		_ws.close()
 		_ws = null
 	_was_open = false
+	_was_in_room = false
+	ping_ms = -1
+	last_rx_ms = 0
+	last_world_rx_ms = 0
+	_ping_acc = 0.0
 	room_code = ""
 	peer_id = 0
 	is_host = false
@@ -131,7 +147,7 @@ func send_state(pos: Vector3, yaw: float, hp: float) -> void:
 		return
 	send_packet({"t": "state", "x": snappedf(pos.x, 0.05), "y": snappedf(pos.y, 0.05), "z": snappedf(pos.z, 0.05), "r": snappedf(yaw, 0.05), "hp": int(hp)})
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if _ws == null:
 		set_process(false)
 		return
@@ -140,7 +156,14 @@ func _process(_delta: float) -> void:
 	if st == WebSocketPeer.STATE_OPEN:
 		if not _was_open:
 			_was_open = true
+			_was_in_room = true
+			_ping_acc = 0.0
 			status_changed.emit("Terhubung · Room %s" % room_code, true)
+			send_packet({"t": "ping", "ts": Time.get_ticks_msec()})
+		_ping_acc += delta
+		if _ping_acc >= PING_INTERVAL:
+			_ping_acc = 0.0
+			send_packet({"t": "ping", "ts": Time.get_ticks_msec()})
 		while _ws.get_available_packet_count() > 0:
 			var raw: String = _ws.get_packet().get_string_from_utf8()
 			var parsed: Variant = JSON.parse_string(raw)
@@ -150,6 +173,10 @@ func _process(_delta: float) -> void:
 		var was_c: bool = _was_open
 		_ws = null
 		_was_open = false
+		ping_ms = -1
+		last_rx_ms = 0
+		last_world_rx_ms = 0
+		_ping_acc = 0.0
 		set_process(false)
 		peers.clear()
 		spectator_count = 0
@@ -157,7 +184,13 @@ func _process(_delta: float) -> void:
 		status_changed.emit("Terputus dari Room" if was_c else "Room penuh / gagal terhubung", false)
 
 func _handle_packet(pkt: Dictionary) -> void:
+	last_rx_ms = Time.get_ticks_msec()
 	var t: String = String(pkt.get("t", ""))
+	if t == "pong":
+		var sent_ts: int = int(pkt.get("ts", 0))
+		if sent_ts > 0:
+			ping_ms = clampi(Time.get_ticks_msec() - sent_ts, 1, 9999)
+		return
 	if t == "welcome":
 		peer_id = int(pkt.get("peerId", 0))
 		is_host = bool(pkt.get("isHost", false))
@@ -186,4 +219,44 @@ func _handle_packet(pkt: Dictionary) -> void:
 		var opts: Variant = pkt.get("options", {})
 		match_started.emit(opts if opts is Dictionary else {})
 	else:
+		if t == "world":
+			last_world_rx_ms = Time.get_ticks_msec()
 		packet_received.emit(pkt)
+
+func get_connection_health() -> Dictionary:
+	if not is_online():
+		return {
+			"visible": _was_in_room,
+			"online": false,
+			"level": "disconnected",
+			"ping_ms": -1,
+			"label": "KONEKSI TERPUTUS",
+		}
+	var role_tag: String = "HOST" if is_host else ("SPEC" if is_spectator else "SYNC")
+	if not is_host and last_world_rx_ms > 0:
+		var age_ms: int = Time.get_ticks_msec() - last_world_rx_ms
+		if age_ms > 2500:
+			return {
+				"visible": true,
+				"online": true,
+				"level": "stale",
+				"ping_ms": ping_ms,
+				"label": "HOST LAG · %.1fs" % (float(age_ms) / 1000.0),
+			}
+	var lvl: String = "good"
+	var lbl: String = "%s · ..." % role_tag
+	if ping_ms >= 0:
+		lbl = "%s · %dms" % [role_tag, ping_ms]
+		if ping_ms < 120:
+			lvl = "good"
+		elif ping_ms < 260:
+			lvl = "warn"
+		else:
+			lvl = "bad"
+	return {
+		"visible": true,
+		"online": true,
+		"level": lvl,
+		"ping_ms": ping_ms,
+		"label": lbl,
+	}
