@@ -23,6 +23,9 @@ signal restart_pressed
 signal spectate_pressed
 signal spectate_prev_pressed
 signal spectate_next_pressed
+signal spectate_cam_mode_changed(mode: String)
+signal spectate_free_pan(delta_screen: Vector2)
+signal spectate_free_zoom(delta_zoom: float)
 signal camera_yaw_changed(delta_rad: float)
 
 var joystick_vector: Vector2 = Vector2.ZERO
@@ -81,6 +84,15 @@ var _spectating: bool = false
 var _spectate_btn: Button
 var _spec_bar: PanelContainer
 var _spec_target_label: Label
+var _spec_tag_label: Label
+var _spec_mode: String = "unit"
+var _spec_host_btn: Button
+var _spec_free_btn: Button
+var _spec_zoom_out_btn: Button
+var _spec_zoom_in_btn: Button
+var _spec_restart_btn: Button
+var _spec_touches: Dictionary = {}
+var _spec_pinch_dist: float = 0.0
 var _weapon_label: Label
 var _net_pill: Label = null
 var _net_pill_acc: float = 0.0
@@ -516,66 +528,93 @@ func _build_hud() -> void:
 	back_menu_btn.pressed.connect(func(): menu_requested.emit())
 	end_btns.add_child(back_menu_btn)
 
-	# Modern floating Spectator Control Bar (bottom-center)
+	# Modern floating Spectator Control Bar (bottom-center, 2 rows: target nav + camera mode/zoom)
 	_spec_bar = PanelContainer.new()
 	_spec_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_spec_bar.offset_left = -320
-	_spec_bar.offset_right = 320
-	_spec_bar.offset_top = -104
-	_spec_bar.offset_bottom = -18
-	var spec_sb := _box(Color(0.04, 0.08, 0.16, 0.92), 22, Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.72), 2)
+	_spec_bar.offset_left = -355
+	_spec_bar.offset_right = 355
+	_spec_bar.offset_top = -132
+	_spec_bar.offset_bottom = -14
+	var spec_sb := _box(Color(0.04, 0.08, 0.16, 0.92), 20, Color(COL_CYAN.r, COL_CYAN.g, COL_CYAN.b, 0.72), 2)
 	spec_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.48)
 	spec_sb.shadow_size = 18
 	spec_sb.shadow_offset = Vector2(0, 6)
-	spec_sb.content_margin_left = 16
-	spec_sb.content_margin_right = 16
-	spec_sb.content_margin_top = 8
-	spec_sb.content_margin_bottom = 10
+	spec_sb.content_margin_left = 14
+	spec_sb.content_margin_right = 14
+	spec_sb.content_margin_top = 7
+	spec_sb.content_margin_bottom = 9
 	_spec_bar.add_theme_stylebox_override("panel", spec_sb)
 	_spec_bar.visible = false
 	add_child(_spec_bar)
 
 	var spec_v := VBoxContainer.new()
 	spec_v.alignment = BoxContainer.ALIGNMENT_CENTER
-	spec_v.add_theme_constant_override("separation", 6)
+	spec_v.add_theme_constant_override("separation", 5)
 	_spec_bar.add_child(spec_v)
 
-	var spec_tag := Label.new()
-	spec_tag.text = "MODE SPECTATOR  ·  MENONTON PERTANDINGAN"
-	spec_tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	spec_tag.add_theme_font_size_override("font_size", 11)
-	spec_tag.add_theme_color_override("font_color", COL_CYAN)
-	spec_v.add_child(spec_tag)
+	_spec_tag_label = Label.new()
+	_spec_tag_label.text = "MODE SPECTATOR  ·  👁️ IKUTI UNIT (GESER LAYAR PUTAR KAMERA)"
+	_spec_tag_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_spec_tag_label.add_theme_font_size_override("font_size", 11)
+	_spec_tag_label.add_theme_color_override("font_color", COL_CYAN)
+	spec_v.add_child(_spec_tag_label)
 
 	var spec_row := HBoxContainer.new()
 	spec_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	spec_row.add_theme_constant_override("separation", 10)
+	spec_row.add_theme_constant_override("separation", 8)
 	spec_v.add_child(spec_row)
 
-	var prev_btn := _make_action_btn("◀", Color(0.16, 0.24, 0.40, 0.95), 18)
-	prev_btn.custom_minimum_size = Vector2(48, 42)
+	var prev_btn := _make_action_btn("◀", Color(0.16, 0.24, 0.40, 0.95), 17)
+	prev_btn.custom_minimum_size = Vector2(44, 38)
 	prev_btn.pressed.connect(func(): spectate_prev_pressed.emit())
 	spec_row.add_child(prev_btn)
 
 	_spec_target_label = _make_pill_label("MENONTON: TIM", Color(0.14, 0.54, 1.0))
-	_spec_target_label.custom_minimum_size = Vector2(210, 40)
-	_spec_target_label.add_theme_font_size_override("font_size", 15)
+	_spec_target_label.custom_minimum_size = Vector2(260, 38)
+	_spec_target_label.add_theme_font_size_override("font_size", 14)
 	spec_row.add_child(_spec_target_label)
 
-	var next_btn := _make_action_btn("▶", Color(0.16, 0.24, 0.40, 0.95), 18)
-	next_btn.custom_minimum_size = Vector2(48, 42)
+	var next_btn := _make_action_btn("▶", Color(0.16, 0.24, 0.40, 0.95), 17)
+	next_btn.custom_minimum_size = Vector2(44, 38)
 	next_btn.pressed.connect(func(): spectate_next_pressed.emit())
 	spec_row.add_child(next_btn)
 
-	var spec_restart := _make_action_btn("Main Lagi", COL_GREEN, 15)
-	spec_restart.custom_minimum_size = Vector2(108, 42)
-	spec_restart.pressed.connect(func(): _run_with_loading("Menyiapkan ronde baru", func(): restart_pressed.emit()))
-	spec_row.add_child(spec_restart)
+	var spec_row2 := HBoxContainer.new()
+	spec_row2.alignment = BoxContainer.ALIGNMENT_CENTER
+	spec_row2.add_theme_constant_override("separation", 8)
+	spec_v.add_child(spec_row2)
 
-	var spec_lobby := _make_action_btn("Lobi", Color(0.24, 0.44, 0.92), 15)
-	spec_lobby.custom_minimum_size = Vector2(82, 42)
+	_spec_host_btn = _make_action_btn("👑 POV Host", Color(0.16, 0.24, 0.40, 0.95), 13)
+	_spec_host_btn.custom_minimum_size = Vector2(112, 36)
+	_spec_host_btn.pressed.connect(func(): spectate_cam_mode_changed.emit("unit" if _spec_mode == "host" else "host"))
+	spec_row2.add_child(_spec_host_btn)
+
+	_spec_free_btn = _make_action_btn("🗺️ Free-Cam", Color(0.16, 0.24, 0.40, 0.95), 13)
+	_spec_free_btn.custom_minimum_size = Vector2(112, 36)
+	_spec_free_btn.pressed.connect(func(): spectate_cam_mode_changed.emit("unit" if _spec_mode == "free" else "free"))
+	spec_row2.add_child(_spec_free_btn)
+
+	_spec_zoom_out_btn = _make_action_btn("−", Color(0.14, 0.34, 0.54, 0.95), 16)
+	_spec_zoom_out_btn.custom_minimum_size = Vector2(38, 36)
+	_spec_zoom_out_btn.visible = false
+	_spec_zoom_out_btn.pressed.connect(func(): spectate_free_zoom.emit(1.0))
+	spec_row2.add_child(_spec_zoom_out_btn)
+
+	_spec_zoom_in_btn = _make_action_btn("+", Color(0.14, 0.34, 0.54, 0.95), 16)
+	_spec_zoom_in_btn.custom_minimum_size = Vector2(38, 36)
+	_spec_zoom_in_btn.visible = false
+	_spec_zoom_in_btn.pressed.connect(func(): spectate_free_zoom.emit(-1.0))
+	spec_row2.add_child(_spec_zoom_in_btn)
+
+	_spec_restart_btn = _make_action_btn("Main Lagi", COL_GREEN, 13)
+	_spec_restart_btn.custom_minimum_size = Vector2(96, 36)
+	_spec_restart_btn.pressed.connect(func(): _run_with_loading("Menyiapkan ronde baru", func(): restart_pressed.emit()))
+	spec_row2.add_child(_spec_restart_btn)
+
+	var spec_lobby := _make_action_btn("Lobi", Color(0.24, 0.44, 0.92), 13)
+	spec_lobby.custom_minimum_size = Vector2(72, 36)
 	spec_lobby.pressed.connect(func(): menu_requested.emit())
-	spec_row.add_child(spec_lobby)
+	spec_row2.add_child(spec_lobby)
 
 func _build_setup_menu() -> void:
 	_setup_dim = MenuBackdropScript.new()
@@ -820,6 +859,9 @@ func _pop_in(ctrl: Control) -> void:
 
 func _reset_touch_states() -> void:
 	_joy_touch_id = -1
+	_cam_touch_id = -1
+	_spec_touches.clear()
+	_spec_pinch_dist = 0.0
 	joystick_vector = Vector2.ZERO
 	_joy_knob_pos = _joy_center
 	for b in _round_btns:
@@ -912,6 +954,12 @@ func set_spectator_mode(enabled: bool, target_text: String = "", accent: Color =
 		_reset_touch_states()
 	if _weapon_label != null:
 		_weapon_label.visible = (not _menu_open) and (not enabled)
+	if _squad_box != null:
+		_squad_box.visible = (not _menu_open) and (not enabled)
+	if _spec_host_btn != null:
+		_spec_host_btn.visible = MabarNet.is_online()
+	if _spec_restart_btn != null:
+		_spec_restart_btn.visible = not (MabarNet.is_online() and MabarNet.is_spectator)
 	if _spec_bar != null:
 		_spec_bar.visible = enabled and (not _menu_open)
 		if enabled:
@@ -919,6 +967,28 @@ func set_spectator_mode(enabled: bool, target_text: String = "", accent: Color =
 	if target_text != "":
 		set_spectator_target_info(target_text, accent)
 	queue_redraw()
+
+func set_spectator_cam_mode(mode: String) -> void:
+	_spec_mode = mode
+	_spec_touches.clear()
+	_spec_pinch_dist = 0.0
+	var idle_col := Color(0.16, 0.24, 0.40, 0.95)
+	if _spec_host_btn != null:
+		_spec_host_btn.visible = MabarNet.is_online()
+		_recolor_btn(_spec_host_btn, Color(0.86, 0.62, 0.08, 0.98) if mode == "host" else idle_col)
+	if _spec_free_btn != null:
+		_recolor_btn(_spec_free_btn, Color(0.06, 0.62, 0.80, 0.98) if mode == "free" else idle_col)
+	if _spec_zoom_out_btn != null:
+		_spec_zoom_out_btn.visible = (mode == "free")
+	if _spec_zoom_in_btn != null:
+		_spec_zoom_in_btn.visible = (mode == "free")
+	if _spec_tag_label != null:
+		if mode == "host":
+			_spec_tag_label.text = "MODE SPECTATOR  ·  🔒 KUNCI POV HOST (GESER LAYAR PUTAR KAMERA)"
+		elif mode == "free":
+			_spec_tag_label.text = "MODE SPECTATOR  ·  🗺️ FREE-CAM ARENA (GESER 1 JARI · PINCH / ± ZOOM)"
+		else:
+			_spec_tag_label.text = "MODE SPECTATOR  ·  👁️ IKUTI UNIT (GESER LAYAR PUTAR KAMERA)"
 
 func set_spectator_target_info(target_text: String, accent: Color) -> void:
 	if _spec_target_label == null:
@@ -991,10 +1061,58 @@ func _emit_round_btn(btn_id: String) -> void:
 			else:
 				order_toggled.emit()
 
+func _is_point_in_spec_ui(pos: Vector2, vp: Vector2) -> bool:
+	if _spec_bar != null and _spec_bar.visible and _spec_bar.get_global_rect().has_point(pos):
+		return true
+	if pos.x > vp.x - 86.0 and pos.y < 86.0:
+		return true
+	return false
+
 func _input(event: InputEvent) -> void:
 	if _menu_open or (_end_center != null and _end_center.visible):
 		return
 	var vp := get_viewport_rect().size
+	if _spectating:
+		if _settings_open:
+			return
+		if _spec_mode == "free":
+			if event is InputEventScreenTouch:
+				var ev := event as InputEventScreenTouch
+				if ev.pressed:
+					if not _is_point_in_spec_ui(ev.position, vp):
+						_spec_touches[ev.index] = ev.position
+						if _spec_touches.size() == 2:
+							var pts: Array = _spec_touches.values()
+							_spec_pinch_dist = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+				else:
+					_spec_touches.erase(ev.index)
+					if _spec_touches.size() < 2:
+						_spec_pinch_dist = 0.0
+			elif event is InputEventScreenDrag:
+				var evd := event as InputEventScreenDrag
+				if _spec_touches.has(evd.index):
+					_spec_touches[evd.index] = evd.position
+					if _spec_touches.size() == 1:
+						spectate_free_pan.emit(evd.relative)
+					elif _spec_touches.size() >= 2:
+						var pts: Array = _spec_touches.values()
+						var new_dist: float = (pts[0] as Vector2).distance_to(pts[1] as Vector2)
+						if _spec_pinch_dist > 1.0:
+							spectate_free_zoom.emit((_spec_pinch_dist - new_dist) * 0.012)
+						_spec_pinch_dist = new_dist
+		else:
+			if event is InputEventScreenTouch:
+				var ev := event as InputEventScreenTouch
+				if ev.pressed:
+					if _cam_touch_id == -1 and not _is_point_in_spec_ui(ev.position, vp):
+						_cam_touch_id = ev.index
+				elif ev.index == _cam_touch_id:
+					_cam_touch_id = -1
+			elif event is InputEventScreenDrag:
+				var evd := event as InputEventScreenDrag
+				if evd.index == _cam_touch_id:
+					camera_yaw_changed.emit(-evd.relative.x * 0.0055)
+		return
 	if event is InputEventScreenTouch:
 		var ev := event as InputEventScreenTouch
 		if ev.pressed:

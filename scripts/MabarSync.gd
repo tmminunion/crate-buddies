@@ -8,6 +8,7 @@ var _mabar_peers: Dictionary = {}   # peer_id -> Unit
 var _peer_teams: Dictionary = {}    # peer_id -> team_id (0..3)
 var _net_units: Dictionary = {}     # net_id (team*10+slot) -> Unit
 var _my_nid: int = -1                # net id unit milik pemain lokal
+var host_active_nid: int = 0         # net id unit yang sedang dikendalikan Host (untuk POV Host Spectator)
 var _pending_nids: Dictionary = {}   # team -> Array net id unit yang menunggu respawn (urut FIFO, sama dengan antrean Main)
 var _peer_nid: Dictionary = {}       # peer_id -> net id slot miliknya
 var _peer_stats: Dictionary = {}     # peer_id -> {kills, deaths, assists, bases_destroyed, damage_dealt, team_id}
@@ -35,6 +36,7 @@ func reset() -> void:
 	_peer_teams.clear()
 	_net_units.clear()
 	_my_nid = -1
+	host_active_nid = 0
 	_pending_nids.clear()
 	_peer_nid.clear()
 	_peer_stats.clear()
@@ -162,6 +164,42 @@ func register_extra_unit(team_id: int, u: Node3D) -> void:
 func set_host_active_nid(nid: int) -> void:
 	if MabarNet.is_online() and MabarNet.is_host:
 		_my_nid = nid
+		host_active_nid = nid
+
+func get_host_active_unit() -> Node3D:
+	var u: Node3D = _net_units.get(host_active_nid, null)
+	if u != null and is_instance_valid(u) and not u.is_dead and u.visible:
+		return u
+	var fb: Node3D = _net_units.get(0, null)
+	if fb != null and is_instance_valid(fb) and not fb.is_dead and fb.visible:
+		return fb
+	return null
+
+func get_unit_owner_info(u: Node3D) -> Dictionary:
+	if not MabarNet.is_online() or u == null or not is_instance_valid(u):
+		return {"is_human": false, "kind": "BOT", "name": "", "priority": 2}
+	var nid: int = int(u.net_id)
+	if nid == host_active_nid:
+		var hname: String = ""
+		for p in MabarNet.peers:
+			if p is Dictionary and bool(p.get("isHost", false)):
+				hname = String(p.get("name", "")).strip_edges().substr(0, 12)
+				break
+		return {"is_human": true, "kind": "HOST", "name": hname, "priority": 0}
+	var pid: int = int(u.remote_peer_id)
+	if pid <= 0:
+		for k in _peer_nid.keys():
+			if int(_peer_nid[k]) == nid:
+				pid = int(k)
+				break
+	if pid > 0:
+		var gname: String = ""
+		for p in MabarNet.peers:
+			if p is Dictionary and not bool(p.get("spectator", false)) and int(p.get("peerId", 0)) == pid:
+				gname = String(p.get("name", "")).strip_edges().substr(0, 12)
+				break
+		return {"is_human": true, "kind": "GUEST", "name": gname, "priority": 1}
+	return {"is_human": false, "kind": "BOT", "name": "", "priority": 2}
 
 func on_unit_died(_unit: Node3D) -> void:
 	# Pure Host-Authoritative: Guest tidak lagi melaporkan kematian sendiri ke Host;
@@ -367,7 +405,7 @@ func tick(delta: float) -> void:
 			var rq_arr: Array = []
 			for rt in range(4):
 				rq_arr.append([(_main._respawn_queues[rt] as Array).size(), snappedf(float(_main._respawn_timers[rt]), 0.1)])
-			MabarNet.send_packet({"t": "world", "u": u_arr, "b": b_arr, "ta": ta_arr, "n": n_arr, "p": _collect_pads_snapshot(), "c": _main._unit_counts(), "rq": rq_arr, "rd": _main._respawn_delay()})
+			MabarNet.send_packet({"t": "world", "u": u_arr, "b": b_arr, "ta": ta_arr, "n": n_arr, "p": _collect_pads_snapshot(), "c": _main._unit_counts(), "rq": rq_arr, "rd": _main._respawn_delay(), "hn": _my_nid})
 
 # Tamu: buat unit sesuai net id dari snapshot Host (boneka rekan/AI yang hilang, atau unit milikku setelah respawn)
 func _guest_spawn_unit(nid: int, x: float, z: float, is_mine: bool, role: String = "") -> void:
@@ -536,6 +574,8 @@ func _on_packet(pkt: Dictionary) -> void:
 
 	# 1. Snapshot dunia tunggal dari Host (hanya diterapkan oleh Tamu & Spectator)
 	if t == "world" and is_guest():
+		if pkt.has("hn"):
+			host_active_nid = int(pkt["hn"])
 		var ulist: Variant = pkt.get("u", [])
 		if ulist is Array:
 			for item in ulist:

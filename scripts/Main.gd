@@ -41,6 +41,10 @@ var match_started: bool = false
 var is_spectating: bool = false
 var _player_eliminated_prompt: bool = false
 var _spectate_target: Node3D = null
+var _spec_cam_mode: String = "unit"       # "unit" | "host" | "free"
+var _spec_free_pos: Vector3 = Vector3.ZERO
+var _spec_free_zoom: float = 1.35
+var _spec_hud_acc: float = 0.0
 # Diplomasi AI: matriks dendam 4x4, target utama tiap tim AI, dan timer rotasi target
 var _team_grudge: Array = []
 var _ai_target_team: Array = [-1, -1, -1, -1]
@@ -796,6 +800,9 @@ func _setup_hud() -> void:
 	_hud.spectate_pressed.connect(_on_spectate_pressed)
 	_hud.spectate_prev_pressed.connect(func(): _cycle_spectate(-1))
 	_hud.spectate_next_pressed.connect(func(): _cycle_spectate(1))
+	_hud.spectate_cam_mode_changed.connect(_on_spectate_cam_mode_changed)
+	_hud.spectate_free_pan.connect(_on_spectate_free_pan)
+	_hud.spectate_free_zoom.connect(_on_spectate_free_zoom)
 	_hud.camera_yaw_changed.connect(func(d: float): _cam_yaw = wrapf(_cam_yaw + d, -PI, PI))
 
 func _stop_active_mode() -> void:
@@ -860,6 +867,10 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	is_spectating = false
 	_player_eliminated_prompt = false
 	_spectate_target = null
+	_spec_cam_mode = "unit"
+	_spec_free_pos = Vector3.ZERO
+	_spec_free_zoom = 1.35
+	_spec_hud_acc = 0.0
 	base_hp = [500.0, 500.0, 500.0, 500.0]
 	team_alive = [true, true, true, true]
 	_respawn_queues = [[], [], [], []]
@@ -896,6 +907,14 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 
 	_hud.set_team_colors(team_color_idx)
 	_hud.set_menu_visible(false)
+	if is_spectating:
+		_spec_cam_mode = "host" if MabarNet.is_online() else "unit"
+		_pick_spectate_target(0)
+		_hud.set_spectator_mode(true)
+		_hud.set_spectator_cam_mode(_spec_cam_mode)
+		_sync_spectator_hud()
+	else:
+		_hud.set_spectator_mode(false)
 	if _sfx != null and _sfx.has_method("set_bgm_active"):
 		_sfx.set_bgm_active(true)
 	play_sfx("build")
@@ -1406,13 +1425,40 @@ func _process(delta: float) -> void:
 
 	var cam_unit: Node3D = null
 	if is_spectating:
-		if _spectate_target == null or not is_instance_valid(_spectate_target) or _spectate_target.is_dead:
-			_pick_spectate_target(0)
-		cam_unit = _spectate_target
+		_spec_hud_acc += delta
+		if _spec_hud_acc >= 0.45:
+			_spec_hud_acc = 0.0
+			_sync_spectator_hud()
+		if _spec_cam_mode == "free":
+			var gy_f: float = get_ground_height(_spec_free_pos.x, _spec_free_pos.z)
+			_cam_ground = lerpf(_cam_ground, gy_f, minf(1.0, 4.0 * delta))
+			var cam_h_f: float = 26.0 * _spec_free_zoom
+			var cam_z_f: float = 21.0 * _spec_free_zoom
+			var cam_off_f := Vector3(sin(_cam_yaw) * cam_z_f, 0.0, cos(_cam_yaw) * cam_z_f)
+			var target_cam_f := Vector3(_spec_free_pos.x + cam_off_f.x, cam_h_f + _cam_ground * 0.5, _spec_free_pos.z + cam_off_f.z)
+			if _cam_snap:
+				_camera.position = target_cam_f
+				_cam_snap = false
+			else:
+				_camera.position = _camera.position.lerp(target_cam_f, 1.0 - exp(-6.5 * delta))
+			_camera.look_at(Vector3(_spec_free_pos.x, gy_f + 0.5, _spec_free_pos.z), Vector3.UP)
+		elif _spec_cam_mode == "host":
+			var hu: Node3D = _mabar_sync.get_host_active_unit() if _mabar_sync != null else null
+			if hu != null and is_instance_valid(hu) and not hu.is_dead:
+				if _spectate_target != hu:
+					_spectate_target = hu
+					_sync_spectator_hud()
+			elif _spectate_target == null or not is_instance_valid(_spectate_target) or _spectate_target.is_dead or _net_ghost(_spectate_target):
+				_pick_spectate_target(0)
+			cam_unit = _spectate_target
+		else:
+			if _spectate_target == null or not is_instance_valid(_spectate_target) or _spectate_target.is_dead or _net_ghost(_spectate_target):
+				_pick_spectate_target(0)
+			cam_unit = _spectate_target
 	elif _active_player != null and is_instance_valid(_active_player):
 		cam_unit = _active_player
 	elif _player_eliminated_prompt:
-		if _spectate_target == null or not is_instance_valid(_spectate_target) or _spectate_target.is_dead:
+		if _spectate_target == null or not is_instance_valid(_spectate_target) or _spectate_target.is_dead or _net_ghost(_spectate_target):
 			_pick_spectate_target(0)
 		cam_unit = _spectate_target
 
@@ -1496,7 +1542,10 @@ func _push_radar_snapshot() -> void:
 	var p_pos := Vector2.ZERO
 	var p_face := Vector2(0.0, -1.0)
 	var focus_u: Node3D = _spectate_target if is_spectating else _active_player
-	if focus_u != null and is_instance_valid(focus_u):
+	if is_spectating and _spec_cam_mode == "free":
+		p_pos = Vector2(_spec_free_pos.x, _spec_free_pos.z)
+		p_face = Vector2(-sin(_cam_yaw), -cos(_cam_yaw)).normalized()
+	elif focus_u != null and is_instance_valid(focus_u):
 		p_pos = Vector2(focus_u.global_position.x, focus_u.global_position.z)
 		var f3: Vector3 = focus_u._facing
 		if f3.length_squared() > 0.001:
@@ -2058,12 +2107,29 @@ func _check_victory() -> void:
 func _alive_units_list() -> Array:
 	var out: Array = []
 	for u in get_tree().get_nodes_in_group("units"):
-		if is_instance_valid(u) and not u.is_dead:
+		if is_instance_valid(u) and not u.is_dead and not _net_ghost(u):
 			out.append(u)
 	return out
 
-func _pick_spectate_target(step: int) -> void:
+func _spectate_units_sorted() -> Array:
 	var units: Array = _alive_units_list()
+	if not MabarNet.is_online() or _mabar_sync == null:
+		return units
+	units.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+		var ia: Dictionary = _mabar_sync.get_unit_owner_info(a)
+		var ib: Dictionary = _mabar_sync.get_unit_owner_info(b)
+		var pa: int = int(ia.get("priority", 2))
+		var pb: int = int(ib.get("priority", 2))
+		if pa != pb:
+			return pa < pb
+		if int(a.team) != int(b.team):
+			return int(a.team) < int(b.team)
+		return int(a.net_id) < int(b.net_id)
+	)
+	return units
+
+func _pick_spectate_target(step: int) -> void:
+	var units: Array = _spectate_units_sorted()
 	if units.is_empty():
 		_spectate_target = null
 		return
@@ -2078,6 +2144,10 @@ func _pick_spectate_target(step: int) -> void:
 func _sync_spectator_hud() -> void:
 	if not is_spectating or _hud == null:
 		return
+	if _spec_cam_mode == "free":
+		var z_tag: String = "OVERVIEW" if _spec_free_zoom >= 1.85 else ("%d%%" % int(roundf(100.0 / _spec_free_zoom)))
+		_hud.set_spectator_target_info("🗺️ FREE-CAM · %s" % z_tag, Color(0.18, 0.84, 1.0))
+		return
 	if _spectate_target == null or not is_instance_valid(_spectate_target):
 		_hud.set_spectator_target_info("MENUNGGU UNIT...", Color(0.2, 0.85, 1.0))
 		return
@@ -2085,24 +2155,86 @@ func _sync_spectator_hud() -> void:
 	var cname: String = TeamColors.short_name(int(team_color_idx[t_id])).to_upper()
 	var role: String = " (TANK)" if _spectate_target.is_tank else ""
 	var col: Color = get_team_palette(t_id)["main"]
-	_hud.set_spectator_target_info("TIM %s%s" % [cname, role], col)
+	var lock_pfx: String = "🔒 " if _spec_cam_mode == "host" else ""
+	if MabarNet.is_online() and _mabar_sync != null:
+		var owner_info: Dictionary = _mabar_sync.get_unit_owner_info(_spectate_target)
+		var kind: String = String(owner_info.get("kind", "BOT"))
+		var pname: String = String(owner_info.get("name", ""))
+		if kind == "HOST":
+			var txt_h: String = "%s👑 HOST · %s · %s%s" % [lock_pfx, pname, cname, role] if pname != "" else ("%s👑 HOST · %s%s" % [lock_pfx, cname, role])
+			_hud.set_spectator_target_info(txt_h, col)
+		elif kind == "GUEST":
+			var g_lbl: String = pname if pname != "" else "GUEST"
+			_hud.set_spectator_target_info("%s🎮 %s · %s%s" % [lock_pfx, g_lbl, cname, role], col)
+		else:
+			_hud.set_spectator_target_info("%s🤖 BOT · %s%s" % [lock_pfx, cname, role], col)
+	else:
+		_hud.set_spectator_target_info("TIM %s%s" % [cname, role], col)
 
 func _on_spectate_pressed() -> void:
 	if match_over or not match_started:
 		return
 	is_spectating = true
 	_player_eliminated_prompt = false
+	_spec_cam_mode = "host" if MabarNet.is_online() else "unit"
 	_pick_spectate_target(0)
 	play_sfx("switch")
 	if _hud != null:
 		_hud.set_spectator_mode(true)
+		_hud.set_spectator_cam_mode(_spec_cam_mode)
 		_sync_spectator_hud()
 
 func _cycle_spectate(step: int) -> void:
 	if not is_spectating or match_over:
 		return
+	if _spec_cam_mode != "unit":
+		_spec_cam_mode = "unit"
+		if _hud != null:
+			_hud.set_spectator_cam_mode("unit")
 	_pick_spectate_target(step)
 	play_sfx("switch")
+
+func _on_spectate_cam_mode_changed(mode: String) -> void:
+	if not is_spectating or match_over:
+		return
+	_spec_cam_mode = mode
+	if mode == "free":
+		if _spectate_target != null and is_instance_valid(_spectate_target):
+			_spec_free_pos = Vector3(_spectate_target.global_position.x, 0.0, _spectate_target.global_position.z)
+		else:
+			_spec_free_pos = Vector3.ZERO
+		var ah: Vector2 = get_arena_half()
+		_spec_free_pos.x = clampf(_spec_free_pos.x, -ah.x, ah.x)
+		_spec_free_pos.z = clampf(_spec_free_pos.z, -ah.y, ah.y)
+		_spec_free_zoom = clampf(_spec_free_zoom, 0.65, 2.4)
+	elif mode == "host" and _mabar_sync != null:
+		var hu: Node3D = _mabar_sync.get_host_active_unit()
+		if hu != null and is_instance_valid(hu) and not hu.is_dead:
+			_spectate_target = hu
+	if _hud != null:
+		_hud.set_spectator_cam_mode(_spec_cam_mode)
+	_sync_spectator_hud()
+	play_sfx("switch")
+
+func _on_spectate_free_pan(delta_screen: Vector2) -> void:
+	if not is_spectating or _spec_cam_mode != "free" or match_over:
+		return
+	var move_speed: float = 0.055 * _spec_free_zoom
+	var local_dx: float = -delta_screen.x * move_speed
+	var local_dz: float = -delta_screen.y * move_speed
+	var cy: float = cos(_cam_yaw)
+	var sy: float = sin(_cam_yaw)
+	_spec_free_pos.x += local_dx * cy + local_dz * sy
+	_spec_free_pos.z += -local_dx * sy + local_dz * cy
+	var ah: Vector2 = get_arena_half()
+	_spec_free_pos.x = clampf(_spec_free_pos.x, -ah.x, ah.x)
+	_spec_free_pos.z = clampf(_spec_free_pos.z, -ah.y, ah.y)
+
+func _on_spectate_free_zoom(delta_zoom: float) -> void:
+	if not is_spectating or _spec_cam_mode != "free" or match_over:
+		return
+	_spec_free_zoom = clampf(_spec_free_zoom + delta_zoom * 0.25, 0.65, 2.4)
+	_sync_spectator_hud()
 
 func _respawn_delay() -> float:
 	if match_mode == "bomb":
@@ -2281,6 +2413,10 @@ func _on_menu_requested() -> void:
 	is_spectating = false
 	_player_eliminated_prompt = false
 	_spectate_target = null
+	_spec_cam_mode = "unit"
+	_spec_free_pos = Vector3.ZERO
+	_spec_free_zoom = 1.35
+	_spec_hud_acc = 0.0
 	if _sfx != null:
 		if _sfx.has_method("set_bgm_active"):
 			_sfx.set_bgm_active(false)
@@ -2529,6 +2665,10 @@ func _finish_match(title: String, player_won: bool, winning_team_override: int =
 	is_spectating = false
 	_player_eliminated_prompt = false
 	_spectate_target = null
+	_spec_cam_mode = "unit"
+	_spec_free_pos = Vector3.ZERO
+	_spec_free_zoom = 1.35
+	_spec_hud_acc = 0.0
 	if _sfx != null and _sfx.has_method("set_bgm_active"):
 		_sfx.set_bgm_active(false)
 	play_sfx("victory" if player_won else "defeat", 1.0)
