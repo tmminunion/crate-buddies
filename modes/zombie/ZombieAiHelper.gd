@@ -26,6 +26,9 @@ static func _base_center(ctrl: Node) -> Vector2:
 static func _sector_pos(ctrl: Node, unit: Node3D, radius: float) -> Vector3:
 	var ang: float = float(unit.get_meta("zsector", 0.0))
 	var c: Vector2 = _base_center(ctrl)
+	# Pusat sektor digeser 10 m ke tengah arena agar cincin pos tidak terpotong tepi peta
+	if c.length() > 1.0:
+		c -= c.normalized() * 10.0
 	var p := Vector3(c.x + cos(ang) * radius, unit.global_position.y, c.y + sin(ang) * radius)
 	return _ground(ctrl, _clamp_pos(p))
 
