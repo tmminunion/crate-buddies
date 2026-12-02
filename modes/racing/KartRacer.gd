@@ -467,8 +467,8 @@ func _apply_livery() -> void:
 				for k in range(3):
 					_kbox(_base_g, Vector3(0.02, 0.14, 0.26), Vector3(sx, 0.60, 0.9 - 0.55 * float(k)), rim)
 
-# R11: livery (6 gaya garis/pita) + aksesori (5 pilihan) di atas bodi dasar; kelas bodi khusus (formula/truk/hot rod) dilewati
-func _apply_livery(vrng: RandomNumberGenerator, body_mat: Material, dark_mat: Material, chrome_mat: Material) -> void:
+# R11b: dekal atas bodi (6 gaya) + aksesori (5 pilihan) di atas bodi dasar; pita sisi bodi sudah ditangani _apply_livery(); kelas bodi khusus (formula/truk/hot rod) dilewati
+func _apply_decals(vrng: RandomNumberGenerator, body_mat: Material, dark_mat: Material, chrome_mat: Material) -> void:
 	if _base_g == null or not _base_g.visible:
 		return
 	var b: Node3D = _base_g
@@ -490,10 +490,10 @@ func _apply_livery(vrng: RandomNumberGenerator, body_mat: Material, dark_mat: Ma
 			for sx in [-0.42, 0.42]:
 				_kbox(b, Vector3(0.12, 0.03, 1.28), Vector3(sx, 0.80, 0.98), sm, Vector3(9, 0, 0))
 				_kbox(b, Vector3(0.12, 0.03, 0.88), Vector3(sx, 0.93, -1.0), sm)
-		1:   # pita samping lebar + garis tipis
-			for sx in [-0.76, 0.76]:
-				_kbox(b, Vector3(0.03, 0.14, 2.30), Vector3(sx, 0.58, 0.0), sm)
-				_kbox(b, Vector3(0.03, 0.04, 2.30), Vector3(sx, 0.44, 0.0), sm2)
+		1:   # dua pita melintang di penutup mesin
+			for zz in [-0.74, -1.26]:
+				_kbox(b, Vector3(1.10, 0.03, 0.12), Vector3(0, 0.935, zz), sm)
+			_kbox(b, Vector3(0.14, 0.03, 1.28), Vector3(0, 0.80, 0.98), sm2, Vector3(9, 0, 0))
 		2:   # pita kotak-kotak di moncong
 			for i in range(8):
 				_kbox(b, Vector3(0.16, 0.03, 0.16), Vector3(-0.56 + 0.16 * float(i), 0.82, 1.45), sm if i % 2 == 0 else sm2, Vector3(9, 0, 0))
@@ -503,10 +503,10 @@ func _apply_livery(vrng: RandomNumberGenerator, body_mat: Material, dark_mat: Ma
 			_kbox(b, Vector3(0.62, 0.03, 0.12), Vector3(0.30, 0.80, 1.18), sm, Vector3(9, -28, 0))
 			_kbox(b, Vector3(0.62, 0.03, 0.12), Vector3(-0.30, 0.80, 0.86), sm, Vector3(9, 28, 0))
 			_kbox(b, Vector3(0.62, 0.03, 0.12), Vector3(0.30, 0.80, 0.86), sm, Vector3(9, -28, 0))
-		4:   # tiga garis api memendek di sisi bodi
-			for sx in [-0.76, 0.76]:
-				for k in range(3):
-					_kbox(b, Vector3(0.03, 0.07, 1.7 - 0.5 * float(k)), Vector3(sx, 0.46 + 0.10 * float(k), -0.3 + 0.25 * float(k)), sm)
+		4:   # dua petak warna di kap kiri-kanan
+			for sx in [-0.46, 0.46]:
+				_kbox(b, Vector3(0.34, 0.03, 0.34), Vector3(sx, 0.80, 0.80), sm, Vector3(9, 0, 0))
+				_kbox(b, Vector3(0.16, 0.03, 0.16), Vector3(sx, 0.805, 0.80), sm2, Vector3(9, 0, 0))
 		5:   # dua warna: penutup mesin + kap depan
 			_kbox(b, Vector3(1.0, 0.03, 0.70), Vector3(0, 0.935, -1.0), sm)
 			_kbox(b, Vector3(1.12, 0.03, 0.40), Vector3(0, 0.80, 1.40), sm, Vector3(9, 0, 0))
@@ -815,7 +815,7 @@ func _build_kart_visual() -> void:
 
 	_kmats = {"body": body_mat, "trim": trim_mat, "dark": dark_mat, "rim": rim_mat, "chrome": chrome_mat, "glass": glass_mat, "head": head_mat, "tail": tail_mat, "under": under_mat}
 	_class_visual(body_mat, trim_mat, dark_mat, rim_mat, chrome_mat)
-	_apply_livery(vrng, body_mat, dark_mat, chrome_mat)
+	_apply_decals(vrng, body_mat, dark_mat, chrome_mat)
 
 	# --- karakter buddy.glb duduk di kokpit (ikut goyang suspensi)
 	if BuddyModel != null:
