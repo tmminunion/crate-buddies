@@ -208,6 +208,15 @@ jobs:
             ls -lh "$AAB_NAME"
           fi
 
+      - name: Verifikasi plugin Google Sign-In ada di AAB
+        continue-on-error: true
+        run: |
+          AAB=$(ls *-release.aab 2>/dev/null | head -1)
+          if [ -z "$AAB" ]; then echo "AAB tidak ada (tanpa keystore)"; exit 0; fi
+          echo "== manifest =="; unzip -p "$AAB" base/manifest/AndroidManifest.xml | strings | grep -i "plugin.v2\|gsignin" || echo "meta-data plugin TIDAK ditemukan"
+          echo "== dex =="; for d in $(unzip -l "$AAB" | grep -o "base/dex/classes[0-9]*.dex"); do unzip -p "$AAB" "$d" | strings | grep -m1 "CupTipGoogleSignIn" && echo "ditemukan di $d"; done
+          unzip -l "$AAB" | grep -i "credential" | head -3 || true
+
       - name: Publish GitHub Release
         if: github.ref_name == 'main'
         uses: softprops/action-gh-release@v2
