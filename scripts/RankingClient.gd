@@ -14,7 +14,7 @@ const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
 const SAVE_PATH: String = "user://ranking_state.json"
 
-var base_url: String = "https://" + "thecuptip-ranking" + ".vercel.app"
+var base_url: String = "https://thecuptip.nufat.id"
 var player_id: String = ""
 var nickname: String = "Cup Buddy"
 var avatar_color: int = 0
@@ -929,8 +929,9 @@ func _load_local() -> void:
 		_ensure_default_owned()
 		return
 	var d: Dictionary = parsed as Dictionary
-	if String(d.get("base_url", "")).strip_edges() != "":
-		base_url = String(d.get("base_url"))
+	var saved_url: String = String(d.get("base_url", "")).strip_edges()
+	if saved_url != "" and not saved_url.contains("thecuptip-ranking.vercel.app"):
+		base_url = saved_url
 	player_id = String(d.get("player_id", ""))
 	nickname = String(d.get("nickname", "Cup Buddy"))
 	avatar_color = int(d.get("avatar_color", 0))

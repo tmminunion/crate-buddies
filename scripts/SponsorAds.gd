@@ -7,7 +7,7 @@ extends Node
 signal ads_loaded(ads: Array)
 signal texture_ready(ad_id: String, tex: Texture2D)
 
-const DEFAULT_API_BASE: String = "https://thecuptip-ranking.vercel.app"
+const DEFAULT_API_BASE: String = "https://thecuptip.nufat.id"
 
 var api_base: String = DEFAULT_API_BASE
 var ads: Array = []
