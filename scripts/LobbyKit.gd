@@ -1094,7 +1094,7 @@ class ProfileHud extends PanelContainer:
 		vb.add_child(le)
 		var dlg_h: int = 130
 		var ga: Node = get_node_or_null("/root/GoogleAuth")
-		if ga != null and ga.has_method("plugin_available") and ga.plugin_available():
+		if ga != null and ga.has_method("login_ready") and ga.login_ready():
 			dlg_h = 230
 			var g_lbl := Label.new()
 			g_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

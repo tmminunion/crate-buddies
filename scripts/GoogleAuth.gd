@@ -19,6 +19,8 @@ var _plugin: Object = null
 var _http: HTTPRequest = null
 var _busy: bool = false
 var _stage: String = ""
+var _probe: HTTPRequest = null
+var _login_ready: bool = false   # server sudah mengaktifkan login Google (env terpasang)
 
 func _ready() -> void:
 	_load()
@@ -32,9 +34,26 @@ func _ready() -> void:
 			_plugin.connect("id_token_received", _on_id_token)
 		if _plugin.has_signal("sign_in_failed"):
 			_plugin.connect("sign_in_failed", _on_plugin_failed)
+		# Tombol login baru tampil bila server sudah mengaktifkan login Google
+		_probe = HTTPRequest.new()
+		_probe.timeout = 10.0
+		add_child(_probe)
+		_probe.request_completed.connect(_on_probe_done)
+		_probe.request(_base_url() + "/api/auth")
 
 func plugin_available() -> bool:
 	return _plugin != null
+
+func login_ready() -> bool:
+	return _plugin != null and _login_ready
+
+func _on_probe_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if parsed is Dictionary and String((parsed as Dictionary).get("web_client_id", "")) != "":
+		_login_ready = true
+		state_changed.emit()
 
 func is_linked() -> bool:
 	return token != "" and (expires <= 0 or expires > int(Time.get_unix_time_from_system()))
