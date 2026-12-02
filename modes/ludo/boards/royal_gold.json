@@ -14,7 +14,9 @@
     "fog_color": "#241152",
     "fog_density": 0.0035,
     "saturation": 1.2,
-    "contrast": 1.14
+    "contrast": 1.14,
+    "lut_preset": "royal_velvet",
+    "fill_color": "#d8c4ff"
   },
   "board": {
     "frame_color": "#241645",
@@ -31,7 +33,11 @@
       "#1a72f5",
       "#18bd60",
       "#f5b614"
-    ]
+    ],
+    "tile_style": "marble",
+    "yard_elevation": 0.46,
+    "center_style": "blackhole",
+    "lounge_enabled": true
   },
   "rules": {
     "bonus_on_six": true,
@@ -62,82 +68,6 @@
       ],
       "color": "#231545",
       "accent": "#ffd236"
-    },
-    {
-      "type": "tower",
-      "pos": [
-        -13.2,
-        -1.2,
-        -10.8
-      ],
-      "scale": [
-        2.5,
-        8.2,
-        2.5
-      ],
-      "color": "#301b5c",
-      "accent": "#ffd236"
-    },
-    {
-      "type": "tower",
-      "pos": [
-        13.2,
-        -1.2,
-        -10.8
-      ],
-      "scale": [
-        2.5,
-        8.2,
-        2.5
-      ],
-      "color": "#301b5c",
-      "accent": "#d04dff"
-    },
-    {
-      "type": "banner",
-      "pos": [
-        0.0,
-        3.6,
-        -12.2
-      ],
-      "scale": [
-        3.4,
-        2.4,
-        0.3
-      ],
-      "rot_y": 0,
-      "color": "#ffd236",
-      "accent": "#301b5c"
-    },
-    {
-      "type": "crystal",
-      "pos": [
-        -11.5,
-        0.8,
-        10.5
-      ],
-      "scale": [
-        1.1,
-        2.8,
-        1.1
-      ],
-      "color": "#d04dff",
-      "accent": "#f4b8ff"
-    },
-    {
-      "type": "crystal",
-      "pos": [
-        11.5,
-        0.8,
-        10.5
-      ],
-      "scale": [
-        1.1,
-        2.8,
-        1.1
-      ],
-      "color": "#ffd236",
-      "accent": "#fff4b8"
     },
     {
       "type": "ring",

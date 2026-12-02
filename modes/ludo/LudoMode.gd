@@ -52,6 +52,16 @@ var _saved_parent_env: Environment = null
 var _parent_world_env: WorldEnvironment = null
 var _hidden_parent_lights: Array = []
 var _crown_node: Node3D = null
+var _blackhole: Dictionary = {}
+var _leader_flag_cloth: MeshInstance3D = null
+var _leader_flag_mat: StandardMaterial3D = null
+var _cam_fill_light: DirectionalLight3D = null
+var _track_tiles: Dictionary = {}
+var _home_tiles: Dictionary = {}
+var _steam_puffs: Array = []
+var _yard_elev: float = 0.42
+var _center_style: String = "blackhole"
+var _lounge_enabled: bool = true
 var _dice_node: Node3D = null
 
 # Data pemain & pion: _pawns[team][pawn_idx] = {steps: int (-1=yard, 0..50=track, 51..55=home, 56=done), node: Node3D, ring: MeshInstance3D, body: StaticBody3D}
@@ -75,7 +85,7 @@ var _res_coin_lbl: Label = null
 var _roll_btn: GlassCircleBtn = null
 var _dice_val_lbl: Label = null
 var _chat_lbl: Label = null
-var _pawn_bar: HBoxContainer = null
+var _pawn_bar: GridContainer = null
 var _minimap: Control = null
 var _victory_panel: Control = null
 
@@ -495,7 +505,17 @@ func start_mode(cfg: Dictionary) -> void:
 	_ludo_env = built.get("environment", null) as Environment
 	_apply_exclusive_environment(_ludo_env)
 	_crown_node = built.get("crown", null) as Node3D
-	_tile_h = float(built.get("tile_height", 0.22))
+	_blackhole = built.get("blackhole", {}) as Dictionary
+	_leader_flag_cloth = built.get("leader_flag_cloth", null) as MeshInstance3D
+	_leader_flag_mat = built.get("leader_flag_mat", null) as StandardMaterial3D
+	_cam_fill_light = built.get("cam_fill_light", null) as DirectionalLight3D
+	_track_tiles = built.get("track_tiles", {}) as Dictionary
+	_home_tiles = built.get("home_tiles", {}) as Dictionary
+	_steam_puffs = built.get("steam_puffs", []) as Array
+	_tile_h = float(built.get("tile_height", 0.24))
+	_yard_elev = float(built.get("yard_elevation", 0.42))
+	_center_style = String(built.get("center_style", "blackhole"))
+	_lounge_enabled = bool(built.get("lounge_enabled", true))
 	_team_colors = built.get("team_colors", []) as Array
 	_safe_stars = built.get("safe_stars", [0, 8, 13, 21, 26, 34, 39, 47]) as Array
 
@@ -619,7 +639,8 @@ func _apply_camera_pose() -> void:
 	)
 	_cam.position = pos
 	_cam.look_at(target, Vector3.UP)
-	_fit_backdrop()
+	if _cam_fill_light != null:
+		_cam_fill_light.rotation = Vector3(deg_to_rad(-32.0), _cam_orbit_yaw + deg_to_rad(18.0), 0.0)
 	_fit_backdrop()
 
 func _setup_dice() -> void:
@@ -683,7 +704,9 @@ func _setup_players_and_pawns() -> void:
 		for pi in range(_pawns_per_player):
 			var built_p: Dictionary = LudoBoardBuilder.create_pawn_mesh(tc, player_ld, pi + 1)
 			var pnode: Node3D = built_p["root"] as Node3D
-			pnode.position = LudoBoardBuilder.pawn_world_pos(ti, pi, -1, _tile_h)
+			var spawn_pos: Vector3 = LudoBoardBuilder.pawn_world_pos(ti, pi, -1, _tile_h, _yard_elev, _lounge_enabled)
+			pnode.position = spawn_pos
+			pnode.rotation = Vector3(0.0, atan2(-spawn_pos.x, -spawn_pos.z), 0.0)
 			add_child(pnode)
 			var sb: StaticBody3D = built_p["body"] as StaticBody3D
 			sb.set_meta("team", ti)
@@ -891,31 +914,32 @@ func _build_hud() -> void:
 	_chat_lbl.clip_text = true
 	chat_box.add_child(_chat_lbl)
 
-	# --- TENGAH BAWAH: Tombol Pilihan Unit Bulat 3D Transparan (1 / 2 / 3 / 4) ---
-	_pawn_bar = HBoxContainer.new()
-	_pawn_bar.anchor_left = 0.5; _pawn_bar.anchor_right = 0.5
+	# --- KANAN (DI ATAS TOMBOL ROLL): Tombol Pilihan Unit Besar (1 / 2 / 3 / 4) untuk satu jempol ---
+	_pawn_bar = GridContainer.new()
+	_pawn_bar.columns = 2
+	_pawn_bar.anchor_left = 1.0; _pawn_bar.anchor_right = 1.0
 	_pawn_bar.anchor_top = 1.0; _pawn_bar.anchor_bottom = 1.0
-	_pawn_bar.offset_left = -190; _pawn_bar.offset_right = 190
-	_pawn_bar.offset_top = -90; _pawn_bar.offset_bottom = -14
-	_pawn_bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	_pawn_bar.add_theme_constant_override("separation", 14)
+	_pawn_bar.offset_left = -204; _pawn_bar.offset_right = -16
+	_pawn_bar.offset_top = -384; _pawn_bar.offset_bottom = -196
+	_pawn_bar.add_theme_constant_override("h_separation", 12)
+	_pawn_bar.add_theme_constant_override("v_separation", 12)
 	_pawn_bar.visible = false
 	root.add_child(_pawn_bar)
 
-	# --- KANAN BAWAH: Tombol ROLL Bulat Kaca 3D Transparan (gaya Racing) ---
+	# --- KANAN BAWAH: Tombol ROLL Bulat Kaca 3D Besar (nyaman untuk satu jempol) ---
 	var roll_vb := VBoxContainer.new()
 	roll_vb.anchor_left = 1.0; roll_vb.anchor_right = 1.0
 	roll_vb.anchor_top = 1.0; roll_vb.anchor_bottom = 1.0
-	roll_vb.offset_left = -142; roll_vb.offset_right = -18
-	roll_vb.offset_top = -152; roll_vb.offset_bottom = -14
+	roll_vb.offset_left = -174; roll_vb.offset_right = -16
+	roll_vb.offset_top = -188; roll_vb.offset_bottom = -14
 	roll_vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	roll_vb.add_theme_constant_override("separation", 4)
 	root.add_child(roll_vb)
 
-	_dice_val_lbl = UiTheme.label("", 13, GOLD, 4)
+	_dice_val_lbl = UiTheme.label("", 15, GOLD, 4)
 	roll_vb.add_child(_dice_val_lbl)
 
-	_roll_btn = GlassCircleBtn.new(112.0, NEON, "dice")
+	_roll_btn = GlassCircleBtn.new(146.0, NEON, "dice")
 	_roll_btn.pressed.connect(_on_roll_pressed)
 	roll_vb.add_child(_roll_btn)
 
@@ -1259,7 +1283,7 @@ func _show_pawn_choice_bar(team_idx: int, cands: Array) -> void:
 	for pi_v in cands:
 		var pi: int = int(pi_v)
 		var can_cap: bool = _can_pawn_capture(team_idx, pi, _dice_val)
-		var b := GlassCircleBtn.new(68.0, Color(0.98, 0.26, 0.22) if can_cap else tc, "number", str(pi + 1), "⚔" if can_cap else "")
+		var b := GlassCircleBtn.new(88.0, Color(0.98, 0.26, 0.22) if can_cap else tc, "number", str(pi + 1), "⚔" if can_cap else "")
 		b.pulse_glow = true
 		var cap_pi: int = pi
 		b.pressed.connect(func():
@@ -1365,13 +1389,60 @@ func _execute_move(team_idx: int, pawn_idx: int, roll: int) -> void:
 		for s in range(old_st + 1, mini(56, old_st + roll) + 1):
 			path_steps.append(s)
 
+	# Pastikan pion selalu tegak (tidak miring) dan menghadap maju ke depan di setiap langkah
+	pnode.rotation.x = 0.0
+	pnode.rotation.z = 0.0
+	var cur_pos: Vector3 = pnode.position
+	var cur_yaw: float = pnode.rotation.y
 	var tw := create_tween()
 	for s_v in path_steps:
 		var s: int = int(s_v)
-		var dst: Vector3 = LudoBoardBuilder.pawn_world_pos(team_idx, pawn_idx, s, _tile_h)
-		var mid: Vector3 = pnode.position.lerp(dst, 0.5) + Vector3(0.0, 0.85, 0.0)
-		tw.tween_property(pnode, "position", mid, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tw.tween_property(pnode, "position", dst, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		if s >= 56 and _lounge_enabled:
+			# Masuk ke portal Blackhole tengah, tersedot berputar lalu teleport ke kursi santai ngopi!
+			var portal_p: Vector3 = LudoBoardBuilder.center_portal_pos(_tile_h)
+			var pdx: float = portal_p.x - cur_pos.x
+			var pdz: float = portal_p.z - cur_pos.z
+			var p_yaw: float = cur_yaw + angle_difference(cur_yaw, atan2(pdx, pdz))
+			var p_mid: Vector3 = cur_pos.lerp(portal_p, 0.5) + Vector3(0.0, 0.65, 0.0)
+			tw.tween_property(pnode, "position", p_mid, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(pnode, "rotation:y", p_yaw, 0.08)
+			tw.tween_property(pnode, "position", portal_p, 0.12).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+			# Tersedot masuk portal
+			tw.tween_property(pnode, "scale", Vector3(0.05, 0.05, 0.05), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+			tw.parallel().tween_property(pnode, "rotation:y", p_yaw + TAU * 1.5, 0.28)
+			# Teleport muncul duduk di kursi kafe + pegang cangkir kopi
+			var seat_p: Vector3 = LudoBoardBuilder.lounge_seat_pos(team_idx, pawn_idx, _tile_h)
+			var seat_yaw: float = LudoBoardBuilder.lounge_seat_yaw(team_idx)
+			tw.tween_callback(func():
+				pnode.position = seat_p
+				pnode.rotation = Vector3(0.0, seat_yaw, 0.0)
+				if pnode.get_node_or_null("CoffeeMug") == null:
+					var mug: Node3D = LudoBoardBuilder.create_coffee_mug((_team_colors[team_idx] as Color).lightened(0.55))
+					mug.position = Vector3(0.24, 0.42, 0.30)
+					pnode.add_child(mug)
+			)
+			tw.tween_property(pnode, "scale", Vector3.ONE, 0.30).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			cur_pos = seat_p
+			cur_yaw = seat_yaw
+			continue
+		var dst: Vector3 = LudoBoardBuilder.pawn_world_pos(team_idx, pawn_idx, s, _tile_h, _yard_elev, _lounge_enabled)
+		var dx: float = dst.x - cur_pos.x
+		var dz: float = dst.z - cur_pos.z
+		var step_dist: float = sqrt(dx * dx + dz * dz)
+		var target_yaw: float = cur_yaw
+		if step_dist > 0.01:
+			var raw_yaw: float = atan2(dx, dz)
+			target_yaw = cur_yaw + angle_difference(cur_yaw, raw_yaw)
+		var hop_h: float = 0.42 if step_dist < 2.2 else 0.72
+		var mid: Vector3 = cur_pos.lerp(dst, 0.5) + Vector3(0.0, hop_h, 0.0)
+		tw.tween_property(pnode, "position", mid, 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		if absf(target_yaw - cur_yaw) > 0.005:
+			tw.parallel().tween_property(pnode, "rotation:y", target_yaw, 0.07).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(pnode, "position", dst, 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		var cap_s: int = s
+		tw.tween_callback(func(): _pulse_tile(team_idx, cap_s))
+		cur_pos = dst
+		cur_yaw = target_yaw
 
 	var final_st: int = int(path_steps[path_steps.size() - 1])
 	pw["steps"] = final_st
@@ -1399,9 +1470,16 @@ func _after_move_landed(team_idx: int, _pawn_idx: int, final_st: int, roll: int)
 						var og: int = (int(LudoBoardBuilder.START_TRACK_INDEX[int(other_t)]) + ost) % 52
 						if og == g_idx:
 							opw["steps"] = -1
-							var home_p: Vector3 = LudoBoardBuilder.pawn_world_pos(int(other_t), opi, -1, _tile_h)
+							var home_p: Vector3 = LudoBoardBuilder.pawn_world_pos(int(other_t), opi, -1, _tile_h, _yard_elev, _lounge_enabled)
+							var onode: Node3D = opw["node"] as Node3D
+							onode.rotation.x = 0.0
+							onode.rotation.z = 0.0
+							var arc_mid: Vector3 = onode.position.lerp(home_p, 0.5) + Vector3(0.0, 3.2, 0.0)
 							var rtw := create_tween()
-							rtw.tween_property(opw["node"] as Node3D, "position", home_p, 0.35).set_trans(Tween.TRANS_BACK)
+							rtw.tween_property(onode, "position", arc_mid, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+							rtw.parallel().tween_property(onode, "rotation:y", onode.rotation.y + TAU * 1.5, 0.44)
+							rtw.tween_property(onode, "position", home_p, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+							rtw.tween_property(onode, "rotation:y", atan2(-home_p.x, -home_p.z), 0.14)
 							pd["stars"] = int(pd["stars"]) + 10
 							pd["captures"] = int(pd["captures"]) + 1
 							if _bonus_on_capture:
@@ -1418,12 +1496,48 @@ func _after_move_landed(team_idx: int, _pawn_idx: int, final_st: int, roll: int)
 			_finish_game(team_idx)
 			return
 
+	_update_leader_flag()
 	_refresh_hud()
 	if bonus_turn:
 		_begin_turn()
 	else:
 		_consec_six = 0
 		_advance_turn()
+
+func _pulse_tile(team_idx: int, step_idx: int) -> void:
+	var tile_n: MeshInstance3D = null
+	if step_idx >= 0 and step_idx <= 50:
+		var g_idx: int = (int(LudoBoardBuilder.START_TRACK_INDEX[team_idx]) + step_idx) % 52
+		tile_n = _track_tiles.get(g_idx, null) as MeshInstance3D
+	elif step_idx >= 51 and step_idx <= 55:
+		var l_arr: Array = _home_tiles.get(team_idx, []) as Array
+		var hi: int = step_idx - 51
+		if hi >= 0 and hi < l_arr.size():
+			tile_n = l_arr[hi] as MeshInstance3D
+	if tile_n == null or not is_instance_valid(tile_n):
+		return
+	var base_y: float = float(tile_n.get_meta("base_y", tile_n.position.y))
+	if not tile_n.has_meta("base_y"):
+		tile_n.set_meta("base_y", base_y)
+	var ttw := create_tween()
+	ttw.tween_property(tile_n, "position:y", base_y - 0.06, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	ttw.tween_property(tile_n, "position:y", base_y, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+func _update_leader_flag() -> void:
+	if _leader_flag_mat == null:
+		return
+	var best_t: int = -1
+	var best_score: int = -1
+	for ti in _active_teams:
+		var pd: Dictionary = _players[ti] as Dictionary
+		var sc: int = int(pd["finished"]) * 1000 + int(pd["stars"])
+		if sc > best_score:
+			best_score = sc
+			best_t = int(ti)
+	if best_t >= 0 and best_t < _team_colors.size() and best_score > 0:
+		var lc: Color = _team_colors[best_t] as Color
+		_leader_flag_mat.albedo_color = lc
+		_leader_flag_mat.emission = lc
 
 func _advance_turn() -> void:
 	_turn_ptr = (_turn_ptr + 1) % _active_teams.size()
@@ -1501,7 +1615,46 @@ func _process(delta: float) -> void:
 	_anim_t += delta
 	if _crown_node != null:
 		_crown_node.rotate_y(delta * 1.1)
-		_crown_node.position.y = _tile_h + 0.55 + sin(_anim_t * 2.6) * 0.08
+		_crown_node.position.y = _tile_h + 0.68 + sin(_anim_t * 2.6) * 0.08
+
+	# Animasi pusaran Blackhole Portal tengah
+	if not _blackhole.is_empty():
+		var r_in: Node3D = _blackhole.get("ring_in", null) as Node3D
+		var r_out: Node3D = _blackhole.get("ring_out", null) as Node3D
+		var motes: Node3D = _blackhole.get("motes", null) as Node3D
+		if r_in != null:
+			r_in.rotate_y(delta * 2.4)
+		if r_out != null:
+			r_out.rotate_y(-delta * 1.5)
+		if motes != null:
+			motes.rotate_y(delta * 1.9)
+
+	# Animasi kibaran bendera klasemen
+	if _leader_flag_cloth != null:
+		_leader_flag_cloth.rotation.y = sin(_anim_t * 3.8) * 0.18
+
+	# Animasi uap kopi naik di teras kafe
+	for sp_v in _steam_puffs:
+		var sp: Dictionary = sp_v as Dictionary
+		var pn: MeshInstance3D = sp.get("node", null) as MeshInstance3D
+		if pn != null:
+			var ph: float = fmod(_anim_t * 0.65 + float(sp.get("phase", 0.0)), 1.0)
+			pn.position.y = float(sp.get("base_y", 0.68)) + ph * 0.42
+			var s_sc: float = lerpf(0.65, 1.35, ph)
+			pn.scale = Vector3(s_sc, s_sc, s_sc)
+			var pmat: StandardMaterial3D = pn.material_override as StandardMaterial3D
+			if pmat != null:
+				pmat.albedo_color.a = sin(ph * PI) * 0.44
+
+	# Animasi santai (goyang lembut) pion yang sudah finish ngopi di kursi
+	if _lounge_enabled and _phase != "moving":
+		for ti in _active_teams:
+			for pw_v in (_pawns.get(ti, []) as Array):
+				var pw: Dictionary = pw_v as Dictionary
+				if int(pw["steps"]) >= 56:
+					var pnode: Node3D = pw["node"] as Node3D
+					if pnode != null:
+						pnode.rotation.z = sin(_anim_t * 2.2 + float(ti) * 1.4) * 0.055
 
 	# Animasi melayang (bobbing) untuk callout 1/2/3/4 di atas Buddy saat fase pilih pion
 	if _phase == "choose_pawn":

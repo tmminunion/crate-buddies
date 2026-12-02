@@ -80,22 +80,47 @@ static func grid_to_world(cell: Vector2i, y: float = 0.24) -> Vector3:
 		(float(cell.y) - BOARD_ORIGIN_OFFSET) * TILE_STEP
 	)
 
-static func pawn_world_pos(team_idx: int, pawn_idx: int, steps: int, tile_h: float = 0.24) -> Vector3:
+static func lounge_seat_pos(team_idx: int, pawn_idx: int, tile_h: float = 0.24) -> Vector3:
+	var ti: int = clampi(team_idx, 0, 3)
+	var pi: int = clampi(pawn_idx, 0, 3)
+	var z_top: Array = [-6.75, -5.40, -4.05, -2.70]
+	var z_bot: Array = [2.70, 4.05, 5.40, 6.75]
+	var seat_y: float = tile_h + 0.14
+	match ti:
+		0: return Vector3(-10.15, seat_y, float(z_top[pi]))
+		1: return Vector3(10.15, seat_y, float(z_top[pi]))
+		2: return Vector3(10.15, seat_y, float(z_bot[pi]))
+		3: return Vector3(-10.15, seat_y, float(z_bot[pi]))
+	return Vector3(-10.15, seat_y, float(z_top[pi]))
+
+static func lounge_seat_yaw(team_idx: int) -> float:
+	var ti: int = clampi(team_idx, 0, 3)
+	# Tim 0 & 3 duduk di sisi -X menghadap papan (+X); Tim 1 & 2 di sisi +X menghadap papan (-X)
+	return (PI * 0.5) if (ti == 0 or ti == 3) else (-PI * 0.5)
+
+static func center_portal_pos(tile_h: float = 0.24) -> Vector3:
+	return Vector3(0.0, tile_h + 0.34, 0.0)
+
+static func pawn_world_pos(team_idx: int, pawn_idx: int, steps: int, tile_h: float = 0.24, yard_elev: float = 0.42, lounge_enabled: bool = true) -> Vector3:
 	var ti: int = clampi(team_idx, 0, 3)
 	var pi: int = clampi(pawn_idx, 0, 3)
 	if steps < 0:
 		var cell: Vector2i = (YARD_SLOTS[ti] as Array)[pi]
-		return grid_to_world(cell, tile_h + 0.06)
+		return grid_to_world(cell, tile_h + yard_elev + 0.08)
 	if steps <= 50:
 		var g_idx: int = (int(START_TRACK_INDEX[ti]) + steps) % 52
 		return grid_to_world(TRACK_GRID[g_idx], tile_h + 0.02)
 	if steps <= 55:
 		var lane: Array = HOME_LANES[ti] as Array
-		return grid_to_world(lane[steps - 51], tile_h + 0.02)
-	# Selesai (steps >= 56): melingkar di panggung Mahkota Emas tengah
+		var step_i: int = steps - 51
+		var rise: float = float(step_i + 1) * 0.05
+		return grid_to_world(lane[step_i], tile_h + 0.03 + rise)
+	# Selesai (steps >= 56): santai ngopi di kursi pinggir (lounge) atau melingkar di panggung tengah
+	if lounge_enabled:
+		return lounge_seat_pos(ti, pi, tile_h)
 	var angle: float = (float(ti) * 90.0 + float(pi) * 20.0 - 30.0) * PI / 180.0
 	var rad: float = 0.85
-	return Vector3(cos(angle) * rad, tile_h + 0.16, sin(angle) * rad)
+	return Vector3(cos(angle) * rad, tile_h + 0.28, sin(angle) * rad)
 
 static func get_team_colors(board_def: Dictionary) -> Array:
 	var b: Dictionary = board_def.get("board", {}) as Dictionary
@@ -117,6 +142,264 @@ static func get_safe_stars(board_def: Dictionary) -> Array:
 		out.append(int(v))
 	return out
 
+# ---------------------------------------------------------------- CINEMATIC COLOR GRADING LUT (1D CURVE, AMAN GL COMPATIBILITY)
+static func _build_cinematic_lut(env_d: Dictionary) -> Texture2D:
+	var preset: String = String(env_d.get("lut_preset", "cinematic_day")).strip_edges().to_lower()
+	if preset == "none" or preset == "off":
+		return null
+	var sh_c := Color(0.05, 0.08, 0.14)
+	var md_c := Color(0.51, 0.50, 0.50)
+	var hi_c := Color(1.00, 0.98, 0.94)
+	if preset == "cyber_copper":
+		sh_c = Color(0.04, 0.07, 0.14)
+		md_c = Color(0.52, 0.49, 0.47)
+		hi_c = Color(1.00, 0.95, 0.88)
+	elif preset == "royal_velvet":
+		sh_c = Color(0.08, 0.05, 0.15)
+		md_c = Color(0.51, 0.49, 0.53)
+		hi_c = Color(1.00, 0.97, 0.89)
+	elif preset == "warm_sunset":
+		sh_c = Color(0.10, 0.05, 0.12)
+		md_c = Color(0.54, 0.49, 0.47)
+		hi_c = Color(1.00, 0.94, 0.85)
+	if env_d.has("lut_shadow"):
+		sh_c = _col(env_d.get("lut_shadow"), sh_c)
+	if env_d.has("lut_mid"):
+		md_c = _col(env_d.get("lut_mid"), md_c)
+	if env_d.has("lut_highlight"):
+		hi_c = _col(env_d.get("lut_highlight"), hi_c)
+
+	var grad := Gradient.new()
+	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	grad.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
+	grad.colors = PackedColorArray([sh_c, md_c, hi_c])
+	var tex := GradientTexture1D.new()
+	tex.gradient = grad
+	tex.width = 256
+	return tex
+
+# ---------------------------------------------------------------- TEKSTUR UBIN PROSEDURAL MODULAR (FUTURISTIC / METALLIC / MARBLE)
+static func _generate_tile_texture(style: String, base_col: Color, accent_col: Color) -> Texture2D:
+	var sz: int = 128
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	img.fill(base_col)
+	var border_c: Color = base_col.darkened(0.18)
+	var hi_c: Color = base_col.lightened(0.14)
+	var acc_soft: Color = base_col.lerp(accent_col, 0.38)
+
+	# Bevel tepi halus
+	for b in range(5):
+		var k: float = (1.0 - float(b) / 5.0) * 0.55
+		var c_top: Color = _blend_px(base_col, hi_c, k)
+		var c_bot: Color = _blend_px(base_col, border_c, k)
+		for i in range(b, sz - b):
+			img.set_pixel(i, b, c_top)
+			img.set_pixel(b, i, c_top)
+			img.set_pixel(i, sz - 1 - b, c_bot)
+			img.set_pixel(sz - 1 - b, i, c_bot)
+
+	if style == "futuristic":
+		# Garis panel teknologi di bagian dalam + aksen sudut neon tipis
+		for i in range(14, sz - 14):
+			img.set_pixel(i, 14, acc_soft)
+			img.set_pixel(i, sz - 15, acc_soft)
+			img.set_pixel(14, i, acc_soft)
+			img.set_pixel(sz - 15, i, acc_soft)
+		for cx in [14, sz - 15]:
+			for cy in [14, sz - 15]:
+				for dx in range(-2, 3):
+					for dy in range(-2, 3):
+						img.set_pixel(clampi(cx + dx, 0, sz - 1), clampi(cy + dy, 0, sz - 1), accent_col)
+	elif style == "metallic":
+		# Brushed metal + 4 paku/baut industri di sudut
+		for y in range(6, sz - 6):
+			var streak: float = sin(float(y) * 0.85) * 0.035
+			var sc: Color = base_col.lightened(streak) if streak > 0.0 else base_col.darkened(-streak)
+			for x in range(6, sz - 6):
+				img.set_pixel(x, y, sc)
+		var rivet_c: Color = base_col.darkened(0.36)
+		var rivet_hi: Color = base_col.lightened(0.28)
+		for rx in [16, sz - 17]:
+			for ry in [16, sz - 17]:
+				for dy in range(-4, 5):
+					for dx in range(-4, 5):
+						var d2: int = dx * dx + dy * dy
+						if d2 <= 16:
+							img.set_pixel(rx + dx, ry + dy, rivet_hi if (dx + dy < 0) else rivet_c)
+	elif style == "marble":
+		# Urat marmer lembut + bingkai emas tipis
+		var vein_c: Color = base_col.darkened(0.11)
+		for y in range(8, sz - 8):
+			for x in range(8, sz - 8):
+				var v: float = sin(float(x) * 0.09 + sin(float(y) * 0.06) * 2.4)
+				if absf(v) < 0.14:
+					var a: float = (0.14 - absf(v)) / 0.14 * 0.45
+					img.set_pixel(x, y, _blend_px(img.get_pixel(x, y), vein_c, a))
+		for i in range(11, sz - 11):
+			img.set_pixel(i, 11, acc_soft)
+			img.set_pixel(i, sz - 12, acc_soft)
+			img.set_pixel(11, i, acc_soft)
+			img.set_pixel(sz - 12, i, acc_soft)
+
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+static func _create_tile_mat(style: String, base_col: Color, accent_col: Color, rough: float, metal: float, emit_e: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(1.0, 1.0, 1.0)
+	m.albedo_texture = _generate_tile_texture(style, base_col, accent_col)
+	m.roughness = rough
+	m.metallic = metal
+	if emit_e > 0.0:
+		m.emission_enabled = true
+		m.emission = base_col
+		m.emission_energy_multiplier = emit_e
+	return m
+
+# ---------------------------------------------------------------- CANGKIR KOPI MINI (UNTUK PION FINISH & MEJA LOUNGE)
+static func create_coffee_mug(accent_col: Color = Color(0.95, 0.93, 0.88)) -> Node3D:
+	var mug := Node3D.new()
+	mug.name = "CoffeeMug"
+
+	var cup := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.095
+	cm.bottom_radius = 0.082
+	cm.height = 0.15
+	cm.radial_segments = 12
+	cup.mesh = cm
+	cup.position = Vector3(0.0, 0.075, 0.0)
+	cup.material_override = _mat(accent_col, 0.25, 0.08)
+	mug.add_child(cup)
+
+	var coffee := MeshInstance3D.new()
+	var cfm := CylinderMesh.new()
+	cfm.top_radius = 0.078
+	cfm.bottom_radius = 0.078
+	cfm.height = 0.02
+	cfm.radial_segments = 10
+	coffee.mesh = cfm
+	coffee.position = Vector3(0.0, 0.142, 0.0)
+	coffee.material_override = _mat(Color(0.20, 0.10, 0.04), 0.18, 0.05)
+	mug.add_child(coffee)
+
+	var handle := MeshInstance3D.new()
+	var hm := TorusMesh.new()
+	hm.inner_radius = 0.032
+	hm.outer_radius = 0.052
+	handle.mesh = hm
+	handle.position = Vector3(0.095, 0.08, 0.0)
+	handle.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	handle.material_override = _mat(accent_col, 0.25, 0.08)
+	mug.add_child(handle)
+	return mug
+
+static func _build_lounge_chair(team_col: Color) -> Node3D:
+	var ch := Node3D.new()
+	var wood_m := _mat(Color(0.36, 0.23, 0.13), 0.58, 0.05)
+	var cushion_m := _mat(team_col.lightened(0.10), 0.72, 0.02)
+
+	# Dudukan kursi
+	var seat := MeshInstance3D.new()
+	var sbm := BoxMesh.new()
+	sbm.size = Vector3(0.76, 0.14, 0.78)
+	seat.mesh = sbm
+	seat.position = Vector3(0.0, 0.22, 0.0)
+	seat.material_override = wood_m
+	ch.add_child(seat)
+
+	var cush := MeshInstance3D.new()
+	var cbm := BoxMesh.new()
+	cbm.size = Vector3(0.68, 0.09, 0.70)
+	cush.mesh = cbm
+	cush.position = Vector3(0.0, 0.32, 0.0)
+	cush.material_override = cushion_m
+	ch.add_child(cush)
+
+	# Sandaran belakang (di -Z lokal karena kursi menghadap +Z lokal)
+	var back := MeshInstance3D.new()
+	var bbm := BoxMesh.new()
+	bbm.size = Vector3(0.74, 0.62, 0.12)
+	back.mesh = bbm
+	back.position = Vector3(0.0, 0.56, -0.34)
+	back.rotation_degrees = Vector3(-12.0, 0.0, 0.0)
+	back.material_override = wood_m
+	ch.add_child(back)
+
+	# 2 sandaran tangan kiri-kanan
+	for sx in [-0.36, 0.36]:
+		var arm := MeshInstance3D.new()
+		var abm := BoxMesh.new()
+		abm.size = Vector3(0.09, 0.26, 0.72)
+		arm.mesh = abm
+		arm.position = Vector3(sx, 0.36, -0.02)
+		arm.material_override = wood_m
+		ch.add_child(arm)
+
+	# 4 kaki kursi
+	for lx in [-0.30, 0.30]:
+		for lz in [-0.30, 0.30]:
+			var leg := MeshInstance3D.new()
+			var lbm := BoxMesh.new()
+			lbm.size = Vector3(0.08, 0.22, 0.08)
+			leg.mesh = lbm
+			leg.position = Vector3(lx, 0.11, lz)
+			leg.material_override = wood_m
+			ch.add_child(leg)
+	return ch
+
+static func _build_cafe_table(steam_puffs: Array, accent_col: Color) -> Node3D:
+	var tb := Node3D.new()
+	var wood_m := _mat(Color(0.42, 0.28, 0.16), 0.45, 0.08)
+	var metal_m := _mat(Color(0.22, 0.25, 0.32), 0.32, 0.65)
+
+	var top := MeshInstance3D.new()
+	var tm := CylinderMesh.new()
+	tm.top_radius = 0.34
+	tm.bottom_radius = 0.32
+	tm.height = 0.07
+	tm.radial_segments = 14
+	top.mesh = tm
+	top.position = Vector3(0.0, 0.46, 0.0)
+	top.material_override = wood_m
+	tb.add_child(top)
+
+	var leg := MeshInstance3D.new()
+	var lm := CylinderMesh.new()
+	lm.top_radius = 0.05
+	lm.bottom_radius = 0.18
+	lm.height = 0.44
+	lm.radial_segments = 10
+	leg.mesh = lm
+	leg.position = Vector3(0.0, 0.22, 0.0)
+	leg.material_override = metal_m
+	tb.add_child(leg)
+
+	var mug := create_coffee_mug(accent_col)
+	mug.position = Vector3(0.04, 0.49, -0.04)
+	tb.add_child(mug)
+
+	# 2 gumpalan uap kopi transparan (dianimasikan naik pelan di _process)
+	for si in range(2):
+		var puff := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.055
+		sm.height = 0.11
+		puff.mesh = sm
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = Color(0.96, 0.98, 1.0, 0.42)
+		pmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		puff.material_override = pmat
+		puff.position = Vector3(0.04, 0.72 + float(si) * 0.16, -0.04)
+		tb.add_child(puff)
+		steam_puffs.append({
+			"node": puff,
+			"base_y": 0.68,
+			"phase": float(steam_puffs.size()) * 1.15,
+		})
+	return tb
+
 static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "LudoBoardRoot"
@@ -134,53 +417,78 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 	var star_col: Color = _col(brd_d.get("star_color", "#ffd84d"), Color(1.0, 0.85, 0.30))
 	var center_col: Color = _col(brd_d.get("center_color", "#1b3466"), Color(0.11, 0.20, 0.40))
 	var crown_col: Color = _col(brd_d.get("crown_color", "#ffc824"), Color(1.0, 0.78, 0.14))
-	var tile_h: float = float(brd_d.get("tile_height", 0.22))
-	var glow_e: float = float(brd_d.get("glow_intensity", 1.6))
+	var tile_h: float = float(brd_d.get("tile_height", 0.24))
+	var glow_e: float = float(brd_d.get("glow_intensity", 1.2))
+	var tile_style: String = String(brd_d.get("tile_style", "futuristic")).strip_edges().to_lower()
+	var yard_elev: float = clampf(float(brd_d.get("yard_elevation", 0.42)), 0.0, 0.85)
+	var center_style: String = String(brd_d.get("center_style", "blackhole")).strip_edges().to_lower()
+	var lounge_enabled: bool = bool(brd_d.get("lounge_enabled", true))
 
-	# 1. Environment (ACES Filmic + Saturation/Contrast) & Single Balanced Lighting
+	# 1. Environment (ACES Filmic + Cinematic LUT + 360° Balanced Studio Lighting)
 	var env := Environment.new()
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_mat.sky_top_color = _col(env_d.get("sky_top", "#1060d8"), Color(0.06, 0.38, 0.85))
 	sky_mat.sky_horizon_color = _col(env_d.get("sky_horizon", "#5cb8ff"), Color(0.36, 0.72, 1.0))
 	sky_mat.ground_bottom_color = _col(env_d.get("ground_bottom", "#16305e"), Color(0.09, 0.19, 0.37))
-	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.28)
+	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.24)
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = _col(env_d.get("ambient_color", "#8ebdf0"), Color(0.56, 0.74, 0.94))
-	env.ambient_light_energy = clampf(float(env_d.get("ambient_energy", 0.36)), 0.15, 0.55)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_color = _col(env_d.get("ambient_color", "#9ac6f5"), Color(0.60, 0.78, 0.96))
+	env.ambient_light_sky_contribution = 0.58
+	env.ambient_light_energy = clampf(float(env_d.get("ambient_energy", 0.44)), 0.25, 0.65)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.98
+	env.tonemap_exposure = 1.02
 	env.tonemap_white = 6.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.22
-	env.glow_bloom = 0.03
-	env.glow_hdr_threshold = 1.45
+	env.glow_intensity = 0.26
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.35
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 0.96
-	env.adjustment_contrast = float(env_d.get("contrast", 1.12))
-	env.adjustment_saturation = float(env_d.get("saturation", 1.22))
+	env.adjustment_brightness = 0.99
+	env.adjustment_contrast = float(env_d.get("contrast", 1.10))
+	env.adjustment_saturation = float(env_d.get("saturation", 1.18))
+	var lut_tex: Texture2D = _build_cinematic_lut(env_d)
+	if lut_tex != null:
+		env.adjustment_color_correction = lut_tex
 	env.fog_enabled = true
 	env.fog_light_color = _col(env_d.get("fog_color", "#4ea8f5"), Color(0.31, 0.66, 0.96))
-	env.fog_density = float(env_d.get("fog_density", 0.0028))
+	env.fog_density = float(env_d.get("fog_density", 0.0022))
 
+	# 3-Point Studio Lighting agar tetap terang & sinematik saat diputar 360°
 	var sun := DirectionalLight3D.new()
-	sun.light_color = _col(env_d.get("sun_color", "#fff4e0"), Color(1.0, 0.96, 0.88))
-	sun.light_energy = clampf(float(env_d.get("sun_energy", 0.95)), 0.5, 1.15)
-	sun.rotation_degrees = Vector3(-48.0, 34.0, 0.0)
+	sun.light_color = _col(env_d.get("sun_color", "#fff5e4"), Color(1.0, 0.96, 0.89))
+	sun.light_energy = clampf(float(env_d.get("sun_energy", 0.92)), 0.55, 1.15)
+	sun.rotation_degrees = Vector3(-54.0, 36.0, 0.0)
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.52
-	sun.shadow_blur = 1.4
+	sun.shadow_opacity = 0.38
+	sun.shadow_blur = 1.8
 	root.add_child(sun)
 
 	var fill_l := DirectionalLight3D.new()
-	fill_l.light_color = trim_col.lightened(0.20)
-	fill_l.light_energy = 0.20
-	fill_l.rotation_degrees = Vector3(-26.0, -142.0, 0.0)
+	fill_l.light_color = _col(env_d.get("fill_color", "#cfe6ff"), trim_col.lightened(0.35))
+	fill_l.light_energy = 0.44
+	fill_l.rotation_degrees = Vector3(-36.0, -144.0, 0.0)
 	fill_l.shadow_enabled = false
 	root.add_child(fill_l)
+
+	var rim_l := DirectionalLight3D.new()
+	rim_l.light_color = crown_col.lightened(0.45)
+	rim_l.light_energy = 0.28
+	rim_l.rotation_degrees = Vector3(-30.0, 126.0, 0.0)
+	rim_l.shadow_enabled = false
+	root.add_child(rim_l)
+
+	# Lampu lembut yang mengikuti sudut orbit kamera agar wajah pion tidak pernah gelap
+	var cam_fill := DirectionalLight3D.new()
+	cam_fill.name = "CameraOrbitFill"
+	cam_fill.light_color = Color(0.96, 0.98, 1.0)
+	cam_fill.light_energy = 0.34
+	cam_fill.rotation_degrees = Vector3(-32.0, 0.0, 0.0)
+	cam_fill.shadow_enabled = false
+	root.add_child(cam_fill)
 
 	# 2. Rangka Panggung Papan Futuristik
 	var board_span: float = 15.0 * TILE_STEP + 1.4
@@ -189,7 +497,7 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 	base_bm.size = Vector3(board_span, 0.9, board_span)
 	base_mi.mesh = base_bm
 	base_mi.position = Vector3(0.0, -0.46, 0.0)
-	base_mi.material_override = _mat(frame_col, 0.38, 0.45)
+	base_mi.material_override = _mat(frame_col, 0.38, 0.42)
 	root.add_child(base_mi)
 
 	# 4 strip trim neon di sisi papan
@@ -207,10 +515,14 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 		tm.material_override = trim_mat
 		root.add_child(tm)
 
-	# 3. 52 Petak Jalur Keliling (matte-satin tegas tanpa silau)
-	var tile_m_a := _mat(tile_col, 0.60, 0.04, 0.0)
-	var tile_m_b := _mat(tile_alt, 0.62, 0.04, 0.0)
-	var star_m := _mat(star_col, 0.28, 0.55, 0.22)
+	# 3. 52 Petak Jalur Keliling Bertekstur Modular
+	var tile_rough: float = 0.38 if tile_style == "metallic" else (0.34 if tile_style == "marble" else 0.54)
+	var tile_metal: float = 0.42 if tile_style == "metallic" else (0.14 if tile_style == "marble" else 0.06)
+	var tile_m_a := _create_tile_mat(tile_style, tile_col, trim_col, tile_rough, tile_metal)
+	var tile_m_b := _create_tile_mat(tile_style, tile_alt, trim_col, tile_rough + 0.04, tile_metal)
+	var star_m := _mat(star_col, 0.24, 0.58, 0.32)
+	var arrow_m := _mat(Color(1.0, 1.0, 1.0), 0.22, 0.15, 0.55)
+	var track_tiles: Dictionary = {}
 
 	for idx in range(TRACK_GRID.size()):
 		var cell: Vector2i = TRACK_GRID[idx]
@@ -221,12 +533,26 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 		tmi.position = grid_to_world(cell, tile_h * 0.5)
 		var start_team: int = START_TRACK_INDEX.find(idx)
 		if start_team >= 0:
-			tmi.material_override = _mat(team_cols[start_team] as Color, 0.42, 0.08, 0.06)
+			tmi.material_override = _create_tile_mat(tile_style, team_cols[start_team] as Color, Color(1.0, 1.0, 1.0), 0.36, 0.12, 0.08)
 		else:
 			tmi.material_override = tile_m_a if (idx % 2 == 0) else tile_m_b
 		root.add_child(tmi)
+		track_tiles[idx] = tmi
 
-		# Penanda Bintang Aman 3D
+		# Panah 3D penunjuk arah di petak START tiap tim
+		if start_team >= 0:
+			var next_cell: Vector2i = TRACK_GRID[(idx + 1) % TRACK_GRID.size()]
+			var dir_v := Vector2(float(next_cell.x - cell.x), float(next_cell.y - cell.y))
+			var arr := MeshInstance3D.new()
+			var acm := PrismMesh.new()
+			acm.size = Vector3(0.36, 0.44, 0.06)
+			arr.mesh = acm
+			arr.position = grid_to_world(cell, tile_h + 0.035)
+			arr.rotation = Vector3(PI * 0.5, atan2(dir_v.x, dir_v.y), 0.0)
+			arr.material_override = arrow_m
+			root.add_child(arr)
+
+		# Penanda Bintang Aman 3D + bingkai neon lembut
 		if safe_stars.has(idx):
 			var st := MeshInstance3D.new()
 			var stm := CylinderMesh.new()
@@ -239,52 +565,60 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 			st.material_override = star_m
 			root.add_child(st)
 
-	# 4. 4x5 Petak Jalur Pulang Warna Tim (jenuh & kontras)
+	# 4. 4x5 Petak Jalur Pulang Menanjak Bertahap Menuju Tengah
+	var home_tiles: Dictionary = {}
 	for ti in range(4):
 		var lane: Array = HOME_LANES[ti] as Array
-		var lmat := _mat(team_cols[ti] as Color, 0.40, 0.10, 0.06)
-		for cell in lane:
+		var lmat := _create_tile_mat(tile_style, team_cols[ti] as Color, crown_col, 0.34, 0.14, 0.10)
+		var l_nodes: Array = []
+		for step_i in range(lane.size()):
+			var cell: Vector2i = lane[step_i]
+			var rise: float = float(step_i + 1) * 0.05
+			var h_cur: float = tile_h + 0.03 + rise
 			var lmi := MeshInstance3D.new()
 			var lbm := BoxMesh.new()
-			lbm.size = Vector3(TILE_STEP * 0.88, tile_h + 0.03, TILE_STEP * 0.88)
+			lbm.size = Vector3(TILE_STEP * 0.88, h_cur, TILE_STEP * 0.88)
 			lmi.mesh = lbm
-			lmi.position = grid_to_world(cell, (tile_h + 0.03) * 0.5)
+			lmi.position = grid_to_world(cell, h_cur * 0.5)
 			lmi.material_override = lmat
 			root.add_child(lmi)
+			l_nodes.append(lmi)
+		home_tiles[ti] = l_nodes
 
-	# 5. 4 Markas Yard Tim (warna pekat + bingkai putih halus + soket pion cekung)
+	# 5. 4 Markas Yard Tim Bertingkat (+yard_elev) + Tangga Kecil ke Petak Start
 	for ti in range(4):
 		var orig: Vector2i = YARD_ORIGINS[ti]
 		var tc: Color = team_cols[ti] as Color
 		var center_cell := Vector2(float(orig.x) + 2.5, float(orig.y) + 2.5)
-		var y_pos := Vector3((center_cell.x - BOARD_ORIGIN_OFFSET) * TILE_STEP, tile_h * 0.55, (center_cell.y - BOARD_ORIGIN_OFFSET) * TILE_STEP)
+		var yard_h: float = tile_h + yard_elev + 0.08
+		var y_pos := Vector3((center_cell.x - BOARD_ORIGIN_OFFSET) * TILE_STEP, yard_h * 0.5, (center_cell.y - BOARD_ORIGIN_OFFSET) * TILE_STEP)
 		var ymi := MeshInstance3D.new()
 		var ybm := BoxMesh.new()
-		ybm.size = Vector3(TILE_STEP * 5.82, tile_h + 0.08, TILE_STEP * 5.82)
+		ybm.size = Vector3(TILE_STEP * 5.82, yard_h, TILE_STEP * 5.82)
 		ymi.mesh = ybm
 		ymi.position = y_pos
-		ymi.material_override = _mat(tc, 0.38, 0.10, 0.0)
+		ymi.material_override = _create_tile_mat(tile_style, tc, tc.lightened(0.32), 0.36, 0.12)
 		root.add_child(ymi)
 
-		# Bingkai aksen tipis terang di dalam markas
+		# Bingkai aksen terang di puncak podium markas
 		var rim_mi := MeshInstance3D.new()
 		var rim_bm := BoxMesh.new()
-		rim_bm.size = Vector3(TILE_STEP * 4.88, 0.04, TILE_STEP * 4.88)
+		rim_bm.size = Vector3(TILE_STEP * 4.92, 0.05, TILE_STEP * 4.92)
 		rim_mi.mesh = rim_bm
-		rim_mi.position = y_pos + Vector3(0.0, tile_h * 0.5 + 0.04, 0.0)
-		rim_mi.material_override = _mat(tc.lightened(0.24), 0.44, 0.06, 0.0)
+		rim_mi.position = Vector3(y_pos.x, yard_h + 0.015, y_pos.z)
+		rim_mi.material_override = _mat(tc.lightened(0.28), 0.36, 0.12, 0.14)
 		root.add_child(rim_mi)
 
-		# Panel dalam pekat (tidak pucat!) agar pion mencolok
+		# Panel dalam podium pekat agar pion mencolok
 		var imi := MeshInstance3D.new()
 		var ibm := BoxMesh.new()
-		ibm.size = Vector3(TILE_STEP * 4.52, 0.055, TILE_STEP * 4.52)
+		ibm.size = Vector3(TILE_STEP * 4.52, 0.06, TILE_STEP * 4.52)
 		imi.mesh = ibm
-		imi.position = y_pos + Vector3(0.0, tile_h * 0.5 + 0.045, 0.0)
-		imi.material_override = _mat(tc.darkened(0.10), 0.46, 0.08, 0.0)
+		imi.position = Vector3(y_pos.x, yard_h + 0.025, y_pos.z)
+		imi.material_override = _mat(tc.darkened(0.12), 0.44, 0.08, 0.0)
 		root.add_child(imi)
 
-		# 4 soket pion gelap cekung
+		# 4 soket pion cekung di puncak podium
 		for scell in (YARD_SLOTS[ti] as Array):
 			var smi := MeshInstance3D.new()
 			var scm := CylinderMesh.new()
@@ -293,49 +627,215 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 			scm.height = 0.07
 			scm.radial_segments = 18
 			smi.mesh = scm
-			smi.position = grid_to_world(scell, tile_h + 0.075)
-			smi.material_override = _mat(tc.darkened(0.42), 0.52, 0.12, 0.0)
+			smi.position = grid_to_world(scell, yard_h + 0.04)
+			smi.material_override = _mat(tc.darkened(0.42), 0.50, 0.14, 0.0)
 			root.add_child(smi)
 
-	# 6. Panggung Tengah + Mahkota Emas 3D berputar
+		# Tangga 3 anak tangga turun dari podium markas menuju petak START
+		if yard_elev > 0.08:
+			var st_cell: Vector2i = TRACK_GRID[int(START_TRACK_INDEX[ti])]
+			var st_w: Vector3 = grid_to_world(st_cell, 0.0)
+			var step_dir: Vector3 = Vector3.ZERO
+			match ti:
+				0: step_dir = Vector3(0.0, 0.0, -1.0)
+				1: step_dir = Vector3(1.0, 0.0, 0.0)
+				2: step_dir = Vector3(0.0, 0.0, 1.0)
+				3: step_dir = Vector3(-1.0, 0.0, 0.0)
+			var stair_mat := _mat(tc.lightened(0.18), 0.38, 0.14)
+			for si in range(3):
+				var frac: float = float(si + 1) / 3.0
+				var sh: float = tile_h + yard_elev * frac
+				var smi2 := MeshInstance3D.new()
+				var sbm2 := BoxMesh.new()
+				if absf(step_dir.z) > 0.5:
+					sbm2.size = Vector3(TILE_STEP * 0.78, sh, 0.22)
+				else:
+					sbm2.size = Vector3(0.22, sh, TILE_STEP * 0.78)
+				smi2.mesh = sbm2
+				var off_d: float = 0.42 + float(si) * 0.18
+				smi2.position = Vector3(st_w.x + step_dir.x * off_d, sh * 0.5, st_w.z + step_dir.z * off_d)
+				smi2.material_override = stair_mat
+				root.add_child(smi2)
+
+	# 6. Panggung Tengah + Blackhole Portal / Mahkota Emas + Bendera Pemimpin
+	var center_h: float = tile_h + 0.30
 	var cmi := MeshInstance3D.new()
 	var cbm := BoxMesh.new()
-	cbm.size = Vector3(TILE_STEP * 2.95, tile_h + 0.12, TILE_STEP * 2.95)
+	cbm.size = Vector3(TILE_STEP * 2.95, center_h, TILE_STEP * 2.95)
 	cmi.mesh = cbm
-	cmi.position = Vector3(0.0, (tile_h + 0.12) * 0.5, 0.0)
-	cmi.material_override = _mat(center_col, 0.28, 0.42, 0.35)
+	cmi.position = Vector3(0.0, center_h * 0.5, 0.0)
+	cmi.material_override = _mat(center_col, 0.28, 0.44, 0.22)
 	root.add_child(cmi)
 
-	var crown_node := Node3D.new()
-	crown_node.name = "CenterCrown"
-	crown_node.position = Vector3(0.0, tile_h + 0.55, 0.0)
-	root.add_child(crown_node)
+	var crown_node: Node3D = null
+	var blackhole_info: Dictionary = {}
 
-	var crown_mat := _mat(crown_col, 0.18, 0.85, 0.55)
-	var cr_base := MeshInstance3D.new()
-	var cr_bm := CylinderMesh.new()
-	cr_bm.top_radius = 0.65
-	cr_bm.bottom_radius = 0.52
-	cr_bm.height = 0.42
-	cr_bm.radial_segments = 8
-	cr_base.mesh = cr_bm
-	cr_base.material_override = crown_mat
-	crown_node.add_child(cr_base)
+	if center_style == "blackhole":
+		var bh_root := Node3D.new()
+		bh_root.name = "CenterBlackhole"
+		bh_root.position = Vector3(0.0, center_h + 0.08, 0.0)
+		root.add_child(bh_root)
 
-	for ci in range(5):
-		var ang: float = TAU * float(ci) / 5.0
-		var sp := MeshInstance3D.new()
-		var spm := CylinderMesh.new()
-		spm.top_radius = 0.03
-		spm.bottom_radius = 0.14
-		spm.height = 0.42
-		spm.radial_segments = 6
-		sp.mesh = spm
-		sp.position = Vector3(cos(ang) * 0.48, 0.32, sin(ang) * 0.48)
-		sp.material_override = crown_mat
-		crown_node.add_child(sp)
+		# Inti lubang hitam pekat
+		var core := MeshInstance3D.new()
+		var core_m := SphereMesh.new()
+		core_m.radius = 0.54
+		core_m.height = 0.34
+		core.mesh = core_m
+		var core_mat := StandardMaterial3D.new()
+		core_mat.albedo_color = Color(0.01, 0.01, 0.04)
+		core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		core.material_override = core_mat
+		bh_root.add_child(core)
 
-	# 7. Props 3D Modular dari JSON
+		# Cincin akresi dalam (berputar searah jarum jam)
+		var ring_in := MeshInstance3D.new()
+		var rim_in := TorusMesh.new()
+		rim_in.inner_radius = 0.58
+		rim_in.outer_radius = 0.84
+		ring_in.mesh = rim_in
+		ring_in.scale = Vector3(1.0, 0.28, 1.0)
+		ring_in.material_override = _mat(trim_col, 0.15, 0.2, 2.2)
+		bh_root.add_child(ring_in)
+
+		# Cincin energi luar miring (berputar berlawanan arah)
+		var ring_out := MeshInstance3D.new()
+		var rim_out := TorusMesh.new()
+		rim_out.inner_radius = 0.92
+		rim_out.outer_radius = 1.08
+		ring_out.mesh = rim_out
+		ring_out.scale = Vector3(1.0, 0.32, 1.0)
+		ring_out.rotation_degrees = Vector3(14.0, 0.0, -10.0)
+		ring_out.material_override = _mat(crown_col, 0.15, 0.3, 1.9)
+		bh_root.add_child(ring_out)
+
+		# 6 partikel energi mengorbit portal
+		var motes_holder := Node3D.new()
+		bh_root.add_child(motes_holder)
+		var mote_mat := _mat(trim_col.lightened(0.35), 0.1, 0.1, 2.4)
+		for mi in range(6):
+			var ang: float = TAU * float(mi) / 6.0
+			var mote := MeshInstance3D.new()
+			var mm := SphereMesh.new()
+			mm.radius = 0.08
+			mm.height = 0.16
+			mote.mesh = mm
+			mote.position = Vector3(cos(ang) * 0.98, 0.14 + float(mi % 2) * 0.16, sin(ang) * 0.98)
+			mote.material_override = mote_mat
+			motes_holder.add_child(mote)
+
+		blackhole_info = {
+			"root": bh_root,
+			"ring_in": ring_in,
+			"ring_out": ring_out,
+			"motes": motes_holder,
+		}
+	else:
+		crown_node = Node3D.new()
+		crown_node.name = "CenterCrown"
+		crown_node.position = Vector3(0.0, center_h + 0.38, 0.0)
+		root.add_child(crown_node)
+
+		var crown_mat := _mat(crown_col, 0.18, 0.85, 0.55)
+		var cr_base := MeshInstance3D.new()
+		var cr_bm := CylinderMesh.new()
+		cr_bm.top_radius = 0.65
+		cr_bm.bottom_radius = 0.52
+		cr_bm.height = 0.42
+		cr_bm.radial_segments = 8
+		cr_base.mesh = cr_bm
+		cr_base.material_override = crown_mat
+		crown_node.add_child(cr_base)
+
+		for ci in range(5):
+			var ang: float = TAU * float(ci) / 5.0
+			var sp := MeshInstance3D.new()
+			var spm := CylinderMesh.new()
+			spm.top_radius = 0.03
+			spm.bottom_radius = 0.14
+			spm.height = 0.42
+			spm.radial_segments = 6
+			sp.mesh = spm
+			sp.position = Vector3(cos(ang) * 0.48, 0.32, sin(ang) * 0.48)
+			sp.material_override = crown_mat
+			crown_node.add_child(sp)
+
+	# Bendera Klasemen di sudut panggung tengah (warna ikut tim pemimpin!)
+	var flag_root := Node3D.new()
+	flag_root.name = "LeaderFlag"
+	flag_root.position = Vector3(1.18, center_h, -1.18)
+	root.add_child(flag_root)
+
+	var pole := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.035
+	pm.bottom_radius = 0.05
+	pm.height = 1.85
+	pm.radial_segments = 8
+	pole.mesh = pm
+	pole.position = Vector3(0.0, 0.92, 0.0)
+	pole.material_override = _mat(crown_col, 0.20, 0.85, 0.25)
+	flag_root.add_child(pole)
+
+	var cloth_mat := _mat(crown_col, 0.38, 0.10, 0.35)
+	var cloth := MeshInstance3D.new()
+	var cpm := BoxMesh.new()
+	cpm.size = Vector3(0.74, 0.42, 0.04)
+	cloth.mesh = cpm
+	cloth.position = Vector3(0.38, 1.58, 0.0)
+	cloth.material_override = cloth_mat
+	flag_root.add_child(cloth)
+
+	# 7. Area "Ngopi Santai" (Chill Cafe Lounge) di Sisi Luar 4 Markas untuk Pion Finish
+	var steam_puffs: Array = []
+	if lounge_enabled:
+		var deck_col: Color = frame_col.lightened(0.08)
+		var deck_mat := _mat(deck_col, 0.42, 0.32)
+		var lounge_defs: Array = [
+			{"ti": 0, "cx": -9.95, "cz": -4.725, "tx": -9.25, "t_zs": [-6.08, -3.38]},
+			{"ti": 1, "cx": 9.95, "cz": -4.725, "tx": 9.25, "t_zs": [-6.08, -3.38]},
+			{"ti": 2, "cx": 9.95, "cz": 4.725, "tx": 9.25, "t_zs": [3.38, 6.08]},
+			{"ti": 3, "cx": -9.95, "cz": 4.725, "tx": -9.25, "t_zs": [3.38, 6.08]},
+		]
+		for ld in lounge_defs:
+			var lti: int = int(ld["ti"])
+			var ltc: Color = team_cols[lti] as Color
+			var lcx: float = float(ld["cx"])
+			var lcz: float = float(ld["cz"])
+
+			# Balkon teras kafe menempel rapi di rangka papan
+			var deck := MeshInstance3D.new()
+			var dbm := BoxMesh.new()
+			dbm.size = Vector3(2.85, 0.42, 6.20)
+			deck.mesh = dbm
+			deck.position = Vector3(lcx, -0.21, lcz)
+			deck.material_override = deck_mat
+			root.add_child(deck)
+
+			var ltrim := MeshInstance3D.new()
+			var ltbm := BoxMesh.new()
+			ltbm.size = Vector3(2.92, 0.08, 6.26)
+			ltrim.mesh = ltbm
+			ltrim.position = Vector3(lcx, -0.02, lcz)
+			ltrim.material_override = _mat(ltc, 0.25, 0.15, 0.85)
+			root.add_child(ltrim)
+
+			# 4 kursi santai menghadap papan
+			var seat_yaw: float = lounge_seat_yaw(lti)
+			for pi in range(4):
+				var spos: Vector3 = lounge_seat_pos(lti, pi, tile_h)
+				var chair := _build_lounge_chair(ltc)
+				chair.position = Vector3(spos.x, 0.0, spos.z)
+				chair.rotation.y = seat_yaw
+				root.add_child(chair)
+
+			# 2 meja kafe bundar + cangkir kopi + uap hangat
+			for tz in (ld["t_zs"] as Array):
+				var tbl := _build_cafe_table(steam_puffs, ltc.lightened(0.55))
+				tbl.position = Vector3(float(ld["tx"]), 0.0, float(tz))
+				root.add_child(tbl)
+
+	# 8. Props 3D Modular dari JSON (hanya dasar island & ring agar bersih saat orbit 360°)
 	var props_arr: Array = board_def.get("props", []) as Array
 	for p_var in props_arr:
 		if not (p_var is Dictionary):
@@ -347,7 +847,17 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 		"root": root,
 		"environment": env,
 		"crown": crown_node,
+		"blackhole": blackhole_info,
+		"leader_flag_cloth": cloth,
+		"leader_flag_mat": cloth_mat,
+		"cam_fill_light": cam_fill,
+		"track_tiles": track_tiles,
+		"home_tiles": home_tiles,
+		"steam_puffs": steam_puffs,
 		"tile_height": tile_h,
+		"yard_elevation": yard_elev,
+		"center_style": center_style,
+		"lounge_enabled": lounge_enabled,
 		"team_colors": team_cols,
 		"safe_stars": safe_stars,
 	}
@@ -361,6 +871,9 @@ static func _vec3(raw: Variant, fallback: Vector3) -> Vector3:
 
 static func _spawn_prop(root: Node3D, pd: Dictionary) -> void:
 	var ptype: String = String(pd.get("type", "tower")).strip_edges().to_lower()
+	# Hapus tiang/banner/kristal di luar arena agar tetap bersih saat kamera diputar 360°
+	if ptype != "island" and ptype != "ring":
+		return
 	var pos: Vector3 = _vec3(pd.get("pos", []), Vector3.ZERO)
 	var scl: Vector3 = _vec3(pd.get("scale", []), Vector3.ONE)
 	var rot_y: float = float(pd.get("rot_y", 0.0))
