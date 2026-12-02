@@ -1,0 +1,7 @@
+[config]
+name="CupTipAdMob"
+binary_type="local"
+binary="CupTipAdMob.aar"
+
+[dependencies]
+remote=["com.google.android.gms:play-services-ads:23.6.0"]

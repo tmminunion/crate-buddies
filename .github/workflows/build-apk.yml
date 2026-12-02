@@ -191,6 +191,45 @@ jobs:
           PYEOF
           echo "Plugin Google Sign-In aktif di preset Android AAB"
 
+      - name: Build plugin AdMob (Android, Google Mobile Ads SDK)
+        id: admob
+        continue-on-error: true
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+          ADMOB_REWARDED_ID: ${{ secrets.ADMOB_REWARDED_ID }}
+          ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID }}
+        run: |
+          set -e
+          APP_ID="${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}"
+          (cd android_plugin_admob && gradle --no-daemon --console=plain -q -PadmobAppId="${APP_ID}" assembleRelease)
+          mkdir -p android/plugins
+          cp android_plugin_admob/build/outputs/aar/*-release.aar android/plugins/CupTipAdMob.aar
+          cp android_plugin_admob/CupTipAdMob.gdap android/plugins/
+          python3 - <<PYEOF
+          import os
+          p = "export_presets.cfg"
+          s = open(p, encoding="utf-8").read()
+          key = "[preset.1.options]\n"
+          assert key in s
+          if "plugins/CupTipAdMob=true" not in s:
+              s = s.replace(key, key + "\nplugins/CupTipAdMob=true\n", 1)
+          open(p, "w", encoding="utf-8").write(s)
+
+          rew = os.environ.get("ADMOB_REWARDED_ID", "").strip()
+          inter = os.environ.get("ADMOB_INTERSTITIAL_ID", "").strip()
+          if rew or inter:
+              pg = open("project.godot", encoding="utf-8").read()
+              extra = "\n[thecuptip]\n"
+              if rew:
+                  extra += f'admob/rewarded_id="{rew}"\n'
+              if inter:
+                  extra += f'admob/interstitial_id="{inter}"\n'
+              if "[thecuptip]" not in pg:
+                  pg += extra
+                  open("project.godot", "w", encoding="utf-8").write(pg)
+          PYEOF
+          echo "Plugin CupTipAdMob aktif di preset Android AAB"
+
       - name: Import Assets & Export Android APK + Signed AAB
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

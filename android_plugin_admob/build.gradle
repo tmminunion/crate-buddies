@@ -1,0 +1,24 @@
+plugins {
+    id 'com.android.library' version '8.7.3'
+}
+
+android {
+    namespace 'id.nufat.thecuptip.admob'
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 24
+        manifestPlaceholders = [
+            admobAppId: project.findProperty('admobAppId') ?: 'ca-app-pub-3940256099942544~3347511713'
+        ]
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    compileOnly 'org.godotengine:godot:4.5.2.stable'
+    compileOnly 'com.google.android.gms:play-services-ads:23.6.0'
+}

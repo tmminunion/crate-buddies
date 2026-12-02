@@ -28,6 +28,7 @@ GoogleAuth="*res://scripts/GoogleAuth.gd"
 MabarNet="*res://scripts/MabarNet.gd"
 SponsorAds="*res://scripts/SponsorAds.gd"
 DlcManager="*res://scripts/DlcManager.gd"
+AdMobClient="*res://scripts/AdMobClient.gd"
 
 [display]
 

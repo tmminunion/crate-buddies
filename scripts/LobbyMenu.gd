@@ -1870,18 +1870,31 @@ func _restyle_fx_btn(b: Button, bg: Color, rim: Color) -> void:
 	b.add_theme_stylebox_override("hover", h)
 	b.add_theme_stylebox_override("pressed", p)
 
+func _grant_ad_reward(rw: int, src_label: String = "SPONSOR") -> void:
+	var rc_ad: Node = get_node_or_null("/root/RankingClient")
+	if rc_ad != null and rc_ad.has_method("add_vp"):
+		rc_ad.call("add_vp", rw)
+	_refresh_profile_header()
+	if _hint != null:
+		_hint.text = "🎁 +%d VP DARI %s!" % [rw, src_label]
+		get_tree().create_timer(2.4).timeout.connect(func(): _apply_language())
+
+func _on_admob_reward_earned(rw: int) -> void:
+	_grant_ad_reward(rw, "IKLAN")
+
 func _open_sponsor_ad() -> void:
+	# Mode Hybrid: jika AdMob Rewarded siap di Android, tampilkan AdMob; jika tidak (Web/offline), tampilkan Sponsor Card mandiri
+	var am: Node = get_node_or_null("/root/AdMobClient")
+	if am != null and am.has_method("is_rewarded_ready") and bool(am.call("is_rewarded_ready")):
+		if not am.is_connected("reward_earned", Callable(self, "_on_admob_reward_earned")):
+			am.connect("reward_earned", Callable(self, "_on_admob_reward_earned"))
+		if bool(am.call("show_rewarded")):
+			return
 	if _sponsor_modal == null:
 		_sponsor_modal = SponsorAdModalScript.new()
 		add_child(_sponsor_modal)
 		_sponsor_modal.reward_claimed.connect(func(rw: int):
-			var rc_ad: Node = get_node_or_null("/root/RankingClient")
-			if rc_ad != null and rc_ad.has_method("add_vp"):
-				rc_ad.call("add_vp", rw)
-			_refresh_profile_header()
-			if _hint != null:
-				_hint.text = "🎁 +%d VP DARI SPONSOR!" % rw
-				get_tree().create_timer(2.4).timeout.connect(func(): _apply_language())
+			_grant_ad_reward(rw, "SPONSOR")
 		)
 	else:
 		_sponsor_modal.open_ad()
