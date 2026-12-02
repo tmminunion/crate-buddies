@@ -594,22 +594,22 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 		ymi.material_override = _create_tile_mat(tile_style, tc, tc.lightened(0.32), 0.36, 0.12)
 		root.add_child(ymi)
 
-		# Bingkai aksen terang di puncak podium markas
+		# Bingkai putih bersih di puncak podium markas (gaya referensi The Cup Tip)
 		var rim_mi := MeshInstance3D.new()
 		var rim_bm := BoxMesh.new()
 		rim_bm.size = Vector3(TILE_STEP * 4.92, 0.05, TILE_STEP * 4.92)
 		rim_mi.mesh = rim_bm
 		rim_mi.position = Vector3(y_pos.x, yard_h + 0.015, y_pos.z)
-		rim_mi.material_override = _mat(tc.lightened(0.28), 0.36, 0.12, 0.14)
+		rim_mi.material_override = _mat(Color(0.95, 0.97, 1.0), 0.28, 0.05, 0.08)
 		root.add_child(rim_mi)
 
-		# Panel dalam podium pekat agar pion mencolok
+		# Panel dalam podium warna pekat glossy-satin agar pion mencolok tajam
 		var imi := MeshInstance3D.new()
 		var ibm := BoxMesh.new()
-		ibm.size = Vector3(TILE_STEP * 4.52, 0.06, TILE_STEP * 4.52)
+		ibm.size = Vector3(TILE_STEP * 4.56, 0.06, TILE_STEP * 4.56)
 		imi.mesh = ibm
 		imi.position = Vector3(y_pos.x, yard_h + 0.025, y_pos.z)
-		imi.material_override = _mat(tc.darkened(0.12), 0.44, 0.08, 0.0)
+		imi.material_override = _mat(tc.darkened(0.06), 0.26, 0.06, 0.04)
 		root.add_child(imi)
 
 		# 4 soket pion cekung di puncak podium
@@ -946,28 +946,44 @@ static func _apply_buddy_team_mats(node: Node, tcol: Color, pcol: Color, gcol: C
 				var m := mi.mesh.surface_get_material(s)
 				if m == null:
 					continue
-				if m.resource_name.contains("TeamColor"):
+				var mname: String = m.resource_name
+				if mname.contains("TeamColor"):
 					var d1 := StandardMaterial3D.new()
 					d1.albedo_color = tcol
-					d1.roughness = 0.26
-					d1.metallic = 0.10
+					d1.roughness = 0.22
+					d1.metallic = 0.04
 					d1.emission_enabled = true
 					d1.emission = tcol
-					d1.emission_energy_multiplier = 0.16
+					d1.emission_energy_multiplier = 0.26
 					d1.rim_enabled = true
-					d1.rim = 0.35
-					d1.rim_tint = 0.35
+					d1.rim = 0.45
+					d1.rim_tint = 0.25
 					mi.set_surface_override_material(s, d1)
-				elif m.resource_name.contains("Plate"):
+				elif mname.contains("Plate"):
 					var d2 := StandardMaterial3D.new()
 					d2.albedo_color = pcol
-					d2.roughness = 0.30
-					d2.metallic = 0.18
+					d2.roughness = 0.26
+					d2.metallic = 0.06
 					d2.emission_enabled = true
 					d2.emission = pcol
-					d2.emission_energy_multiplier = 0.08
+					d2.emission_energy_multiplier = 0.16
 					mi.set_surface_override_material(s, d2)
-				elif m.resource_name.contains("Glow"):
+				elif mname.contains("Copper"):
+					# Turunkan metallic tembaga di GL Compatibility agar wajah/kepala Buddy cerah & tidak gelap/coklat kusam
+					var is_dark_c: bool = mname.contains("Dark")
+					var c_col: Color = Color(0.76, 0.46, 0.24) if is_dark_c else Color(0.98, 0.66, 0.36)
+					var dc := StandardMaterial3D.new()
+					dc.albedo_color = c_col
+					dc.roughness = 0.26
+					dc.metallic = 0.12
+					dc.emission_enabled = true
+					dc.emission = c_col
+					dc.emission_energy_multiplier = 0.12
+					dc.rim_enabled = true
+					dc.rim = 0.38
+					dc.rim_tint = 0.20
+					mi.set_surface_override_material(s, dc)
+				elif mname.contains("Glow"):
 					var d3 := StandardMaterial3D.new()
 					d3.albedo_color = gcol
 					d3.emission_enabled = true
@@ -996,10 +1012,10 @@ static func create_pawn_mesh(team_col: Color, cosmetics_loadout: Dictionary = {}
 		var buddy_inst: Node3D = BuddyModel.instantiate() as Node3D
 		buddy_inst.scale = Vector3(0.66, 0.66, 0.66)
 		buddy_inst.rotation.y = PI
-		# Angkat warna pion ber-luminance rendah (seperti biru) agar cerah & tidak jadi biru dongker gelap
-		var pawn_tcol: Color = team_col.lightened(0.18) if team_col.get_luminance() < 0.28 else team_col.lightened(0.06)
-		var pawn_pcol: Color = pawn_tcol.darkened(0.18)
-		var pawn_gcol: Color = pawn_tcol.lightened(0.38)
+		# Angkat warna pion ber-luminance rendah (terutama biru) jadi Royal/Sky Blue cerah, bukan biru dongker gelap
+		var pawn_tcol: Color = team_col.lightened(0.28) if team_col.get_luminance() < 0.30 else team_col.lightened(0.10)
+		var pawn_pcol: Color = pawn_tcol.darkened(0.06)
+		var pawn_gcol: Color = pawn_tcol.lightened(0.45)
 		_apply_buddy_team_mats(buddy_inst, pawn_tcol, pawn_pcol, pawn_gcol)
 		if not cosmetics_loadout.is_empty():
 			var head_n: Node3D = buddy_inst.find_child("Head", true, false) as Node3D
