@@ -7,6 +7,53 @@ const DLC_DIR: String = "user://dlc/ludo"
 const BUILTIN_ORDER: Array = ["sky_island", "copper_lab", "royal_gold"]
 const DEFAULT_BOARD_ID: String = "sky_island"
 
+const DLC_DICE_DIR: String = "user://dlc/dice"
+const BUILTIN_DICE_ORDER: Array = ["classic", "copper_neon", "gold_24k", "cyber_carbon"]
+const DEFAULT_DICE_ID: String = "classic"
+
+const BUILTIN_DICE: Dictionary = {
+	"classic": {
+		"title": "Klasik Putih",
+		"base_color": "#f7faff",
+		"pip_color": "#1a3db8",
+		"metallic": 0.08,
+		"roughness": 0.20,
+		"emission_energy": 0.16,
+		"pip_emission": 0.25,
+		"show_pips": true,
+	},
+	"copper_neon": {
+		"title": "Copper Neon",
+		"base_color": "#d67236",
+		"pip_color": "#26ecff",
+		"metallic": 0.72,
+		"roughness": 0.22,
+		"emission_energy": 0.18,
+		"pip_emission": 1.40,
+		"show_pips": true,
+	},
+	"gold_24k": {
+		"title": "24K Gold",
+		"base_color": "#ffcc29",
+		"pip_color": "#1c1204",
+		"metallic": 0.88,
+		"roughness": 0.16,
+		"emission_energy": 0.24,
+		"pip_emission": 0.10,
+		"show_pips": true,
+	},
+	"cyber_carbon": {
+		"title": "Cyber Carbon",
+		"base_color": "#1b2438",
+		"pip_color": "#ff38b8",
+		"metallic": 0.45,
+		"roughness": 0.28,
+		"emission_energy": 0.12,
+		"pip_emission": 1.65,
+		"show_pips": true,
+	},
+}
+
 static func _get_singleton(node_name: String) -> Node:
 	var ml: MainLoop = Engine.get_main_loop()
 	if ml is SceneTree:
@@ -174,3 +221,140 @@ static func _fallback_def(bid: String) -> Dictionary:
 		},
 		"props": [],
 	}
+
+
+# ---------------------------------------------------------------- KATALOG SKIN DADU 3D (BAWAAN + DLC TEXTURE)
+static func list_dice_ids() -> Array:
+	var out: Array = []
+	var seen: Dictionary = {}
+	for did in BUILTIN_DICE_ORDER:
+		var s: String = String(did)
+		seen[s] = true
+		out.append(s)
+
+	var da := DirAccess.open(DLC_DICE_DIR)
+	if da != null:
+		var extra: Array = []
+		for fn in da.get_files():
+			var f: String = String(fn)
+			var base: String = f.get_basename().strip_edges().to_lower()
+			var ext: String = f.get_extension().to_lower()
+			if base != "" and ext in ["img", "png", "jpg", "jpeg", "webp", "json"] and not seen.has(base):
+				seen[base] = true
+				extra.append(base)
+		extra.sort()
+		for eid in extra:
+			out.append(eid)
+
+	var dlc: Node = _get_singleton("DlcManager")
+	if dlc != null and dlc.has_method("get_packages"):
+		var pkgs: Array = dlc.call("get_packages") as Array
+		for p_var in pkgs:
+			if p_var is Dictionary:
+				var pkg: Dictionary = p_var as Dictionary
+				if String(pkg.get("kind", "")).strip_edges().to_lower() == "dice":
+					var pid: String = String(pkg.get("id", "")).strip_edges().to_lower()
+					if pid != "" and not seen.has(pid):
+						seen[pid] = true
+						out.append(pid)
+	return out
+
+static func is_dlc_dice(dice_id: String) -> bool:
+	var did: String = dice_id.strip_edges().to_lower()
+	return not BUILTIN_DICE.has(did)
+
+static func get_dice_title(dice_id: String) -> String:
+	var did: String = dice_id.strip_edges().to_lower()
+	if BUILTIN_DICE.has(did):
+		return String((BUILTIN_DICE[did] as Dictionary).get("title", did.capitalize()))
+	var dlc: Node = _get_singleton("DlcManager")
+	if dlc != null and dlc.has_method("get_package"):
+		var pkg: Dictionary = dlc.call("get_package", did) as Dictionary
+		var pt: String = String(pkg.get("title", "")).strip_edges()
+		if pt != "":
+			return pt
+	var jp: String = "%s/%s.json" % [DLC_DICE_DIR, did]
+	var jd: Dictionary = _read_json_file(jp)
+	var jt: String = String(jd.get("title", "")).strip_edges()
+	if jt != "":
+		return jt
+	return did.replace("_", " ").capitalize()
+
+static func get_dice_lock_info(dice_id: String) -> Dictionary:
+	var did: String = dice_id.strip_edges().to_lower()
+	if not is_dlc_dice(did):
+		return {"unlocked": true, "unlock_type": "free", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false, "buy_id": ""}
+	var dlc: Node = _get_singleton("DlcManager")
+	if dlc != null and dlc.has_method("get_lock_info"):
+		var info: Dictionary = (dlc.call("get_lock_info", did) as Dictionary).duplicate()
+		info["buy_id"] = "dlc_" + did
+		return info
+	return {"unlocked": true, "unlock_type": "free", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false, "buy_id": ""}
+
+static func load_image_texture_from_file(path: String) -> Texture2D:
+	if path == "" or not FileAccess.file_exists(path):
+		return null
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return null
+	var buf: PackedByteArray = f.get_buffer(f.get_length())
+	f.close()
+	if buf.size() < 8:
+		return null
+	var img := Image.new()
+	var err: int = ERR_FILE_UNRECOGNIZED
+	if buf[0] == 0x89 and buf[1] == 0x50 and buf[2] == 0x4E and buf[3] == 0x47:
+		err = img.load_png_from_buffer(buf)
+	elif buf[0] == 0xFF and buf[1] == 0xD8:
+		err = img.load_jpg_from_buffer(buf)
+	elif buf.size() >= 12 and buf[0] == 0x52 and buf[1] == 0x49 and buf[2] == 0x46 and buf[3] == 0x46 and buf[8] == 0x57 and buf[9] == 0x45 and buf[10] == 0x42 and buf[11] == 0x50:
+		err = img.load_webp_from_buffer(buf)
+	if err != OK:
+		return null
+	return ImageTexture.create_from_image(img)
+
+static func load_dice_def(dice_id: String) -> Dictionary:
+	var did: String = dice_id.strip_edges().to_lower()
+	if did == "":
+		did = DEFAULT_DICE_ID
+	if BUILTIN_DICE.has(did):
+		var cp: Dictionary = (BUILTIN_DICE[did] as Dictionary).duplicate(true)
+		cp["id"] = did
+		return cp
+
+	# Cek file JSON config di user://dlc/dice/<id>.json
+	var json_path: String = "%s/%s.json" % [DLC_DICE_DIR, did]
+	if FileAccess.file_exists(json_path):
+		var jd: Dictionary = _read_json_file(json_path)
+		if not jd.is_empty():
+			jd["id"] = did
+			if not jd.has("texture"):
+				for ext in ["img", "png", "jpg", "jpeg", "webp"]:
+					var tp: String = "%s/%s.%s" % [DLC_DICE_DIR, did, ext]
+					var tex: Texture2D = load_image_texture_from_file(tp)
+					if tex != null:
+						jd["texture"] = tex
+						break
+			return jd
+
+	# Cek file gambar tekstur langsung (hasil unduhan DlcManager kind="dice" ke .img/.png/.jpg/.webp)
+	for ext in ["img", "png", "jpg", "jpeg", "webp"]:
+		var ip: String = "%s/%s.%s" % [DLC_DICE_DIR, did, ext]
+		var tex: Texture2D = load_image_texture_from_file(ip)
+		if tex != null:
+			return {
+				"id": did,
+				"title": get_dice_title(did),
+				"base_color": "#ffffff",
+				"pip_color": "#111b36",
+				"metallic": 0.18,
+				"roughness": 0.24,
+				"emission_energy": 0.08,
+				"pip_emission": 0.30,
+				"show_pips": true,
+				"texture": tex,
+			}
+
+	var fb: Dictionary = (BUILTIN_DICE[DEFAULT_DICE_ID] as Dictionary).duplicate(true)
+	fb["id"] = DEFAULT_DICE_ID
+	return fb

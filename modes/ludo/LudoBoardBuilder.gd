@@ -480,17 +480,37 @@ static func create_pawn_mesh(team_col: Color) -> Dictionary:
 
 	return {"root": root, "ring": ring, "body": sb}
 
-# ---------------------------------------------------------------- BUILDER DADU 3D BER-PIP (1..6)
-static func create_dice_mesh() -> Node3D:
+# ---------------------------------------------------------------- BUILDER DADU 3D BER-PIP (1..6) + DLC TEXTURE
+static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
 	var root := Node3D.new()
+	var base_c: Color = _col(dice_def.get("base_color", "#f7faff"), Color(0.97, 0.98, 1.0))
+	var pip_c: Color = _col(dice_def.get("pip_color", "#1a3db8"), Color(0.10, 0.24, 0.72))
+	var rough: float = float(dice_def.get("roughness", 0.20))
+	var metal: float = float(dice_def.get("metallic", 0.08))
+	var emit_e: float = float(dice_def.get("emission_energy", 0.16))
+	var pip_emit: float = float(dice_def.get("pip_emission", 0.25))
+	var show_pips: bool = bool(dice_def.get("show_pips", true))
+	var tex: Texture2D = dice_def.get("texture", null) as Texture2D
+
 	var cube := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(1.5, 1.5, 1.5)
 	cube.mesh = bm
-	cube.material_override = _mat(Color(0.97, 0.98, 1.0), 0.20, 0.08, 0.18)
+	var cmat: StandardMaterial3D = _mat(base_c, rough, metal, emit_e)
+	if tex != null:
+		cmat.albedo_texture = tex
+		cmat.albedo_color = Color(1.0, 1.0, 1.0)
+		if emit_e > 0.0:
+			cmat.emission_texture = tex
+			cmat.emission = Color(1.0, 1.0, 1.0)
+			cmat.emission_energy_multiplier = emit_e
+	cube.material_override = cmat
 	root.add_child(cube)
 
-	var pip_mat := _mat(Color(0.10, 0.24, 0.72), 0.2, 0.1, 0.25)
+	if not show_pips:
+		return root
+
+	var pip_mat := _mat(pip_c, 0.20, 0.15, pip_emit)
 	var d: float = 0.36
 	var h: float = 0.76
 	# Definisi 6 sisi: [normal_axis, nilai, posisi 2D pip]

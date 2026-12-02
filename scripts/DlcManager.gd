@@ -78,7 +78,7 @@ func _bind_ranking_signals() -> void:
 
 
 func _ensure_dirs() -> void:
-	for d in [DLC_ROOT, DLC_ROOT + "/maps", DLC_ROOT + "/tracks", DLC_ROOT + "/stadiums", DLC_ROOT + "/ludo", DLC_ROOT + "/cosmetics", DLC_ROOT + "/pcks", DLC_ROOT + "/config"]:
+	for d in [DLC_ROOT, DLC_ROOT + "/maps", DLC_ROOT + "/tracks", DLC_ROOT + "/stadiums", DLC_ROOT + "/ludo", DLC_ROOT + "/dice", DLC_ROOT + "/cosmetics", DLC_ROOT + "/pcks", DLC_ROOT + "/config"]:
 		DirAccess.make_dir_recursive_absolute(d)
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
 
@@ -104,6 +104,11 @@ func _dest_path_for(pkg_id: String, kind: String, url: String) -> String:
 		return "%s/stadiums/%s.json" % [DLC_ROOT, sid]
 	if kind == "ludo":
 		return "%s/ludo/%s.json" % [DLC_ROOT, sid]
+	if kind == "dice":
+		var c_url: String = url.split("?")[0].to_lower()
+		if c_url.ends_with(".json"):
+			return "%s/dice/%s.json" % [DLC_ROOT, sid]
+		return "%s/dice/%s.img" % [DLC_ROOT, sid]
 	if kind == "pck":
 		return "%s/pcks/%s.pck" % [DLC_ROOT, sid]
 	if kind == "config":
@@ -276,7 +281,7 @@ func _enqueue_pkg_if_needed(pkg: Dictionary, force: bool) -> bool:
 		queued = true
 
 	var thumb_url: String = String(pkg.get("thumb_url", "")).strip_edges()
-	if (kind == "map" or kind == "track" or kind == "stadium" or kind == "ludo") and thumb_url.begins_with("http"):
+	if (kind == "map" or kind == "track" or kind == "stadium" or kind == "ludo" or kind == "dice") and thumb_url.begins_with("http"):
 		var tdest: String = _thumb_path_for(pid)
 		var local_turl: String = String(rec.get("thumb_url", ""))
 		var needs_thumb: bool = force or local_ver < ver or local_turl != thumb_url or not FileAccess.file_exists(tdest)
@@ -371,6 +376,26 @@ func _on_dl_done(result: int, code: int, _headers: PackedStringArray, body: Pack
 				if typeof(parsed_cfg) != TYPE_DICTIONARY and typeof(parsed_cfg) != TYPE_ARRAY:
 					push_error("DlcManager: JSON config '%s' tidak valid" % pid)
 					last_debug_status = "DLC ERR cfg %s" % pid
+					dlc_updated.emit()
+					ok_valid = false
+			elif ok_valid and kind == "ludo":
+				var parsed_ludo: Variant = JSON.parse_string(body.get_string_from_utf8())
+				if typeof(parsed_ludo) != TYPE_DICTIONARY:
+					push_error("DlcManager: JSON ludo '%s' tidak valid" % pid)
+					last_debug_status = "DLC ERR ludo %s" % pid
+					dlc_updated.emit()
+					ok_valid = false
+			elif ok_valid and kind == "dice":
+				var is_png: bool = body.size() >= 8 and body[0] == 0x89 and body[1] == 0x50 and body[2] == 0x4E and body[3] == 0x47
+				var is_jpg: bool = body.size() >= 3 and body[0] == 0xFF and body[1] == 0xD8
+				var is_webp: bool = body.size() >= 12 and body[0] == 0x52 and body[1] == 0x49 and body[2] == 0x46 and body[3] == 0x46 and body[8] == 0x57 and body[9] == 0x45 and body[10] == 0x42 and body[11] == 0x50
+				var is_json_d: bool = false
+				if not (is_png or is_jpg or is_webp):
+					var parsed_d: Variant = JSON.parse_string(body.get_string_from_utf8())
+					is_json_d = (typeof(parsed_d) == TYPE_DICTIONARY)
+				if not (is_png or is_jpg or is_webp or is_json_d):
+					push_error("DlcManager: File dice '%s' bukan PNG/JPG/WEBP atau JSON valid" % pid)
+					last_debug_status = "DLC ERR dice %s" % pid
 					dlc_updated.emit()
 					ok_valid = false
 

@@ -21,6 +21,7 @@ const AI_NAMES: Array = ["Neng", "TeminUnity", "Kumis", "BaimBot"]
 const TEAM_COLOR_TO_LUDO: Array = [1, 0, 3, 2]
 
 var _board_id: String = "sky_island"
+var _dice_id: String = "classic"
 var _board_def: Dictionary = {}
 var _difficulty: String = "normal"
 var _player_count: int = 4
@@ -113,6 +114,7 @@ func start_mode(cfg: Dictionary) -> void:
 	_player_count = clampi(int(opts.get("player_count", 4)), 2, 4)
 	_pawns_per_player = clampi(int(opts.get("pawns_per_player", 4)), 2, 4)
 	_board_id = String(opts.get("board_id", String(opts.get("board_theme", LudoCatalog.DEFAULT_BOARD_ID))))
+	_dice_id = String(opts.get("dice_id", LudoCatalog.DEFAULT_DICE_ID))
 	if _board_id == "sky":
 		_board_id = "sky_island"
 	elif _board_id == "copper":
@@ -168,7 +170,8 @@ func _apply_camera_pose() -> void:
 		_cam.look_at(Vector3(0.0, 0.0, 0.4), Vector3.UP)
 
 func _setup_dice() -> void:
-	_dice_node = LudoBoardBuilder.create_dice_mesh()
+	var d_def: Dictionary = LudoCatalog.load_dice_def(_dice_id)
+	_dice_node = LudoBoardBuilder.create_dice_mesh(d_def)
 	_dice_node.position = Vector3(0.0, 4.4, -2.0)
 	add_child(_dice_node)
 

@@ -19,12 +19,15 @@ var _state: Dictionary = {"map": "sky_island", "diff": "normal", "pc": 0, "ec": 
 var _player_count: int = 4     # 2 (1v1 Diagonal) | 4 (4 Pemain)
 var _pawns_per_player: int = 4 # 4 (Klasik) | 2 (Cepat)
 var _board_id: String = LudoCatalog.DEFAULT_BOARD_ID
+var _dice_id: String = LudoCatalog.DEFAULT_DICE_ID
 
 var _swatches: Dictionary = {}
 var _count_btns: Dictionary = {}
 var _format_btns: Dictionary = {}
 var _board_row: HBoxContainer = null
 var _board_btns: Dictionary = {}
+var _dice_row: HBoxContainer = null
+var _dice_btns: Dictionary = {}
 var _diff_btns: Dictionary = {}
 var _preview_tex: TextureRect = null
 var _board_sub_lbl: Label = null
@@ -39,6 +42,7 @@ func _ready() -> void:
 	_build_ui()
 	_connect_dlc()
 	_rebuild_board_buttons()
+	_rebuild_dice_buttons()
 	sync_state(_state)
 
 func _connect_dlc() -> void:
@@ -48,6 +52,7 @@ func _connect_dlc() -> void:
 
 func _on_dlc_updated() -> void:
 	_rebuild_board_buttons()
+	_rebuild_dice_buttons()
 	_refresh_option_buttons()
 
 func _build_ui() -> void:
@@ -192,6 +197,18 @@ func _build_ui() -> void:
 	_board_row.add_theme_constant_override("separation", 8)
 	board_sc.add_child(_board_row)
 
+	# 3b. Pilihan Skin Dadu 3D (Bawaan + DLC Texture)
+	rv.add_child(_sec_lbl("SKIN DADU 3D (DLC TEXTURE)"))
+	var dice_sc := ScrollContainer.new()
+	dice_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dice_sc.custom_minimum_size = Vector2(0, 44)
+	dice_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rv.add_child(dice_sc)
+
+	_dice_row = HBoxContainer.new()
+	_dice_row.add_theme_constant_override("separation", 8)
+	dice_sc.add_child(_dice_row)
+
 	# 4. AI Level
 	rv.add_child(_sec_lbl("LEVEL AI LAWAN"))
 	var df_row := HBoxContainer.new()
@@ -252,6 +269,36 @@ func _rebuild_board_buttons() -> void:
 		_board_row.add_child(b)
 		_board_btns[bid] = b
 
+func _rebuild_dice_buttons() -> void:
+	if _dice_row == null:
+		return
+	for ch in _dice_row.get_children():
+		ch.queue_free()
+	_dice_btns.clear()
+
+	var ids: Array = LudoCatalog.list_dice_ids()
+	if not ids.has(_dice_id) and not ids.is_empty():
+		_dice_id = String(ids[0])
+
+	for did_v in ids:
+		var did: String = String(did_v)
+		var li: Dictionary = LudoCatalog.get_dice_lock_info(did)
+		var unlocked: bool = bool(li.get("unlocked", true))
+		var badge: String = String(li.get("badge", ""))
+		var ttl: String = "🎲 " + LudoCatalog.get_dice_title(did).to_upper()
+		if not unlocked and badge != "":
+			ttl = "%s (%s)" % [ttl, badge]
+		elif LudoCatalog.is_dlc_dice(did):
+			ttl = "★ " + ttl
+		var b := UiTheme.btn(ttl, Color(0.10, 0.22, 0.42), 11, Vector2(126, 36))
+		var cap_id: String = did
+		b.pressed.connect(func():
+			_dice_id = cap_id
+			_refresh_option_buttons()
+		)
+		_dice_row.add_child(b)
+		_dice_btns[did] = b
+
 func _on_start_pressed() -> void:
 	var li: Dictionary = LudoCatalog.get_lock_info(_board_id)
 	if not bool(li.get("unlocked", true)):
@@ -266,10 +313,24 @@ func _on_start_pressed() -> void:
 			if _summary_lbl != null:
 				_summary_lbl.text = String(li.get("hint", "Papan DLC ini masih terkunci."))
 		return
+	var dli: Dictionary = LudoCatalog.get_dice_lock_info(_dice_id)
+	if not bool(dli.get("unlocked", true)):
+		var can_buy_d: bool = bool(dli.get("can_buy", false))
+		var buy_id_d: String = String(dli.get("buy_id", ""))
+		var rc2: Node = get_node_or_null("/root/RankingClient")
+		if can_buy_d and buy_id_d != "" and rc2 != null and rc2.has_method("buy_cosmetic"):
+			rc2.call("buy_cosmetic", buy_id_d)
+			if _summary_lbl != null:
+				_summary_lbl.text = "Membeli skin dadu DLC %s..." % LudoCatalog.get_dice_title(_dice_id)
+		else:
+			if _summary_lbl != null:
+				_summary_lbl.text = String(dli.get("hint", "Skin dadu DLC ini masih terkunci."))
+		return
 	start_mode_requested.emit("ludo", {
 		"player_count": _player_count,
 		"pawns_per_player": _pawns_per_player,
 		"board_id": _board_id,
+		"dice_id": _dice_id,
 	})
 
 func _sec_lbl(t: String) -> Label:
@@ -313,6 +374,8 @@ func _refresh_option_buttons() -> void:
 		_style_opt(_format_btns[k] as Button, int(k) == _pawns_per_player, Color(0.14, 0.68, 0.42))
 	for k in _board_btns.keys():
 		_style_opt(_board_btns[k] as Button, String(k) == _board_id, Color(0.76, 0.48, 0.10))
+	for k in _dice_btns.keys():
+		_style_opt(_dice_btns[k] as Button, String(k) == _dice_id, Color(0.56, 0.24, 0.84))
 	var d_cur: String = String(_state.get("diff", "normal"))
 	for k in _diff_btns.keys():
 		_style_opt(_diff_btns[k] as Button, String(k) == d_cur, Color(0.86, 0.52, 0.12))
@@ -324,15 +387,19 @@ func _refresh_option_buttons() -> void:
 
 	var li: Dictionary = LudoCatalog.get_lock_info(_board_id)
 	var unlocked: bool = bool(li.get("unlocked", true))
+	var dli: Dictionary = LudoCatalog.get_dice_lock_info(_dice_id)
+	var d_unlocked: bool = bool(dli.get("unlocked", true))
 	if _start_btn != null:
-		if unlocked:
-			_start_btn.text = "🎲 MULAI LUDO 3D ▶"
-		elif bool(li.get("can_buy", false)):
-			_start_btn.text = "🔒 BUKA PAPAN (%d VP)" % int(li.get("cost_vp", 0))
+		if not unlocked:
+			_start_btn.text = ("🔒 BUKA PAPAN (%d VP)" % int(li.get("cost_vp", 0))) if bool(li.get("can_buy", false)) else ("🔒 TERKUNCI (%s)" % String(li.get("badge", "DLC")))
+		elif not d_unlocked:
+			_start_btn.text = ("🔒 BUKA DADU (%d VP)" % int(dli.get("cost_vp", 0))) if bool(dli.get("can_buy", false)) else ("🔒 DADU (%s)" % String(dli.get("badge", "DLC")))
 		else:
-			_start_btn.text = "🔒 TERKUNCI (%s)" % String(li.get("badge", "DLC"))
+			_start_btn.text = "🎲 MULAI LUDO 3D ▶"
 	if _summary_lbl != null:
 		if not unlocked:
 			_summary_lbl.text = String(li.get("hint", "Papan DLC terkunci"))
+		elif not d_unlocked:
+			_summary_lbl.text = String(dli.get("hint", "Skin dadu DLC terkunci"))
 		else:
-			_summary_lbl.text = "%d Pemain · %d Pion · %s · AI %s" % [_player_count, _pawns_per_player, LudoCatalog.get_board_title(_board_id), d_cur.to_upper()]
+			_summary_lbl.text = "%dP · %d Pion · %s · Dadu %s" % [_player_count, _pawns_per_player, LudoCatalog.get_board_title(_board_id), LudoCatalog.get_dice_title(_dice_id)]

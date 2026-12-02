@@ -1382,6 +1382,11 @@ func _collect_all_items(rc: Node, ld: Dictionary, srv_cat: Array) -> Array:
 				p_badge = "LUDO ONLY"
 				p_col = Color(0.24, 0.88, 1.0)
 				p_ico = "🎲"
+			elif pkind == "dice":
+				p_modes = ["other"]
+				p_badge = "LUDO DICE"
+				p_col = Color(1.0, 0.78, 0.18)
+				p_ico = "🎲"
 			elif pkind != "map":
 				p_modes = ["other"]
 				p_badge = "DLC"
