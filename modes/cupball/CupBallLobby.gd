@@ -52,14 +52,22 @@ func _build_ui() -> void:
 	lv.add_theme_constant_override("separation", 10)
 	left.body.add_child(lv)
 
-	_trophy_lbl = UiTheme.label("🏆 PIALA TURNAMEN: 0", 19, UiTheme.COL_GOLD, 6)
-	lv.add_child(_trophy_lbl)
+	var top_bar := HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 8)
+	lv.add_child(top_bar)
+	_trophy_lbl = LobbyKit.pill("PIALA TURNAMEN: 0", Color(0.74, 0.52, 0.08), Color(1.0, 0.96, 0.78))
+	top_bar.add_child(_trophy_lbl)
+	var cb_sp := Control.new()
+	cb_sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_bar.add_child(cb_sp)
+	_stage_badge = LobbyKit.pill("TIM BIRU · 5v5", Color(0.10, 0.42, 0.86), Color(1, 1, 1))
+	top_bar.add_child(_stage_badge)
 
 	_stage_frame = PanelContainer.new()
 	_stage_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_stage_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_stage_frame.custom_minimum_size = Vector2(0, 200)
-	_stage_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 16, ACCENT, 2, 0.45, 2))
+	_stage_frame.custom_minimum_size = Vector2(0, 210)
+	_stage_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 16, ACCENT, 2, 0.55, 2))
 	lv.add_child(_stage_frame)
 	var cb_clip := PanelContainer.new()
 	cb_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
@@ -76,13 +84,6 @@ func _build_ui() -> void:
 	_stage_tex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_stage_tex.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cb_clip.add_child(_stage_tex)
-	var cb_bar := PanelContainer.new()
-	cb_bar.anchor_left = 0.0; cb_bar.anchor_right = 1.0; cb_bar.anchor_top = 1.0; cb_bar.anchor_bottom = 1.0
-	cb_bar.offset_top = -34; cb_bar.offset_bottom = 0
-	cb_bar.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.02, 0.06, 0.14, 0.84), 0, Color(0, 0, 0, 0), 0, 0, 4))
-	cb_clip.add_child(cb_bar)
-	_stage_badge = UiTheme.label("SKUAD FUTSAL 5v5 · TIM BIRU", 14, UiTheme.COL_GOLD, 5)
-	cb_bar.add_child(_stage_badge)
 
 	var color_box := PanelContainer.new()
 	color_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -142,7 +143,6 @@ func _build_ui() -> void:
 	rcol.add_theme_constant_override("separation", 12)
 	right.body.add_child(rcol)
 
-	rcol.add_child(UiTheme.label("PILIH STADION FUTSAL", 18, UiTheme.COL_GOLD, 6))
 	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids())
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
@@ -194,10 +194,12 @@ func sync_state(state: Dictionary) -> void:
 	if _stage_frame != null:
 		_stage_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 16, pp["glow"], 2, 0.55, 2))
 	if _stage_badge != null:
-		_stage_badge.text = "SKUAD FUTSAL 5v5 · TIM %s" % TeamColors.color_name(pc).to_upper()
-		_stage_badge.add_theme_color_override("font_color", Color(pp["glow"]).lightened(0.55))
+		_stage_badge.text = "TIM %s · 5v5" % TeamColors.color_name(pc).to_upper()
+		var bsb := LobbyKit.neon_box(Color(pp["main"]).darkened(0.45), 14, pp["glow"], 2, 0.35, 3)
+		bsb.content_margin_left = 12; bsb.content_margin_right = 12; bsb.content_margin_top = 4; bsb.content_margin_bottom = 4
+		_stage_badge.add_theme_stylebox_override("normal", bsb)
 	var prog: Dictionary = SurvivalLobby.load_progress()
-	_trophy_lbl.text = "🏆 PIALA TURNAMEN: %d" % int(prog.get("cup_trophies", 0))
+	_trophy_lbl.text = "PIALA TURNAMEN: %d" % int(prog.get("cup_trophies", 0))
 	for i in _swatches.keys():
 		var pal: Dictionary = TeamColors.palette(int(i))
 		var nm: String = String(TeamColors.NAMES[int(i)]).to_upper()
