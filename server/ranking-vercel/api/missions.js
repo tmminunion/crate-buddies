@@ -87,6 +87,34 @@ export default async function handler(req, res) {
         [season.season_id, playerId, nextRp, nextTier, nowIso]
       );
 
+      // Gift DLC otomatis bila ada paket aktif dengan unlock_type = 'mission'
+      const giftedDlcs = [];
+      try {
+        const dlcGiftRows = await queryTurso(
+          `SELECT id, title, unlock_param FROM dlc_packages WHERE active = 1 AND unlock_type = 'mission'`
+        );
+        for (const d of dlcGiftRows) {
+          const param = String(d.unlock_param || "").trim();
+          const match = param === "" || param.toLowerCase() === "any_daily" || param === missionId;
+          if (!match) continue;
+          const invItemId = `dlc_${String(d.id)}`;
+          const exists = await queryTurso(
+            `SELECT 1 AS x FROM player_inventory WHERE player_id = ? AND item_id = ? LIMIT 1`,
+            [playerId, invItemId]
+          );
+          if (exists.length === 0) {
+            await queryTurso(
+              `INSERT OR IGNORE INTO player_inventory (player_id, item_id, cost_paid, purchased_at)
+               VALUES (?, ?, 0, ?)`,
+              [playerId, invItemId, nowIso]
+            );
+            giftedDlcs.push({ id: String(d.id), title: String(d.title || d.id) });
+          }
+        }
+      } catch {
+        // Abaikan bila tabel dlc_packages belum dimigrasi
+      }
+
       const missions = await ensureDailyMissions(playerId, dayKey);
       return res.status(200).json({
         ok: true,
@@ -95,6 +123,7 @@ export default async function handler(req, res) {
         reward_rp: rewardRp,
         rank_points: nextRp,
         tier: nextTier,
+        gifted_dlcs: giftedDlcs,
         season,
         active_event: activeEvent,
         missions,

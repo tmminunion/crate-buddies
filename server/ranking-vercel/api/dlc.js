@@ -1,7 +1,16 @@
 import { isAdminAuthorized, queryTurso, setCors } from "./_turso.js";
 
 const VALID_KINDS = ["map", "cosmetic", "pck", "config"];
+const VALID_UNLOCK_TYPES = ["free", "shop", "timed", "battlepass", "mission"];
 let dlcTableReady = false;
+
+const DLC_COLUMN_MIGRATIONS = [
+  "ALTER TABLE dlc_packages ADD COLUMN unlock_type TEXT NOT NULL DEFAULT 'free'",
+  "ALTER TABLE dlc_packages ADD COLUMN cost_vp INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE dlc_packages ADD COLUMN starts_at TEXT DEFAULT ''",
+  "ALTER TABLE dlc_packages ADD COLUMN ends_at TEXT DEFAULT ''",
+  "ALTER TABLE dlc_packages ADD COLUMN unlock_param TEXT DEFAULT ''",
+];
 
 async function ensureDlcTable() {
   if (dlcTableReady) return;
@@ -20,9 +29,21 @@ async function ensureDlcTable() {
       min_app_version TEXT DEFAULT '',
       active INTEGER NOT NULL DEFAULT 1,
       downloads INTEGER NOT NULL DEFAULT 0,
+      unlock_type TEXT NOT NULL DEFAULT 'free',
+      cost_vp INTEGER NOT NULL DEFAULT 0,
+      starts_at TEXT DEFAULT '',
+      ends_at TEXT DEFAULT '',
+      unlock_param TEXT DEFAULT '',
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  for (const sql of DLC_COLUMN_MIGRATIONS) {
+    try {
+      await queryTurso(sql);
+    } catch {
+      // Kolom sudah ada
+    }
+  }
   dlcTableReady = true;
 }
 
@@ -46,7 +67,7 @@ export default async function handler(req, res) {
     if (req.method === "GET") {
       const includeAll = String(req.query?.all || "") === "1" && isAdminAuthorized(req, {});
       const kind = String(req.query?.kind || "").trim().toLowerCase();
-      let sql = `SELECT id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, downloads, updated_at FROM dlc_packages`;
+      let sql = `SELECT id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, downloads, unlock_type, cost_vp, starts_at, ends_at, unlock_param, updated_at FROM dlc_packages`;
       const where = [];
       const args = [];
       if (!includeAll) {
@@ -66,7 +87,11 @@ export default async function handler(req, res) {
       } else {
         res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=300");
       }
-      return res.status(200).json({ ok: true, packages: Array.isArray(rows) ? rows : [] });
+      return res.status(200).json({
+        ok: true,
+        server_unix: Math.floor(Date.now() / 1000),
+        packages: Array.isArray(rows) ? rows : [],
+      });
     }
 
     if (req.method === "POST") {
@@ -104,10 +129,16 @@ export default async function handler(req, res) {
         const required = body.required === false || body.required === 0 || String(body.required) === "0" ? 0 : 1;
         const minAppVersion = String(body.min_app_version || "").trim().slice(0, 24);
         const active = body.active === false || body.active === 0 || String(body.active) === "0" ? 0 : 1;
+        const unlockRaw = String(body.unlock_type || "free").trim().toLowerCase();
+        const unlockType = VALID_UNLOCK_TYPES.includes(unlockRaw) ? unlockRaw : "free";
+        const costVp = Math.max(0, parseInt(body.cost_vp ?? 0, 10) || 0);
+        const startsAt = String(body.starts_at || "").trim().slice(0, 40);
+        const endsAt = String(body.ends_at || "").trim().slice(0, 40);
+        const unlockParam = String(body.unlock_param || "").trim().slice(0, 64);
 
         await queryTurso(
-          `INSERT INTO dlc_packages (id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          `INSERT INTO dlc_packages (id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, unlock_type, cost_vp, starts_at, ends_at, unlock_param, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
            ON CONFLICT(id) DO UPDATE SET
              title = excluded.title,
              description = excluded.description,
@@ -120,10 +151,15 @@ export default async function handler(req, res) {
              required = excluded.required,
              min_app_version = excluded.min_app_version,
              active = excluded.active,
+             unlock_type = excluded.unlock_type,
+             cost_vp = excluded.cost_vp,
+             starts_at = excluded.starts_at,
+             ends_at = excluded.ends_at,
+             unlock_param = excluded.unlock_param,
              updated_at = CURRENT_TIMESTAMP`,
-          [id, title, description, kind, version, url, thumbUrl, sha256, sizeBytes, required, minAppVersion, active]
+          [id, title, description, kind, version, url, thumbUrl, sha256, sizeBytes, required, minAppVersion, active, unlockType, costVp, startsAt, endsAt, unlockParam]
         );
-        return res.status(200).json({ ok: true, id, saved: true });
+        return res.status(200).json({ ok: true, id, saved: true, unlock_type: unlockType, cost_vp: costVp });
       }
 
       if (action === "delete") {

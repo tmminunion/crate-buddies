@@ -55,10 +55,29 @@ export default async function handler(req, res) {
           return res.status(400).json({ ok: false, error: "item_id wajib diisi" });
         }
 
-        const itemRows = await queryTurso(
+        let itemRows = await queryTurso(
           `SELECT item_id, slot, title, cost_vp FROM shop_items WHERE item_id = ? AND is_active = 1 LIMIT 1`,
           [itemId]
         );
+        if (itemRows.length === 0 && itemId.startsWith("dlc_")) {
+          const dlcId = itemId.slice(4);
+          try {
+            const dlcRows = await queryTurso(
+              `SELECT id, title, cost_vp FROM dlc_packages WHERE id = ? AND active = 1 AND unlock_type = 'shop' LIMIT 1`,
+              [dlcId]
+            );
+            if (dlcRows.length > 0) {
+              itemRows = [{
+                item_id: itemId,
+                slot: "dlc",
+                title: String(dlcRows[0].title || dlcId),
+                cost_vp: Math.max(0, Number(dlcRows[0].cost_vp) || 0),
+              }];
+            }
+          } catch {
+            // Tabel dlc_packages belum ada atau kolom belum dimigrasi
+          }
+        }
         if (itemRows.length === 0) {
           return res.status(404).json({ ok: false, error: "Item Victory Shop tidak ditemukan" });
         }

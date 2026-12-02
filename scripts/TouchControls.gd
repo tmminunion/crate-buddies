@@ -646,6 +646,12 @@ func _build_setup_menu() -> void:
 	_lobby_menu.colors_changed.connect(func(p: int, e: int): colors_changed.emit(p, e))
 	_lobby_menu.mode_options.connect(func(mode_id: String, opts: Dictionary): match_options_changed.emit(mode_id, opts))
 	_lobby_menu.start_requested.connect(func(map_key: String, diff: String, p: int, e: int):
+		var dlc: Node = get_node_or_null("/root/DlcManager")
+		if dlc != null and dlc.has_method("is_unlocked") and not bool(dlc.call("is_unlocked", map_key)):
+			var info: Dictionary = dlc.call("get_lock_info", map_key) as Dictionary
+			var hint: String = String(info.get("hint", "Map DLC masih terkunci"))
+			show_banner("🔒 " + hint)
+			return
 		var map_name: String = String(MapLoader.load_map(map_key)["menu"]["name"])
 		_run_with_loading("Memuat arena " + map_name, func(): start_match_requested.emit(map_key, diff, p, e))
 	)

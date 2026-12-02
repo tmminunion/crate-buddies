@@ -18,6 +18,12 @@ class MapCarousel extends VBoxContainer:
 	var _slots: Array = []
 	var _dots: Array = []
 	var _dots_row: HBoxContainer = null
+	var _unlock_row: HBoxContainer = null
+	var _unlock_lbl: Label = null
+	var _buy_btn: Button = null
+	var _lock_badge: PanelContainer = null
+	var _lock_lbl: Label = null
+	var _buy_pending: bool = false
 	var _dlc_dbg_lbl: Label = null
 	var _drag_x: float = 0.0
 	var _dragging: bool = false
@@ -37,8 +43,37 @@ class MapCarousel extends VBoxContainer:
 			var cb := Callable(self, "_on_dlc_updated")
 			if not dlc.is_connected("dlc_updated", cb):
 				dlc.connect("dlc_updated", cb)
+		var rc: Node = get_node_or_null("/root/RankingClient")
+		if rc != null and rc.has_signal("item_purchased"):
+			var cb_buy := Callable(self, "_on_item_purchased")
+			if not rc.is_connected("item_purchased", cb_buy):
+				rc.connect("item_purchased", cb_buy)
 		refresh_keys(MapLoader.list_ids())
 		_sync_dlc_dbg()
+
+	func _on_item_purchased(ok: bool, item_id: String, msg: String) -> void:
+		if not item_id.begins_with("dlc_"):
+			return
+		_buy_pending = false
+		if ok:
+			_refresh()
+		elif _unlock_lbl != null:
+			_unlock_lbl.text = msg if msg != "" else "Gagal membeli DLC"
+			if _buy_btn != null:
+				_buy_btn.disabled = false
+
+	func _on_buy_dlc_pressed() -> void:
+		if _buy_pending or _keys.is_empty():
+			return
+		var key: String = String(_keys[_idx])
+		var rc: Node = get_node_or_null("/root/RankingClient")
+		if rc != null and rc.has_method("buy_cosmetic"):
+			_buy_pending = true
+			if _buy_btn != null:
+				_buy_btn.disabled = true
+			if _unlock_lbl != null:
+				_unlock_lbl.text = "Memproses pembelian VP..."
+			rc.call("buy_cosmetic", "dlc_" + key)
 
 	func _on_dlc_updated() -> void:
 		refresh_keys(MapLoader.list_ids())
@@ -146,6 +181,25 @@ class MapCarousel extends VBoxContainer:
 				chk.add_child(cl)
 				frame.add_child(chk)
 
+				_lock_badge = PanelContainer.new()
+				_lock_badge.anchor_left = 0.0; _lock_badge.anchor_right = 0.0
+				_lock_badge.anchor_top = 0.0; _lock_badge.anchor_bottom = 0.0
+				_lock_badge.offset_left = 14.0; _lock_badge.offset_right = 176.0
+				_lock_badge.offset_top = 14.0; _lock_badge.offset_bottom = 44.0
+				var lsb := StyleBoxFlat.new()
+				lsb.bg_color = Color(0.06, 0.09, 0.18, 0.92)
+				lsb.border_color = UiTheme.COL_GOLD
+				lsb.set_border_width_all(2)
+				lsb.corner_detail = 1
+				lsb.set_corner_radius_all(8)
+				lsb.content_margin_left = 10; lsb.content_margin_right = 10
+				_lock_badge.add_theme_stylebox_override("panel", lsb)
+				_lock_lbl = UiTheme.label("", 13, UiTheme.COL_GOLD, 2)
+				_lock_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				_lock_badge.add_child(_lock_lbl)
+				_lock_badge.visible = false
+				frame.add_child(_lock_badge)
+
 			UiTheme.ignore_mouse(card)
 			var delta: int = pos - 1
 			if delta != 0:
@@ -161,6 +215,30 @@ class MapCarousel extends VBoxContainer:
 		_dots_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		_dots_row.add_theme_constant_override("separation", 8)
 		add_child(_dots_row)
+
+		_unlock_row = HBoxContainer.new()
+		_unlock_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		_unlock_row.add_theme_constant_override("separation", 10)
+		_unlock_row.visible = false
+		add_child(_unlock_row)
+
+		_unlock_lbl = UiTheme.label("", 12, Color(1.0, 0.84, 0.36), 2)
+		_unlock_row.add_child(_unlock_lbl)
+
+		_buy_btn = Button.new()
+		_buy_btn.text = "🔓 BELI VP"
+		_buy_btn.custom_minimum_size = Vector2(126, 30)
+		_buy_btn.add_theme_font_size_override("font_size", 12)
+		_buy_btn.add_theme_color_override("font_color", Color(0.06, 0.08, 0.12))
+		var bsb := StyleBoxFlat.new()
+		bsb.bg_color = UiTheme.COL_GOLD
+		bsb.set_corner_radius_all(8)
+		bsb.content_margin_left = 10; bsb.content_margin_right = 10
+		_buy_btn.add_theme_stylebox_override("normal", bsb)
+		_buy_btn.add_theme_stylebox_override("hover", bsb)
+		_buy_btn.add_theme_stylebox_override("pressed", bsb)
+		_buy_btn.pressed.connect(_on_buy_dlc_pressed)
+		_unlock_row.add_child(_buy_btn)
 
 		_dlc_dbg_lbl = UiTheme.label("", 11, Color(1.0, 0.72, 0.35), 1)
 		_dlc_dbg_lbl.visible = false
@@ -223,8 +301,31 @@ class MapCarousel extends VBoxContainer:
 			var def: Dictionary = MapLoader.load_map(key)
 			var nm: String = String(def["menu"]["name"])
 			var slot: Dictionary = _slots[pos]
-			(slot["pic"] as TextureRect).texture = UiTheme._load_map_tex(key)
+			var pic_r: TextureRect = slot["pic"] as TextureRect
+			pic_r.texture = UiTheme._load_map_tex(key)
 			(slot["lbl"] as Label).text = nm
+			if pos == 1:
+				var dlc: Node = get_node_or_null("/root/DlcManager")
+				var info: Dictionary = dlc.call("get_lock_info", key) as Dictionary if (dlc != null and dlc.has_method("get_lock_info")) else {"unlocked": true}
+				var unlocked: bool = bool(info.get("unlocked", true))
+				var badge: String = String(info.get("badge", ""))
+				pic_r.modulate = Color(1, 1, 1, 1) if unlocked else Color(0.54, 0.58, 0.68, 0.92)
+				if _lock_badge != null and _lock_lbl != null:
+					_lock_badge.visible = (badge != "")
+					_lock_lbl.text = badge
+					_lock_lbl.add_theme_color_override("font_color", UiTheme.COL_CYAN if unlocked else UiTheme.COL_GOLD)
+				if _unlock_row != null and _unlock_lbl != null and _buy_btn != null:
+					if not unlocked:
+						_unlock_row.visible = true
+						_unlock_lbl.text = String(info.get("hint", "Map terkunci"))
+						var can_buy: bool = bool(info.get("can_buy", false))
+						_buy_btn.visible = can_buy
+						_buy_btn.disabled = _buy_pending
+						if can_buy:
+							_buy_btn.text = "🔓 BELI %d VP" % int(info.get("cost_vp", 0))
+					else:
+						_unlock_row.visible = false
+						_buy_pending = false
 		for i in range(_dots.size()):
 			var on: bool = (i == _idx)
 			var d: PanelContainer = _dots[i]

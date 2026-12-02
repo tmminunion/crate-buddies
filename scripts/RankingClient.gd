@@ -649,6 +649,20 @@ func _on_claim_done(result: int, code: int, _headers: PackedStringArray, body: P
 		var rxp: int = int(d.get("reward_xp", 0))
 		var rrp: int = int(d.get("reward_rp", 0))
 		local_xp += rxp
+		if d.has("gifted_dlcs") and d["gifted_dlcs"] is Array:
+			var got_dlc: bool = false
+			for g in (d["gifted_dlcs"] as Array):
+				if g is Dictionary:
+					var gid: String = String((g as Dictionary).get("id", "")).strip_edges().to_lower()
+					if gid != "":
+						var inv_id: String = "dlc_" + gid
+						if not owned_cosmetics.has(inv_id):
+							owned_cosmetics.append(inv_id)
+							got_dlc = true
+			if got_dlc:
+				var dlc_node: Node = get_node_or_null("/root/DlcManager")
+				if dlc_node != null and dlc_node.has_method("notify_unlock_changed"):
+					dlc_node.call("notify_unlock_changed")
 		_save_local()
 		mission_claimed.emit(true, String(d.get("claimed_mission", "")), rxp, rrp)
 	else:

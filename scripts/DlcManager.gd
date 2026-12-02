@@ -19,6 +19,7 @@ const UiTheme = preload("res://scripts/UiTheme.gd")
 var api_base: String = DEFAULT_API_BASE
 var packages: Array = []
 var last_debug_status: String = ""
+var _server_time_offset: int = 0
 
 var _installed: Dictionary = {}        # pkg_id -> {version, sha256, kind, path, thumb_path}
 var _mounted_pcks: Dictionary = {}     # pkg_id -> true
@@ -61,6 +62,19 @@ func _ready() -> void:
 
 	_load_local_manifest()
 	_mount_all_installed_pcks()
+	call_deferred("_bind_ranking_signals")
+
+
+func _bind_ranking_signals() -> void:
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc == null:
+		return
+	if rc.has_signal("shop_loaded"):
+		rc.connect("shop_loaded", func(_ok: bool, _d: Dictionary): dlc_updated.emit())
+	if rc.has_signal("item_purchased"):
+		rc.connect("item_purchased", func(_ok: bool, _id: String, _msg: String): dlc_updated.emit())
+	if rc.has_signal("mission_claimed"):
+		rc.connect("mission_claimed", func(_ok: bool, _mid: String, _xp: int, _rp: int): dlc_updated.emit())
 
 
 func _ensure_dirs() -> void:
@@ -198,7 +212,10 @@ func _on_manifest_done(result: int, code: int, _headers: PackedStringArray, body
 		_manifest_retries = 0
 		var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 		if parsed is Dictionary and bool((parsed as Dictionary).get("ok", false)):
-			var raw_list: Variant = (parsed as Dictionary).get("packages", [])
+			var pd: Dictionary = parsed as Dictionary
+			if pd.has("server_unix") and int(pd["server_unix"]) > 0:
+				_server_time_offset = int(pd["server_unix"]) - int(Time.get_unix_time_from_system())
+			var raw_list: Variant = pd.get("packages", [])
 			if raw_list is Array:
 				packages = raw_list as Array
 				last_debug_status = "DLC manifest OK (%d)" % packages.size()
@@ -408,6 +425,100 @@ func _on_track_done(_result: int, _code: int, _headers: PackedStringArray, _body
 # ---------------------------------------------------------------- API Publik (On-Demand / Lobi)
 func get_packages() -> Array:
 	return packages.duplicate(true)
+
+
+func notify_unlock_changed() -> void:
+	dlc_updated.emit()
+
+
+func get_package(pkg_id: String) -> Dictionary:
+	var sid: String = _safe_id(pkg_id)
+	for item in packages:
+		if item is Dictionary and _safe_id(String((item as Dictionary).get("id", ""))) == sid:
+			return item as Dictionary
+	return {}
+
+
+func _now_server_unix() -> int:
+	return int(Time.get_unix_time_from_system()) + _server_time_offset
+
+
+func _parse_iso_unix(raw: String) -> int:
+	var s: String = raw.strip_edges()
+	if s == "":
+		return 0
+	var clean: String = s.replace("Z", "")
+	var plus_i: int = clean.find("+")
+	if plus_i > 10:
+		clean = clean.substr(0, plus_i)
+	return int(Time.get_unix_time_from_datetime_string(clean))
+
+
+func is_unlocked(pkg_id: String) -> bool:
+	return bool(get_lock_info(pkg_id).get("unlocked", true))
+
+
+func get_lock_info(pkg_id: String) -> Dictionary:
+	var sid: String = _safe_id(pkg_id)
+	var pkg: Dictionary = get_package(sid)
+	if pkg.is_empty():
+		return {"unlocked": true, "unlock_type": "free", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false}
+	var utype: String = String(pkg.get("unlock_type", "free")).strip_edges().to_lower()
+	if utype == "" or utype == "free":
+		return {"unlocked": true, "unlock_type": "free", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false}
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	var inv_key: String = "dlc_" + sid
+	if rc != null and rc.has_method("is_cosmetic_owned") and bool(rc.call("is_cosmetic_owned", inv_key)):
+		return {"unlocked": true, "unlock_type": utype, "badge": "", "hint": "", "cost_vp": 0, "can_buy": false}
+	if utype == "shop":
+		var cost: int = maxi(0, int(pkg.get("cost_vp", 0)))
+		if cost <= 0:
+			return {"unlocked": true, "unlock_type": "shop", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false}
+		return {
+			"unlocked": false,
+			"unlock_type": "shop",
+			"badge": "🔒 %d VP" % cost,
+			"hint": "Beli DLC ini seharga %d VP untuk membuka!" % cost,
+			"cost_vp": cost,
+			"can_buy": true,
+		}
+	if utype == "timed":
+		var now_u: int = _now_server_unix()
+		var s_u: int = _parse_iso_unix(String(pkg.get("starts_at", "")))
+		var e_u: int = _parse_iso_unix(String(pkg.get("ends_at", "")))
+		var started: bool = (s_u <= 0 or now_u >= s_u)
+		var ended: bool = (e_u > 0 and now_u > e_u)
+		if started and not ended:
+			var rem_txt: String = "⏱ EVENT"
+			if e_u > now_u:
+				var rem_h: int = maxi(1, int((e_u - now_u) / 3600))
+				rem_txt = "⏱ %dh" % rem_h if rem_h < 48 else ("⏱ %dd" % int(rem_h / 24))
+			return {"unlocked": true, "unlock_type": "timed", "badge": rem_txt, "hint": "", "cost_vp": 0, "can_buy": false}
+		var msg_t: String = "Event DLC belum dimulai" if not started else "Event DLC sudah berakhir"
+		return {"unlocked": false, "unlock_type": "timed", "badge": "🔒 EVENT", "hint": msg_t, "cost_vp": 0, "can_buy": false}
+	if utype == "battlepass":
+		var req_lv: int = maxi(1, int(pkg.get("unlock_param", "1")))
+		var cur_lv: int = int(rc.call("get_player_level")) if (rc != null and rc.has_method("get_player_level")) else 1
+		if cur_lv >= req_lv:
+			return {"unlocked": true, "unlock_type": "battlepass", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false}
+		return {
+			"unlocked": false,
+			"unlock_type": "battlepass",
+			"badge": "🔒 Lv.%d" % req_lv,
+			"hint": "Capai Battle Pass Lv.%d untuk membuka (sekarang Lv.%d)" % [req_lv, cur_lv],
+			"cost_vp": 0,
+			"can_buy": false,
+		}
+	if utype == "mission":
+		return {
+			"unlocked": false,
+			"unlock_type": "mission",
+			"badge": "🔒 GIFT MISI",
+			"hint": "Selesaikan & klaim Misi Harian untuk hadiah DLC ini!",
+			"cost_vp": 0,
+			"can_buy": false,
+		}
+	return {"unlocked": true, "unlock_type": "free", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false}
 
 
 func is_installed(pkg_id: String) -> bool:
