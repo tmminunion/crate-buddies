@@ -898,7 +898,7 @@ func _get_player_input() -> Vector3:
 	if mag < 0.1:
 		return Vector3.ZERO
 	var curved: float = pow((mag - 0.1) / 0.9, 1.2)
-	vec = vec / mag * maxf(curved, 0.12)
+	vec = vec / mag * maxf(curved, 0.21)
 	return Vector3(vec.x, 0.0, vec.y)
 
 # arah menuju goal: lurus kalau jalur bersih, kalau tidak ikuti jalur A* (menghindari danau & rintangan)

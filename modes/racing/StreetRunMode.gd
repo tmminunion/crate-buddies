@@ -79,6 +79,10 @@ var _mat_nitro: StandardMaterial3D
 var _mat_hazard: StandardMaterial3D
 var _mat_bridge: StandardMaterial3D
 var _mat_tunnel: StandardMaterial3D
+var _unit_box: BoxMesh
+var _coin_cyl: CylinderMesh
+var _nitro_cyl: CylinderMesh
+var _traffic_mats: Array = []
 
 var _hud_layer: CanvasLayer = null
 var _touch_pad: Control = null
@@ -206,6 +210,36 @@ func _init_materials() -> void:
 	_mat_tunnel.albedo_color = Color(0.08, 0.10, 0.16)
 	_mat_tunnel.roughness = 0.5
 
+	_unit_box = BoxMesh.new()
+	_unit_box.size = Vector3.ONE
+
+	_coin_cyl = CylinderMesh.new()
+	_coin_cyl.top_radius = 0.52
+	_coin_cyl.bottom_radius = 0.52
+	_coin_cyl.height = 0.16
+	_coin_cyl.radial_segments = 10
+
+	_nitro_cyl = CylinderMesh.new()
+	_nitro_cyl.top_radius = 0.36
+	_nitro_cyl.bottom_radius = 0.36
+	_nitro_cyl.height = 1.05
+	_nitro_cyl.radial_segments = 10
+
+	_traffic_mats.clear()
+	for tc in [
+		Color(0.92, 0.24, 0.24),
+		Color(0.18, 0.62, 0.96),
+		Color(0.96, 0.78, 0.16),
+		Color(0.22, 0.84, 0.44),
+		Color(0.74, 0.32, 0.94),
+		Color(0.96, 0.48, 0.16),
+	]:
+		var tm := StandardMaterial3D.new()
+		tm.albedo_color = tc
+		tm.metallic = 0.35
+		tm.roughness = 0.35
+		_traffic_mats.append(tm)
+
 
 func _spawn_player() -> void:
 	_player = Node3D.new()
@@ -221,26 +255,8 @@ func _spawn_player() -> void:
 
 func _mk_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = sz
-	mi.mesh = bm
-	mi.material_override = mat
-	mi.position = pos
-	if rot_deg != Vector3.ZERO:
-		mi.rotation_degrees = rot_deg
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
-	return mi
-
-
-func _mk_cyl(parent: Node3D, r: float, h: float, pos: Vector3, mat: Material, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = r
-	cm.bottom_radius = r
-	cm.height = h
-	cm.radial_segments = 10
-	mi.mesh = cm
+	mi.mesh = _unit_box
+	mi.scale = sz
 	mi.material_override = mat
 	mi.position = pos
 	if rot_deg != Vector3.ZERO:
@@ -340,11 +356,7 @@ func _spawn_traffic_car(lx: float, lz: float, oncoming: bool) -> void:
 	var n := Node3D.new()
 	n.position = Vector3(lx, 0.0, lz)
 	_world_root.add_child(n)
-	var car_col: Color = Color.from_hsv(_rng.randf(), 0.72, 0.88)
-	var bm := StandardMaterial3D.new()
-	bm.albedo_color = car_col
-	bm.metallic = 0.35
-	bm.roughness = 0.35
+	var bm: Material = _traffic_mats[_rng.randi() % _traffic_mats.size()]
 	_mk_box(n, Vector3(2.0, 0.75, 4.2), Vector3(0.0, 0.65, 0.0), bm)
 	_mk_box(n, Vector3(1.65, 0.58, 2.0), Vector3(0.0, 1.25, -0.15 if not oncoming else 0.15), _mat_dark)
 	# Lampu depan putih / belakang merah
@@ -370,10 +382,17 @@ func _spawn_pickup(kind: String, lx: float, lz: float) -> void:
 	var n := Node3D.new()
 	n.position = Vector3(lx, 0.95, lz)
 	_world_root.add_child(n)
+	var mi := MeshInstance3D.new()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if kind == "coin":
-		_mk_cyl(n, 0.52, 0.16, Vector3.ZERO, _mat_coin, Vector3(90.0, 0.0, 0.0))
+		mi.mesh = _coin_cyl
+		mi.material_override = _mat_coin
+		mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	else:
-		_mk_cyl(n, 0.36, 1.05, Vector3.ZERO, _mat_nitro, Vector3(0.0, 0.0, 18.0))
+		mi.mesh = _nitro_cyl
+		mi.material_override = _mat_nitro
+		mi.rotation_degrees = Vector3(0.0, 0.0, 18.0)
+	n.add_child(mi)
 	_pickups.append({"node": n, "kind": kind, "x": lx, "z": lz, "active": true})
 
 
@@ -700,3 +719,11 @@ func _build_hud() -> void:
 	lobby_b.custom_minimum_size = Vector2(170, 46)
 	lobby_b.pressed.connect(func(): exit_requested.emit())
 	btns.add_child(lobby_b)
+
+
+func _exit_tree() -> void:
+	_started = false
+	_chunks.clear()
+	_obstacles.clear()
+	_pickups.clear()
+	_ramps.clear()

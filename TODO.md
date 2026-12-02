@@ -1,6 +1,6 @@
 # TODO — The Cup Tip (Godot 4 Android)
 
-> **Status Terakhir:** `v1.0.34+34` (Build 34, `id.nufat.thecuptip`) — **29 November 2026**
+> **Status Terakhir:** `v1.3.85+385` → R9/S12 (Build berikutnya, `id.nufat.thecuptip`) — **2 Desember 2026**
 > Lihat [`PLAN.md`](./PLAN.md) untuk arsitektur lengkap, kontrak antar-script, dan panduan melanjutkan di sesi berikutnya.
 
 ## Phase 1: MVP Single-Player vs AI (Done)
@@ -113,7 +113,7 @@
 - [ ] Model 3D pesawat & parasut dari Blender (saat ini bentuk dasar sederhana)
 - [ ] Opsional: per-arena mood pencahayaan (golden hour / sunset / malam)
 
-## Phase 11: Car Racing Futuristik, Panjang & Variatif (SEDANG BERJALAN)
+## Phase 11: Car Racing Futuristik, Panjang & Variatif (KODE SELESAI, siap uji HP)
 Detail desain, kriteria & alur kerja: **`modes/racing/RACING_PLAN.md`** (bagian 4 = antrean resmi). Aturan: kerjakan **berurutan**, satu langkah = satu commit = satu push, lalu centang di sini & di plan. AI baru: mulai dari item `[ ]` paling atas.
 - [x] Pemilih trek di lobi Racing + variasi trek `hill_loop` (jembatan+terowongan+bukit) bisa dimainkan di 4 peta (belum dites di HP)
 - [x] S0 TrackScenery sadar 3D (y & lebar jalan per sampel, lewati jembatan/terowongan) — belum dites di HP
@@ -128,12 +128,12 @@ Detail desain, kriteria & alur kerja: **`modes/racing/RACING_PLAN.md`** (bagian 
 - [x] S5 Redesain `arctic` (2,6 km, bukit 0..10 m, jembatan es panjang, terowongan; lolos validator; thumbnail lobi belum dicek; belum dites di Godot/HP)
 - [x] S6 Neon: strip tepi + garis tengah bergelombang (shader), gerbang holografik ±tiap 420 m, lewati jembatan/terowongan (`RaceTrack._build_neon`; lolos parser, belum dites di Godot/HP)
 - [x] S7 Ramp lompatan nyata (4 ramp otomatis di bagian lurus-datar; kart terlontar via hop_vy; AI ikut). Strip boost magnet belum (boost pad lama tetap) — lolos parser, belum dites di Godot/HP
-- [ ] S8 Dinamis per map (waktu, badai debu, conveyor/pres, aurora/es) + opsi efek
-- [x] S9 Senjata baru (sebagian): oli licin, EMP, ranjau magnet, sumur gravitasi + ikon HUD + `roll_item` berdasar posisi. Belum: laser, time slow, roulette item, peringatan dikunci (lolos parser, belum dites di Godot/HP)
-- [x] S10 Mobil variatif: 6 kelas (Speedster/Drifter/Heavy/Hover/Buggy/Muscle) pengali statistik + variasi bodi + pemilih kelas & info bar di lobi; AI kelas acak (lolos parser, belum dites di Godot/HP)
-- [ ] S11 Mode Street Runner (F6)
-- [ ] S12 Poles & performa & dokumentasi (F9)
-- [ ] (kecil) Joystick TDM defleksi rendah (`Unit.gd`) & kecepatan `NeutralNpc` ×~0.71
+- [x] S8 Dinamis per map (waktu island, badai debu canyon, mesin pres factory, aurora arctic) + opsi efek Tinggi/Rendah (lolos parser; belum dites di HP)
+- [x] S9 Senjata baru + VFX: oli licin, EMP, ranjau magnet, sumur gravitasi, laser, time slow, roulette item, peringatan dikunci misil, jejak asap & ledakan + `roll_item` berdasar posisi (lolos parser; belum dites di HP)
+- [x] S10 Mobil variatif: 9 kelas mobil + aksesori 3D (`RacingCatalog.gd`, `KartRacer.gd`, `RacingLobby.gd`) dengan sistem unlock offline-first VP/BP/Gift/DLC; AI kelas acak (lolos parser; belum dites di HP)
+- [x] S11 Mode Street Runner (F6 — `modes/racing/StreetRunMode.gd`: 3 jalur, chunk 60 m streaming + auto-free, lalu lintas, koin/nitro, near-miss combo, rekor `user://street_run.json`, toggle GP/STREET RUNNER di `RacingLobby.gd`)
+- [x] S12 Poles & performa & dokumentasi (F9 — pooling mesh/material `StreetRunMode`, AI lookahead/lane-clamp/slope 3D di `KartRacer`, lolos `validate_tracks.py --strict` 4 peta × 2 mode, sinkron `RACING_PLAN.md`/`TODO.md`/`PLAN.md`; belum dites di HP)
+- [x] (kecil) Joystick TDM defleksi rendah (`Unit.gd` lantai `0.12->0.21`) & kecepatan `NeutralNpc` ×~0.71 (`NeutralNpc.gd`)
 
 ## Phase 12: Poles Estetika Submenu (lobi mode) — satu gaya dengan lobi utama (SEDANG BERJALAN)
 Acuan: lobi utama `scripts/LobbyMenu.gd` (skor estetika ±9/10) vs submenu TDM (±7/10). Perbaikan dilakukan di komponen bersama

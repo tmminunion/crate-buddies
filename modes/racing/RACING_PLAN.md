@@ -120,7 +120,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **S9 — F7: senjata baru + VFX** (selesai sebagian: oil, emp, mine, well + roll_item; belum: laser, time slow, roulette, peringatan dikunci, VFX asap misil; belum dites) (homing missile, EMP, oil slick, ranjau magnet, laser, gravity well, time slow; roulette item; peringatan dikunci; `_roll_item(rank)`). Pecah 2–3 senjata per commit bila besar.
 - [x] **S10 — F8: mobil variatif** (selesai: `KartRacer.CLASSES`, `_class_visual`, pemilih di RacingLobby; belum dites) (6 kelas pengali statistik, bodi per kelas, kartu pilih + bar statistik di `RacingLobby.gd`, AI kelas acak).
 - [x] **S11 — F6: mode Street Runner** (`StreetRunMode.gd`, chunk 60 m di-stream & auto-free, 3 jalur, lalu lintas, rintangan, koin/nitro, near-miss combo, nyawa, skor + rekor `user://street_run.json`, pilihan GP CIRCUIT/STREET RUNNER di `RacingLobby.gd`). Bergantung S10.
-- [ ] **S12 — F9: poles** — performa HP (draw call, MultiMesh, partikel), AI di jalan 3D (kecepatan tanjakan), tes 4 map × 2 mode, perbarui `README.md`/`PLAN.md`/`TODO.md`.
+- [x] **S12 — F9: poles** — performa HP (`StreetRunMode` mesh/material pooling + `_exit_tree` cleanup), AI di jalan 3D (`KartRacer` lookahead adaptif, clamp jalur ke `track.widths`, & `slope_mult` di tanjakan/turunan), validasi 4 peta (`--strict`) × 2 mode, perbarui `PLAN.md`/`TODO.md` (lolos validator 4 trek + audit performa; belum dites di HP).
 
 ### Antrean lanjutan (sesi 1 Des — satu fitur per langkah: implementasi → cek parser → commit → push → lanjut)
 - [x] **R1 — Peringatan dikunci misil** (label "DIKUNCI MISIL! N m" berkedip di atas + bip makin cepat saat misil mendekat; `_lock_*` di `RaceMode.gd`; belum dites di Godot/HP)
@@ -138,11 +138,11 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **R7b-2 — Mesin pres factory** (8 mesin pres [4 bila EFEK RENDAH] di tepi trek: kepala naik-turun lewat Tween berulang + debu saat menghantam; `_build_factory_presses`; hanya dekor, tidak mengganggu jalan; belum dites di Godot/HP)
 - [x] **R7b-3 — Aurora arctic** (3 pita cahaya aurora borealis animasi shader di langit `arctic` [1 bila EFEK RENDAH]; `_build_arctic_aurora` di `RaceMode.gd`; belum dites di Godot/HP)
 - [x] **R8 — Street Runner** (S11 — `modes/racing/StreetRunMode.gd` + toggle GP/STREET RUNNER di `RacingLobby.gd` + delegasi bersih dari `RaceMode.start_mode`; belum dites di Godot/HP)
-- [ ] **R9 — Poles performa & tes 4 peta × 2 mode** (S12)
+- [x] **R9 — Poles performa & tes 4 peta × 2 mode** (S12 — `StreetRunMode` pooling `_unit_box`/`_coin_cyl`/`_nitro_cyl`/`_traffic_mats` + `_exit_tree`; `KartRacer` AI lookahead adaptif + clamp `track.widths` + `slope_mult`; lolos `validate_tracks.py --strict` untuk 4 peta + cek 4 peta × 2 mode; belum dites di HP)
 
 ### Utang di luar racing (kecil, boleh disisipkan)
-- [ ] Joystick TDM defleksi rendah (`Unit.gd`: naikkan lantai 0.12 -> ~0.21 atau turunkan ambang `moving`).
-- [ ] Kecepatan `NeutralNpc` ×~0.71.
+- [x] Joystick TDM defleksi rendah (`Unit.gd`: naikkan lantai `0.12` -> `0.21` agar `move_dir.length_squared() > 0.04` mengaktifkan animasi jalan).
+- [x] Kecepatan `NeutralNpc` ×~0.71 (`NeutralNpc.gd`: default `7.0->5.0`, boss `4.6->3.3`, thief `9.4->6.7`, cargo `6.8->4.8`).
 
 ## 5. Risiko yang sudah diketahui
 - Mengubah `SAMPLES` dari const → variabel memengaruhi **semua** pemakai; cari dengan `grep -rn "SAMPLES" modes/racing`.

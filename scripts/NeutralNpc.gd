@@ -7,7 +7,7 @@ var npc_type: String = "cargo"
 var is_dead: bool = false
 var max_hp: float = 160.0
 var hp: float = 160.0
-var move_speed: float = 7.0
+var move_speed: float = 5.0
 
 var _body_root: Node3D
 var _hp_bar_fill: MeshInstance3D
@@ -23,13 +23,13 @@ func _ready() -> void:
 	add_to_group("neutral_npcs")
 	if npc_type == "boss":
 		max_hp = 420.0
-		move_speed = 4.6
+		move_speed = 3.3
 	elif npc_type == "thief":
 		max_hp = 115.0
-		move_speed = 9.4
+		move_speed = 6.7
 	else:
 		max_hp = 170.0
-		move_speed = 6.8
+		move_speed = 4.8
 	hp = max_hp
 	_build_visual()
 	_pick_new_goal()

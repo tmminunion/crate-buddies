@@ -1116,8 +1116,10 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 			if tier > 0 and race_mode != null and race_mode.has_method("on_player_drift_boost"):
 				race_mode.on_player_drift_boost(tier)
 	else:
-		var look_seg: int = (cur_seg + 6) % track_n
-		var target_pt: Vector3 = track.points[look_seg] + track.rights[look_seg] * _ai_lane
+		var look_ahead: int = maxi(6, int(round(float(track_n) / 55.0)))
+		var look_seg: int = (cur_seg + look_ahead) % track_n
+		var lane_lim: float = maxf(1.5, float(track.widths[look_seg]) - 2.1) if track.widths.size() > look_seg else 5.5
+		var target_pt: Vector3 = track.points[look_seg] + track.rights[look_seg] * clampf(_ai_lane, -lane_lim, lane_lim)
 		var to_t: Vector3 = target_pt - global_position
 		var desired_yaw: float = atan2(to_t.x, to_t.z)
 		var angle_diff: float = wrapf(desired_yaw - yaw, -PI, PI)
@@ -1139,10 +1141,11 @@ func step_racer(delta: float, track: Node3D, race_active: bool, total_laps: int,
 	# Lerp kemudi lebih halus agar belok tidak patah/terlalu sensitif
 	steer_input = lerpf(steer_input, want_steer, 6.2 * float(_cs.get("steer_lerp", 1.0)) * delta)
 
-	var target_max: float = MAX_SPEED * float(_cs.get("speed", 1.0)) * clampf(1.0 - _slope_now * 0.5, 0.88, 1.08)   # tanjakan sedikit memperlambat
+	var slope_mult: float = clampf(1.0 - _slope_now * 0.5, 0.88, 1.08)   # tanjakan sedikit memperlambat
+	var target_max: float = MAX_SPEED * float(_cs.get("speed", 1.0)) * slope_mult
 	if not is_player:
 		var rubber: float = clampf((leader_progress - race_progress) * 0.28, -0.08, 0.10)
-		target_max = MAX_SPEED * float(_cs.get("speed", 1.0)) * (ai_skill + rubber)
+		target_max = MAX_SPEED * float(_cs.get("speed", 1.0)) * (ai_skill + rubber) * slope_mult
 	if _is_offroad and boost_timer <= 0.0:
 		target_max *= float(_cs.get("offroad", 0.64))
 	if time_slow > 0.0:
