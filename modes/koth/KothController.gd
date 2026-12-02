@@ -7,8 +7,8 @@ const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
 const KothAiHelper = preload("res://modes/koth/KothAiHelper.gd")
 
 const HILL_RADIUS: float = 13.5
-const CAPTURE_RATE: float = 4.4   # % per detik saat 1 tim menguasai zona
-const MATCH_DURATION_SEC: float = 210.0
+const CAPTURE_RATE: float = 1.7   # % per detik saat 1 tim menguasai zona (~60 dtk tanpa gangguan; makin banyak anggota di zona makin cepat, maks +50%)
+const MATCH_DURATION_SEC: float = 270.0
 
 var main_node: Node = null
 var rotate_sec: float = 35.0
@@ -44,11 +44,15 @@ func setup(main_ref: Node, options: Dictionary) -> void:
 	_ended = false
 
 	_hill_spots = [
+		# Pusat selang-seling dengan sisi dekat pusat -> tidak ada tim yang selalu dekat ke zona
 		Vector2(0.0, 0.0),
-		Vector2(20.0, 0.0),
-		Vector2(-20.0, 0.0),
-		Vector2(0.0, 20.0),
-		Vector2(0.0, -20.0),
+		Vector2(14.0, 0.0),
+		Vector2(0.0, 0.0),
+		Vector2(0.0, 14.0),
+		Vector2(0.0, 0.0),
+		Vector2(-14.0, 0.0),
+		Vector2(0.0, 0.0),
+		Vector2(0.0, -14.0),
 	]
 	_hill_idx = 0
 	_build_hill_visual()
@@ -184,7 +188,8 @@ func _process(delta: float) -> void:
 			_owner_team = holder
 			var cidx: int = int(main_node.team_color_idx[holder])
 			_tint_hill(TeamColors.palette(cidx)["main"])
-		team_scores[holder] = minf(100.0, float(team_scores[holder]) + CAPTURE_RATE * delta)
+		var crew: int = clampi(int(counts[holder]), 1, 3)
+		team_scores[holder] = minf(100.0, float(team_scores[holder]) + CAPTURE_RATE * (1.0 + 0.25 * float(crew - 1)) * delta)
 		if float(team_scores[holder]) >= 100.0:
 			_trigger_victory(holder)
 			return
