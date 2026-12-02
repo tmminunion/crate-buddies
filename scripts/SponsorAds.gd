@@ -38,20 +38,59 @@ func _ready() -> void:
 	_http_img.request_completed.connect(_on_img_done)
 
 	_seed_fallback()
+	_queue_images()
 	fetch_ads()
 
 func _seed_fallback() -> void:
 	if not ads.is_empty():
 		return
-	ads = [{
-		"id": "nufat_house_01",
-		"title": "THE CUP TIP · OFFICIAL PORTAL",
-		"subtitle": "Kunjungi nufat.id/thecuptip untuk info turnamen, update season, & slot iklan sponsor!",
-		"placement": "all",
-		"image_url": "",
-		"click_url": "https://nufat.id/thecuptip",
-		"reward_coins": 250,
-	}]
+	ads = [
+		{
+			"id": "dummy_nufat_id",
+			"title": "NUFAT.ID · DIGITAL STUDIO",
+			"subtitle": "Kunjungi nufat.id untuk update The Cup Tip, turnamen, & kerja sama sponsor!",
+			"placement": "all",
+			"image_url": "https://nudb.bungtemin.net/gdrive/file/1eKKHWYP6w1SHDQRy14yvgbTTHTVNHGlb",
+			"click_url": "https://nufat.id",
+			"reward_coins": 250,
+		},
+		{
+			"id": "dummy_thecuptip",
+			"title": "THE CUP TIP · 5v5 ARENA",
+			"subtitle": "Mainkan 15 mode seru: Cup Ball 5v5, Cup Racing, Battle Royale 100P, & Mabar Online!",
+			"placement": "all",
+			"image_url": "https://nudb.bungtemin.net/gdrive/file/1f8KseyaQXD5QOwkazYmCHRSNMOixT9d7",
+			"click_url": "https://tmminunion.github.io/crate-buddies/",
+			"reward_coins": 250,
+		},
+		{
+			"id": "dummy_bungtemin",
+			"title": "BUNGTEMIN.NET · COMMUNITY",
+			"subtitle": "Portal komunitas & layanan digital terintegrasi — kunjungi bungtemin.net!",
+			"placement": "all",
+			"image_url": "https://nudb.bungtemin.net/gdrive/file/1Q_8hq-1F_Eh5_CHQ0Vgj4fSGh2wJFJnv",
+			"click_url": "https://bungtemin.net",
+			"reward_coins": 250,
+		},
+		{
+			"id": "dummy_mabar_online",
+			"title": "MABAR ONLINE · OPEN ROOM",
+			"subtitle": "Gabung Open Room TDM & mode Spectator langsung bareng teman tanpa biaya!",
+			"placement": "all",
+			"image_url": "https://nudb.bungtemin.net/gdrive/file/1N9tkWP6G0rmQVYbqKFUXMJh55nMfXzNY",
+			"click_url": "https://tmminunion.github.io/crate-buddies/",
+			"reward_coins": 250,
+		},
+		{
+			"id": "dummy_spot_welding_gp",
+			"title": "SPOT WELDING GP · CUP RACING",
+			"subtitle": "Uji kecepatan drift di 4 sirkuit ekstrem: Island, Canyon, Factory, & Arctic!",
+			"placement": "all",
+			"image_url": "https://nudb.bungtemin.net/gdrive/file/17AafFfEisKRO7xA5q2NNqpEsg85GH8-J",
+			"click_url": "https://tmminunion.github.io/crate-buddies/",
+			"reward_coins": 250,
+		},
+	]
 
 func fetch_ads(placement: String = "all") -> void:
 	if _http_list == null:
@@ -71,6 +110,7 @@ func _on_list_done(_result: int, code: int, _headers: PackedStringArray, body: P
 		_queue_images()
 	else:
 		_seed_fallback()
+		_queue_images()
 	_refresh_billboards()
 	ads_loaded.emit(ads)
 
