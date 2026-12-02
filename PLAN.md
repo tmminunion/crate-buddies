@@ -120,7 +120,7 @@ Warna = array `[r, g, b]` atau `[r, g, b, a]` bernilai 0..1.
 
 ## 4b. Kontrak Server Cloud ↔ Klien Game (Mabar & Ranking)
 - **Mabar Relay (`server/mabar-worker/src/index.js` ↔ `scripts/MabarNet.gd`, `scripts/MabarSync.gd`):**
-  - Endpoint `wss://thecuptip-mabar.nufat17.workers.dev/room/<code>` menerima query `name`, `color`, `spectator`, `map`, `diff`, `role` (`coop`|`enemy`), dan `uid` (`RankingClient.player_id`).
+  - Endpoint `wss://mabar.nufat.id/room/<code>` menerima query `name`, `color`, `spectator`, `map`, `diff`, `role` (`coop`|`enemy`), dan `uid` (`RankingClient.player_id`).
   - Worker menyertakan `role` dan `uid` pada broadcast `roster`, serta mereset `roomMeta.inMatch = false` saat Host mengirim paket `t: "match_result"`.
   - Di Host, `MabarSync` melacak kill/death/base milik Host maupun Guest, lalu mengirim paket `match_result` di `_record_ranking_match`. Guest menerima hasil otoritatif lewat `Main.apply_authoritative_mabar_result()`; Spectator tidak pernah mencatat ranking.
 - **Ranking Server (`server/ranking-vercel/api/*.js` ↔ `scripts/RankingClient.gd`, `scripts/MatchStats.gd`, `scripts/BuddyCosmetics.gd`, `scripts/WorkshopPage.gd`):**

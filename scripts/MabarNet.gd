@@ -11,7 +11,7 @@ signal open_rooms_loaded(rooms: Array)
 signal match_started(options: Dictionary)
 signal packet_received(packet: Dictionary)
 
-const DEFAULT_SERVER_URL: String = "wss://thecuptip-mabar.nufat17.workers.dev"
+const DEFAULT_SERVER_URL: String = "wss://mabar.nufat.id"
 
 var server_url: String = DEFAULT_SERVER_URL
 var player_name: String = "Cup Buddy"
