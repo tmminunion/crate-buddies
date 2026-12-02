@@ -32,6 +32,7 @@ signal start_mode_requested(mode_id: String, options: Dictionary)
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
 
 var _race_laps: int = 3
+var _race_mode: String = "gp"
 var _race_fx: String = "high"
 var _fx_toggle: HexChipBtn = null
 var _race_track: String = ""
@@ -42,6 +43,7 @@ var _showcase: KartShowcaseStage = null
 var _stats_box: TelemetryStatsBox = null
 var _race_swatches: Dictionary = {}
 var _race_lap_btns: Dictionary = {}
+var _mode_btns: Dictionary = {}
 var _map_carousel: SubWidgets.MapCarousel = null
 var _trk_row: HBoxContainer = null
 var _trk_btns: Dictionary = {}
@@ -1083,6 +1085,26 @@ func _build_ui() -> void:
 		color_bar.add_child(sw)
 		_race_swatches[i] = sw
 
+	var mode_bar := HBoxContainer.new()
+	mode_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	mode_bar.add_theme_constant_override("separation", 7)
+	lv.add_child(mode_bar)
+	var mode_lbl := _sec_lbl("MODE BALAP :", GOLD)
+	mode_lbl.custom_minimum_size = Vector2(96, 0)
+	mode_bar.add_child(mode_lbl)
+	_mode_btns.clear()
+	for md in [["gp", "GP CIRCUIT"], ["street", "STREET RUNNER"]]:
+		var md_id: String = String(md[0])
+		var md_nm: String = String(md[1])
+		var mb := HexChipBtn.new(md_nm, NEON, Vector2(126, 32), 11)
+		mb.pressed.connect(func():
+			_race_mode = md_id
+			sync_state(_state)
+		)
+		mode_bar.add_child(mb)
+		_mode_btns[md_id] = mb
+
 	var lap_bar := HBoxContainer.new()
 	lap_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lap_bar.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1233,6 +1255,7 @@ func _build_ui() -> void:
 					_rc_unlock_lbl.text = "🔒 " + String(info.get("hint", "Item terkunci!"))
 				return
 		start_mode_requested.emit("racing", {
+			"race_mode": _race_mode,
 			"laps": _race_laps,
 			"track": _race_track,
 			"kart_class": _race_class,
@@ -1327,6 +1350,12 @@ func sync_state(state: Dictionary) -> void:
 	for lp in _race_lap_btns.keys():
 		var lb: HexChipBtn = _race_lap_btns[lp]
 		lb.set_chip("%d LAP" % int(lp), ORANGE, int(lp) == _race_laps)
+
+	for mk in _mode_btns.keys():
+		var mb: HexChipBtn = _mode_btns[mk]
+		var mk_s: String = String(mk)
+		var m_lbl: String = "GP CIRCUIT" if mk_s == "gp" else "STREET RUNNER"
+		mb.set_chip(m_lbl, NEON if mk_s == "street" else GOLD, mk_s == _race_mode)
 
 	for k in _race_diff_btns.keys():
 		var db: HexChipBtn = _race_diff_btns[k]

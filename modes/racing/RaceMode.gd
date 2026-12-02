@@ -8,6 +8,7 @@ const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
 
 const RaceTrackScript = preload("res://modes/racing/RaceTrack.gd")
 const KartRacerScript = preload("res://modes/racing/KartRacer.gd")
+const StreetRunModeScript = preload("res://modes/racing/StreetRunMode.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 
@@ -430,6 +431,16 @@ class GlassBack extends Control:
 
 func start_mode(cfg: Dictionary) -> void:
 	var opts: Dictionary = cfg.get("options", {})
+	if String(opts.get("race_mode", "gp")) == "street":
+		var sr := Node3D.new()
+		sr.set_script(StreetRunModeScript)
+		sr.exit_requested.connect(func(): exit_requested.emit())
+		sr.restart_requested.connect(func(): restart_requested.emit())
+		add_child(sr)
+		sr.start_mode(cfg)
+		set_process(false)
+		set_physics_process(false)
+		return
 	start_race(
 		String(cfg.get("map", "island")),
 		int(opts.get("laps", 3)),

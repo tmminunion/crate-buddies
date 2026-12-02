@@ -119,7 +119,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **S8 — F5c: dinamis per map** (siklus waktu island, badai debu canyon, conveyor/pres factory, aurora/es arctic) + opsi "Efek: Tinggi/Rendah".
 - [x] **S9 — F7: senjata baru + VFX** (selesai sebagian: oil, emp, mine, well + roll_item; belum: laser, time slow, roulette, peringatan dikunci, VFX asap misil; belum dites) (homing missile, EMP, oil slick, ranjau magnet, laser, gravity well, time slow; roulette item; peringatan dikunci; `_roll_item(rank)`). Pecah 2–3 senjata per commit bila besar.
 - [x] **S10 — F8: mobil variatif** (selesai: `KartRacer.CLASSES`, `_class_visual`, pemilih di RacingLobby; belum dites) (6 kelas pengali statistik, bodi per kelas, kartu pilih + bar statistik di `RacingLobby.gd`, AI kelas acak).
-- [ ] **S11 — F6: mode Street Runner** (`StreetRunMode.gd`, chunk ±60 m di-stream, 3 jalur, lalu lintas, rintangan, koin/nitro, nyawa, skor + rekor `user://street_run.json`, pilihan GP/STREET RUNNER di lobi). Bergantung S10.
+- [x] **S11 — F6: mode Street Runner** (`StreetRunMode.gd`, chunk 60 m di-stream & auto-free, 3 jalur, lalu lintas, rintangan, koin/nitro, near-miss combo, nyawa, skor + rekor `user://street_run.json`, pilihan GP CIRCUIT/STREET RUNNER di `RacingLobby.gd`). Bergantung S10.
 - [ ] **S12 — F9: poles** — performa HP (draw call, MultiMesh, partikel), AI di jalan 3D (kecepatan tanjakan), tes 4 map × 2 mode, perbarui `README.md`/`PLAN.md`/`TODO.md`.
 
 ### Antrean lanjutan (sesi 1 Des — satu fitur per langkah: implementasi → cek parser → commit → push → lanjut)
@@ -137,7 +137,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **R7b-1 — Siklus waktu peta island** (siang → senja ±3,5 mnt: warna matahari/ambien/kabut/langit + sudut matahari; `_update_time_of_day` di `RaceMode.gd`, dipulihkan saat keluar mode; belum dites di Godot/HP)
 - [x] **R7b-2 — Mesin pres factory** (8 mesin pres [4 bila EFEK RENDAH] di tepi trek: kepala naik-turun lewat Tween berulang + debu saat menghantam; `_build_factory_presses`; hanya dekor, tidak mengganggu jalan; belum dites di Godot/HP)
 - [x] **R7b-3 — Aurora arctic** (3 pita cahaya aurora borealis animasi shader di langit `arctic` [1 bila EFEK RENDAH]; `_build_arctic_aurora` di `RaceMode.gd`; belum dites di Godot/HP)
-- [ ] **R8 — Street Runner** (S11)
+- [x] **R8 — Street Runner** (S11 — `modes/racing/StreetRunMode.gd` + toggle GP/STREET RUNNER di `RacingLobby.gd` + delegasi bersih dari `RaceMode.start_mode`; belum dites di Godot/HP)
 - [ ] **R9 — Poles performa & tes 4 peta × 2 mode** (S12)
 
 ### Utang di luar racing (kecil, boleh disisipkan)
