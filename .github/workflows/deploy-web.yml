@@ -3,6 +3,10 @@ name: Deploy HTML5 Preview (GitHub Pages)
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'server/**'
+      - 'dlc/**'
+      - '**/*.md'
   workflow_dispatch:
 
 permissions:
