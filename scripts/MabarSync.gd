@@ -11,6 +11,10 @@ var _my_nid: int = -1                # net id unit milik pemain lokal
 var host_active_nid: int = 0         # net id unit yang sedang dikendalikan Host (untuk POV Host Spectator)
 var _pending_nids: Dictionary = {}   # team -> Array net id unit yang menunggu respawn (urut FIFO, sama dengan antrean Main)
 var _peer_nid: Dictionary = {}       # peer_id -> net id slot miliknya
+var _peer_names: Dictionary = {}     # peer_id -> nama tampilan pemain
+var _peer_last_rx_ms: Dictionary = {} # peer_id -> timestamp msec paket pose terakhir
+var _peer_ai_fallback: Dictionary = {} # peer_id -> true bila AI sedang ambil alih sementara (sinyal putus)
+var _peer_watch_acc: float = 0.0
 var _peer_stats: Dictionary = {}     # peer_id -> {kills, deaths, assists, bases_destroyed, damage_dealt, team_id}
 var _match_token: String = ""
 var _recorded_mabar_matches: Dictionary = {}
@@ -39,6 +43,10 @@ func reset() -> void:
 	host_active_nid = 0
 	_pending_nids.clear()
 	_peer_nid.clear()
+	_peer_names.clear()
+	_peer_last_rx_ms.clear()
+	_peer_ai_fallback.clear()
+	_peer_watch_acc = 0.0
 	_peer_stats.clear()
 	_match_token = "%s-%d" % [MabarNet.room_code if MabarNet.room_code != "" else "ROOM", Time.get_ticks_msec()]
 	_crate_acc = 0.0
@@ -354,6 +362,23 @@ func tick(delta: float) -> void:
 				"r": snappedf(ap.get_facing_yaw(), 0.05),
 			})
 
+	# Host: pantau koneksi Tamu — bila diam/putus >8 dtk tanpa paket pose, serahkan sementara ke AI
+	if MabarNet.is_host:
+		_peer_watch_acc += delta
+		if _peer_watch_acc >= 1.0:
+			_peer_watch_acc = 0.0
+			var now_ms: int = Time.get_ticks_msec()
+			for pid in _mabar_peers.keys():
+				if _peer_last_rx_ms.has(pid) and not _peer_ai_fallback.has(pid):
+					if now_ms - int(_peer_last_rx_ms[pid]) > 8000:
+						_peer_ai_fallback[pid] = true
+						var su = _mabar_peers[pid]
+						if su != null and is_instance_valid(su):
+							su.is_remote_player = false
+							su.is_player_controlled = false
+						if _main != null and _main.has_method("show_banner"):
+							_main.show_banner("⚠️ %s sinyal putus · AI ambil alih sementara" % String(_peer_names.get(pid, "Pemain")))
+
 	# Host: daftar peti lepas ~2 Hz agar jumlah & posisi peti 1:1 di semua pemain
 	if MabarNet.is_host:
 		_crate_acc += delta
@@ -424,6 +449,29 @@ func _guest_spawn_unit(nid: int, x: float, z: float, is_mine: bool, role: String
 func _on_roster_live(peers_arr: Array, _specs: int) -> void:
 	if not is_active():
 		return
+	var active_pids: Dictionary = {}
+	for p0 in peers_arr:
+		if p0 is Dictionary and not bool(p0.get("spectator", false)):
+			var pid0: int = int(p0.get("peerId", 0))
+			if pid0 > 0:
+				active_pids[pid0] = true
+				_peer_names[pid0] = String(p0.get("name", "Pemain"))
+
+	# Deteksi Tamu yang keluar/terputus -> langsung kembalikan unitnya ke mode AI agar tidak diam membeku!
+	for old_pid in _mabar_peers.keys().duplicate():
+		if not active_pids.has(old_pid):
+			var old_u = _mabar_peers[old_pid]
+			if old_u != null and is_instance_valid(old_u):
+				old_u.is_remote_player = false
+				old_u.remote_peer_id = 0
+				old_u.is_player_controlled = false
+			_mabar_peers.erase(old_pid)
+			_peer_nid.erase(old_pid)
+			_peer_last_rx_ms.erase(old_pid)
+			_peer_ai_fallback.erase(old_pid)
+			if _main != null and _main.has_method("show_banner"):
+				_main.show_banner("⚠️ %s keluar · Diambil alih AI" % String(_peer_names.get(old_pid, "Pemain")))
+
 	var coop_slot: int = 1
 	var rival_slot: int = 0
 	var host_col: int = int(_main.player_color_idx) if (_main != null and "player_color_idx" in _main) else 0
@@ -446,11 +494,15 @@ func _on_roster_live(peers_arr: Array, _specs: int) -> void:
 				if nid >= 0 and _net_units.has(nid):
 					var u = _net_units[nid]
 					if u != null and is_instance_valid(u):
+						var is_new: bool = not _mabar_peers.has(pid)
 						u.is_remote_player = true
 						u.remote_peer_id = pid
 						_mabar_peers[pid] = u
 						_peer_teams[pid] = t_assign
 						_peer_nid[pid] = nid
+						if is_new:
+							_peer_last_rx_ms[pid] = Time.get_ticks_msec()
+							_peer_ai_fallback.erase(pid)
 
 
 func _ensure_peer_stat(pid: int, team_id: int = 0) -> Dictionary:
@@ -726,6 +778,12 @@ func _on_packet(pkt: Dictionary) -> void:
 	if ru == null or not is_instance_valid(ru) or ru.is_dead:
 		return
 	if t == "state":
+		_peer_last_rx_ms[from_id] = Time.get_ticks_msec()
+		if _peer_ai_fallback.has(from_id):
+			_peer_ai_fallback.erase(from_id)
+			ru.is_remote_player = true
+			if _main != null and _main.has_method("show_banner"):
+				_main.show_banner("🟢 %s terhubung kembali" % String(_peer_names.get(from_id, "Pemain")))
 		ru.apply_remote_pose(
 			Vector3(float(pkt.get("x", 0.0)), float(pkt.get("y", 0.0)), float(pkt.get("z", 0.0))),
 			float(pkt.get("r", 0.0))

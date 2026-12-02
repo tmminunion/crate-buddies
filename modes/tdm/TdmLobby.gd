@@ -269,6 +269,16 @@ func _toggle_mabar_modal() -> void:
 	_mabar_roster = UiTheme.label("Skuad Aktif: belum terhubung ke room", 13, UiTheme.COL_TEXT, 3)
 	vb.add_child(_mabar_roster)
 
+	var poll_t := Timer.new()
+	poll_t.wait_time = 4.0
+	poll_t.autostart = true
+	poll_t.one_shot = false
+	poll_t.timeout.connect(func():
+		if _mabar_modal != null and _mabar_modal.visible:
+			MabarNet.fetch_open_rooms()
+	)
+	_mabar_modal.add_child(poll_t)
+
 	MabarNet.fetch_open_rooms()
 
 func _set_mabar_role(r: String) -> void:
@@ -299,6 +309,9 @@ func _on_open_rooms_loaded(rooms: Array) -> void:
 		var cnt: int = int(r.get("players", 1))
 		var max_p: int = int(r.get("maxPlayers", 4))
 		var specs: int = int(r.get("spectators", 0))
+		if MabarNet.is_online() and code == MabarNet.room_code:
+			cnt = maxi(cnt, MabarNet.peers.size())
+			specs = maxi(specs, MabarNet.spectator_count)
 		var in_m: bool = bool(r.get("inMatch", false))
 
 		var row_p := PanelContainer.new()
@@ -368,6 +381,8 @@ func _on_mabar_status(txt: String, _connected: bool) -> void:
 	if _mabar_status != null:
 		_mabar_status.text = "Status: " + txt
 	_refresh_mabar_controls()
+	if _mabar_modal != null and _mabar_modal.visible:
+		MabarNet.fetch_open_rooms()
 
 func _on_mabar_room_config(meta: Dictionary) -> void:
 	if MabarNet.is_host:
@@ -415,6 +430,8 @@ func _on_mabar_roster(peers: Array, specs: int) -> void:
 		else:
 			_mabar_roster.text = "Skuad Room %s (%d/4): %s  |  👁 Spectator: %d" % [MabarNet.room_code, peers.size(), ", ".join(summary), specs]
 	_refresh_mabar_controls()
+	if _mabar_modal != null and _mabar_modal.visible:
+		MabarNet.fetch_open_rooms()
 
 func _on_mabar_match_started(opts: Dictionary) -> void:
 	if _mabar_modal != null:

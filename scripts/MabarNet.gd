@@ -32,6 +32,7 @@ var last_rx_ms: int = 0
 var last_world_rx_ms: int = 0
 var _ping_acc: float = 0.0
 var _was_in_room: bool = false
+var _had_guest: bool = false
 const PING_INTERVAL: float = 2.0
 
 func _ready() -> void:
@@ -86,6 +87,7 @@ func connect_room(code: String, pname: String = "", color_idx: int = 0, as_spect
 	mabar_role = "enemy" if role_mode == "enemy" else "coop"
 	peers.clear()
 	spectator_count = 0
+	_had_guest = false
 	_was_open = false
 	ping_ms = -1
 	last_rx_ms = 0
@@ -125,6 +127,7 @@ func disconnect_room() -> void:
 	mabar_role = "coop"
 	peers.clear()
 	spectator_count = 0
+	_had_guest = false
 	set_process(false)
 	status_changed.emit("Offline · AI", false)
 	roster_updated.emit([], 0)
@@ -207,6 +210,8 @@ func _handle_packet(pkt: Dictionary) -> void:
 		spectator_count = int(pkt.get("spectators", 0))
 		if arr is Array:
 			peers = arr
+			if peers.size() >= 2:
+				_had_guest = true
 			for m in peers:
 				if m is Dictionary and int(m.get("peerId", -1)) == peer_id and peer_id > 0:
 					is_host = bool(m.get("isHost", is_host))
@@ -244,15 +249,20 @@ func get_connection_health() -> Dictionary:
 				"label": "HOST LAG · %.1fs" % (float(age_ms) / 1000.0),
 			}
 	var lvl: String = "good"
-	var lbl: String = "%s · ..." % role_tag
+	var p_cnt: int = maxi(1, peers.size())
+	var host_ai_drop: bool = is_host and p_cnt == 1 and _had_guest
+	var host_tag: String = ("HOST · 1P (AI)" if host_ai_drop else ("HOST · %dP" % p_cnt)) if is_host else role_tag
+	var lbl: String = "%s · ..." % host_tag
 	if ping_ms >= 0:
-		lbl = "%s · %dms" % [role_tag, ping_ms]
+		lbl = "%s · %dms" % [host_tag, ping_ms]
 		if ping_ms < 120:
 			lvl = "good"
 		elif ping_ms < 260:
 			lvl = "warn"
 		else:
 			lvl = "bad"
+	if host_ai_drop and lvl == "good":
+		lvl = "warn"
 	return {
 		"visible": true,
 		"online": true,
