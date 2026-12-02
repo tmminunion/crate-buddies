@@ -70,7 +70,7 @@ func _build_ui() -> void:
 	add_child(body)
 
 	# --- KOLOM KIRI: Preview Papan + Pilihan Warna Pion ---
-	var left_c := LobbyKit.glass_card(ACCENT)
+	var left_c := LobbyKit.panel(ACCENT, 14, 16)
 	left_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_c.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_c.size_flags_stretch_ratio = 1.0
@@ -121,8 +121,8 @@ func _build_ui() -> void:
 	lv.add_child(sw_row)
 
 	for i in range(4):
-		var cname: String = TeamColors.short_name_of(i).to_upper()
-		var cval: Color = TeamColors.ui_color_of(i)
+		var cname: String = TeamColors.short_name(i).to_upper()
+		var cval: Color = (TeamColors.palette(i)["main"] as Color)
 		var b := UiTheme.btn(cname, cval.darkened(0.18), 13, Vector2(0, 40))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var cap_i: int = i
@@ -141,7 +141,7 @@ func _build_ui() -> void:
 	lv.add_child(rules_l)
 
 	# --- KOLOM KANAN: Pengaturan Match + Pilih Map JSON/DLC + Tombol Mulai ---
-	var right_c := LobbyKit.glass_card(GOLD)
+	var right_c := LobbyKit.panel(GOLD, 14, 16)
 	right_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_c.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_c.size_flags_stretch_ratio = 1.15
@@ -344,9 +344,9 @@ func sync_state(st: Dictionary) -> void:
 	for k in _swatches.keys():
 		var idx: int = int(k)
 		var b: Button = _swatches[k] as Button
-		var cval: Color = TeamColors.ui_color_of(idx)
+		var cval: Color = (TeamColors.palette(idx)["main"] as Color)
 		var sel: bool = (idx == pc)
-		b.text = ("★ " + TeamColors.short_name_of(idx).to_upper()) if sel else TeamColors.short_name_of(idx).to_upper()
+		b.text = ("★ " + TeamColors.short_name(idx).to_upper()) if sel else TeamColors.short_name(idx).to_upper()
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = cval if sel else cval.darkened(0.45)
 		sb.border_color = GOLD if sel else cval.lightened(0.25)
