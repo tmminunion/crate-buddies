@@ -564,9 +564,19 @@ func _trigger_game_over() -> void:
 		_player.visible = true
 	_save_best_score()
 	var rc: Node = get_node_or_null("/root/RankingClient")
-	if rc != null and rc.has_method("record_match"):
+	if rc != null and rc.has_method("record_match_result"):
 		var won_run: bool = _distance >= 800.0
-		rc.call("record_match", "racing", _map_key, won_run, _near_misses, _coins, 0, int(_time_s), _difficulty, 1 if won_run else 3)
+		rc.call("record_match_result", {
+			"mode": "racing",
+			"map_id": _map_key,
+			"won": won_run,
+			"kills": _near_misses,
+			"objectives": _coins,
+			"duration_s": maxi(20, int(_time_s)),
+			"difficulty": _difficulty,
+			"placement": 1 if won_run else 3,
+			"xp_delta": 50 if won_run else 20,
+		})
 	if _over_stats != null:
 		_over_stats.text = "SKOR: %d  ·  REKOR: %d\nJarak: %d m  ·  Koin: %d  ·  Near-Miss: %d" % [_score, _best_score, int(_distance), _coins, _near_misses]
 	if _over_box != null:

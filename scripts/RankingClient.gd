@@ -390,18 +390,82 @@ func record_match_result(report: Dictionary) -> Dictionary:
 				entry["deaths_by_opp"] = int(entry.get("deaths_by_opp", 0)) + maxi(0, int(rv.get("deaths_by_opp", 0)))
 				rivals_local[opp_id] = entry
 
+	var obj_delta: int = maxi(maxi(0, int(report.get("objectives", 0))), bases_destroyed + boss_kills)
+	var missions_changed: bool = false
 	for m in daily_missions:
 		if not (m is Dictionary):
 			continue
-		var mid: String = String(m.get("mission_id", ""))
+		var mid: String = String(m.get("mission_id", "")).strip_edges().to_lower()
+		var mode_filter: String = String(m.get("mode_filter", "")).strip_edges().to_lower()
+		if mode_filter == "":
+			if mid.begins_with("play_"):
+				mode_filter = mid.substr(5)
+			elif mid.begins_with("win_") and mid != "win_any":
+				mode_filter = mid.substr(4)
+			elif mid.begins_with("br_"):
+				mode_filter = "br"
+			elif mid.begins_with("racing_"):
+				mode_filter = "racing"
+			elif mid.begins_with("cupball_"):
+				mode_filter = "cupball"
+			elif mid.begins_with("survival_"):
+				mode_filter = "survival"
+			elif mid.begins_with("flags_"):
+				mode_filter = "flags"
+			elif mid.begins_with("bomb_"):
+				mode_filter = "bomb"
+			elif mid.begins_with("fortress_"):
+				mode_filter = "fortress"
+			elif mid.begins_with("tank_"):
+				mode_filter = "tank"
+			elif mid.begins_with("bossraid_"):
+				mode_filter = "bossraid"
+			elif mid.begins_with("koth_"):
+				mode_filter = "koth"
+			elif mid.begins_with("payload_"):
+				mode_filter = "payload"
+		if mode_filter != "" and mode_filter != mode_s:
+			continue
+		var metric: String = String(m.get("metric", "")).strip_edges().to_lower()
+		if metric == "":
+			if mid.begins_with("play_"):
+				metric = "matches"
+			elif mid.begins_with("win_"):
+				metric = "wins"
+			elif mid.find("_top3") >= 0 or mid.find("_podium") >= 0:
+				metric = "podium_top3"
+			elif mid.find("_kills_") >= 0 or mid == "elim_rivals":
+				metric = "kills"
+			elif mid == "destroy_obj":
+				metric = "objectives"
 		var tgt: int = maxi(1, int(m.get("target", 1)))
 		var prog: int = int(m.get("progress", 0))
-		if mid == "win_any" and won:
-			m["progress"] = mini(tgt, prog + 1)
-		elif mid == "destroy_obj" and (bases_destroyed + boss_kills) > 0:
-			m["progress"] = mini(tgt, prog + bases_destroyed + boss_kills)
+		var inc: int = 0
+		if metric == "matches":
+			inc = 1
+		elif metric == "wins" and won:
+			inc = 1
+		elif metric == "podium_top3" and placement >= 1 and placement <= 3:
+			inc = 1
+		elif metric == "objectives" and obj_delta > 0:
+			inc = obj_delta
+		elif metric == "kills" and kills > 0:
+			inc = kills
+		elif metric == "bases" and bases_destroyed > 0:
+			inc = bases_destroyed
+		elif metric == "bosses" and boss_kills > 0:
+			inc = boss_kills
+		elif mid == "win_any" and won:
+			inc = 1
+		elif mid == "destroy_obj" and obj_delta > 0:
+			inc = obj_delta
 		elif mid == "elim_rivals" and kills > 0:
-			m["progress"] = mini(tgt, prog + kills)
+			inc = kills
+		if inc > 0:
+			var next_prog: int = mini(tgt, prog + inc)
+			if next_prog != prog:
+				m["progress"] = next_prog
+				missions_changed = true
 
 	var history_item: Dictionary = {
 		"match_id": match_id,
@@ -454,6 +518,8 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		pending_queue.pop_front()
 
 	_save_local()
+	if missions_changed:
+		missions_loaded.emit(true, daily_missions, day_key_wib)
 	flush_queue()
 	return history_item
 
