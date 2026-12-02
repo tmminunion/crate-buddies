@@ -154,5 +154,12 @@
       "color": "#28dcff",
       "accent": "#28dcff"
     }
-  ]
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_sky_island.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 0.96
+  }
 }

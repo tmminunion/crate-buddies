@@ -358,3 +358,35 @@ static func load_dice_def(dice_id: String) -> Dictionary:
 	var fb: Dictionary = (BUILTIN_DICE[DEFAULT_DICE_ID] as Dictionary).duplicate(true)
 	fb["id"] = DEFAULT_DICE_ID
 	return fb
+
+
+# ---------------------------------------------------------------- LOADER BACKGROUND PEMANDANGAN (LOKAL + DLC)
+static func get_backdrop_cache_path(board_id: String) -> String:
+	var bid: String = board_id.strip_edges().to_lower()
+	if bid == "":
+		bid = DEFAULT_BOARD_ID
+	return "%s/%s_bg.img" % [DLC_DIR, bid]
+
+static func resolve_backdrop_texture(board_id: String, board_def: Dictionary) -> Texture2D:
+	var bid: String = board_id.strip_edges().to_lower()
+	# 1. Prioritas DLC cache lokal di user://dlc/ludo/<id>_bg.{img,jpg,jpeg,png,webp}
+	for ext in ["img", "jpg", "jpeg", "png", "webp"]:
+		var cp: String = "%s/%s_bg.%s" % [DLC_DIR, bid, ext]
+		var t_dlc: Texture2D = load_image_texture_from_file(cp)
+		if t_dlc != null:
+			return t_dlc
+
+	# 2. Path tekstur dari JSON (res://... atau user://...)
+	var bd: Dictionary = board_def.get("backdrop", {}) as Dictionary
+	var tpath: String = String(bd.get("texture", "")).strip_edges()
+	if tpath == "":
+		tpath = String(board_def.get("backdrop_texture", "")).strip_edges()
+	if tpath != "":
+		if tpath.begins_with("res://"):
+			if ResourceLoader.exists(tpath):
+				return load(tpath) as Texture2D
+		else:
+			var t_usr: Texture2D = load_image_texture_from_file(tpath)
+			if t_usr != null:
+				return t_usr
+	return null

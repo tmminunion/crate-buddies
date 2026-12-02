@@ -154,5 +154,12 @@
       "color": "#ffd236",
       "accent": "#ffd236"
     }
-  ]
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_royal_gold.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 0.95
+  }
 }

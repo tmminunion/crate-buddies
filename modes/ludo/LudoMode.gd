@@ -38,6 +38,10 @@ var _bonus_on_capture: bool = true
 
 var _cam: Camera3D = null
 var _cam_top_mode: bool = false
+var _ludo_env: Environment = null
+var _backdrop_quad: MeshInstance3D = null
+var _backdrop_mode: String = "quad"
+var _http_bg: HTTPRequest = null
 var _saved_parent_env: Environment = null
 var _parent_world_env: WorldEnvironment = null
 var _hidden_parent_lights: Array = []
@@ -150,7 +154,8 @@ func start_mode(cfg: Dictionary) -> void:
 	_bonus_on_capture = bool(rules.get("bonus_on_capture", true))
 
 	var built: Dictionary = LudoBoardBuilder.build_scene(self, _board_def)
-	_apply_exclusive_environment(built.get("environment", null) as Environment)
+	_ludo_env = built.get("environment", null) as Environment
+	_apply_exclusive_environment(_ludo_env)
 	_crown_node = built.get("crown", null) as Node3D
 	_tile_h = float(built.get("tile_height", 0.22))
 	_team_colors = built.get("team_colors", []) as Array
@@ -201,9 +206,67 @@ func _exit_tree() -> void:
 func _setup_camera() -> void:
 	_cam = Camera3D.new()
 	_cam.fov = 42.0
+	_cam.far = 260.0
 	_cam.current = true
 	add_child(_cam)
+	_setup_backdrop()
 	_apply_camera_pose()
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_fit_backdrop):
+		vp.size_changed.connect(_fit_backdrop)
+
+func _setup_backdrop() -> void:
+	var bd: Dictionary = _board_def.get("backdrop", {}) as Dictionary
+	_backdrop_mode = String(bd.get("mode", "quad")).strip_edges().to_lower()
+	var tint_s: String = String(bd.get("tint", "#ffffff")).strip_edges()
+	var tint_c: Color = Color.from_string(tint_s, Color(1, 1, 1)) if tint_s != "" else Color(1, 1, 1)
+	var bright: float = float(bd.get("brightness", 0.96))
+	var tex: Texture2D = LudoCatalog.resolve_backdrop_texture(_board_id, _board_def)
+
+	if _backdrop_mode == "panorama":
+		if tex != null and _ludo_env != null:
+			LudoBoardBuilder.apply_panorama_to_env(_ludo_env, tex)
+	else:
+		_backdrop_quad = LudoBoardBuilder.create_camera_backdrop(_cam, tex, tint_c, bright)
+		_fit_backdrop()
+
+	# Jika JSON DLC menyediakan URL gambar backdrop eksternal yang belum tersimpan lokal, unduh & cache otomatis
+	var bg_url: String = String(bd.get("url", String(_board_def.get("backdrop_url", "")))).strip_edges()
+	if tex == null and bg_url.begins_with("http"):
+		_http_bg = HTTPRequest.new()
+		_http_bg.timeout = 20.0
+		_http_bg.accept_gzip = false
+		add_child(_http_bg)
+		_http_bg.request_completed.connect(_on_bg_downloaded)
+		_http_bg.request(bg_url)
+
+func _on_bg_downloaded(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200 or body.size() < 32:
+		return
+	var cache_path: String = LudoCatalog.get_backdrop_cache_path(_board_id)
+	DirAccess.make_dir_recursive_absolute(LudoCatalog.DLC_DIR)
+	var f := FileAccess.open(cache_path, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(body)
+		f.close()
+	var tex: Texture2D = LudoCatalog.load_image_texture_from_file(cache_path)
+	if tex == null:
+		return
+	if _backdrop_mode == "panorama" and _ludo_env != null:
+		LudoBoardBuilder.apply_panorama_to_env(_ludo_env, tex)
+	elif _backdrop_quad != null:
+		var mat: StandardMaterial3D = _backdrop_quad.material_override as StandardMaterial3D
+		if mat != null:
+			mat.albedo_texture = tex
+		_backdrop_quad.visible = true
+		_fit_backdrop()
+
+func _fit_backdrop() -> void:
+	if _backdrop_quad == null or _cam == null:
+		return
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		LudoBoardBuilder.fit_camera_backdrop(_backdrop_quad, _cam, vp.get_visible_rect().size)
 
 func _apply_camera_pose() -> void:
 	if _cam == null:
@@ -214,6 +277,7 @@ func _apply_camera_pose() -> void:
 	else:
 		_cam.position = Vector3(0.0, 12.6, 15.2)
 		_cam.look_at(Vector3(0.0, -0.35, 0.25), Vector3.UP)
+	_fit_backdrop()
 
 func _setup_dice() -> void:
 	var d_def: Dictionary = LudoCatalog.load_dice_def(_dice_id)

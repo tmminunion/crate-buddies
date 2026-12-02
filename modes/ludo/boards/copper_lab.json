@@ -138,5 +138,12 @@
       "color": "#ff8828",
       "accent": "#ff8828"
     }
-  ]
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_copper_lab.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 0.94
+  }
 }

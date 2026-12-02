@@ -658,3 +658,64 @@ static func dice_rotation_for_value(val: int) -> Vector3:
 		3: return Vector3(0.0, 0.0, 90.0)
 		4: return Vector3(0.0, 0.0, -90.0)
 	return Vector3.ZERO
+
+
+# ---------------------------------------------------------------- BACKDROP PEMANDANGAN 2D/PANORAMA (TANPA HDRI)
+static func apply_panorama_to_env(env: Environment, tex: Texture2D) -> void:
+	if env == null or tex == null:
+		return
+	var pmat := PanoramaSkyMaterial.new()
+	pmat.panorama = tex
+	var sky := Sky.new()
+	sky.sky_material = pmat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+
+static func create_camera_backdrop(cam: Camera3D, tex: Texture2D, tint: Color = Color(1, 1, 1), brightness: float = 0.96) -> MeshInstance3D:
+	if cam == null:
+		return null
+	var quad := MeshInstance3D.new()
+	quad.name = "LudoScenicBackdrop"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(160.0, 90.0)
+	quad.mesh = qm
+	quad.position = Vector3(0.0, 0.0, -95.0)
+	quad.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.disable_fog = true
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.render_priority = -100
+	mat.albedo_color = Color(tint.r * brightness, tint.g * brightness, tint.b * brightness, 1.0)
+	if tex != null:
+		mat.albedo_texture = tex
+	quad.material_override = mat
+	quad.visible = (tex != null)
+	cam.add_child(quad)
+	return quad
+
+static func fit_camera_backdrop(quad: MeshInstance3D, cam: Camera3D, vp_size: Vector2) -> void:
+	if quad == null or cam == null or vp_size.x <= 1.0 or vp_size.y <= 1.0:
+		return
+	var dist: float = absf(quad.position.z)
+	var vis_h: float = 2.0 * dist * tan(deg_to_rad(cam.fov * 0.5)) * 1.06
+	var vp_aspect: float = vp_size.x / vp_size.y
+	var vis_w: float = vis_h * vp_aspect
+
+	var img_aspect: float = 16.0 / 9.0
+	var mat: StandardMaterial3D = quad.material_override as StandardMaterial3D
+	if mat != null and mat.albedo_texture != null:
+		var ts: Vector2 = mat.albedo_texture.get_size()
+		if ts.x > 1.0 and ts.y > 1.0:
+			img_aspect = ts.x / ts.y
+
+	var qw: float = vis_w
+	var qh: float = qw / img_aspect
+	if qh < vis_h:
+		qh = vis_h
+		qw = qh * img_aspect
+
+	var qm: QuadMesh = quad.mesh as QuadMesh
+	if qm != null:
+		qm.size = Vector2(qw, qh)
