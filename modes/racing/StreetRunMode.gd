@@ -115,6 +115,7 @@ func start_mode(cfg: Dictionary) -> void:
 	_rng.randomize()
 	_load_best_score()
 	_init_materials()
+	_build_sky_and_light()
 
 	_world_root = Node3D.new()
 	add_child(_world_root)
@@ -124,6 +125,8 @@ func start_mode(cfg: Dictionary) -> void:
 	_cam.far = 420.0
 	add_child(_cam)
 	_cam.current = true
+	_cam.position = Vector3(0.0, 4.8, -9.8)
+	_cam.look_at(Vector3(0.0, 1.3, 18.0), Vector3.UP)
 
 	_spawn_player()
 	for _i in range(CHUNKS_AHEAD):
@@ -241,13 +244,46 @@ func _init_materials() -> void:
 		_traffic_mats.append(tm)
 
 
+func _build_sky_and_light() -> void:
+	var skies: Dictionary = {
+		"island": [Color(0.14, 0.42, 0.78), Color(0.54, 0.78, 0.96), Color(0.62, 0.80, 0.94)],
+		"canyon": [Color(0.46, 0.22, 0.14), Color(0.92, 0.56, 0.28), Color(0.84, 0.54, 0.34)],
+		"factory": [Color(0.08, 0.10, 0.18), Color(0.24, 0.28, 0.40), Color(0.18, 0.22, 0.32)],
+		"arctic": [Color(0.12, 0.26, 0.52), Color(0.62, 0.80, 0.96), Color(0.72, 0.86, 0.98)],
+	}
+	var sk: Array = skies.get(_map_key, [Color(0.04, 0.05, 0.14), Color(0.18, 0.12, 0.36), Color(0.10, 0.10, 0.24)])
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = sk[0]
+	sky_mat.sky_horizon_color = sk[1]
+	sky_mat.ground_bottom_color = (sk[0] as Color).darkened(0.55)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.72
+	env.fog_enabled = true
+	env.fog_light_color = sk[2]
+	env.fog_density = 0.0022
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48.0, -28.0, 0.0)
+	sun.light_energy = 1.15
+	sun.shadow_enabled = false
+	add_child(sun)
+
+
 func _spawn_player() -> void:
 	_player = Node3D.new()
 	_player.set_script(KartRacerScript)
 	_player.kart_class = _kart_class
 	_player.kart_accessory = _kart_acc
 	add_child(_player)
-	_player.setup_racer(0, "KAMU", _player_color, true, 1.0, {"pos": Vector3.ZERO, "yaw": 0.0})
+	_player.setup_racer(0, "KAMU", _player_color, true, 1.0, {"pos": Vector3.ZERO, "yaw": 0.0, "seg": 0})
 	_player.set_process(false)
 	_player.set_physics_process(false)
 	_player.position = Vector3(0.0, 0.14, 0.0)

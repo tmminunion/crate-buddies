@@ -118,7 +118,7 @@ func setup_racer(idx: int, rname: String, cidx: int, player_flag: bool, skill: f
 	global_position = start_info["pos"]
 	yaw = float(start_info["yaw"])
 	rotation.y = yaw
-	last_seg = int(start_info["seg"])
+	last_seg = int(start_info.get("seg", 0))
 	max_seg_seen = 0
 	lap = 1
 	race_progress = 0.0
