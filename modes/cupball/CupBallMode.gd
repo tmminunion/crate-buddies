@@ -91,6 +91,13 @@ var _goal_mat_l: StandardMaterial3D = null
 var _goal_mat_r: StandardMaterial3D = null
 var _match_over: bool = false
 
+# Papan LED Digital Perimeter Stadion (10 panel keliling: 6 Utara + 2 Barat + 2 Timur)
+const LED_ROTATE_SEC: float = 7.5
+var _led_panels: Array = []
+var _led_rot_offset: int = 0
+var _led_rot_timer: float = 0.0
+var _led_flash_t: float = 0.0
+
 # Kontrol sentuh
 var _last_move_in: Vector2 = Vector2.ZERO
 
@@ -330,72 +337,17 @@ func _build_stadium() -> void:
 
 	# Garis lapangan sudah menyatu rapi pada tekstur Street Football (pitch_*.png)
 
-	# Papan LED iklan perimeter bercahaya di pinggir lapangan
-	var led_mat := StandardMaterial3D.new()
-	led_mat.albedo_color = Color(0.08, 0.16, 0.34)
-	led_mat.emission_enabled = true
-	led_mat.emission = Color(0.14, 0.72, 1.0)
-	led_mat.emission_energy_multiplier = 0.75
-	for sz in [-HALF_Z - 1.2, HALF_Z + 1.2]:
-		var w := MeshInstance3D.new()
-		var wm := BoxMesh.new()
-		wm.size = Vector3(HALF_X * 2.0 + 2.4, 1.5, 0.7)
-		w.mesh = wm
-		w.position = Vector3(0, 0.75, sz)
-		w.material_override = led_mat
-		add_child(w)
+	# Papan LED Digital Perimeter Stadion (seperti stadion sepak bola profesional)
+	_build_perimeter_leds()
+
+	# Banner nama stadion diletakkan di lis atap tribun utara agar papan LED lapangan 100% bersih
 	var banner_txt := Label3D.new()
 	banner_txt.text = "★  THE CUP TIP  ·  FUTSAL STADIUM 5v5  ·  NUFAT.ID  ★"
-	banner_txt.position = Vector3(0, 0.95, -HALF_Z - 0.75)
-	banner_txt.font_size = 46
-	banner_txt.outline_size = 8
+	banner_txt.position = Vector3(0, 8.65, -(HALF_Z + 2.55))
+	banner_txt.font_size = 54
+	banner_txt.outline_size = 10
 	banner_txt.modulate = Color(1.0, 0.88, 0.20)
 	add_child(banner_txt)
-
-	# Papan LED Sponsor 3D (kiri & kanan banner utama) — sinkron otomatis dengan Admin Panel SponsorAds
-	var frame_mat := StandardMaterial3D.new()
-	frame_mat.albedo_color = Color(0.06, 0.10, 0.20)
-	frame_mat.metallic = 0.45
-	frame_mat.roughness = 0.35
-	var trim_mat := StandardMaterial3D.new()
-	trim_mat.albedo_color = Color(1.0, 0.78, 0.14)
-	trim_mat.emission_enabled = true
-	trim_mat.emission = Color(1.0, 0.78, 0.14)
-	trim_mat.emission_energy_multiplier = 0.8
-	for bx in [-21.5, 21.5]:
-		var holder := Node3D.new()
-		holder.position = Vector3(float(bx), 1.15, -HALF_Z - 0.88)
-		add_child(holder)
-		var backing := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(14.8, 2.25, 0.18)
-		backing.mesh = bm
-		backing.material_override = frame_mat
-		holder.add_child(backing)
-		var top_trim := MeshInstance3D.new()
-		var tm := BoxMesh.new()
-		tm.size = Vector3(15.0, 0.12, 0.22)
-		top_trim.mesh = tm
-		top_trim.position = Vector3(0.0, 1.16, 0.0)
-		top_trim.material_override = trim_mat
-		holder.add_child(top_trim)
-		var fb_lbl := Label3D.new()
-		fb_lbl.text = "THE CUP TIP  ·  SPONSOR LED"
-		fb_lbl.font_size = 42
-		fb_lbl.outline_size = 6
-		fb_lbl.modulate = Color(0.32, 0.90, 1.0)
-		fb_lbl.position = Vector3(0.0, 0.0, 0.12)
-		holder.add_child(fb_lbl)
-		var screen := MeshInstance3D.new()
-		var qm := QuadMesh.new()
-		qm.size = Vector2(14.4, 2.05)
-		screen.mesh = qm
-		screen.position = Vector3(0.0, 0.0, 0.11)
-		screen.visible = false
-		holder.add_child(screen)
-		var sa: Node = get_node_or_null("/root/SponsorAds")
-		if sa != null and sa.has_method("apply_to_billboard"):
-			sa.apply_to_billboard(screen, "billboard", [fb_lbl])
 
 	# Gawang Kiri & Kanan lengkap dengan jaring 3D (warna neon ikut bertukar di Babak 2)
 	var pal_a: Dictionary = TeamColors.palette(player_color_idx)
@@ -406,6 +358,185 @@ func _build_stadium() -> void:
 	# Tribun Penonton 4 Tingkat + Penonton Bersorak + 4 Menara Lampu Sorot Stadion
 	_build_grandstands_and_crowd(pal_a["main"], pal_b["main"])
 	_build_floodlights()
+
+func _build_perimeter_leds() -> void:
+	_led_panels.clear()
+	_led_rot_offset = 0
+	_led_rot_timer = 0.0
+	_led_flash_t = 0.0
+
+	var casing_mat := StandardMaterial3D.new()
+	casing_mat.albedo_color = Color(0.05, 0.07, 0.12)
+	casing_mat.metallic = 0.45
+	casing_mat.roughness = 0.40
+
+	var rail_glow := StandardMaterial3D.new()
+	rail_glow.albedo_color = Color(0.18, 0.78, 1.0)
+	rail_glow.emission_enabled = true
+	rail_glow.emission = Color(0.18, 0.78, 1.0)
+	rail_glow.emission_energy_multiplier = 0.75
+
+	# Rangka kabinet LED Utara (penuh sepanjang lapangan)
+	var north_box := MeshInstance3D.new()
+	var nbm := BoxMesh.new()
+	nbm.size = Vector3(HALF_X * 2.0 + 3.0, 1.62, 0.68)
+	north_box.mesh = nbm
+	north_box.position = Vector3(0.0, 0.81, -HALF_Z - 1.22)
+	north_box.material_override = casing_mat
+	add_child(north_box)
+	var north_trim := MeshInstance3D.new()
+	var ntm := BoxMesh.new()
+	ntm.size = Vector3(HALF_X * 2.0 + 3.0, 0.07, 0.72)
+	north_trim.mesh = ntm
+	north_trim.position = Vector3(0.0, 1.65, -HALF_Z - 1.22)
+	north_trim.material_override = rail_glow
+	add_child(north_trim)
+
+	# Dinding selatan rendah & gelap agar tidak menghalangi kamera
+	var south_box := MeshInstance3D.new()
+	var sbm := BoxMesh.new()
+	sbm.size = Vector3(HALF_X * 2.0 + 3.0, 0.78, 0.65)
+	south_box.mesh = sbm
+	south_box.position = Vector3(0.0, 0.39, HALF_Z + 1.22)
+	south_box.material_override = casing_mat
+	add_child(south_box)
+
+	# 6 Panel LED Digital menyambung sepanjang sisi Utara (menghadap kamera +Z)
+	var n_count: int = 6
+	var total_w: float = HALF_X * 2.0 + 2.2
+	var slot_w: float = total_w / float(n_count)
+	for i in range(n_count):
+		var cx: float = -total_w * 0.5 + slot_w * (float(i) + 0.5)
+		_add_led_panel(Vector3(cx, 0.82, -HALF_Z - 0.86), 0.0, slot_w - 0.16, 1.46)
+
+	# 4 Panel LED Digital di belakang gawang Barat & Timur (membelok di sudut lapangan seperti stadion asli)
+	var wing_w: float = 12.6
+	for side_x in [-1.0, 1.0]:
+		var rot_y: float = PI * 0.5 if side_x < 0.0 else -PI * 0.5
+		for side_z in [-1.0, 1.0]:
+			var cz: float = side_z * 13.1
+			var wx_box: float = side_x * (HALF_X + 1.45)
+			var cbox := MeshInstance3D.new()
+			var cbm := BoxMesh.new()
+			cbm.size = Vector3(0.62, 1.62, wing_w + 0.30)
+			cbox.mesh = cbm
+			cbox.position = Vector3(wx_box, 0.81, cz)
+			cbox.material_override = casing_mat
+			add_child(cbox)
+			var face_x: float = side_x * (HALF_X + 1.12)
+			_add_led_panel(Vector3(face_x, 0.82, cz), rot_y, wing_w, 1.46)
+
+	var sa: Node = get_node_or_null("/root/SponsorAds")
+	if sa != null:
+		if sa.has_signal("texture_ready") and not sa.is_connected("texture_ready", Callable(self, "_on_sponsor_tex_ready")):
+			sa.connect("texture_ready", Callable(self, "_on_sponsor_tex_ready"))
+		if sa.has_signal("ads_loaded") and not sa.is_connected("ads_loaded", Callable(self, "_on_sponsor_ads_loaded")):
+			sa.connect("ads_loaded", Callable(self, "_on_sponsor_ads_loaded"))
+	_refresh_perimeter_leds()
+
+func _add_led_panel(pos: Vector3, rot_y: float, w: float, h: float) -> void:
+	var holder := Node3D.new()
+	holder.position = pos
+	holder.rotation.y = rot_y
+	add_child(holder)
+
+	# Lapisan latar LED bawaan (warna cerah ala stadion Eropa saat offline / belum ada gambar)
+	var bg := MeshInstance3D.new()
+	var bgm := QuadMesh.new()
+	bgm.size = Vector2(w, h)
+	bg.mesh = bgm
+	var mat_fb := StandardMaterial3D.new()
+	mat_fb.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat_fb.albedo_color = Color(0.04, 0.62, 0.92)
+	bg.material_override = mat_fb
+	holder.add_child(bg)
+
+	var lbl := Label3D.new()
+	lbl.text = "THE CUP TIP"
+	lbl.font_size = 54
+	lbl.outline_size = 8
+	lbl.position = Vector3(0.0, 0.0, 0.025)
+	holder.add_child(lbl)
+
+	# Lapisan gambar sponsor dari Google Drive / Admin Panel
+	var screen := MeshInstance3D.new()
+	var sqm := QuadMesh.new()
+	sqm.size = Vector2(w, h)
+	screen.mesh = sqm
+	screen.position = Vector3(0.0, 0.0, 0.015)
+	var mat_ad := StandardMaterial3D.new()
+	mat_ad.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat_ad.albedo_color = Color(1.0, 1.0, 1.0)
+	screen.material_override = mat_ad
+	screen.visible = false
+	holder.add_child(screen)
+
+	_led_panels.append({
+		"bg": bg,
+		"lbl": lbl,
+		"screen": screen,
+		"mat_fb": mat_fb,
+		"mat_ad": mat_ad,
+	})
+
+func _on_sponsor_tex_ready(_ad_id: String, _tex: Texture2D) -> void:
+	_refresh_perimeter_leds()
+
+func _on_sponsor_ads_loaded(_ads: Array) -> void:
+	_refresh_perimeter_leds()
+
+func _refresh_perimeter_leds() -> void:
+	if _led_panels.is_empty():
+		return
+	var items: Array = []
+	var sa: Node = get_node_or_null("/root/SponsorAds")
+	if sa != null and sa.has_method("get_billboard_items"):
+		items = sa.get_billboard_items("billboard")
+
+	var fallbacks: Array = [
+		{"bg": Color(0.04, 0.62, 0.92), "fg": Color(1.0, 1.0, 1.0), "out": Color(0.02, 0.20, 0.38), "txt": "THE CUP TIP  ·  5v5"},
+		{"bg": Color(0.95, 0.96, 0.98), "fg": Color(0.86, 0.12, 0.16), "out": Color(1.0, 1.0, 1.0), "txt": "NUFAT.ID  ·  OFFICIAL"},
+		{"bg": Color(0.06, 0.24, 0.68), "fg": Color(1.0, 0.84, 0.18), "out": Color(0.02, 0.08, 0.26), "txt": "CUP BALL STADIUM"},
+		{"bg": Color(0.04, 0.54, 0.34), "fg": Color(1.0, 1.0, 1.0), "out": Color(0.02, 0.22, 0.12), "txt": "SPONSOR LED READY"},
+	]
+
+	for i in range(_led_panels.size()):
+		var p: Dictionary = _led_panels[i]
+		var screen: MeshInstance3D = p["screen"] as MeshInstance3D
+		var bg: MeshInstance3D = p["bg"] as MeshInstance3D
+		var lbl: Label3D = p["lbl"] as Label3D
+		var mat_ad: StandardMaterial3D = p["mat_ad"] as StandardMaterial3D
+		var mat_fb: StandardMaterial3D = p["mat_fb"] as StandardMaterial3D
+		if not is_instance_valid(screen):
+			continue
+		if not items.is_empty():
+			var it: Dictionary = items[(i + _led_rot_offset) % items.size()]
+			var tex: Texture2D = it.get("tex", null) as Texture2D
+			if tex != null:
+				mat_ad.albedo_texture = tex
+				screen.visible = true
+				bg.visible = false
+				lbl.visible = false
+				if sa != null and sa.has_method("mark_billboard_impression"):
+					sa.mark_billboard_impression(String(it.get("id", "")), "billboard")
+				continue
+		# Mode fallback LED stadion berwarna (saat offline atau gambar belum tersedia)
+		var fb: Dictionary = fallbacks[(i + _led_rot_offset) % fallbacks.size()]
+		mat_fb.albedo_color = fb["bg"] as Color
+		lbl.text = String(fb["txt"])
+		lbl.modulate = fb["fg"] as Color
+		lbl.outline_modulate = fb["out"] as Color
+		screen.visible = false
+		bg.visible = true
+		lbl.visible = true
+
+func _exit_tree() -> void:
+	var sa: Node = get_node_or_null("/root/SponsorAds")
+	if sa != null:
+		if sa.is_connected("texture_ready", Callable(self, "_on_sponsor_tex_ready")):
+			sa.disconnect("texture_ready", Callable(self, "_on_sponsor_tex_ready"))
+		if sa.is_connected("ads_loaded", Callable(self, "_on_sponsor_ads_loaded")):
+			sa.disconnect("ads_loaded", Callable(self, "_on_sponsor_ads_loaded"))
 
 func _build_grandstands_and_crowd(col_a: Color, col_b: Color) -> void:
 	var concrete := StandardMaterial3D.new()
@@ -1105,6 +1236,22 @@ func _process(delta: float) -> void:
 	_match_t += delta
 	if _switch_cycle_t > 0.0:
 		_switch_cycle_t = maxf(0.0, _switch_cycle_t - delta)
+
+	# Rotasi otomatis papan LED digital perimeter setiap 7.5 detik (dengan efek transisi LED halus)
+	if not _led_panels.is_empty():
+		_led_rot_timer += delta
+		if _led_rot_timer >= LED_ROTATE_SEC:
+			_led_rot_timer = 0.0
+			_led_rot_offset += 1
+			_led_flash_t = 0.24
+			_refresh_perimeter_leds()
+		if _led_flash_t > 0.0:
+			_led_flash_t = maxf(0.0, _led_flash_t - delta)
+			var k_bright: float = 1.0 + (_led_flash_t / 0.24) * 0.45
+			var c_mod := Color(k_bright, k_bright, k_bright)
+			for p in _led_panels:
+				var mat_ad: StandardMaterial3D = p["mat_ad"] as StandardMaterial3D
+				mat_ad.albedo_color = c_mod
 
 	if _crowd_mmi != null and not _crowd_base.is_empty():
 		var cheering: bool = (_goal_pause > 0.0)

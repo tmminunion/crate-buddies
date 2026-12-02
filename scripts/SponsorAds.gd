@@ -146,6 +146,28 @@ func _pick_billboard_ad(placement: String = "billboard") -> Dictionary:
 func get_texture(ad_id: String) -> Texture2D:
 	return _tex_cache.get(ad_id, null) as Texture2D
 
+func get_billboard_items(placement: String = "billboard") -> Array:
+	var out: Array = []
+	for a in ads:
+		if a is Dictionary:
+			var pl: String = String(a.get("placement", "all"))
+			var aid: String = String(a.get("id", ""))
+			if (pl == "all" or pl == placement) and aid != "" and _tex_cache.has(aid):
+				out.append({
+					"id": aid,
+					"tex": _tex_cache[aid] as Texture2D,
+					"title": String(a.get("title", "")),
+				})
+	return out
+
+func mark_billboard_impression(ad_id: String, placement: String = "billboard") -> void:
+	if ad_id == "":
+		return
+	var key: String = "%s:%s" % [placement, ad_id]
+	if not _session_impressions.has(key):
+		_session_impressions[key] = true
+		track_event(ad_id, "impression")
+
 func track_event(ad_id: String, ev: String) -> void:
 	if _http_track == null or ad_id == "":
 		return
