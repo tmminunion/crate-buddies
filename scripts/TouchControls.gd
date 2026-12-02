@@ -117,6 +117,7 @@ var _end_dim: ColorRect
 var _end_kicker: Label
 var _end_reward: Label
 var _end_stats: Label
+var _end_standings_box: VBoxContainer = null
 var _end_stats_panel: PanelContainer
 var _restart_btn: Button
 var _launcher: Control
@@ -458,8 +459,9 @@ func _build_hud() -> void:
 	# Kartu Statistik Pertandingan rapi di pojok kiri bawah (tengah layar tetap bebas untuk selebrasi 3D)
 	_end_stats_panel = PanelContainer.new()
 	_end_stats_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	_end_stats_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_end_stats_panel.offset_left = 22
-	_end_stats_panel.offset_right = 460
+	_end_stats_panel.offset_right = 510
 	_end_stats_panel.offset_top = -104
 	_end_stats_panel.offset_bottom = -20
 	_end_stats_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -499,6 +501,12 @@ func _build_hud() -> void:
 	_end_stats.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.10))
 	_end_stats.add_theme_constant_override("outline_size", 4)
 	stat_vb.add_child(_end_stats)
+
+	_end_standings_box = VBoxContainer.new()
+	_end_standings_box.visible = false
+	_end_standings_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_end_standings_box.add_theme_constant_override("separation", 2)
+	stat_vb.add_child(_end_standings_box)
 
 	# Tombol aksi rapi di pojok kanan bawah agar layar pose kemenangan bersih untuk screenshot
 	var end_btns := HBoxContainer.new()
@@ -769,6 +777,13 @@ func set_team_colors(first, enemy_idx: int = -1) -> void:
 	for t in range(_team_pills.size()):
 		_restyle_pill(_team_pills[t], _team_cols[t])
 	queue_redraw()
+
+# Override nama tampilan 4 tim di pill HUD atas (mis. Nama Human vs 3 Akun AI)
+func set_team_display_names(names: Array) -> void:
+	for t in range(mini(4, names.size())):
+		var clean: String = String(names[t]).strip_edges()
+		if clean != "":
+			_team_names[t] = clean
 
 # peta kontur untuk radar + posisi markas (dipanggil Main setelah medan dibangun)
 func set_radar_terrain(tex: Texture2D, half: Vector2 = Vector2(72.0, 51.0), bases: Array = []) -> void:
@@ -1690,12 +1705,62 @@ func set_match_rewards(info: Dictionary) -> void:
 		_end_stats.visible = true
 		if _end_stats_panel != null:
 			_end_stats_panel.visible = true
+	if _end_standings_box != null:
+		for ch in _end_standings_box.get_children():
+			ch.queue_free()
+		var st_rows: Variant = info.get("match_standings", [])
+		if st_rows is Array and not (st_rows as Array).is_empty():
+			var sep := HSeparator.new()
+			sep.modulate = Color(0.18, 0.88, 1.0, 0.45)
+			sep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_end_standings_box.add_child(sep)
+
+			var shdr := Label.new()
+			shdr.text = "KLASEMEN & PUSH RANK (4 TIM · 1 HUMAN vs 3 AI)"
+			shdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			shdr.add_theme_font_size_override("font_size", 11)
+			shdr.add_theme_color_override("font_color", Color(0.62, 0.92, 1.0))
+			shdr.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.10))
+			shdr.add_theme_constant_override("outline_size", 3)
+			_end_standings_box.add_child(shdr)
+
+			for row_v in (st_rows as Array):
+				if not (row_v is Dictionary):
+					continue
+				var rd: Dictionary = row_v as Dictionary
+				var pos: int = int(rd.get("placement", 4))
+				var is_h: bool = bool(rd.get("is_human", false))
+				var rnick: String = String(rd.get("nickname", "BOT")).substr(0, 13)
+				var rk: int = int(rd.get("kills", 0))
+				var rb: int = int(rd.get("bases_destroyed", 0))
+				var rpa: int = int(rd.get("rp_after", 100))
+				var rpd: int = int(rd.get("rp_delta", 0))
+				var tup: bool = bool(rd.get("tier_up", false))
+				var tag: String = "★" if is_h else "🤖"
+				var d_str: String = ("+%d" % rpd) if rpd >= 0 else ("%d" % rpd)
+				var up_str: String = " ⬆" if tup else ""
+				var rl := Label.new()
+				rl.text = "#%d %s %-12s · K%d B%d · %d RP (%s)%s" % [pos, tag, rnick, rk, rb, rpa, d_str, up_str]
+				rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				rl.add_theme_font_size_override("font_size", 13)
+				var row_col: Color = COL_GOLD if is_h else (Color(0.62, 0.98, 0.72) if rpd > 0 else (Color(1.0, 0.62, 0.62) if rpd < 0 else Color(0.84, 0.90, 0.98)))
+				rl.add_theme_color_override("font_color", row_col)
+				rl.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.10))
+				rl.add_theme_constant_override("outline_size", 3)
+				_end_standings_box.add_child(rl)
+			_end_standings_box.visible = true
+			if _end_stats_panel != null:
+				_end_stats_panel.visible = true
+		else:
+			_end_standings_box.visible = false
 
 func show_match_result(title: String, can_spectate: bool = false, subtitle: String = "", restart_text: String = "Main lagi") -> void:
 	if _end_reward != null:
 		_end_reward.visible = false
 	if _end_stats != null:
 		_end_stats.visible = false
+	if _end_standings_box != null:
+		_end_standings_box.visible = false
 	if _end_stats_panel != null:
 		_end_stats_panel.visible = false
 	_set_settings_open(false)

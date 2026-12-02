@@ -50,7 +50,98 @@ var _tab_btns: Dictionary = {}
 var _avatar_grid: GridContainer = null
 var _avatar_tiles: Dictionary = {}
 var _google_lbl: Label = null
-var _google_btn: Button = null
+var _google_btn: GoogleSignInBtn = null
+
+
+# =========================================================================
+# TOMBOL IKONIK GOOGLE SIGN-IN BESAR (Logo G 4-Warna Resmi Vektor)
+# =========================================================================
+class GoogleSignInBtn extends Button:
+	var _linked: bool = false
+	var _busy: bool = false
+
+	func _init() -> void:
+		focus_mode = Control.FOCUS_NONE
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		set_linked_mode(false, false)
+
+	func _make_sb(bg: Color, border: Color, bw: int, pad_l: int, pad_v: int) -> StyleBoxFlat:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = bg
+		sb.border_color = border
+		sb.set_border_width_all(bw)
+		sb.set_corner_radius_all(14)
+		sb.shadow_color = Color(0.0, 0.0, 0.0, 0.35)
+		sb.shadow_size = 8
+		sb.shadow_offset = Vector2(0, 3)
+		sb.content_margin_left = pad_l
+		sb.content_margin_right = 18
+		sb.content_margin_top = pad_v
+		sb.content_margin_bottom = pad_v
+		return sb
+
+	func set_linked_mode(linked: bool, busy: bool = false) -> void:
+		_linked = linked
+		_busy = busy
+		disabled = busy
+		if linked:
+			custom_minimum_size = Vector2(0, 44)
+			text = "KELUAR AKUN GOOGLE"
+			add_theme_font_size_override("font_size", 14)
+			add_theme_color_override("font_color", Color(1.0, 0.72, 0.76))
+			add_theme_color_override("font_hover_color", Color(1.0, 0.88, 0.90))
+			add_theme_color_override("font_pressed_color", Color(1.0, 0.94, 0.95))
+			add_theme_color_override("font_disabled_color", Color(0.65, 0.52, 0.55))
+			add_theme_constant_override("outline_size", 2)
+			add_theme_color_override("font_outline_color", Color(0.06, 0.02, 0.04))
+			add_theme_stylebox_override("normal", _make_sb(Color(0.18, 0.05, 0.09, 0.92), Color(0.96, 0.34, 0.44, 0.85), 2, 46, 8))
+			add_theme_stylebox_override("hover", _make_sb(Color(0.28, 0.08, 0.14, 0.96), Color(1.0, 0.50, 0.58, 0.95), 2, 46, 8))
+			add_theme_stylebox_override("pressed", _make_sb(Color(0.36, 0.10, 0.18, 0.98), Color(1.0, 0.72, 0.76, 1.0), 2, 46, 8))
+			add_theme_stylebox_override("disabled", _make_sb(Color(0.12, 0.05, 0.08, 0.70), Color(0.50, 0.25, 0.30, 0.50), 2, 46, 8))
+		else:
+			custom_minimum_size = Vector2(0, 58)
+			text = "Menghubungkan ke Google..." if busy else "Masuk dengan Google"
+			add_theme_font_size_override("font_size", 18)
+			add_theme_color_override("font_color", Color(0.12, 0.15, 0.20))
+			add_theme_color_override("font_hover_color", Color(0.08, 0.11, 0.16))
+			add_theme_color_override("font_pressed_color", Color(0.05, 0.08, 0.12))
+			add_theme_color_override("font_disabled_color", Color(0.38, 0.44, 0.52))
+			add_theme_constant_override("outline_size", 0)
+			add_theme_stylebox_override("normal", _make_sb(Color(0.99, 0.99, 1.0), Color(0.26, 0.52, 0.96, 0.88), 2, 58, 12))
+			add_theme_stylebox_override("hover", _make_sb(Color(0.93, 0.96, 1.0), Color(0.16, 0.88, 1.0, 0.98), 3, 58, 12))
+			add_theme_stylebox_override("pressed", _make_sb(Color(0.86, 0.91, 0.98), Color(1.0, 0.80, 0.16, 1.0), 3, 58, 12))
+			add_theme_stylebox_override("disabled", _make_sb(Color(0.84, 0.87, 0.92, 0.92), Color(0.48, 0.56, 0.68, 0.65), 2, 58, 12))
+		queue_redraw()
+
+	func _draw() -> void:
+		var h: float = size.y
+		if h <= 4.0:
+			return
+		var cy: float = h * 0.5
+		var cx: float = 28.0 if _linked else 34.0
+		var r: float = 10.0 if _linked else 13.5
+		var w: float = 3.6 if _linked else 4.8
+
+		# Lingkaran dasar putih lembut saat mode linked agar logo G tetap kontras di tombol gelap
+		if _linked:
+			draw_circle(Vector2(cx, cy), r + 4.0, Color(0.98, 0.99, 1.0, 0.96))
+		else:
+			draw_circle(Vector2(cx, cy), r + 5.0, Color(0.94, 0.96, 0.99, 1.0))
+
+		# Logo ikonik Google "G" 4 warna resmi: Merah, Kuning, Hijau, Biru
+		var col_red := Color(0.918, 0.263, 0.208)    # #EA4335
+		var col_yellow := Color(0.984, 0.737, 0.020) # #FBBC05
+		var col_green := Color(0.204, 0.659, 0.325)  # #34A853
+		var col_blue := Color(0.259, 0.522, 0.957)   # #4285F4
+
+		draw_arc(Vector2(cx, cy), r, deg_to_rad(-146.0), deg_to_rad(-36.0), 20, col_red, w, true)
+		draw_arc(Vector2(cx, cy), r, deg_to_rad(142.0), deg_to_rad(216.0), 16, col_yellow, w, true)
+		draw_arc(Vector2(cx, cy), r, deg_to_rad(36.0), deg_to_rad(146.0), 20, col_green, w, true)
+		draw_arc(Vector2(cx, cy), r, deg_to_rad(-8.0), deg_to_rad(42.0), 16, col_blue, w, true)
+		# Palang horizontal biru khas huruf G Google
+		draw_rect(Rect2(cx - 0.5, cy - w * 0.46, r + w * 0.48, w * 0.92), col_blue, true)
 
 
 # =========================================================================
@@ -1465,23 +1556,17 @@ func _build_ui() -> void:
 	g_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	g_box.add_theme_stylebox_override("panel", _input_box_style(NEON, 1))
 	lv.add_child(g_box)
-	var g_row := HBoxContainer.new()
-	g_row.add_theme_constant_override("separation", 8)
-	g_box.add_child(g_row)
+	var g_col := VBoxContainer.new()
+	g_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g_col.add_theme_constant_override("separation", 8)
+	g_box.add_child(g_col)
 	_google_lbl = UiTheme.label("Mode Tamu · Tautkan Google agar progres & VP aman", 12, Color(0.76, 0.90, 1.0), 2)
 	_google_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_google_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	g_row.add_child(_google_lbl)
-	_google_btn = Button.new()
-	_google_btn.text = "MASUK GOOGLE"
-	_google_btn.focus_mode = Control.FOCUS_NONE
-	_google_btn.custom_minimum_size = Vector2(150, 38)
-	_google_btn.add_theme_font_size_override("font_size", 13)
-	_google_btn.add_theme_stylebox_override("normal", _input_box_style(EMERALD, 2))
-	_google_btn.add_theme_stylebox_override("hover", _input_box_style(GOLD, 2))
-	_google_btn.add_theme_stylebox_override("pressed", _input_box_style(NEON, 2))
+	g_col.add_child(_google_lbl)
+	_google_btn = GoogleSignInBtn.new()
 	_google_btn.pressed.connect(_on_google_btn_pressed)
-	g_row.add_child(_google_btn)
+	g_col.add_child(_google_btn)
 
 	var l_grow := Control.new()
 	l_grow.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1791,20 +1876,23 @@ func _refresh_google_account() -> void:
 		_google_lbl.add_theme_color_override("font_color", Color(0.68, 0.80, 0.94))
 		_google_btn.visible = false
 		return
+	var is_busy_now: bool = bool(ga.call("is_busy"))
 	if bool(ga.call("is_linked")):
 		_google_lbl.text = "✓ Tertaut: %s (Data aman lintas HP)" % String(ga.email_masked)
 		_google_lbl.add_theme_color_override("font_color", EMERALD)
 		_google_btn.visible = true
-		_google_btn.text = "KELUAR"
-		_google_btn.disabled = bool(ga.call("is_busy"))
+		_google_btn.set_linked_mode(true, is_busy_now)
 	else:
 		if ga.has_method("login_ready") and not bool(ga.call("login_ready")) and ga.has_method("retry_probe"):
 			ga.call("retry_probe")
-		_google_lbl.text = "Mode Tamu · Tautkan Google agar VP & progres aman"
-		_google_lbl.add_theme_color_override("font_color", Color(0.82, 0.94, 1.0))
+		if is_busy_now:
+			_google_lbl.text = "Membuka akun Google dari HP..."
+			_google_lbl.add_theme_color_override("font_color", GOLD)
+		else:
+			_google_lbl.text = "Mode Tamu · Tautkan Google agar VP & progres aman"
+			_google_lbl.add_theme_color_override("font_color", Color(0.82, 0.94, 1.0))
 		_google_btn.visible = true
-		_google_btn.text = "MASUK GOOGLE"
-		_google_btn.disabled = bool(ga.call("is_busy"))
+		_google_btn.set_linked_mode(false, is_busy_now)
 
 
 func _on_google_btn_pressed() -> void:

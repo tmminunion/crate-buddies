@@ -87,6 +87,7 @@ func sign_in() -> void:
 		return
 	_busy = true
 	_stage = "config"
+	state_changed.emit()
 	# Web Client ID diambil dari server (tidak ditanam di APK), sekaligus memastikan login memang aktif di server.
 	var err: int = _http.request(_base_url() + "/api/auth")
 	if err != OK:
@@ -99,7 +100,7 @@ func _on_http_done(result: int, code: int, _headers: PackedStringArray, body: Pa
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	var d: Dictionary = parsed as Dictionary if parsed is Dictionary else {}
 	if _stage == "config":
-		var cid: String = String(d.get("web_client_id", ""))
+		var cid: String = String(d.get("web_client_id", "")).strip_edges()
 		if code != 200 or cid == "":
 			_finish(false, "Login Google belum aktif di server.")
 			return

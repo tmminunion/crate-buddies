@@ -1658,6 +1658,8 @@ func take_damage(amount: float, impulse: Vector3 = Vector3.ZERO, attacker_team: 
 		if carried_crate != null and is_instance_valid(carried_crate):
 			carried_crate.drop_or_throw(global_position + Vector3(0, 1.0, 0), Vector3(0, 3.0, 0))
 			carried_crate = null
+		if _last_attacker_team >= 0 and _last_attacker_team < 4 and _last_attacker_team != team and main_node != null and main_node.has_method("record_team_kill"):
+			main_node.record_team_kill(_last_attacker_team)
 		if _last_attacker_team == 0 and team != 0 and main_node != null and main_node.has_method("add_player_xp"):
 			main_node.add_player_xp(25, global_position + Vector3(0, 2.6, 0))
 			if "stats" in main_node:

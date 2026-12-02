@@ -18,6 +18,14 @@ import {
   normalizeDifficulty,
   placementBonusVp,
 } from "./_vp.js";
+import {
+  computeAiMatchDelta,
+  ensureAiAccounts,
+  findAiAccount,
+  isAiPlayerId,
+  pickRandomServerAiOpponents,
+  simulateBackgroundAiMatches,
+} from "./_ai_accounts.js";
 
 function clampInt(val, min, max, fallback = 0) {
   const n = Number(val);
@@ -28,6 +36,34 @@ function clampInt(val, min, max, fallback = 0) {
 export default async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(200).end();
+
+  // GET /api/match?player_id=...&count=3 — Matchmaking server: pilih 3 akun AI acak live dari 100 akun AI
+  if (req.method === "GET") {
+    try {
+      const season = await ensureActiveSeason();
+      const playerId = String(req.query?.player_id || "").trim().slice(0, 64);
+      const count = clampInt(req.query?.count, 1, 6, 3);
+      let playerRp = 100;
+      if (playerId) {
+        const sr = await queryTurso(
+          "SELECT rank_points FROM season_ranks WHERE season_id = ? AND player_id = ? LIMIT 1",
+          [season.season_id, playerId]
+        );
+        if (sr.length > 0) {
+          playerRp = Number(sr[0].rank_points ?? 100);
+        }
+      }
+      const opponents = await pickRandomServerAiOpponents(season.season_id, playerRp, count);
+      return res.status(200).json({
+        ok: true,
+        season: season.season_id,
+        opponents,
+      });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err.message });
+    }
+  }
+
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
 
   try {
@@ -70,6 +106,7 @@ export default async function handler(req, res) {
     const matchId = String(body.match_id || `${playerId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 80);
 
     const season = await ensureActiveSeason();
+    await ensureAiAccounts(season.season_id);
     const activeEvent = await getActiveEvent();
     const xpMult = activeEvent ? Math.max(0.5, Math.min(5.0, Number(activeEvent.xp_mult) || 1.0)) : 1.0;
     const rpMult = activeEvent ? Math.max(0.5, Math.min(5.0, Number(activeEvent.rp_mult) || 1.0)) : 1.0;
@@ -234,6 +271,100 @@ export default async function handler(req, res) {
       },
     });
 
+    // 6. Update RP/XP akun AI yang ikut bertanding pada match 4-tim (1 Human + 3 AI)
+    const aiUpdates = [];
+    const rawAiList = Array.isArray(body.ai_participants) ? body.ai_participants.slice(0, 6) : [];
+    const seenAiIds = new Set();
+    for (const aiItem of rawAiList) {
+      if (!aiItem || typeof aiItem !== "object") continue;
+      const aiId = String(aiItem.player_id || "").trim().slice(0, 64);
+      if (!isAiPlayerId(aiId) || seenAiIds.has(aiId)) continue;
+      seenAiIds.add(aiId);
+
+      const preset = findAiAccount(aiId);
+      const aiNick = String(aiItem.nickname || preset?.nickname || aiId).trim().slice(0, 24) || aiId;
+      const aiTeam = clampInt(aiItem.team, 1, 3, 1);
+      const aiKills = clampInt(aiItem.kills, 0, 50, 0);
+      const aiBases = clampInt(aiItem.bases_destroyed, 0, 4, 0);
+      const aiPlacement = clampInt(aiItem.placement, 1, 4, aiItem.won ? 1 : 4);
+      const aiWon = (aiItem.won || aiPlacement === 1) ? 1 : 0;
+
+      const { rpDelta: baseAiRp, xpDelta: baseAiXp } = computeAiMatchDelta({
+        mode,
+        won: !!aiWon,
+        placement: aiPlacement,
+        kills: aiKills,
+        basesDestroyed: aiBases,
+        diffMult,
+        isShortMatch,
+        modeBase: MODE_BASE[mode] ?? 20,
+      });
+      const aiRpDelta = isShortMatch ? 0 : Math.round(baseAiRp * rpMult) + (aiWon ? bonusRp : 0);
+      const aiXpDelta = isShortMatch ? 0 : Math.round(baseAiXp * xpMult) + (aiWon ? bonusXp : Math.floor(bonusXp * 0.25));
+
+      const aiSeasonRows = await queryTurso(
+        `SELECT rank_points, wins, matches_played FROM season_ranks
+         WHERE season_id = ? AND player_id = ? LIMIT 1`,
+        [season.season_id, aiId]
+      );
+      const aiPrevRp = aiSeasonRows.length > 0
+        ? Number(aiSeasonRows[0].rank_points)
+        : (preset ? preset.initial_rp : 100);
+      const aiNextRp = Math.max(0, aiPrevRp + aiRpDelta);
+      const aiNextTier = computeTier(aiNextRp);
+      const aiNextWins = (aiSeasonRows.length > 0 ? Number(aiSeasonRows[0].wins) : 0) + aiWon;
+      const aiNextMatches = (aiSeasonRows.length > 0 ? Number(aiSeasonRows[0].matches_played) : 0) + 1;
+
+      await queryTurso(
+        `INSERT INTO players (player_id, nickname, avatar_color, avatar_id, frame_id, total_xp, lifetime_wins, lifetime_matches, updated_at)
+         VALUES (?, ?, ?, ?, ?, MAX(0, ?), ?, 1, ?)
+         ON CONFLICT(player_id) DO UPDATE SET
+           total_xp = MAX(0, players.total_xp + excluded.total_xp),
+           lifetime_wins = players.lifetime_wins + excluded.lifetime_wins,
+           lifetime_matches = players.lifetime_matches + 1,
+           updated_at = excluded.updated_at`,
+        [
+          aiId,
+          aiNick,
+          preset?.avatar_color ?? 1,
+          preset?.avatar_id || "av_03",
+          preset?.frame_id || "cyan",
+          aiXpDelta,
+          aiWon,
+          nowIso,
+        ]
+      );
+
+      await queryTurso(
+        `INSERT INTO season_ranks (season_id, player_id, rank_points, tier, wins, matches_played, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(season_id, player_id) DO UPDATE SET
+           rank_points = excluded.rank_points,
+           tier = excluded.tier,
+           wins = excluded.wins,
+           matches_played = excluded.matches_played,
+           updated_at = excluded.updated_at`,
+        [season.season_id, aiId, aiNextRp, aiNextTier, aiNextWins, aiNextMatches, nowIso]
+      );
+
+      aiUpdates.push({
+        player_id: aiId,
+        nickname: aiNick,
+        team: aiTeam,
+        placement: aiPlacement,
+        won: !!aiWon,
+        rp_before: aiPrevRp,
+        rp_after: aiNextRp,
+        rp_delta: aiRpDelta,
+        tier: aiNextTier,
+      });
+    }
+
+    // 7. Simulasikan 3 match AI-vs-AI di background (12 akun AI lain) agar progres rank Top 100 dinamis
+    const aiBgUpdates = isShortMatch
+      ? []
+      : await simulateBackgroundAiMatches(season.season_id, Array.from(seenAiIds), 3);
+
     const missions = await ensureDailyMissions(playerId, dayKey);
     return res.status(200).json({
       ...vpRes,
@@ -249,6 +380,8 @@ export default async function handler(req, res) {
       rank_points: nextRp,
       rp_delta: rpGain,
       tier: nextTier,
+      ai_updates: aiUpdates,
+      ai_bg_updates: aiBgUpdates,
       missions,
     });
   } catch (err) {

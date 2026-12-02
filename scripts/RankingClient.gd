@@ -9,9 +9,11 @@ signal item_purchased(ok: bool, item_id: String, message: String)
 signal cosmetics_changed(loadout: Dictionary)
 signal profile_synced(ok: bool, player: Dictionary)
 signal profile_bootstrapped(ok: bool, player: Dictionary)
+signal matchmaking_ready(ok: bool, opponents: Array)
 
 const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
+const AiAccountsCatalog = preload("res://scripts/AiAccountsCatalog.gd")
 const RacingCatalog = preload("res://modes/racing/RacingCatalog.gd")
 const BallCatalog = preload("res://modes/cupball/BallCatalog.gd")
 const SAVE_PATH: String = "user://ranking_state.json"
@@ -38,6 +40,7 @@ const VP_MODE_BASE: Dictionary = {
 	"flags": 20, "kill": 20, "koth": 20, "zombie": 20,
 	"bossraid": 25, "tank": 20, "cupball": 20, "ranked": 25, "tournament": 30,
 }
+const AI_ID_PREFIX: String = "ai-bot-"
 
 var pending_queue: Array = []
 var match_history_local: Array = []
@@ -45,6 +48,7 @@ var rivals_local: Dictionary = {}
 var daily_missions: Array = []
 var day_key_wib: String = ""
 var cached_leaderboard: Array = []
+var ai_accounts: Array = []
 var owned_cosmetics: Array = ["finish_copper", "hat_none", "trail_none", "celeb_classic"]
 var equipped_cosmetics: Dictionary = {
 	"finish": "finish_copper",
@@ -72,6 +76,9 @@ var _http_shop: HTTPRequest = null
 var _http_shop_act: HTTPRequest = null
 var _http_profile: HTTPRequest = null
 var _http_bootstrap: HTTPRequest = null
+var _http_mm: HTTPRequest = null
+var _prefetched_match_ai: Array = []
+var _prev_leaderboard_ranks: Dictionary = {}
 var _pending_shop_action: Dictionary = {}
 var _pending_claim_id: String = ""
 var _bootstrap_is_reroll: bool = false
@@ -81,6 +88,7 @@ func _ready() -> void:
 	PlayerProfile.ensure_initialized()
 	_load_local()
 	_ensure_player_id()
+	_ensure_ai_accounts()
 	nickname = PlayerProfile.player_name()
 	avatar_id = PlayerProfile.avatar_id()
 	frame_id = PlayerProfile.frame_id()
@@ -102,9 +110,10 @@ func begin_startup_sync() -> void:
 	_sync_shop_ok = false
 	if not pending_queue.is_empty():
 		flush_queue()
-	fetch_leaderboard(25)
+	fetch_leaderboard(100)
 	fetch_missions()
 	fetch_shop()
+	request_matchmaking_ai(3)
 
 func is_startup_sync_done() -> bool:
 	if not _startup_sync_active:
@@ -167,6 +176,11 @@ func _ensure_http_nodes() -> void:
 		_http_bootstrap.timeout = 8.0
 		add_child(_http_bootstrap)
 		_http_bootstrap.request_completed.connect(_on_bootstrap_done)
+	if _http_mm == null:
+		_http_mm = HTTPRequest.new()
+		_http_mm.timeout = 6.0
+		add_child(_http_mm)
+		_http_mm.request_completed.connect(_on_matchmaking_done)
 
 # Header JSON + token akun Google (bila sudah login). Server memakai token untuk mengenali pemain.
 func _json_headers() -> PackedStringArray:
@@ -197,6 +211,258 @@ func _ensure_player_id() -> void:
 		var rnd: int = randi() % 1000000
 		player_id = "cup-%d-%d" % [Time.get_unix_time_from_system(), rnd]
 		_save_local()
+
+func is_ai_id(pid: String) -> bool:
+	return pid.strip_edges().begins_with(AI_ID_PREFIX)
+
+func _ensure_ai_accounts() -> void:
+	var by_id: Dictionary = {}
+	for item in ai_accounts:
+		if item is Dictionary:
+			var pid: String = String((item as Dictionary).get("player_id", "")).strip_edges()
+			if is_ai_id(pid):
+				by_id[pid] = (item as Dictionary).duplicate(true)
+	var normalized: Array = []
+	for preset in AiAccountsCatalog.ACCOUNTS:
+		var pd: Dictionary = preset as Dictionary
+		var pid: String = String(pd["player_id"])
+		var cur: Dictionary = by_id.get(pid, {}) as Dictionary
+		var rp_val: int = maxi(0, int(cur.get("rank_points", int(pd["initial_rp"]))))
+		normalized.append({
+			"player_id": pid,
+			"nickname": String(cur.get("nickname", String(pd["nickname"]))),
+			"avatar_id": String(cur.get("avatar_id", String(pd["avatar_id"]))),
+			"frame_id": String(cur.get("frame_id", String(pd["frame_id"]))),
+			"avatar_color": clampi(int(cur.get("avatar_color", int(pd["avatar_color"]))), 0, 3),
+			"rank_points": rp_val,
+			"tier": _compute_tier(rp_val),
+			"wins": maxi(0, int(cur.get("wins", 0))),
+			"matches_played": maxi(0, int(cur.get("matches_played", 0))),
+			"total_xp": maxi(0, int(cur.get("total_xp", 0))),
+			"is_ai": true,
+		})
+	ai_accounts = normalized
+
+# Minta 3 lawan AI acak terbaru dari server (GET /api/match) agar matchmaking selalu dinamis & live
+func request_matchmaking_ai(count: int = 3) -> void:
+	_ensure_http_nodes()
+	_ensure_player_id()
+	if _http_mm == null:
+		return
+	_http_mm.cancel_request()
+	var url: String = "%s/api/match?player_id=%s&count=%d" % [
+		base_url,
+		player_id.uri_encode(),
+		clampi(count, 1, 6),
+	]
+	var err: int = _http_mm.request(url)
+	if err != OK:
+		matchmaking_ready.emit(false, [])
+
+func _on_matchmaking_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		matchmaking_ready.emit(false, [])
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not (parsed is Dictionary) or not bool((parsed as Dictionary).get("ok", false)):
+		matchmaking_ready.emit(false, [])
+		return
+	var opps_v: Variant = (parsed as Dictionary).get("opponents", [])
+	if not (opps_v is Array) or (opps_v as Array).is_empty():
+		matchmaking_ready.emit(false, [])
+		return
+	_ensure_ai_accounts()
+	var clean_opps: Array = []
+	for item in (opps_v as Array):
+		if not (item is Dictionary):
+			continue
+		var d: Dictionary = (item as Dictionary).duplicate(true)
+		var aid: String = String(d.get("player_id", "")).strip_edges()
+		if not is_ai_id(aid):
+			continue
+		d["is_ai"] = true
+		clean_opps.append(d)
+		# Sinkronkan RP/tier terbaru dari server ke pool lokal
+		for idx in range(ai_accounts.size()):
+			var acc: Dictionary = ai_accounts[idx] as Dictionary
+			if String(acc.get("player_id", "")) == aid:
+				acc["rank_points"] = maxi(0, int(d.get("rank_points", acc["rank_points"])))
+				acc["tier"] = String(d.get("tier", _compute_tier(int(acc["rank_points"]))))
+				acc["wins"] = maxi(0, int(d.get("wins", acc["wins"])))
+				acc["matches_played"] = maxi(0, int(d.get("matches_played", acc["matches_played"])))
+				acc["total_xp"] = maxi(0, int(d.get("total_xp", acc["total_xp"])))
+				ai_accounts[idx] = acc
+				break
+	if not clean_opps.is_empty():
+		_prefetched_match_ai = clean_opps
+		_save_local()
+		matchmaking_ready.emit(true, clean_opps)
+	else:
+		matchmaking_ready.emit(false, [])
+
+# Pilih N (default 3) akun AI: prioritaskan hasil random server (0ms prefetch), fallback lokal bila offline
+func pick_match_ai_opponents(count: int = 3) -> Array:
+	_ensure_ai_accounts()
+	var want: int = clampi(count, 1, 6)
+	if _prefetched_match_ai.size() >= want:
+		var from_srv: Array = []
+		for i in range(want):
+			from_srv.append((_prefetched_match_ai[i] as Dictionary).duplicate(true))
+		_prefetched_match_ai.clear()
+		request_matchmaking_ai(want)
+		return from_srv
+	# Fallback offline / belum selesai fetch: acak dari 100 akun AI lokal & tetap panggil server untuk match berikutnya
+	request_matchmaking_ai(want)
+	var scored: Array = []
+	for acc in ai_accounts:
+		if not (acc is Dictionary):
+			continue
+		var d: Dictionary = (acc as Dictionary).duplicate(true)
+		var rp_diff: float = float(absi(int(d.get("rank_points", 100)) - rank_points)) * 0.45
+		var jitter: float = float(randi_range(0, 450))
+		scored.append({"score": rp_diff + jitter, "acc": d})
+	scored.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["score"]) < float(b["score"])
+	)
+	var picked: Array = []
+	var lim: int = mini(want, scored.size())
+	for i in range(lim):
+		picked.append((scored[i]["acc"] as Dictionary).duplicate(true))
+	return picked
+
+# Simulasi pertandingan AI-vs-AI di background (offline-first) agar progres rank Top 100 selalu dinamis
+func _simulate_local_background_ai_matches(exclude_ids: Dictionary, match_count: int = 2) -> void:
+	_ensure_ai_accounts()
+	var pool_idxs: Array = []
+	for i in range(ai_accounts.size()):
+		var acc: Dictionary = ai_accounts[i] as Dictionary
+		var aid: String = String(acc.get("player_id", "")).strip_edges()
+		if aid != "" and not exclude_ids.has(aid):
+			pool_idxs.append(i)
+	pool_idxs.shuffle()
+	var actual_matches: int = mini(match_count, int(pool_idxs.size() / 4))
+	for m in range(actual_matches):
+		var grp: Array = []
+		for k in range(4):
+			var idx: int = int(pool_idxs[m * 4 + k])
+			var acc: Dictionary = ai_accounts[idx] as Dictionary
+			var perf: float = float(int(acc.get("rank_points", 100))) * 0.25 + float(randi_range(0, 240))
+			grp.append({"idx": idx, "perf": perf})
+		grp.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return float(a["perf"]) > float(b["perf"])
+		)
+		for pos_i in range(4):
+			var placement_bg: int = pos_i + 1
+			var idx: int = int(grp[pos_i]["idx"])
+			var acc: Dictionary = ai_accounts[idx] as Dictionary
+			var won_bg: bool = (placement_bg == 1)
+			var k_bg: int = randi_range(3, 7) if placement_bg == 1 else (randi_range(1, 5) if placement_bg == 2 else (randi_range(0, 3) if placement_bg == 3 else randi_range(0, 2)))
+			var b_bg: int = randi_range(1, 2) if placement_bg == 1 else (randi_range(0, 1) if placement_bg == 2 else 0)
+			var delta: Dictionary = _compute_ai_match_delta("tdm", won_bg, placement_bg, k_bg, b_bg, 1.0, false)
+			var next_rp: int = maxi(0, int(acc.get("rank_points", 100)) + int(delta["rp_delta"]))
+			acc["rank_points"] = next_rp
+			acc["tier"] = _compute_tier(next_rp)
+			acc["wins"] = int(acc.get("wins", 0)) + (1 if won_bg else 0)
+			acc["matches_played"] = int(acc.get("matches_played", 0)) + 1
+			acc["total_xp"] = maxi(0, int(acc.get("total_xp", 0)) + int(delta["xp_delta"]))
+			ai_accounts[idx] = acc
+
+func _compute_ai_match_delta(mode_s: String, won_ai: bool, placement_ai: int, kills_ai: int, bases_ai: int, diff_mult: float, is_short: bool) -> Dictionary:
+	if is_short:
+		return {"rp_delta": 0, "xp_delta": 0}
+	var pos: int = clampi(placement_ai, 1, 4)
+	var is_win: bool = won_ai or pos == 1
+	var k: int = clampi(kills_ai, 0, 50)
+	var b: int = clampi(bases_ai, 0, 4)
+	if is_win:
+		var mode_base_rp: int = int(VP_MODE_BASE.get(mode_s, 20)) + 5
+		var rp_d: int = int(round(float(mode_base_rp + k * 3 + b * 10) * diff_mult))
+		var xp_d: int = int(round(float(65 + k * 12 + b * 25) * diff_mult))
+		return {"rp_delta": rp_d, "xp_delta": xp_d}
+	var place_base: int = 6 if pos == 2 else (-4 if pos == 3 else -10)
+	var rp_l: int = maxi(-15, int(round(float(place_base + k * 2 + b * 5) * diff_mult)))
+	var xp_l: int = int(round(float(20 + k * 8 + b * 15) * diff_mult))
+	return {"rp_delta": rp_l, "xp_delta": xp_l}
+
+# Gabungkan leaderboard server + 10 akun AI + akun pemain lokal (offline-first & live setelah setiap match)
+func get_merged_leaderboard() -> Array:
+	_ensure_player_id()
+	_ensure_ai_accounts()
+	var by_id: Dictionary = {}
+	for row in cached_leaderboard:
+		if not (row is Dictionary):
+			continue
+		var rd: Dictionary = (row as Dictionary).duplicate(true)
+		var pid: String = String(rd.get("player_id", "")).strip_edges()
+		if pid == "":
+			continue
+		rd["is_ai"] = bool(rd.get("is_ai", is_ai_id(pid)))
+		by_id[pid] = rd
+
+	var has_pending: bool = not pending_queue.is_empty()
+	for acc in ai_accounts:
+		if not (acc is Dictionary):
+			continue
+		var ad: Dictionary = (acc as Dictionary).duplicate(true)
+		var aid: String = String(ad.get("player_id", "")).strip_edges()
+		if aid == "":
+			continue
+		ad["is_ai"] = true
+		if not by_id.has(aid) or has_pending:
+			by_id[aid] = ad
+		else:
+			var existing: Dictionary = by_id[aid] as Dictionary
+			if int(ad.get("matches_played", 0)) >= int(existing.get("matches_played", 0)):
+				by_id[aid] = ad
+
+	var me_row: Dictionary = {
+		"player_id": player_id,
+		"nickname": nickname if nickname.strip_edges() != "" else PlayerProfile.player_name(),
+		"avatar_color": avatar_color,
+		"avatar_id": avatar_id,
+		"frame_id": frame_id,
+		"rank_points": rank_points,
+		"tier": _compute_tier(rank_points),
+		"wins": local_wins,
+		"matches_played": local_matches,
+		"total_xp": local_xp,
+		"is_ai": false,
+	}
+	by_id[player_id] = me_row
+
+	var merged: Array = []
+	for k in by_id.keys():
+		merged.append(by_id[k])
+	merged.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var rpa: int = int(a.get("rank_points", 0))
+		var rpb: int = int(b.get("rank_points", 0))
+		if rpa != rpb:
+			return rpa > rpb
+		var wa: int = int(a.get("wins", 0))
+		var wb: int = int(b.get("wins", 0))
+		if wa != wb:
+			return wa > wb
+		return int(a.get("total_xp", 0)) > int(b.get("total_xp", 0))
+	)
+	for i in range(merged.size()):
+		var row_d: Dictionary = merged[i] as Dictionary
+		var new_r: int = i + 1
+		row_d["rank"] = new_r
+		var rpid: String = String(row_d.get("player_id", "")).strip_edges()
+		if _prev_leaderboard_ranks.has(rpid):
+			row_d["rank_change"] = int(_prev_leaderboard_ranks[rpid]) - new_r
+		else:
+			row_d["rank_change"] = 0
+	return merged
+
+func snapshot_leaderboard_ranks(rows: Array = []) -> void:
+	var src: Array = rows if not rows.is_empty() else get_merged_leaderboard()
+	_prev_leaderboard_ranks.clear()
+	for i in range(src.size()):
+		if src[i] is Dictionary:
+			var rpid: String = String((src[i] as Dictionary).get("player_id", "")).strip_edges()
+			if rpid != "":
+				_prev_leaderboard_ranks[rpid] = int((src[i] as Dictionary).get("rank", i + 1))
 
 func set_profile(new_name: String, color_idx: int, new_avatar_id: String = "", new_frame_id: String = "") -> void:
 	var clean: String = new_name.strip_edges().substr(0, 20)
@@ -335,6 +601,7 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		local_wins += 1
 
 	var mode_base_rp: int = int(VP_MODE_BASE.get(mode_s, 20)) + 5
+	var rp_before_human: int = rank_points
 	var rp_delta: int = 0
 	if not is_short_match:
 		if won:
@@ -465,6 +732,106 @@ func record_match_result(report: Dictionary) -> Dictionary:
 				m["progress"] = next_prog
 				missions_changed = true
 
+	# Proses akun AI yang ikut bertanding pada match 4-tim (1 Human + 3 AI) agar RP AI ikut push rank
+	_ensure_ai_accounts()
+	snapshot_leaderboard_ranks()
+	var ai_participants_payload: Array = []
+	var match_standings: Array = []
+	var ai_raw: Variant = report.get("ai_participants", [])
+	var participated_ai_ids: Dictionary = {}
+	if ai_raw is Array and not (ai_raw as Array).is_empty():
+		var human_place: int = clampi(placement, 1, 4) if placement > 0 else (1 if won else 4)
+		match_standings.append({
+			"player_id": player_id,
+			"nickname": nickname if nickname.strip_edges() != "" else PlayerProfile.player_name(),
+			"is_ai": false,
+			"is_human": true,
+			"team": 0,
+			"color_idx": clampi(int(report.get("human_team_color", avatar_color)), 0, 3),
+			"placement": human_place,
+			"kills": kills,
+			"bases_destroyed": bases_destroyed,
+			"rp_before": rp_before_human,
+			"rp_after": rank_points,
+			"rp_delta": rp_delta,
+			"tier": tier,
+			"tier_up": tier != tier_before and _tier_rank(tier) > _tier_rank(tier_before),
+		})
+		for ai_v in (ai_raw as Array):
+			if not (ai_v is Dictionary):
+				continue
+			var aid_d: Dictionary = ai_v as Dictionary
+			var ai_id: String = String(aid_d.get("player_id", "")).strip_edges()
+			if not is_ai_id(ai_id):
+				continue
+			participated_ai_ids[ai_id] = true
+			var ai_team: int = clampi(int(aid_d.get("team", 1)), 1, 3)
+			var ai_color: int = clampi(int(aid_d.get("color_idx", ai_team)), 0, 3)
+			var ai_kills: int = clampi(int(aid_d.get("kills", 0)), 0, 50)
+			var ai_bases: int = clampi(int(aid_d.get("bases_destroyed", 0)), 0, 4)
+			var ai_place: int = clampi(int(aid_d.get("placement", 4)), 1, 4)
+			var ai_won: bool = bool(aid_d.get("won", ai_place == 1)) or ai_place == 1
+			var ai_delta: Dictionary = _compute_ai_match_delta(mode_s, ai_won, ai_place, ai_kills, ai_bases, diff_mult, is_short_match)
+			var ai_rp_d: int = int(ai_delta["rp_delta"])
+			var ai_xp_d: int = int(ai_delta["xp_delta"])
+
+			var ai_nick: String = String(aid_d.get("nickname", ai_id))
+			var ai_rp_before: int = 100
+			var ai_rp_after: int = 100
+			var ai_tier_before: String = "Rookie C"
+			var ai_tier_after: String = "Rookie C"
+			for idx in range(ai_accounts.size()):
+				var acc: Dictionary = ai_accounts[idx] as Dictionary
+				if String(acc.get("player_id", "")) == ai_id:
+					ai_nick = String(acc.get("nickname", ai_nick))
+					ai_rp_before = int(acc.get("rank_points", 100))
+					ai_tier_before = String(acc.get("tier", _compute_tier(ai_rp_before)))
+					ai_rp_after = maxi(0, ai_rp_before + ai_rp_d)
+					ai_tier_after = _compute_tier(ai_rp_after)
+					acc["rank_points"] = ai_rp_after
+					acc["tier"] = ai_tier_after
+					acc["wins"] = int(acc.get("wins", 0)) + (1 if ai_won else 0)
+					acc["matches_played"] = int(acc.get("matches_played", 0)) + 1
+					acc["total_xp"] = maxi(0, int(acc.get("total_xp", 0)) + ai_xp_d)
+					ai_accounts[idx] = acc
+					break
+
+			ai_participants_payload.append({
+				"player_id": ai_id,
+				"nickname": ai_nick,
+				"team": ai_team,
+				"color_idx": ai_color,
+				"won": ai_won,
+				"placement": ai_place,
+				"kills": ai_kills,
+				"bases_destroyed": ai_bases,
+			})
+			match_standings.append({
+				"player_id": ai_id,
+				"nickname": ai_nick,
+				"is_ai": true,
+				"is_human": false,
+				"team": ai_team,
+				"color_idx": ai_color,
+				"placement": ai_place,
+				"kills": ai_kills,
+				"bases_destroyed": ai_bases,
+				"rp_before": ai_rp_before,
+				"rp_after": ai_rp_after,
+				"rp_delta": ai_rp_d,
+				"tier": ai_tier_after,
+				"tier_up": ai_tier_after != ai_tier_before and _tier_rank(ai_tier_after) > _tier_rank(ai_tier_before),
+			})
+		match_standings.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var pa: int = int(a.get("placement", 4))
+			var pb: int = int(b.get("placement", 4))
+			if pa != pb:
+				return pa < pb
+			return int(a.get("rp_delta", 0)) > int(b.get("rp_delta", 0))
+		)
+		if not is_short_match:
+			_simulate_local_background_ai_matches(participated_ai_ids, 2)
+
 	var history_item: Dictionary = {
 		"match_id": match_id,
 		"mode": mode_s,
@@ -481,6 +848,7 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		"kills": kills,
 		"bases_destroyed": bases_destroyed,
 		"placement": placement,
+		"match_standings": match_standings,
 		"ts": Time.get_unix_time_from_system(),
 	}
 	match_history_local.push_front(history_item)
@@ -510,6 +878,7 @@ func record_match_result(report: Dictionary) -> Dictionary:
 		"difficulty": diff_s,
 		"duration_s": duration_s,
 		"rivals": r_list if r_list is Array else [],
+		"ai_participants": ai_participants_payload,
 	}
 	pending_queue.append(payload)
 	if pending_queue.size() > 100:
@@ -580,10 +949,30 @@ func _on_sync_done(result: int, code: int, _headers: PackedStringArray, body: Pa
 				break
 		if d.has("season"):
 			active_season = String(d["season"])
+		for upd_key in ["ai_updates", "ai_bg_updates"]:
+			if d.has(upd_key) and d[upd_key] is Array:
+				_ensure_ai_accounts()
+				for au in (d[upd_key] as Array):
+					if not (au is Dictionary):
+						continue
+					var aud: Dictionary = au as Dictionary
+					var auid: String = String(aud.get("player_id", "")).strip_edges()
+					for idx in range(ai_accounts.size()):
+						var acc: Dictionary = ai_accounts[idx] as Dictionary
+						if String(acc.get("player_id", "")) == auid:
+							if aud.has("rp_after"):
+								acc["rank_points"] = maxi(0, int(aud["rp_after"]))
+							if aud.has("tier"):
+								acc["tier"] = String(aud["tier"])
+							else:
+								acc["tier"] = _compute_tier(int(acc.get("rank_points", 100)))
+							ai_accounts[idx] = acc
+							break
 		if d.has("missions") and d["missions"] is Array:
 			daily_missions = d["missions"]
 		_save_local()
 		sync_completed.emit(true, d)
+		request_matchmaking_ai(3)
 	else:
 		_save_local()
 		sync_completed.emit(true, {})
@@ -619,7 +1008,28 @@ func _on_leaderboard_done(result: int, code: int, _headers: PackedStringArray, b
 		_sync_lb_ok = true
 		last_server_sync_unix = int(Time.get_unix_time_from_system())
 		if d.has("leaderboard") and d["leaderboard"] is Array:
+			if not cached_leaderboard.is_empty() and _prev_leaderboard_ranks.is_empty():
+				snapshot_leaderboard_ranks()
 			cached_leaderboard = d["leaderboard"]
+			if pending_queue.is_empty():
+				_ensure_ai_accounts()
+				for row in cached_leaderboard:
+					if not (row is Dictionary):
+						continue
+					var rd: Dictionary = row as Dictionary
+					var rpid: String = String(rd.get("player_id", "")).strip_edges()
+					if not is_ai_id(rpid):
+						continue
+					for idx in range(ai_accounts.size()):
+						var acc: Dictionary = ai_accounts[idx] as Dictionary
+						if String(acc.get("player_id", "")) == rpid:
+							acc["rank_points"] = maxi(0, int(rd.get("rank_points", acc["rank_points"])))
+							acc["tier"] = String(rd.get("tier", _compute_tier(int(acc["rank_points"]))))
+							acc["wins"] = maxi(0, int(rd.get("wins", acc["wins"])))
+							acc["matches_played"] = maxi(0, int(rd.get("matches_played", acc["matches_played"])))
+							acc["total_xp"] = maxi(0, int(rd.get("total_xp", acc["total_xp"])))
+							ai_accounts[idx] = acc
+							break
 		if d.has("season") and d["season"] is Dictionary:
 			var s_dict: Dictionary = d["season"] as Dictionary
 			active_season = String(s_dict.get("season_id", active_season))
@@ -1252,6 +1662,7 @@ func _save_local() -> void:
 		"daily_missions": daily_missions,
 		"day_key_wib": day_key_wib,
 		"cached_leaderboard": cached_leaderboard,
+		"ai_accounts": ai_accounts,
 		"owned_cosmetics": owned_cosmetics,
 		"equipped_cosmetics": equipped_cosmetics,
 		"shop_catalog": shop_catalog,
@@ -1307,6 +1718,8 @@ func _load_local() -> void:
 	day_key_wib = String(d.get("day_key_wib", ""))
 	if d.get("cached_leaderboard") is Array:
 		cached_leaderboard = d["cached_leaderboard"]
+	if d.get("ai_accounts") is Array:
+		ai_accounts = d["ai_accounts"]
 	if d.get("owned_cosmetics") is Array:
 		owned_cosmetics = d["owned_cosmetics"]
 	if d.get("equipped_cosmetics") is Dictionary:
@@ -1314,3 +1727,4 @@ func _load_local() -> void:
 	if d.get("shop_catalog") is Array:
 		shop_catalog = d["shop_catalog"]
 	_ensure_default_owned()
+	_ensure_ai_accounts()

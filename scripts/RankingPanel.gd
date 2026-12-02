@@ -811,7 +811,7 @@ func _build_ui() -> void:
 			if rc.has_method("flush_queue"):
 				rc.flush_queue()
 			if rc.has_method("fetch_leaderboard"):
-				rc.fetch_leaderboard(25)
+				rc.fetch_leaderboard(100)
 			if rc.has_method("fetch_missions"):
 				rc.fetch_missions()
 	)
@@ -902,7 +902,9 @@ func refresh_all() -> void:
 		if "active_season" in rc and _season_lbl != null:
 			_season_lbl.text = "Season Aktif: %s" % String(rc.active_season)
 		_update_me_label()
-		if "cached_leaderboard" in rc and rc.cached_leaderboard is Array:
+		if rc.has_method("get_merged_leaderboard"):
+			_last_lb_rows = rc.call("get_merged_leaderboard") as Array
+		elif "cached_leaderboard" in rc and rc.cached_leaderboard is Array:
 			_last_lb_rows = rc.cached_leaderboard
 		if "daily_missions" in rc and rc.daily_missions is Array:
 			_last_missions = rc.daily_missions
@@ -915,13 +917,16 @@ func refresh_all() -> void:
 		if "match_history_local" in rc and rc.match_history_local is Array:
 			_last_history = rc.match_history_local
 		if rc.has_method("fetch_leaderboard"):
-			rc.fetch_leaderboard(25)
+			rc.fetch_leaderboard(100)
 		if rc.has_method("fetch_missions"):
 			rc.fetch_missions()
 	_render_active_tab()
 
 func _on_lb_loaded(ok: bool, data: Dictionary) -> void:
-	if data.has("leaderboard") and data["leaderboard"] is Array:
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc != null and rc.has_method("get_merged_leaderboard"):
+		_last_lb_rows = rc.call("get_merged_leaderboard") as Array
+	elif data.has("leaderboard") and data["leaderboard"] is Array:
 		_last_lb_rows = data["leaderboard"]
 	if data.has("season") and data["season"] is Dictionary and _season_lbl != null:
 		var s: Dictionary = data["season"] as Dictionary
@@ -1006,13 +1011,18 @@ func _render_leaderboard() -> void:
 		var empty_l := UiTheme.label("Belum ada data peringkat global di season ini.", 14, Color(0.65, 0.76, 0.92), 3)
 		_list_box.add_child(empty_l)
 		return
+	var rc_me: Node = get_node_or_null("/root/RankingClient")
+	var my_pid: String = String(rc_me.player_id) if (rc_me != null and "player_id" in rc_me) else ""
 	for i in range(_last_lb_rows.size()):
 		var r: Variant = _last_lb_rows[i]
 		if not (r is Dictionary):
 			continue
 		var d: Dictionary = r as Dictionary
 		var rank_num: int = int(d.get("rank", i + 1))
-		var nm: String = String(d.get("nickname", d.get("player_id", "Player")))
+		var row_pid: String = String(d.get("player_id", "")).strip_edges()
+		var is_ai: bool = bool(d.get("is_ai", false)) or row_pid.begins_with("ai-bot-")
+		var is_me: bool = (my_pid != "" and row_pid == my_pid)
+		var nm: String = String(d.get("nickname", row_pid if row_pid != "" else "Player"))
 		var tr: String = String(d.get("tier", "Rookie C"))
 		var rp: int = int(d.get("rank_points", 100))
 		var w: int = int(d.get("wins", 0))
@@ -1020,8 +1030,8 @@ func _render_leaderboard() -> void:
 		var xp: int = int(d.get("total_xp", 0))
 		var m_idx: int = CyberPageKit.major_index_for_rp(rp)
 
-		var row_col: Color = GOLD if rank_num == 1 else (SILVER if rank_num == 2 else (BRONZE if rank_num == 3 else NEON))
-		var card := CyberRowFrame.new(row_col, rank_num <= 3, 66.0)
+		var row_col: Color = GOLD if (rank_num == 1 or is_me) else (SILVER if rank_num == 2 else (BRONZE if rank_num == 3 else (PURPLE if is_ai else NEON)))
+		var card := CyberRowFrame.new(row_col, rank_num <= 3 or is_me, 66.0)
 		_list_box.add_child(card)
 
 		var hb := HBoxContainer.new()
@@ -1067,11 +1077,14 @@ func _render_leaderboard() -> void:
 		nv.add_theme_constant_override("separation", 1)
 		hb.add_child(nv)
 
-		var name_l := UiTheme.label(nm, 16, Color(0.98, 0.99, 1.0), 4)
+		var nm_display: String = ("%s  ★ KAMU" % nm) if is_me else nm
+		var nm_col: Color = GOLD if is_me else Color(0.98, 0.99, 1.0)
+		var name_l := UiTheme.label(nm_display, 16, nm_col, 4)
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		nv.add_child(name_l)
 
-		var tier_l := UiTheme.label("%s  ·  %d★" % [tr, m_idx + 1], 12, row_col.lightened(0.20), 2)
+		var role_txt: String = "  ·  BOT RANKED" if is_ai else ("  ·  AKUN KAMU" if is_me else "")
+		var tier_l := UiTheme.label("%s  ·  %d★%s" % [tr, m_idx + 1, role_txt], 12, row_col.lightened(0.20), 2)
 		tier_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		nv.add_child(tier_l)
 
@@ -1086,7 +1099,10 @@ func _render_leaderboard() -> void:
 		var rp_l := UiTheme.label("%d RP" % rp, 14, GOLD, 3)
 		LobbyKit.slant(rp_l)
 		sv.add_child(rp_l)
-		sv.add_child(UiTheme.label("%dW/%dM · %d XP" % [w, m_cnt, xp], 11, Color(0.72, 0.92, 1.0), 2))
+		var rchg: int = int(d.get("rank_change", 0))
+		var chg_txt: String = ("  ·  ▲+%d" % rchg) if rchg > 0 else (("  ·  ▼%d" % absi(rchg)) if rchg < 0 else "")
+		var sub_col: Color = EMERALD if rchg > 0 else (CRIMSON.lightened(0.15) if rchg < 0 else Color(0.72, 0.92, 1.0))
+		sv.add_child(UiTheme.label("%dW/%dM · %d XP%s" % [w, m_cnt, xp, chg_txt], 11, sub_col, 2))
 
 func _render_missions() -> void:
 	if _last_missions.is_empty():

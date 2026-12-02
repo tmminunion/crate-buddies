@@ -1,7 +1,6 @@
 package id.nufat.thecuptip.gsignin;
 
 import android.app.Activity;
-import android.os.CancellationSignal;
 
 import androidx.annotation.NonNull;
 import androidx.credentials.ClearCredentialStateRequest;
@@ -16,6 +15,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
 import androidx.credentials.exceptions.NoCredentialException;
 
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
@@ -25,12 +25,13 @@ import org.godotengine.godot.plugin.SignalInfo;
 import org.godotengine.godot.plugin.UsedByGodot;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
 /**
- * Plugin Godot: login akun Google lewat Credential Manager.
+ * Plugin Godot: login akun Google lewat Android Credential Manager.
  * GDScript: Engine.get_singleton("CupTipGoogleSignIn").signIn(web_client_id)
  * Sinyal: id_token_received(String), sign_in_failed(String)
  */
@@ -63,17 +64,37 @@ public class CupTipGoogleSignIn extends GodotPlugin {
             emitSignal("sign_in_failed", "Aplikasi belum siap. Coba lagi.");
             return;
         }
+        final String cid = serverClientId != null ? serverClientId.trim() : "";
+        if (cid.isEmpty()) {
+            emitSignal("sign_in_failed", "Client ID Google kosong.");
+            return;
+        }
+        // Wajib jalankan Credential Manager di Android UI Thread agar dialog & result tidak drop saat Godot fullscreen
+        activity.runOnUiThread(() -> launchSignInFlow(activity, cid, false));
+    }
+
+    private void launchSignInFlow(final Activity activity, final String cid, final boolean useGoogleIdFallback) {
         try {
             CredentialManager manager = CredentialManager.create(activity);
-            GetSignInWithGoogleOption option = new GetSignInWithGoogleOption.Builder(serverClientId)
-                    .build();
-            GetCredentialRequest request = new GetCredentialRequest.Builder()
-                    .addCredentialOption(option)
-                    .build();
+            GetCredentialRequest.Builder reqBuilder = new GetCredentialRequest.Builder();
+            if (!useGoogleIdFallback) {
+                GetSignInWithGoogleOption option = new GetSignInWithGoogleOption.Builder(cid)
+                        .build();
+                reqBuilder.addCredentialOption(option);
+            } else {
+                GetGoogleIdOption fallbackOption = new GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(false)
+                        .setAutoSelectEnabled(false)
+                        .setServerClientId(cid)
+                        .build();
+                reqBuilder.addCredentialOption(fallbackOption);
+            }
+            GetCredentialRequest request = reqBuilder.build();
+
             manager.getCredentialAsync(
                     activity,
                     request,
-                    new CancellationSignal(),
+                    null,
                     executor,
                     new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                         @Override
@@ -84,7 +105,12 @@ public class CupTipGoogleSignIn extends GodotPlugin {
                                 try {
                                     GoogleIdTokenCredential google =
                                             GoogleIdTokenCredential.createFrom(((CustomCredential) credential).getData());
-                                    emitSignal("id_token_received", google.getIdToken());
+                                    String idToken = google.getIdToken();
+                                    if (idToken != null && !idToken.trim().isEmpty()) {
+                                        emitSignal("id_token_received", idToken);
+                                    } else {
+                                        emitSignal("sign_in_failed", "Token Google kosong.");
+                                    }
                                 } catch (Exception e) {
                                     emitSignal("sign_in_failed", "Token Google tidak valid.");
                                 }
@@ -95,23 +121,46 @@ public class CupTipGoogleSignIn extends GodotPlugin {
 
                         @Override
                         public void onError(GetCredentialException e) {
-                            String raw = e.getErrorMessage() != null ? e.getErrorMessage().toString() : e.getClass().getSimpleName();
-                            if (raw.length() > 80) {
-                                raw = raw.substring(0, 80);
+                            String raw = e.getErrorMessage() != null
+                                    ? e.getErrorMessage().toString().trim()
+                                    : e.getClass().getSimpleName();
+                            String rawLower = raw.toLowerCase(Locale.ROOT);
+                            boolean isTrueUserCancel = (e instanceof GetCredentialCancellationException)
+                                    && (rawLower.contains("cancelled by the user")
+                                    || rawLower.contains("canceled by the user")
+                                    || rawLower.contains("user canceled")
+                                    || rawLower.contains("user cancelled"));
+
+                            // Bila gagal bukan karena user menekan Batal (mis. [16] Account reauth failed / NoCredential),
+                            // coba fallback otomatis sekali lewat GetGoogleIdOption di UI Thread.
+                            if (!useGoogleIdFallback && !isTrueUserCancel) {
+                                activity.runOnUiThread(() -> launchSignInFlow(activity, cid, true));
+                                return;
                             }
+
+                            if (isTrueUserCancel) {
+                                emitSignal("sign_in_failed", "Login dibatalkan.");
+                                return;
+                            }
+
+                            String shownRaw = raw.length() > 110 ? raw.substring(0, 110) : raw;
+                            boolean looksLikeSha1 = rawLower.contains("reauth")
+                                    || rawLower.contains("[16]")
+                                    || rawLower.contains("28444")
+                                    || rawLower.contains("developer console")
+                                    || (e instanceof NoCredentialException);
                             String message;
-                            if (e instanceof GetCredentialCancellationException) {
-                                message = "Login dibatalkan.";
-                            } else if (e instanceof NoCredentialException) {
-                                message = "Akun Google tidak ditemukan (" + raw + "). Cek SHA-1 App Signing di Google Cloud.";
+                            if (looksLikeSha1) {
+                                message = "Login Google gagal (" + shownRaw + "). Cek SHA-1 signing APK di Google Cloud.";
                             } else {
-                                message = "Login Google gagal (" + raw + ").";
+                                message = "Login Google gagal (" + shownRaw + ").";
                             }
                             emitSignal("sign_in_failed", message);
                         }
                     });
         } catch (Exception e) {
-            emitSignal("sign_in_failed", "Login Google gagal.");
+            String err = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+            emitSignal("sign_in_failed", "Login Google gagal (" + err + ").");
         }
     }
 
@@ -121,21 +170,23 @@ public class CupTipGoogleSignIn extends GodotPlugin {
         if (activity == null) {
             return;
         }
-        try {
-            CredentialManager.create(activity).clearCredentialStateAsync(
-                    new ClearCredentialStateRequest(),
-                    new CancellationSignal(),
-                    executor,
-                    new CredentialManagerCallback<Void, ClearCredentialException>() {
-                        @Override
-                        public void onResult(Void result) {
-                        }
+        activity.runOnUiThread(() -> {
+            try {
+                CredentialManager.create(activity).clearCredentialStateAsync(
+                        new ClearCredentialStateRequest(),
+                        null,
+                        executor,
+                        new CredentialManagerCallback<Void, ClearCredentialException>() {
+                            @Override
+                            public void onResult(Void result) {
+                            }
 
-                        @Override
-                        public void onError(ClearCredentialException e) {
-                        }
-                    });
-        } catch (Exception ignored) {
-        }
+                            @Override
+                            public void onError(ClearCredentialException e) {
+                            }
+                        });
+            } catch (Exception ignored) {
+            }
+        });
     }
 }

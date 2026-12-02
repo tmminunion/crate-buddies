@@ -1,5 +1,6 @@
 import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
 import { getVpSummary } from "./_vp.js";
+import { ensureAiAccounts, isAiPlayerId, maybeTickDynamicAiRanks } from "./_ai_accounts.js";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -8,6 +9,8 @@ export default async function handler(req, res) {
 
   try {
     const season = await ensureActiveSeason();
+    await ensureAiAccounts(season.season_id);
+    await maybeTickDynamicAiRanks(season.season_id);
     const limit = Math.max(1, Math.min(100, parseInt(req.query?.limit || "25", 10) || 25));
     const playerId = String(req.query?.player_id || "").trim();
 
@@ -33,6 +36,7 @@ export default async function handler(req, res) {
 
     const leaderboard = rows.map((r, index) => ({
       rank: index + 1,
+      is_ai: isAiPlayerId(r.player_id),
       ...r,
     }));
 

@@ -9,6 +9,7 @@ const StackingPadScript = preload("res://scripts/StackingPad.gd")
 const TouchControlsScript = preload("res://scripts/TouchControls.gd")
 const SfxScript = preload("res://scripts/Sfx.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
+const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
 const NeutralNpcScript = preload("res://scripts/NeutralNpc.gd")
 const TurretScript = preload("res://scripts/Turret.gd")
 const TerrainScript = preload("res://scripts/Terrain.gd")
@@ -60,6 +61,10 @@ var team_color_idx: Array = [0, 1, 2, 3]   # warna tiap tim (4 markas)
 
 var base_hp: Array = [500.0, 500.0, 500.0, 500.0]
 var team_alive: Array = [true, true, true, true]
+var _match_ai_teams: Dictionary = {}        # team_id (1..3) -> Dictionary akun AI dari RankingClient
+var _team_kills: Array = [0, 0, 0, 0]       # kill tiap tim (0..3)
+var _team_bases_destroyed: Array = [0, 0, 0, 0]
+var _team_elim_order: Array = []            # urutan team_id yang gugur lebih dulu
 var _respawn_queues: Array = [[], [], [], []]
 var _respawn_timers: Array = [0.0, 0.0, 0.0, 0.0]
 var blue_order_attack: bool = false
@@ -871,6 +876,10 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	_spec_hud_acc = 0.0
 	base_hp = [500.0, 500.0, 500.0, 500.0]
 	team_alive = [true, true, true, true]
+	_team_kills = [0, 0, 0, 0]
+	_team_bases_destroyed = [0, 0, 0, 0]
+	_team_elim_order.clear()
+	_assign_match_ai_teams()
 	_respawn_queues = [[], [], [], []]
 	_respawn_timers = [0.0, 0.0, 0.0, 0.0]
 	_init_ai_diplomacy()
@@ -904,6 +913,7 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 	_spawn_crate(true)
 
 	_hud.set_team_colors(team_color_idx)
+	_apply_hud_team_names()
 	_hud.set_menu_visible(false)
 	if is_spectating:
 		_spec_cam_mode = "host" if MabarNet.is_online() else "unit"
@@ -1886,6 +1896,8 @@ func damage_base(team_id: int, amount: float, attacker_team: int = -1) -> void:
 		ftw.parallel().tween_property(fp, "rotation:z", -0.22 * (1.0 - hp_ratio), 0.25)
 
 	if float(base_hp[team_id]) <= 0.0:
+		if attacker_team >= 0 and attacker_team < NUM_TEAMS and attacker_team != team_id:
+			_team_bases_destroyed[attacker_team] = int(_team_bases_destroyed[attacker_team]) + 1
 		if attacker_team >= 0 and attacker_team != team_id and _mabar_sync != null and _mabar_sync.has_method("record_host_base_destroyed"):
 			_mabar_sync.record_host_base_destroyed(attacker_team)
 		if attacker_team == 0 and team_id != 0:
@@ -1901,6 +1913,8 @@ func sync_remote_base_destroyed(team_id: int) -> void:
 func _eliminate_team(team_id: int) -> void:
 	base_hp[team_id] = 0.0
 	team_alive[team_id] = false
+	if not _team_elim_order.has(team_id):
+		_team_elim_order.append(team_id)
 	if team_id >= 0 and team_id < _respawn_queues.size():
 		(_respawn_queues[team_id] as Array).clear()
 		_respawn_timers[team_id] = 0.0
@@ -2538,6 +2552,86 @@ func apply_authoritative_mabar_result(mine: Dictionary, pkt: Dictionary) -> void
 	elif _hud != null and not _last_match_reward.is_empty() and _hud.has_method("set_match_rewards"):
 		_hud.set_match_rewards(_last_match_reward)
 
+func record_team_kill(attacker_team: int) -> void:
+	if attacker_team >= 0 and attacker_team < NUM_TEAMS:
+		_team_kills[attacker_team] = int(_team_kills[attacker_team]) + 1
+
+func _assign_match_ai_teams() -> void:
+	_match_ai_teams.clear()
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc == null or not rc.has_method("pick_match_ai_opponents"):
+		return
+	var human_teams: Dictionary = {0: true}
+	if MabarNet.is_online() and _mabar_sync != null and "_peer_teams" in _mabar_sync:
+		var pt_map: Dictionary = _mabar_sync._peer_teams as Dictionary
+		for pid in pt_map.keys():
+			human_teams[int(pt_map[pid])] = true
+	var need_teams: Array = []
+	for t in range(1, NUM_TEAMS):
+		if not human_teams.has(t):
+			need_teams.append(t)
+	if need_teams.is_empty():
+		return
+	var opps: Array = rc.call("pick_match_ai_opponents", need_teams.size()) as Array
+	for i in range(mini(need_teams.size(), opps.size())):
+		var tid: int = int(need_teams[i])
+		if opps[i] is Dictionary:
+			_match_ai_teams[tid] = (opps[i] as Dictionary).duplicate(true)
+
+func _apply_hud_team_names() -> void:
+	if _hud == null or not _hud.has_method("set_team_display_names"):
+		return
+	var names: Array = []
+	var my_name: String = PlayerProfile.player_name().strip_edges()
+	if my_name == "":
+		my_name = TeamColors.short_name(int(team_color_idx[0]))
+	names.append(my_name.substr(0, 9).to_upper())
+	for t in range(1, NUM_TEAMS):
+		if _match_ai_teams.has(t) and _match_ai_teams[t] is Dictionary:
+			var anick: String = String((_match_ai_teams[t] as Dictionary).get("nickname", "")).strip_edges()
+			if anick != "":
+				names.append(anick.substr(0, 9).to_upper())
+				continue
+		names.append(TeamColors.short_name(int(team_color_idx[t])).to_upper())
+	_hud.call("set_team_display_names", names)
+
+func _compute_team_placements(winning_team: int) -> Dictionary:
+	var placements: Dictionary = {}
+	var wt: int = clampi(winning_team, 0, NUM_TEAMS - 1)
+	placements[wt] = 1
+	var alive_rest: Array = []
+	for t in range(NUM_TEAMS):
+		if t == wt:
+			continue
+		if bool(team_alive[t]):
+			alive_rest.append(t)
+	alive_rest.sort_custom(func(a: int, b: int) -> bool:
+		var hpa: float = float(base_hp[a])
+		var hpb: float = float(base_hp[b])
+		if not is_equal_approx(hpa, hpb):
+			return hpa > hpb
+		var ka: int = int(_team_kills[a])
+		var kb: int = int(_team_kills[b])
+		if ka != kb:
+			return ka > kb
+		return int(_team_bases_destroyed[a]) > int(_team_bases_destroyed[b])
+	)
+	var rank_cursor: int = 2
+	for t in alive_rest:
+		placements[int(t)] = rank_cursor
+		rank_cursor += 1
+	# Tim yang gugur lebih belakangan mendapat peringkat lebih tinggi
+	for idx in range(_team_elim_order.size() - 1, -1, -1):
+		var et: int = int(_team_elim_order[idx])
+		if not placements.has(et):
+			placements[et] = rank_cursor
+			rank_cursor += 1
+	for t in range(NUM_TEAMS):
+		if not placements.has(t):
+			placements[t] = rank_cursor
+			rank_cursor += 1
+	return placements
+
 func _record_ranking_match(winning_team: int) -> void:
 	if MabarNet.is_online() and (MabarNet.is_spectator or not MabarNet.is_host):
 		return
@@ -2571,7 +2665,39 @@ func _record_ranking_match(winning_team: int) -> void:
 					"deaths_by_opp": 0,
 				})
 	var st: Dictionary = stats.snapshot()
+	var placements_map: Dictionary = _compute_team_placements(winning_team)
 	var placement_v: int = maxi(0, int(st.get("placement", 0)))
+	if placement_v == 0 and not _match_ai_teams.is_empty():
+		placement_v = int(placements_map.get(my_team, 1 if won_match else 4))
+	var ai_participants: Array = []
+	for t in range(1, NUM_TEAMS):
+		if not _match_ai_teams.has(t) or not (_match_ai_teams[t] is Dictionary):
+			continue
+		var ad: Dictionary = _match_ai_teams[t] as Dictionary
+		var ai_pid: String = String(ad.get("player_id", "")).strip_edges()
+		if ai_pid == "":
+			continue
+		var ai_nick: String = String(ad.get("nickname", ai_pid))
+		var ai_place: int = int(placements_map.get(t, 4))
+		var ai_won: bool = (t == winning_team) or (ai_place == 1)
+		ai_participants.append({
+			"player_id": ai_pid,
+			"nickname": ai_nick,
+			"team": t,
+			"color_idx": int(team_color_idx[t]),
+			"won": ai_won,
+			"placement": ai_place,
+			"kills": int(_team_kills[t]),
+			"bases_destroyed": int(_team_bases_destroyed[t]),
+		})
+		if not MabarNet.is_online():
+			rivals_arr.append({
+				"opponent_id": ai_pid,
+				"opponent_name": ai_nick,
+				"won": won_match,
+				"kills_on_opp": 0,
+				"deaths_by_opp": 0,
+			})
 	if MabarNet.is_online() and MabarNet.is_host and _mabar_sync != null and _mabar_sync.has_method("broadcast_host_match_result"):
 		var host_mine: Dictionary = _mabar_sync.broadcast_host_match_result(winning_team, int(st["duration_s"]), String(st["difficulty"]), current_map, match_mode)
 		if not host_mine.is_empty():
@@ -2602,6 +2728,8 @@ func _record_ranking_match(winning_team: int) -> void:
 				"difficulty": String(st["difficulty"]),
 				"duration_s": int(st["duration_s"]),
 				"rivals": rivals_arr,
+				"ai_participants": ai_participants,
+				"human_team_color": int(team_color_idx[my_team]),
 			})
 			if not _last_match_reward.is_empty():
 				_last_match_reward["kills"] = host_kills
@@ -2633,6 +2761,8 @@ func _record_ranking_match(winning_team: int) -> void:
 		"difficulty": String(st["difficulty"]),
 		"duration_s": int(st["duration_s"]),
 		"rivals": rivals_arr,
+		"ai_participants": ai_participants,
+		"human_team_color": int(team_color_idx[my_team]),
 	})
 	if not _last_match_reward.is_empty():
 		_last_match_reward["kills"] = int(st["kills"])
