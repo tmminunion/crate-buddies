@@ -209,7 +209,7 @@ func find_dropped_banner_pos(owner_team: int, from_pos: Vector3, max_d: float) -
 func find_team_carrier(owner_team: int) -> Node3D:
 	for b in _banners:
 		if int(b["owner"]) == owner_team and String(b["state"]) == "carried":
-			var c: Node3D = b["carrier"]
+			var c = b["carrier"]
 			if c != null and is_instance_valid(c) and not c.is_dead:
 				return c
 	return null
@@ -236,7 +236,7 @@ func _process(delta: float) -> void:
 		var owner_t: int = int(b["owner"])
 
 		if st == "carried":
-			var c: Node3D = b["carrier"]
+			var c = b["carrier"]
 			if c == null or not is_instance_valid(c) or c.is_dead:
 				_drop_banner(b)
 				continue

@@ -55,7 +55,7 @@ static func compute_target(unit: Node3D, main_node: Node, flags: Array, aggressi
 		return {"active": false}
 
 	for f in flags:
-		var c: Node3D = f["carrier"]
+		var c = f["carrier"]
 		if int(f["state"]) == 1 and c != null and is_instance_valid(c) and not c.is_dead and int(c.team) == my_team:
 			if unit.global_position.distance_to(c.global_position) > 9.5:
 				var ang: float = float(unit.get_instance_id() % 6) * (TAU / 6.0)

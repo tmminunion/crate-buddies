@@ -232,7 +232,7 @@ func _process(delta: float) -> void:
 						_steal_flag(f, u)
 						break
 		elif st == FLAG_CARRIED:
-			var c: Node3D = f["carrier"]
+			var c = f["carrier"]   # tanpa tipe: pembawa bisa sudah di-free (assign ke Node3D = error & loop berhenti)
 			if c == null or not is_instance_valid(c) or c.is_dead:
 				_drop_flag(f)
 				continue
