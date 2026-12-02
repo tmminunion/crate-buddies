@@ -398,6 +398,11 @@ func _on_dl_done(result: int, code: int, _headers: PackedStringArray, body: Pack
 					last_debug_status = "DLC ERR dice %s" % pid
 					dlc_updated.emit()
 					ok_valid = false
+				elif is_json_d and not dest.ends_with(".json"):
+					var old_img: String = dest
+					dest = "%s/dice/%s.json" % [DLC_ROOT, _safe_id(pid)]
+					if FileAccess.file_exists(old_img):
+						DirAccess.remove_absolute(ProjectSettings.globalize_path(old_img))
 
 		if ok_valid:
 			if _write_bytes_safe(dest, body):

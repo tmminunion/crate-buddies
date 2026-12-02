@@ -273,8 +273,9 @@ static func get_dice_title(dice_id: String) -> String:
 		var pt: String = String(pkg.get("title", "")).strip_edges()
 		if pt != "":
 			return pt
-	var jp: String = "%s/%s.json" % [DLC_DICE_DIR, did]
-	var jd: Dictionary = _read_json_file(jp)
+	var jd: Dictionary = _read_json_file("%s/%s.json" % [DLC_DICE_DIR, did])
+	if jd.is_empty():
+		jd = _read_json_file("%s/%s.img" % [DLC_DICE_DIR, did])
 	var jt: String = String(jd.get("title", "")).strip_edges()
 	if jt != "":
 		return jt
@@ -313,6 +314,25 @@ static func load_image_texture_from_file(path: String) -> Texture2D:
 		return null
 	return ImageTexture.create_from_image(img)
 
+static func _resolve_dice_texture(tex_val: Variant) -> Texture2D:
+	if tex_val is Texture2D:
+		return tex_val as Texture2D
+	if tex_val is String:
+		var tp: String = String(tex_val).strip_edges()
+		if tp == "":
+			return null
+		if tp.begins_with("res://"):
+			if ResourceLoader.exists(tp):
+				return load(tp) as Texture2D
+			return null
+		var tex: Texture2D = load_image_texture_from_file(tp)
+		if tex != null:
+			return tex
+		if not tp.begins_with("user://") and not tp.begins_with("/"):
+			return load_image_texture_from_file("%s/%s" % [DLC_DICE_DIR, tp])
+		return null
+	return null
+
 static func load_dice_def(dice_id: String) -> Dictionary:
 	var did: String = dice_id.strip_edges().to_lower()
 	if did == "":
@@ -322,20 +342,26 @@ static func load_dice_def(dice_id: String) -> Dictionary:
 		cp["id"] = did
 		return cp
 
-	# Cek file JSON config di user://dlc/dice/<id>.json
-	var json_path: String = "%s/%s.json" % [DLC_DICE_DIR, did]
-	if FileAccess.file_exists(json_path):
-		var jd: Dictionary = _read_json_file(json_path)
-		if not jd.is_empty():
-			jd["id"] = did
-			if not jd.has("texture"):
-				for ext in ["img", "png", "jpg", "jpeg", "webp"]:
-					var tp: String = "%s/%s.%s" % [DLC_DICE_DIR, did, ext]
-					var tex: Texture2D = load_image_texture_from_file(tp)
-					if tex != null:
-						jd["texture"] = tex
-						break
-			return jd
+	# Cek file JSON config di user://dlc/dice/<id>.json (atau fallback <id>.img dari URL proxy)
+	var jd: Dictionary = _read_json_file("%s/%s.json" % [DLC_DICE_DIR, did])
+	if jd.is_empty():
+		jd = _read_json_file("%s/%s.img" % [DLC_DICE_DIR, did])
+	if not jd.is_empty():
+		jd["id"] = did
+		if jd.has("texture"):
+			var resolved_tex: Texture2D = _resolve_dice_texture(jd["texture"])
+			if resolved_tex != null:
+				jd["texture"] = resolved_tex
+			else:
+				jd.erase("texture")
+		if not jd.has("texture"):
+			for ext in ["img", "png", "jpg", "jpeg", "webp"]:
+				var tp: String = "%s/%s.%s" % [DLC_DICE_DIR, did, ext]
+				var tex: Texture2D = load_image_texture_from_file(tp)
+				if tex != null:
+					jd["texture"] = tex
+					break
+		return jd
 
 	# Cek file gambar tekstur langsung (hasil unduhan DlcManager kind="dice" ke .img/.png/.jpg/.webp)
 	for ext in ["img", "png", "jpg", "jpeg", "webp"]:

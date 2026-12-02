@@ -76,7 +76,8 @@ var _minimap: Control = null
 var _victory_panel: Control = null
 
 var _anim_t: float = 0.0
-var _dice_state: String = "hover" # hover | falling | settling | landed
+var _dice_state: String = "hover" # hover | lifting | falling | settling | landed
+var _dice_lift_tween: Tween = null
 var _dice_vel: Vector3 = Vector3.ZERO
 var _dice_ang_vel: Vector3 = Vector3.ZERO
 var _dice_bounces: int = 0
@@ -632,9 +633,18 @@ func _refresh_hud() -> void:
 			12, 7
 		))
 		(card_d["stars_l"] as Label).text = "★ %d  ·  %d/%d" % [int(pd["stars"]), int(pd["finished"]), _pawns_per_player]
-		(card_d["dice_l"] as Label).text = ("🎲 %d" % _dice_val) if (is_cur and _phase != "wait_roll") else ("▶" if is_cur else "")
+		var dice_txt: String = ""
+		if is_cur:
+			if _phase == "wait_roll":
+				dice_txt = "▶"
+			elif _phase == "rolling" and _dice_state != "landed":
+				dice_txt = "🎲 ..."
+			else:
+				dice_txt = "🎲 %d" % _dice_val
+		(card_d["dice_l"] as Label).text = dice_txt
 
 	var can_human_roll: bool = (_phase == "wait_roll" and not bool(cur_p["is_ai"]))
+	_set_dice_collider_enabled(can_human_roll)
 	if _roll_btn != null:
 		_roll_btn.disabled = not can_human_roll
 		_roll_btn.pulse_glow = can_human_roll
@@ -669,12 +679,27 @@ func _on_roll_pressed() -> void:
 		return
 	_do_roll()
 
+func _set_dice_collider_enabled(enabled: bool) -> void:
+	if _dice_node == null:
+		return
+	var sb: Node = _dice_node.get_node_or_null("DiceCollider")
+	if sb != null:
+		var cs: CollisionShape3D = sb.get_node_or_null("DiceCollision") as CollisionShape3D
+		if cs != null:
+			cs.disabled = not enabled
+
 func _lift_dice_to_ready() -> void:
 	if _dice_node == null:
 		return
-	_dice_state = "hover"
-	var tw := create_tween()
-	tw.tween_property(_dice_node, "position", _dice_hover_pos, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if _dice_lift_tween != null and _dice_lift_tween.is_valid():
+		_dice_lift_tween.kill()
+	_dice_state = "lifting"
+	_dice_lift_tween = create_tween()
+	_dice_lift_tween.tween_property(_dice_node, "position", _dice_hover_pos, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_dice_lift_tween.tween_callback(func():
+		if _dice_state == "lifting":
+			_dice_state = "hover"
+	)
 
 func _trigger_dice_impact(pos: Vector3) -> void:
 	if _dice_impact_ring == null:
@@ -685,6 +710,9 @@ func _trigger_dice_impact(pos: Vector3) -> void:
 	_dice_impact_t = 0.32
 
 func _do_roll() -> void:
+	if _dice_lift_tween != null and _dice_lift_tween.is_valid():
+		_dice_lift_tween.kill()
+		_dice_lift_tween = null
 	_phase = "rolling"
 	_dice_val = randi_range(1, 6)
 	_dice_state = "falling"
@@ -729,6 +757,7 @@ func _on_roll_finished() -> void:
 	_movable_pawns = _get_movable_pawns(cur_t, _dice_val)
 	if _movable_pawns.is_empty():
 		_set_chat("%s tidak bisa jalan (dadu %d)." % [String(pd["name"]), _dice_val])
+		_refresh_hud()
 		get_tree().create_timer(0.75).timeout.connect(func():
 			if is_inside_tree() and _phase != "game_over":
 				_advance_turn()
@@ -1199,7 +1228,7 @@ func _process(delta: float) -> void:
 
 	# Animasi cincin siap-ketuk saat giliran pemain
 	if _dice_ready_ring != null:
-		var show_ready: bool = (_phase == "wait_roll" and _dice_state == "hover" and not bool((_players[_current_team()] as Dictionary)["is_ai"]))
+		var show_ready: bool = (_phase == "wait_roll" and (_dice_state == "hover" or _dice_state == "lifting") and not bool((_players[_current_team()] as Dictionary)["is_ai"]))
 		_dice_ready_ring.visible = show_ready
 		if show_ready:
 			var pulse: float = 1.0 + sin(_anim_t * 5.0) * 0.10

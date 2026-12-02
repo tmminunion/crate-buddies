@@ -729,6 +729,39 @@ static func _generate_dice_atlas_texture(dice_def: Dictionary, base_c: Color, pi
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 
+static func _generate_dice_emission_texture(base_c: Color, pip_c: Color, show_pips: bool, emit_e: float, pip_emit: float, max_e: float) -> Texture2D:
+	var cell: int = 128
+	var img := Image.create(cell * 3, cell * 2, false, Image.FORMAT_RGBA8)
+	var body_ratio: float = clampf(emit_e / max_e, 0.0, 1.0)
+	var body_col := Color(base_c.r * body_ratio, base_c.g * body_ratio, base_c.b * body_ratio, 1.0)
+	img.fill(body_col)
+
+	if show_pips and pip_emit > 0.0:
+		var pip_ratio: float = clampf(pip_emit / max_e, 0.0, 1.0)
+		var glow_pip := Color(pip_c.r * pip_ratio, pip_c.g * pip_ratio, pip_c.b * pip_ratio, 1.0)
+		var glow_rim := Color(glow_pip.r * 0.45, glow_pip.g * 0.45, glow_pip.b * 0.45, 1.0)
+		var pip_r: float = 11.2
+		var d: float = 27.5
+		var mid: float = float(cell) * 0.5
+		var layouts: Dictionary = {
+			1: [Vector2(0, 0)],
+			2: [Vector2(-d, -d), Vector2(d, d)],
+			3: [Vector2(-d, -d), Vector2(0, 0), Vector2(d, d)],
+			4: [Vector2(-d, -d), Vector2(d, -d), Vector2(-d, d), Vector2(d, d)],
+			5: [Vector2(-d, -d), Vector2(d, -d), Vector2(0, 0), Vector2(-d, d), Vector2(d, d)],
+			6: [Vector2(-d, -d), Vector2(d, -d), Vector2(-d, 0), Vector2(d, 0), Vector2(-d, d), Vector2(d, d)],
+		}
+		for val in range(1, 7):
+			var c_idx: int = val - 1
+			var ox: float = float(c_idx % 3) * float(cell) + mid
+			var oy: float = float(int(c_idx / 3)) * float(cell) + mid
+			for p2 in (layouts[val] as Array):
+				var v2: Vector2 = p2 as Vector2
+				_paint_uniform_pip(img, ox + v2.x, oy + v2.y, pip_r, glow_pip, glow_rim)
+
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
 # ---------------------------------------------------------------- BUILDER DADU 3D BER-TEXTURE ATLAS (1..6) + DLC
 static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
 	var root := Node3D.new()
@@ -737,26 +770,40 @@ static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
 	var rough: float = float(dice_def.get("roughness", 0.34))
 	var metal: float = float(dice_def.get("metallic", 0.06))
 	var emit_e: float = float(dice_def.get("emission_energy", 0.0))
+	var pip_emit: float = float(dice_def.get("pip_emission", 0.0))
 	var show_pips: bool = bool(dice_def.get("show_pips", true))
 	var src_tex: Texture2D = dice_def.get("texture", null) as Texture2D
+
+	var is_src_atlas: bool = false
+	if src_tex != null:
+		var tsz: Vector2 = src_tex.get_size()
+		is_src_atlas = bool(dice_def.get("atlas", false)) or (tsz.y > 1.0 and (tsz.x / tsz.y) >= 1.32)
 
 	var atlas_tex: Texture2D = _generate_dice_atlas_texture(dice_def, base_c, pip_c, show_pips, src_tex)
 
 	var cube := MeshInstance3D.new()
 	cube.mesh = _build_rounded_dice_mesh(1.5, 0.24)
-	var cmat: StandardMaterial3D = _mat(Color(1.0, 1.0, 1.0), rough, metal, emit_e)
+	var cmat: StandardMaterial3D = _mat(Color(1.0, 1.0, 1.0), rough, metal, 0.0)
 	cmat.albedo_texture = atlas_tex
-	if emit_e > 0.0:
-		cmat.emission_texture = atlas_tex
+	var max_e: float = maxf(emit_e, pip_emit if (show_pips and not is_src_atlas) else 0.0)
+	if max_e > 0.0:
+		cmat.emission_enabled = true
 		cmat.emission = Color(1.0, 1.0, 1.0)
-		cmat.emission_energy_multiplier = emit_e
+		if show_pips and not is_src_atlas and pip_emit > 0.0:
+			cmat.emission_texture = _generate_dice_emission_texture(base_c, pip_c, show_pips, emit_e, pip_emit, max_e)
+			cmat.emission_energy_multiplier = max_e
+		elif emit_e > 0.0:
+			cmat.emission_texture = atlas_tex
+			cmat.emission_energy_multiplier = emit_e
 	cube.material_override = cmat
 	root.add_child(cube)
 
 	# Collider interaktif agar dadu 3D bisa langsung diketuk/diklik di layar
 	var sb := StaticBody3D.new()
+	sb.name = "DiceCollider"
 	sb.set_meta("dice", true)
 	var cs := CollisionShape3D.new()
+	cs.name = "DiceCollision"
 	var shp := BoxShape3D.new()
 	shp.size = Vector3(2.35, 2.35, 2.35)
 	cs.shape = shp
