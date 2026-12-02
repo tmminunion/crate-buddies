@@ -207,6 +207,72 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, message: "Season diperbarui.", season });
       }
 
+      // Daftar semua pemain human (bukan ai-bot-*) + status tertaut Google untuk audit akun dummy/duplikat
+      if (action === "list_players") {
+        const season = await ensureActiveSeason();
+        let linked = new Set();
+        try {
+          const acc = await queryTurso("SELECT player_id FROM accounts");
+          linked = new Set(acc.map((a) => String(a.player_id)));
+        } catch {
+          // tabel accounts belum ada
+        }
+        const rows = await queryTurso(
+          `SELECT p.player_id, p.nickname, p.lifetime_matches, p.total_xp, p.updated_at,
+                  COALESCE(sr.rank_points, 0) AS rank_points, COALESCE(sr.matches_played, 0) AS season_matches
+           FROM players p
+           LEFT JOIN season_ranks sr ON sr.player_id = p.player_id AND sr.season_id = ?
+           WHERE p.player_id NOT LIKE 'ai-bot-%'
+           ORDER BY p.updated_at DESC`,
+          [season.season_id]
+        );
+        return res.status(200).json({
+          ok: true,
+          count: rows.length,
+          players: rows.map((r) => ({ ...r, google_linked: linked.has(String(r.player_id)) })),
+        });
+      }
+
+      // Hapus pemain beserta seluruh datanya. Akun AI (ai-bot-*) & akun tertaut Google selalu dilindungi.
+      if (action === "delete_players") {
+        const ids = Array.isArray(body.player_ids) ? body.player_ids : [];
+        let linked = new Set();
+        try {
+          const acc = await queryTurso("SELECT player_id FROM accounts");
+          linked = new Set(acc.map((a) => String(a.player_id)));
+        } catch {
+          // tabel accounts belum ada
+        }
+        const targets = [...new Set(ids.map((x) => String(x || "").trim()).filter(Boolean))]
+          .filter((id) => !id.startsWith("ai-bot-") && !linked.has(id))
+          .slice(0, 300);
+        const tables = [
+          ["season_ranks", "player_id"],
+          ["match_history", "player_id"],
+          ["player_rivals", "player_id"],
+          ["player_rivals", "opponent_id"],
+          ["player_daily_missions", "player_id"],
+          ["player_vp", "player_id"],
+          ["player_inventory", "player_id"],
+          ["player_loadout", "player_id"],
+          ["players", "player_id"],
+        ];
+        for (const pid of targets) {
+          for (const [tbl, col] of tables) {
+            try {
+              await queryTurso(`DELETE FROM ${tbl} WHERE ${col} = ?`, [pid]);
+            } catch {
+              // tabel opsional belum ada
+            }
+          }
+        }
+        return res.status(200).json({
+          ok: true,
+          deleted: targets,
+          skipped: ids.filter((x) => !targets.includes(String(x || "").trim())),
+        });
+      }
+
       return res.status(400).json({ ok: false, error: "Action admin tidak dikenal." });
     }
 
