@@ -69,7 +69,18 @@ var _minimap: Control = null
 var _victory_panel: Control = null
 
 var _anim_t: float = 0.0
-var _dice_spin_t: float = 0.0
+var _dice_state: String = "hover" # hover | falling | settling | landed
+var _dice_vel: Vector3 = Vector3.ZERO
+var _dice_ang_vel: Vector3 = Vector3.ZERO
+var _dice_bounces: int = 0
+var _dice_settle_t: float = 0.0
+var _dice_start_rot: Quaternion = Quaternion.IDENTITY
+var _dice_target_rot: Quaternion = Quaternion.IDENTITY
+var _dice_hover_pos: Vector3 = Vector3(0.0, 5.2, -2.6)
+var _dice_floor_y: float = 1.04
+var _dice_ready_ring: MeshInstance3D = null
+var _dice_impact_ring: MeshInstance3D = null
+var _dice_impact_t: float = 0.0
 
 class LudoMinimap extends Control:
 	var mode_ref = null
@@ -206,9 +217,41 @@ func _apply_camera_pose() -> void:
 
 func _setup_dice() -> void:
 	var d_def: Dictionary = LudoCatalog.load_dice_def(_dice_id)
+	_dice_floor_y = _tile_h + 0.80
 	_dice_node = LudoBoardBuilder.create_dice_mesh(d_def)
-	_dice_node.position = Vector3(0.0, 3.8, -5.6)
+	_dice_node.position = _dice_hover_pos
 	add_child(_dice_node)
+
+	# Cincin neon interaktif di sekitar dadu saat giliran pemain (tanda siap diketuk)
+	_dice_ready_ring = MeshInstance3D.new()
+	var rtm := TorusMesh.new()
+	rtm.inner_radius = 1.18
+	rtm.outer_radius = 1.32
+	_dice_ready_ring.mesh = rtm
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(0.24, 0.92, 1.0)
+	rmat.emission_enabled = true
+	rmat.emission = Color(0.24, 0.92, 1.0)
+	rmat.emission_energy_multiplier = 1.8
+	_dice_ready_ring.material_override = rmat
+	_dice_ready_ring.position = _dice_hover_pos + Vector3(0.0, -0.95, 0.0)
+	add_child(_dice_ready_ring)
+
+	# Cincin gelombang tumbukan saat dadu memantul jatuh ke papan
+	_dice_impact_ring = MeshInstance3D.new()
+	var itm := TorusMesh.new()
+	itm.inner_radius = 0.85
+	itm.outer_radius = 1.05
+	_dice_impact_ring.mesh = itm
+	var imat := StandardMaterial3D.new()
+	imat.albedo_color = Color(1.0, 0.86, 0.24)
+	imat.emission_enabled = true
+	imat.emission = Color(1.0, 0.86, 0.24)
+	imat.emission_energy_multiplier = 2.0
+	imat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_dice_impact_ring.material_override = imat
+	_dice_impact_ring.visible = false
+	add_child(_dice_impact_ring)
 
 func _setup_players_and_pawns() -> void:
 	_players.clear()
@@ -438,7 +481,8 @@ func _begin_turn() -> void:
 	var cur_t: int = _current_team()
 	var pd: Dictionary = _players[cur_t]
 	if _status_lbl != null:
-		_status_lbl.text = "Giliranmu (%s)! Ketuk ROLL." % String(TEAM_LABELS[cur_t]) if not bool(pd["is_ai"]) else "Giliran %s (%s)..." % [String(pd["name"]), String(TEAM_LABELS[cur_t])]
+		_status_lbl.text = "Giliranmu (%s)! Ketuk DADU 3D atau ROLL." % String(TEAM_LABELS[cur_t]) if not bool(pd["is_ai"]) else "Giliran %s (%s)..." % [String(pd["name"]), String(TEAM_LABELS[cur_t])]
+	_lift_dice_to_ready()
 	_refresh_hud()
 	if bool(pd["is_ai"]):
 		get_tree().create_timer(0.65).timeout.connect(func():
@@ -454,10 +498,42 @@ func _on_roll_pressed() -> void:
 		return
 	_do_roll()
 
+func _lift_dice_to_ready() -> void:
+	if _dice_node == null:
+		return
+	_dice_state = "hover"
+	var tw := create_tween()
+	tw.tween_property(_dice_node, "position", _dice_hover_pos, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func _trigger_dice_impact(pos: Vector3) -> void:
+	if _dice_impact_ring == null:
+		return
+	_dice_impact_ring.position = Vector3(pos.x, _tile_h + 0.10, pos.z)
+	_dice_impact_ring.scale = Vector3(0.55, 1.0, 0.55)
+	_dice_impact_ring.visible = true
+	_dice_impact_t = 0.32
+
 func _do_roll() -> void:
 	_phase = "rolling"
 	_dice_val = randi_range(1, 6)
-	_dice_spin_t = 0.55
+	_dice_state = "falling"
+	_dice_bounces = 0
+	_dice_settle_t = 0.0
+	if _dice_ready_ring != null:
+		_dice_ready_ring.visible = false
+	if _dice_node != null:
+		# Dadu dilempar dari ketinggian atas, meluncur jatuh & memantul di area depan papan
+		var start_x: float = randf_range(-2.2, 2.2)
+		var start_z: float = randf_range(-3.6, -1.6)
+		var target_x: float = randf_range(-1.6, 1.6)
+		var target_z: float = randf_range(1.7, 3.3)
+		_dice_node.position = Vector3(start_x, 9.4, start_z)
+		_dice_vel = Vector3((target_x - start_x) * 1.15, -2.5, (target_z - start_z) * 1.15)
+		_dice_ang_vel = Vector3(
+			randf_range(11.0, 17.0) * (1.0 if randf() > 0.5 else -1.0),
+			randf_range(9.0, 15.0) * (1.0 if randf() > 0.5 else -1.0),
+			randf_range(10.0, 16.0) * (1.0 if randf() > 0.5 else -1.0)
+		)
 	_refresh_hud()
 	if _dice_val_lbl != null:
 		_dice_val_lbl.text = "MELEMPAR..."
@@ -588,7 +664,7 @@ func _show_pawn_choice_bar(team_idx: int, cands: Array) -> void:
 	_pawn_bar.visible = true
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _phase != "choose_pawn" or _cam == null:
+	if (_phase != "choose_pawn" and _phase != "wait_roll") or _cam == null:
 		return
 	var cur_t: int = _current_team()
 	if bool((_players[cur_t] as Dictionary)["is_ai"]):
@@ -603,7 +679,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			var col_obj: Object = hit.get("collider", null)
 			if col_obj is StaticBody3D:
 				var sb: StaticBody3D = col_obj as StaticBody3D
-				if sb.has_meta("team") and int(sb.get_meta("team")) == cur_t:
+				if _phase == "wait_roll" and sb.has_meta("dice"):
+					_do_roll()
+					return
+				if _phase == "choose_pawn" and sb.has_meta("team") and int(sb.get_meta("team")) == cur_t:
 					var pi: int = int(sb.get_meta("pawn"))
 					if _movable_pawns.has(pi):
 						_execute_move(cur_t, pi, _dice_val)
@@ -761,15 +840,69 @@ func _process(delta: float) -> void:
 	if _crown_node != null:
 		_crown_node.rotate_y(delta * 1.1)
 		_crown_node.position.y = _tile_h + 0.55 + sin(_anim_t * 2.6) * 0.08
-	if _dice_node != null:
-		if _phase == "rolling":
-			_dice_spin_t -= delta
-			_dice_node.rotate_x(delta * 14.0)
-			_dice_node.rotate_y(delta * 17.0)
-			_dice_node.position.y = 4.2 + absf(sin(_anim_t * 16.0)) * 1.1
-			if _dice_spin_t <= 0.0:
-				_dice_node.rotation_degrees = LudoBoardBuilder.dice_rotation_for_value(_dice_val)
-				_dice_node.position.y = 3.8
+
+	# Animasi cincin tumbukan pantulan dadu
+	if _dice_impact_t > 0.0 and _dice_impact_ring != null:
+		_dice_impact_t = maxf(0.0, _dice_impact_t - delta)
+		var k: float = 1.0 - (_dice_impact_t / 0.32)
+		var sc: float = lerpf(0.60, 2.25, k)
+		_dice_impact_ring.scale = Vector3(sc, 1.0, sc)
+		var imat: StandardMaterial3D = _dice_impact_ring.material_override as StandardMaterial3D
+		if imat != null:
+			imat.albedo_color.a = 1.0 - k
+		if _dice_impact_t <= 0.0:
+			_dice_impact_ring.visible = false
+
+	# Animasi cincin siap-ketuk saat giliran pemain
+	if _dice_ready_ring != null:
+		var show_ready: bool = (_phase == "wait_roll" and _dice_state == "hover" and not bool((_players[_current_team()] as Dictionary)["is_ai"]))
+		_dice_ready_ring.visible = show_ready
+		if show_ready:
+			var pulse: float = 1.0 + sin(_anim_t * 5.0) * 0.10
+			_dice_ready_ring.scale = Vector3(pulse, 1.0, pulse)
+			_dice_ready_ring.rotate_y(delta * 1.8)
+			if _dice_node != null:
+				_dice_ready_ring.position = Vector3(_dice_node.position.x, _dice_node.position.y - 0.92, _dice_node.position.z)
+
+	if _dice_node == null:
+		return
+
+	if _phase == "rolling":
+		if _dice_state == "falling":
+			# Gravitasi jatuh dari atas ke permukaan papan + pantulan
+			_dice_vel.y -= 36.0 * delta
+			_dice_node.position += _dice_vel * delta
+			_dice_node.position.x = clampf(_dice_node.position.x, -4.8, 4.8)
+			_dice_node.position.z = clampf(_dice_node.position.z, -4.8, 4.8)
+			_dice_node.rotate_x(_dice_ang_vel.x * delta)
+			_dice_node.rotate_y(_dice_ang_vel.y * delta)
+			_dice_node.rotate_z(_dice_ang_vel.z * delta)
+
+			if _dice_node.position.y <= _dice_floor_y:
+				_dice_node.position.y = _dice_floor_y
+				_dice_bounces += 1
+				_trigger_dice_impact(_dice_node.position)
+				if _dice_bounces >= 3 or absf(_dice_vel.y) < 3.2:
+					_dice_state = "settling"
+					_dice_settle_t = 0.0
+					_dice_start_rot = _dice_node.basis.get_rotation_quaternion()
+					var target_deg: Vector3 = LudoBoardBuilder.dice_rotation_for_value(_dice_val)
+					_dice_target_rot = Basis.from_euler(Vector3(deg_to_rad(target_deg.x), deg_to_rad(target_deg.y), deg_to_rad(target_deg.z))).get_rotation_quaternion()
+				else:
+					_dice_vel.y = absf(_dice_vel.y) * 0.48
+					_dice_vel.x *= 0.56
+					_dice_vel.z *= 0.56
+					_dice_ang_vel *= 0.58
+		elif _dice_state == "settling":
+			_dice_settle_t += delta / 0.16
+			var t_clamped: float = clampf(_dice_settle_t, 0.0, 1.0)
+			_dice_node.basis = Basis(_dice_start_rot.slerp(_dice_target_rot, t_clamped))
+			_dice_node.position.y = _dice_floor_y + sin(t_clamped * PI) * 0.18
+			if t_clamped >= 1.0:
+				_dice_node.basis = Basis(_dice_target_rot)
+				_dice_node.position.y = _dice_floor_y
+				_dice_state = "landed"
 				_on_roll_finished()
-		else:
-			_dice_node.position.y = 3.8 + sin(_anim_t * 2.4) * 0.14
+	elif _dice_state == "hover":
+		_dice_node.position.y = _dice_hover_pos.y + sin(_anim_t * 2.8) * 0.18
+		_dice_node.rotate_y(delta * 0.65)

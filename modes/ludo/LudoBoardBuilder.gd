@@ -567,6 +567,17 @@ static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
 			pm.position = center_v + u_ax * (p2 as Vector2).x + v_ax * (p2 as Vector2).y
 			pm.material_override = pip_mat
 			root.add_child(pm)
+
+	# Collider interaktif agar dadu 3D bisa langsung diketuk/diklik di layar
+	var sb := StaticBody3D.new()
+	sb.set_meta("dice", true)
+	var cs := CollisionShape3D.new()
+	var shp := BoxShape3D.new()
+	shp.size = Vector3(2.35, 2.35, 2.35)
+	cs.shape = shp
+	sb.add_child(cs)
+	root.add_child(sb)
+
 	return root
 
 static func dice_rotation_for_value(val: int) -> Vector3:
