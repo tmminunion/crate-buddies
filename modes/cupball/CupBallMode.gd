@@ -87,6 +87,10 @@ var _time_left: float = HALF_SECONDS
 var _goal_pause: float = 0.0
 var _goal_team: int = -1
 var _goal_confetti: Array = []
+var _cele_kind: int = -1          # varian selebrasi gol: 0 konfeti, 1 kembang api, 2 cincin kejut, 3 hujan bintang
+var _cele_mats: Dictionary = {}   # material berbagi per warna (hemat: bukan 1 material per kepingan)
+var _cele_box: BoxMesh = null
+var _cele_ring: TorusMesh = null
 var _goal_mat_l: StandardMaterial3D = null
 var _goal_mat_r: StandardMaterial3D = null
 var _match_over: bool = false
@@ -268,28 +272,86 @@ func _auto_switch_closest_to_ball() -> void:
 		_set_active_player(best_idx, false)
 
 
+func _cele_mat(col: Color) -> StandardMaterial3D:
+	var key: String = col.to_html(false)
+	if _cele_mats.has(key):
+		return _cele_mats[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 1.8
+	_cele_mats[key] = mat
+	return mat
+
+# Satu kepingan efek: mesh & material dipakai bersama; "wait" = jeda sebelum muncul, "g" = gravitasi, "grow" = laju membesar
+func _cele_piece(origin: Vector3, col: Color, vel: Vector3, life: float, g: float = 9.5, wait: float = 0.0, sc: float = 1.0, ring: bool = false) -> void:
+	var mi := MeshInstance3D.new()
+	if ring:
+		if _cele_ring == null:
+			_cele_ring = TorusMesh.new()
+			_cele_ring.inner_radius = 0.9
+			_cele_ring.outer_radius = 1.0
+			_cele_ring.rings = 24
+			_cele_ring.ring_segments = 6
+		mi.mesh = _cele_ring
+	else:
+		if _cele_box == null:
+			_cele_box = BoxMesh.new()
+			_cele_box.size = Vector3(0.22, 0.22, 0.06)
+		mi.mesh = _cele_box
+	mi.material_override = _cele_mat(col)
+	mi.position = origin
+	mi.scale = Vector3.ONE * sc
+	mi.visible = wait <= 0.0
+	add_child(mi)
+	var e: Dictionary = {
+		"node": mi,
+		"vel": vel,
+		"rv": Vector3.ZERO if ring else Vector3(randf_range(-10, 10), randf_range(-10, 10), randf_range(-10, 10)),
+		"life": life,
+		"g": g,
+		"wait": wait,
+	}
+	if ring:
+		e["grow"] = Vector3(11.0, 0.0, 11.0)
+	_goal_confetti.append(e)
+
 func _spawn_goal_celebration(origin: Vector3) -> void:
-	var cols: Array = [
-		Color(1.0, 0.84, 0.16), Color(0.20, 0.94, 1.0),
-		Color(1.0, 0.32, 0.58), Color(0.24, 0.96, 0.48)
-	]
-	for _i in range(26):
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new(); bm.size = Vector3(0.22, 0.22, 0.06)
-		mi.mesh = bm; mi.position = origin
-		var col: Color = cols[randi() % cols.size()]
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = col; mat.emission_enabled = true; mat.emission = col; mat.emission_energy_multiplier = 1.8
-		mi.material_override = mat
-		add_child(mi)
-		var ang: float = randf() * TAU
-		var spd: float = randf_range(3.5, 8.5)
-		_goal_confetti.append({
-			"node": mi,
-			"vel": Vector3(cos(ang) * spd, randf_range(5.0, 10.5), sin(ang) * spd),
-			"rv": Vector3(randf_range(-10, 10), randf_range(-10, 10), randf_range(-10, 10)),
-			"life": randf_range(1.6, 2.4),
-		})
+	# Varian berganti setiap gol (tidak pernah sama dua kali berturut-turut). Total objek efek <= ~45.
+	if _cele_kind < 0:
+		_cele_kind = randi() % 4
+	else:
+		_cele_kind = (_cele_kind + 1 + randi() % 3) % 4
+	var team_col: Color = TeamColors.palette(player_color_idx if _goal_team == 0 else enemy_color_idx)["main"]
+	var gold := Color(1.0, 0.84, 0.16)
+	var cols: Array = [gold, Color(0.20, 0.94, 1.0), Color(1.0, 0.32, 0.58), Color(0.24, 0.96, 0.48), team_col]
+
+	if _cele_kind == 0:
+		# Konfeti warna-warni menyembur dari gawang
+		for _i in range(28):
+			var ang: float = randf() * TAU
+			var spd: float = randf_range(3.5, 8.5)
+			_cele_piece(origin, cols[randi() % cols.size()], Vector3(cos(ang) * spd, randf_range(5.0, 10.5), sin(ang) * spd), randf_range(1.6, 2.4))
+	elif _cele_kind == 1:
+		# Kembang api: 3 letusan beruntun berwarna tim + emas
+		for b_i in range(3):
+			var c0 := Vector3(origin.x * 0.82, 5.5 + float(b_i) * 1.1, origin.z + (float(b_i) - 1.0) * 7.0)
+			for _k in range(14):
+				var d := Vector3(randf_range(-1.0, 1.0), randf_range(-0.4, 1.0), randf_range(-1.0, 1.0)).normalized()
+				_cele_piece(c0, team_col if _k % 2 == 0 else gold, d * randf_range(5.0, 7.5), 1.1, 5.0, 0.12 + float(b_i) * 0.42, 1.3)
+	elif _cele_kind == 2:
+		# Cincin kejut melebar di tanah + percikan kecil
+		for r_i in range(3):
+			_cele_piece(Vector3(origin.x, 0.2, origin.z), team_col if r_i != 1 else gold, Vector3.ZERO, 0.95, 0.0, float(r_i) * 0.22, 1.0, true)
+		for _k in range(10):
+			var ang2: float = randf() * TAU
+			_cele_piece(origin, gold, Vector3(cos(ang2) * 5.0, randf_range(6.0, 9.0), sin(ang2) * 5.0), 1.5)
+	else:
+		# Hujan bintang emas dari atas lapangan
+		for _k in range(30):
+			var sp := Vector3(origin.x * 0.55 + randf_range(-11.0, 11.0), randf_range(8.5, 10.5), origin.z + randf_range(-14.0, 14.0))
+			_cele_piece(sp, gold if _k % 3 != 0 else Color(1.0, 1.0, 1.0), Vector3(0.0, randf_range(-4.2, -3.0), 0.0), 2.8, 0.0, randf_range(0.0, 0.55), 1.4)
 
 func _build_stadium() -> void:
 	var mdef: Dictionary = MapLoader.load_map(map_id)
@@ -1373,11 +1435,20 @@ func _process(delta: float) -> void:
 		var keep_c: Array = []
 		for cf in _goal_confetti:
 			var nd: Node3D = cf["node"]
+			var cw: float = float(cf.get("wait", 0.0))
+			if cw > 0.0:
+				cf["wait"] = cw - delta
+				if cw - delta <= 0.0:
+					nd.visible = true
+				keep_c.append(cf)
+				continue
 			var vel: Vector3 = cf["vel"]
-			vel.y -= 9.5 * delta
+			vel.y -= float(cf.get("g", 9.5)) * delta
 			cf["vel"] = vel
 			nd.position += vel * delta
 			nd.rotation += (cf["rv"] as Vector3) * delta
+			if cf.has("grow"):
+				nd.scale += (cf["grow"] as Vector3) * delta
 			cf["life"] = float(cf["life"]) - delta
 			if float(cf["life"]) <= 0.0:
 				nd.queue_free()
@@ -1390,12 +1461,34 @@ func _process(delta: float) -> void:
 		for p in _players:
 			var nd: Node3D = p["node"]
 			if int(p["team"]) == _goal_team:
-				var jp: float = absf(sin(_match_t * 9.5 + float(p["phase"]))) * 1.15
-				nd.position.y = jp
-				nd.rotation.y += 5.5 * delta
-				nd.rotation.z = sin(_match_t * 9.5 + float(p["phase"])) * 0.16
+				var ph: float = float(p["phase"])
+				var t_c: float = 2.35 - _goal_pause
+				if _cele_kind == 1:
+					# Salto: tiap pemain berputar ke belakang satu kali per lompatan
+					var u: float = fposmod(t_c * 1.15 + ph * 0.06, 1.0)
+					nd.position.y = sin(u * PI) * 1.9
+					nd.rotation.x = -u * TAU
+					nd.rotation.z = 0.0
+				elif _cele_kind == 2:
+					# Goyang: hentakan kecil + miring kiri-kanan sambil berputar pelan
+					nd.position.y = absf(sin(_match_t * 12.0 + ph)) * 0.35
+					nd.rotation.x = 0.0
+					nd.rotation.y += 2.2 * delta
+					nd.rotation.z = sin(_match_t * 7.0 + ph) * 0.55
+				elif _cele_kind == 3:
+					# Gelombang: lompat bergiliran seperti ombak
+					nd.position.y = maxf(0.0, sin(_match_t * 7.0 - ph * 2.0)) * 1.5
+					nd.rotation.x = 0.0
+					nd.rotation.z = 0.0
+				else:
+					var jp: float = absf(sin(_match_t * 9.5 + ph)) * 1.15
+					nd.position.y = jp
+					nd.rotation.x = 0.0
+					nd.rotation.y += 5.5 * delta
+					nd.rotation.z = sin(_match_t * 9.5 + ph) * 0.16
 			else:
 				nd.position.y = 0.0
+				nd.rotation.x = 0.0
 				nd.rotation.z = 0.0
 		# Biarkan bola terus masuk hingga menyentuh jaring belakang gawang
 		_ball_pos += _ball_vel * delta
@@ -1416,6 +1509,7 @@ func _process(delta: float) -> void:
 			for p in _players:
 				var nd2: Node3D = p["node"]
 				nd2.position.y = 0.0
+				nd2.rotation.x = 0.0
 				nd2.rotation.z = 0.0
 			_goal_team = -1
 			_reset_kickoff()
