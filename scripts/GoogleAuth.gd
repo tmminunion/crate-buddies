@@ -67,11 +67,11 @@ func sign_in() -> void:
 		_finish(false, "Tidak bisa menghubungi server.")
 
 func _on_http_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
-	var d: Dictionary = parsed as Dictionary if parsed is Dictionary else {}
 	if result != HTTPRequest.RESULT_SUCCESS:
 		_finish(false, "Koneksi gagal. Coba lagi.")
 		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	var d: Dictionary = parsed as Dictionary if parsed is Dictionary else {}
 	if _stage == "config":
 		var cid: String = String(d.get("web_client_id", ""))
 		if code != 200 or cid == "":
