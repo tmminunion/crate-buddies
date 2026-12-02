@@ -1430,9 +1430,9 @@ func _build_ui() -> void:
 	stat_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stat_row.add_theme_constant_override("separation", 7)
 	lv.add_child(stat_row)
-	_coins_tile = StatHudTile.new("hexcoin", "KOIN", "0", GOLD)
+	_coins_tile = StatHudTile.new("hexcoin", "VP", "0", GOLD)
 	stat_row.add_child(_coins_tile)
-	_gems_tile = StatHudTile.new("gem", "PERMATA", "0", NEON)
+	_gems_tile = StatHudTile.new("gem", "RP", "0", NEON)
 	stat_row.add_child(_gems_tile)
 	_wave_tile = StatHudTile.new("wave", "WAVE", "W0", EMERALD)
 	stat_row.add_child(_wave_tile)
@@ -1757,13 +1757,15 @@ func refresh(color_idx: int) -> void:
 	_name_display.text = pn
 	if _name_input != null:
 		_name_input.text = pn
-	var coins_str: String = PlayerWallet.fmt(PlayerWallet.coins())
+	var vp_val: int = PlayerProfile.vp_total()
+	var rp_val: int = PlayerProfile.rank_points()
+	var vp_str: String = "%s VP" % PlayerWallet.fmt(vp_val)
 	if _header_pill != null:
-		_header_pill.set_data("LV.%d · %s" % [PlayerProfile.level(), PlayerProfile.rank_title().to_upper()], coins_str)
+		_header_pill.set_data("LV.%d · %s" % [PlayerProfile.level(), PlayerProfile.rank_title().to_upper()], vp_str)
 	if _coins_tile != null:
-		_coins_tile.set_value(coins_str)
+		_coins_tile.set_value(PlayerWallet.fmt(vp_val))
 	if _gems_tile != null:
-		_gems_tile.set_value(PlayerWallet.fmt(PlayerWallet.gems()))
+		_gems_tile.set_value(PlayerWallet.fmt(rp_val))
 	var prog: Dictionary = SurvivalLobby.load_progress()
 	if _wave_tile != null:
 		_wave_tile.set_value("W%d" % int(prog.get("best_wave", 0)))

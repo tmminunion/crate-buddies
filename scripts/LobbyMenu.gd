@@ -104,6 +104,9 @@ var _settings_layer: Control = null
 var _off_pill: Label = null
 var _prof_name_l: Label = null
 var _prof_lv_l: Label = null
+var _prof_rank_l: Label = null
+var _prof_xp_fill: ColorRect = null
+var _rp_lbl: Label = null
 var _lobbies: Dictionary = {}
 var _coin_lbl: Label = null            # label saldo koin di bar profil (diperbarui saat hadiah Sponsor Card diklaim)
 var _sponsor_modal = null              # modal Sponsor Card (SponsorAdModal.gd), dibuat saat pertama dibuka
@@ -934,19 +937,44 @@ func _ready() -> void:
 			rc_init.shop_loaded.connect(_on_rc_data_synced)
 		if rc_init.has_signal("missions_loaded") and not rc_init.missions_loaded.is_connected(_on_rc_missions_synced):
 			rc_init.missions_loaded.connect(_on_rc_missions_synced)
+		if rc_init.has_signal("item_purchased"):
+			rc_init.connect("item_purchased", func(_ok: bool, _id: String, _msg: String): _refresh_profile_header())
+		if rc_init.has_signal("mission_claimed"):
+			rc_init.connect("mission_claimed", func(_ok: bool, _mid: String, _xp: int, _rp: int):
+				_refresh_profile_header()
+				_refresh_lobby_badges()
+			)
 	_build_registered_lobbies()
 	show_home()
 
-func _on_rc_profile_updated(_ok: bool, _pl: Dictionary) -> void:
+func _refresh_profile_header() -> void:
 	if _prof_name_l != null:
 		_prof_name_l.text = PlayerProfile.player_name()
+	if _prof_lv_l != null:
+		_prof_lv_l.text = "★ LV.%d" % PlayerProfile.level()
+	if _prof_rank_l != null:
+		_prof_rank_l.text = "· " + PlayerProfile.rank_title()
+	if _coin_lbl != null:
+		_coin_lbl.text = "VP %s" % PlayerWallet.fmt(PlayerProfile.vp_total())
+	if _rp_lbl != null:
+		_rp_lbl.text = "RP %s" % PlayerWallet.fmt(PlayerProfile.rank_points())
+	if _prof_xp_fill != null:
+		var rc_x: Node = get_node_or_null("/root/RankingClient")
+		var xp_v: int = int(rc_x.get("local_xp")) if (rc_x != null and "local_xp" in rc_x) else 0
+		var ratio: float = clampf(float(xp_v % 100) / 100.0, 0.08, 1.0)
+		_prof_xp_fill.custom_minimum_size.x = 150.0 * ratio
+
+func _on_rc_profile_updated(_ok: bool, _pl: Dictionary) -> void:
+	_refresh_profile_header()
 	_refresh()
 
 func _on_rc_data_synced(_ok: bool, _data: Dictionary) -> void:
+	_refresh_profile_header()
 	_refresh_lobby_badges()
 	_refresh()
 
 func _on_rc_missions_synced(_ok: bool, _missions: Array, _day_key: String) -> void:
+	_refresh_profile_header()
 	_refresh_lobby_badges()
 	_refresh()
 
@@ -1038,11 +1066,14 @@ func _currency_pill(kind: String, amount: int) -> Control:
 	var ico := CurrencyIcon.new(kind)
 	ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(ico)
-	var lbl := UiTheme.label(PlayerWallet.fmt(amount), 16, Color(1, 1, 1), 4)
-	lbl.custom_minimum_size = Vector2(62, 0)
+	var prefix_txt: String = "VP " if kind == "coin" else "RP "
+	var lbl := UiTheme.label(prefix_txt + PlayerWallet.fmt(amount), 15, Color(1, 1, 1), 4)
+	lbl.custom_minimum_size = Vector2(72, 0)
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if kind == "coin":
 		_coin_lbl = lbl
+	else:
+		_rp_lbl = lbl
 	hb.add_child(lbl)
 	var plus := Button.new()
 	plus.text = "+"
@@ -1056,9 +1087,8 @@ func _currency_pill(kind: String, amount: int) -> Control:
 	plus.pressed.connect(func():
 		if kind == "coin":
 			_open_sponsor_ad()
-		elif _hint != null:
-			_hint.text = "TOKO PERMATA · SEGERA HADIR"
-			get_tree().create_timer(1.8).timeout.connect(func(): _apply_language())
+		else:
+			show_ranking()
 	)
 	hb.add_child(plus)
 	return pn
@@ -1231,10 +1261,7 @@ func show_home() -> void:
 	_home.visible = true
 	if _profile_page != null:
 		_profile_page.visible = false
-	if _prof_name_l != null:
-		_prof_name_l.text = PlayerProfile.player_name()
-	if _prof_lv_l != null:
-		_prof_lv_l.text = "★ LV.%d" % PlayerProfile.level()
+	_refresh_profile_header()
 	if get_tree() != null:
 		get_tree().call_group("menu_backdrop", "set_sub_dim", false)
 	if _settings_layer != null:
@@ -1347,6 +1374,7 @@ func _build_home() -> Control:
 	lv_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	rank_row.add_child(lv_lbl)
 	var pl := UiTheme.label("· " + PlayerProfile.rank_title(), 12, Color(0.56, 0.88, 1.0), 3)
+	_prof_rank_l = pl
 	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	rank_row.add_child(pl)
 
@@ -1359,6 +1387,7 @@ func _build_home() -> Control:
 	xp_bg.add_theme_stylebox_override("panel", xp_bg_sb)
 	pv.add_child(xp_bg)
 	var xp_fill := ColorRect.new()
+	_prof_xp_fill = xp_fill
 	xp_fill.color = Color(0.18, 0.86, 1.0, 0.95)
 	xp_fill.custom_minimum_size = Vector2(98, 4)
 	xp_fill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -1439,8 +1468,8 @@ func _build_home() -> Control:
 	rank_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rank_btn.pressed.connect(show_ranking)
 	right_pills.add_child(rank_btn)
-	right_pills.add_child(_currency_pill("coin", PlayerWallet.coins()))
-	right_pills.add_child(_currency_pill("gem", PlayerWallet.gems()))
+	right_pills.add_child(_currency_pill("coin", PlayerProfile.vp_total()))
+	right_pills.add_child(_currency_pill("gem", PlayerProfile.rank_points()))
 
 	# 2. CAROUSEL 4-KARTU CYBERPUNK
 	var car_row := HBoxContainer.new()
@@ -1852,10 +1881,12 @@ func _open_sponsor_ad() -> void:
 		_sponsor_modal = SponsorAdModalScript.new()
 		add_child(_sponsor_modal)
 		_sponsor_modal.reward_claimed.connect(func(rw: int):
-			if _coin_lbl != null:
-				_coin_lbl.text = PlayerWallet.fmt(PlayerWallet.coins())
+			var rc_ad: Node = get_node_or_null("/root/RankingClient")
+			if rc_ad != null and rc_ad.has_method("add_vp"):
+				rc_ad.call("add_vp", rw)
+			_refresh_profile_header()
 			if _hint != null:
-				_hint.text = "🎁 +%d KOIN DARI SPONSOR!" % rw
+				_hint.text = "🎁 +%d VP DARI SPONSOR!" % rw
 				get_tree().create_timer(2.4).timeout.connect(func(): _apply_language())
 		)
 	else:

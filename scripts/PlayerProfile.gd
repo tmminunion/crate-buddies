@@ -7,7 +7,7 @@ const AvatarCatalog = preload("res://scripts/AvatarCatalog.gd")
 
 const PATH: String = "user://profile.cfg"
 const DEFAULT_NAME: String = "Cup Buddy"
-const DEFAULT_LEVEL: int = 12
+const DEFAULT_LEVEL: int = 1
 const DEFAULT_AVATAR: String = "av_01"
 const DEFAULT_FRAME: String = "cyan"
 const MAX_NAME: int = 14
@@ -165,13 +165,34 @@ static func set_frame_id(fid: String) -> void:
 	c.set_value("profile", "frame_id", clean)
 	c.save(PATH)
 
+static func _get_ranking() -> Node:
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml is SceneTree:
+		return (ml as SceneTree).root.get_node_or_null("/root/RankingClient")
+	return null
+
 static func level() -> int:
+	var rc: Node = _get_ranking()
+	if rc != null and rc.has_method("get_player_level"):
+		return maxi(1, int(rc.call("get_player_level")))
 	return maxi(1, int(_cfg().get_value("profile", "level", DEFAULT_LEVEL)))
 
 static func rank_title() -> String:
-	var lv: int = level()
-	if lv < 20:
-		return "Rookie Player"
-	if lv < 40:
-		return "Veteran"
-	return "Legend"
+	var rc: Node = _get_ranking()
+	if rc != null and "tier" in rc:
+		var t: String = String(rc.get("tier")).strip_edges()
+		if t != "":
+			return t
+	return "Bronze"
+
+static func vp_total() -> int:
+	var rc: Node = _get_ranking()
+	if rc != null and "vp_total" in rc:
+		return maxi(0, int(rc.get("vp_total")))
+	return 0
+
+static func rank_points() -> int:
+	var rc: Node = _get_ranking()
+	if rc != null and "rank_points" in rc:
+		return maxi(0, int(rc.get("rank_points")))
+	return 0

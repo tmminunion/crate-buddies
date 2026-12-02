@@ -961,6 +961,13 @@ func claimable_missions_count() -> int:
 func get_player_level() -> int:
 	return _compute_level(local_xp)
 
+func add_vp(delta: int) -> void:
+	if delta <= 0:
+		return
+	vp_total += delta
+	_save_local()
+	shop_loaded.emit(true, {"vp_total": vp_total, "owned": owned_cosmetics, "loadout": equipped_cosmetics, "catalog": shop_catalog})
+
 func _ensure_default_owned() -> void:
 	for fid in BuddyCosmetics.default_owned():
 		if not owned_cosmetics.has(fid):

@@ -1067,12 +1067,10 @@ class ProfileHud extends PanelContainer:
 			_avatar.texture = AvatarCatalog.load_avatar(PlayerProfile.avatar_id())
 		_name_l.text = PlayerProfile.player_name()
 		_lv_l.text = "★ LV.%d" % PlayerProfile.level()
-		_coin_l.text = PlayerWallet.fmt(PlayerWallet.coins())
-		_gem_l.text = PlayerWallet.fmt(PlayerWallet.gems())
-		if _vp_l != null and is_inside_tree():
-			var rcn: Node = get_node_or_null("/root/RankingClient")
-			var vpv: Variant = rcn.get("vp_total") if rcn != null else null
-			_vp_l.text = ("VP %s" % PlayerWallet.fmt(int(vpv))) if vpv != null else ""
+		_coin_l.text = "%s VP" % PlayerWallet.fmt(PlayerProfile.vp_total())
+		_gem_l.text = "%s RP" % PlayerWallet.fmt(PlayerProfile.rank_points())
+		if _vp_l != null:
+			_vp_l.text = PlayerProfile.rank_title().to_upper()
 
 	func _on_gui_input(ev: InputEvent) -> void:
 		var mb := ev as InputEventMouseButton
