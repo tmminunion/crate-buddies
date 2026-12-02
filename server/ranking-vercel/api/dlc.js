@@ -57,8 +57,8 @@ export default async function handler(req, res) {
         sql += ` WHERE ${where.join(" AND ")}`;
       }
       sql += ` ORDER BY required DESC, updated_at DESC LIMIT 50`;
-      const result = await queryTurso(sql, args);
-      return res.status(200).json({ ok: true, packages: result?.rows || [] });
+      const rows = await queryTurso(sql, args);
+      return res.status(200).json({ ok: true, packages: Array.isArray(rows) ? rows : [] });
     }
 
     if (req.method === "POST") {
