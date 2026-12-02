@@ -121,3 +121,21 @@ CREATE TABLE IF NOT EXISTS player_loadout (
 -- Seed Season aktif awal (ubah/tambah baris saat pergantian musim)
 INSERT OR IGNORE INTO seasons (season_id, title, starts_at, ends_at, is_active)
 VALUES ('S1-2026', 'Season 1: Cup Tip Awakening', '2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z', 1);
+
+-- Sistem DLC Hybrid (Tahap 1): map JSON, kosmetik, config, & resource pack (.pck)
+CREATE TABLE IF NOT EXISTS dlc_packages (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'map',
+  version INTEGER NOT NULL DEFAULT 1,
+  url TEXT NOT NULL,
+  thumb_url TEXT DEFAULT '',
+  sha256 TEXT DEFAULT '',
+  size_bytes INTEGER DEFAULT 0,
+  required INTEGER NOT NULL DEFAULT 1,
+  min_app_version TEXT DEFAULT '',
+  active INTEGER NOT NULL DEFAULT 1,
+  downloads INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);

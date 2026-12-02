@@ -26,6 +26,7 @@ RankingClient="*res://scripts/RankingClient.gd"
 
 MabarNet="*res://scripts/MabarNet.gd"
 SponsorAds="*res://scripts/SponsorAds.gd"
+DlcManager="*res://scripts/DlcManager.gd"
 
 [display]
 

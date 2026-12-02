@@ -17,6 +17,7 @@ class MapCarousel extends VBoxContainer:
 	var _idx: int = 0
 	var _slots: Array = []
 	var _dots: Array = []
+	var _dots_row: HBoxContainer = null
 	var _drag_x: float = 0.0
 	var _dragging: bool = false
 	var _card_h: float = 330.0
@@ -28,6 +29,26 @@ class MapCarousel extends VBoxContainer:
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER   # kartu peta tidak melar ke atas-bawah (lebih kotak)
 		add_theme_constant_override("separation", 8)
 		_build()
+
+	func _ready() -> void:
+		var dlc: Node = get_node_or_null("/root/DlcManager")
+		if dlc != null and dlc.has_signal("dlc_updated"):
+			var cb := Callable(self, "_on_dlc_updated")
+			if not dlc.is_connected("dlc_updated", cb):
+				dlc.connect("dlc_updated", cb)
+
+	func _on_dlc_updated() -> void:
+		refresh_keys(MapLoader.list_ids())
+
+	func refresh_keys(new_keys: Array) -> void:
+		if new_keys.is_empty():
+			return
+		var cur_id: String = String(_keys[_idx]) if (_idx >= 0 and _idx < _keys.size()) else ""
+		_keys = new_keys.duplicate()
+		var found: int = _keys.find(cur_id)
+		_idx = found if found >= 0 else 0
+		_rebuild_dots()
+		_refresh()
 
 	func _build() -> void:
 		var row := HBoxContainer.new()
@@ -118,19 +139,26 @@ class MapCarousel extends VBoxContainer:
 		next_b.pressed.connect(func(): _step(1))
 		row.add_child(next_b)
 
-		var dots_row := HBoxContainer.new()
-		dots_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		dots_row.add_theme_constant_override("separation", 8)
-		add_child(dots_row)
+		_dots_row = HBoxContainer.new()
+		_dots_row.alignment = BoxContainer.ALIGNMENT_CENTER
+		_dots_row.add_theme_constant_override("separation", 8)
+		add_child(_dots_row)
+		_rebuild_dots()
+		_refresh()
+
+	func _rebuild_dots() -> void:
+		if _dots_row == null:
+			return
+		for ch in _dots_row.get_children():
+			ch.queue_free()
 		_dots.clear()
 		for i in range(_keys.size()):
 			var dot := PanelContainer.new()
 			dot.custom_minimum_size = Vector2(12, 10)
 			var idx_cap: int = i
 			UiTheme.make_tap(dot, func(): _set_idx(idx_cap, true))
-			dots_row.add_child(dot)
+			_dots_row.add_child(dot)
 			_dots.append(dot)
-		_refresh()
 
 	func _on_stage_input(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:

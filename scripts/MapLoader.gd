@@ -9,12 +9,24 @@ extends RefCounted
 #   var col: Color = MapLoader.color(def["palette"]["g1"])
 
 const DIR: String = "res://maps"
+const DLC_DIR: String = "user://dlc/maps"
 const DEFAULT_ID: String = "island"
 const BUILTIN_IDS: Array = ["island", "canyon", "factory"]   # cadangan jika folder gagal dibaca
 const PALETTE_KEYS: Array = ["g1", "g2", "sand", "rock", "high", "bed", "road", "roadedge", "plaza", "center", "water", "outer"]
 
 static var _cache: Dictionary = {}
 static var _ids_cache: Array = []
+
+static func clear_cache() -> void:
+	_cache.clear()
+	_ids_cache.clear()
+
+static func validate_json_text(txt: String) -> String:
+	var parsed: Variant = JSON.parse_string(txt)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return "JSON peta bukan objek Dictionary"
+	var def: Dictionary = _merge(_defaults(), parsed as Dictionary)
+	return validate(def)
 
 # nilai bawaan; field yang tidak ada di JSON diisi dari sini
 static func _defaults() -> Dictionary:
@@ -44,20 +56,31 @@ static func _defaults() -> Dictionary:
 	}
 
 # ---------------------------------------------------------------- daftar peta
+static func _scan_dir_ids(dir_path: String, seen: Dictionary, out: Array) -> void:
+	var da := DirAccess.open(dir_path)
+	if da == null:
+		return
+	for fn in da.get_files():
+		var f: String = fn
+		if f.ends_with(".remap"):
+			f = f.trim_suffix(".remap")
+		if f.ends_with(".json"):
+			var mid: String = f.trim_suffix(".json")
+			if mid != "" and not seen.has(mid):
+				seen[mid] = true
+				out.append(mid)
+
 static func list_ids() -> Array:
 	if not _ids_cache.is_empty():
 		return _ids_cache
+	var seen: Dictionary = {}
 	var found: Array = []
-	var da := DirAccess.open(DIR)
-	if da != null:
-		for fn in da.get_files():
-			var f: String = fn
-			if f.ends_with(".remap"):
-				f = f.trim_suffix(".remap")
-			if f.ends_with(".json"):
-				found.append(f.trim_suffix(".json"))
+	_scan_dir_ids(DIR, seen, found)
 	if found.is_empty():
-		found = BUILTIN_IDS.duplicate()
+		for bid in BUILTIN_IDS:
+			seen[String(bid)] = true
+			found.append(String(bid))
+	_scan_dir_ids(DLC_DIR, seen, found)
 	var entries: Array = []
 	for id in found:
 		var d: Dictionary = load_map(String(id))
@@ -75,24 +98,35 @@ static func list_ids() -> Array:
 	return _ids_cache
 
 # ---------------------------------------------------------------- muat satu peta
-static func load_map(id: String) -> Dictionary:
-	if _cache.has(id):
-		return _cache[id]
-	var path: String = "%s/%s.json" % [DIR, id]
+static func _try_load_file(path: String, id: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
-		push_warning("MapLoader: file peta tidak ada: " + path)
-		return _fallback(id)
+		return {}
 	var txt: String = FileAccess.get_file_as_string(path)
 	var parsed = JSON.parse_string(txt)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		push_error("MapLoader: JSON peta tidak valid: " + path)
-		return _fallback(id)
+		return {}
 	var def: Dictionary = _merge(_defaults(), parsed as Dictionary)
 	def["id"] = id
 	var err: String = validate(def)
 	if err != "":
-		push_error("MapLoader: peta '%s' ditolak: %s" % [id, err])
-		return _fallback(id)
+		push_error("MapLoader: peta '%s' ditolak (%s): %s" % [id, path, err])
+		return {}
+	return def
+
+static func load_map(id: String) -> Dictionary:
+	if _cache.has(id):
+		return _cache[id]
+	var dlc_path: String = "%s/%s.json" % [DLC_DIR, id]
+	var def: Dictionary = _try_load_file(dlc_path, id)
+	if def.is_empty():
+		var path: String = "%s/%s.json" % [DIR, id]
+		if not FileAccess.file_exists(path):
+			push_warning("MapLoader: file peta tidak ada: " + path)
+			return _fallback(id)
+		def = _try_load_file(path, id)
+		if def.is_empty():
+			return _fallback(id)
 	_cache[id] = def
 	return def
 

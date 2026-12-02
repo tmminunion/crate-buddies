@@ -293,6 +293,77 @@
       </div>
 
       <div class="card">
+        <h2 style="margin-top:0;font-size:16px;">Manajemen DLC (Map JSON, Kosmetik, &amp; .pck)</h2>
+        <div class="form-grid">
+          <label>ID Paket DLC
+            <input id="dlcId" placeholder="mis. map_volcano" />
+          </label>
+          <label>Judul Paket
+            <input id="dlcTitle" placeholder="mis. Arena Gunung Berapi" />
+          </label>
+          <label>Tipe DLC
+            <select id="dlcKind">
+              <option value="map">map (Arena JSON)</option>
+              <option value="cosmetic">cosmetic (Skin/Aset)</option>
+              <option value="pck">pck (Godot Pack)</option>
+              <option value="config">config (Event/Balancing)</option>
+            </select>
+          </label>
+          <label>Versi (angka)
+            <input id="dlcVersion" type="number" min="1" value="1" />
+          </label>
+          <label>Mode Unduh
+            <select id="dlcRequired">
+              <option value="1">Auto saat Startup (Required)</option>
+              <option value="0">Manual di Lobi (Optional)</option>
+            </select>
+          </label>
+          <label>Status
+            <select id="dlcActive">
+              <option value="1">Aktif</option>
+              <option value="0">Nonaktif</option>
+            </select>
+          </label>
+          <label>Ukuran (bytes, opsional)
+            <input id="dlcSizeBytes" type="number" min="0" value="0" />
+          </label>
+          <label>SHA-256 (opsional)
+            <input id="dlcSha256" placeholder="64 hex lowercase" />
+          </label>
+        </div>
+        <div class="form-grid" style="margin-top:8px;">
+          <label>URL File DLC (.json / .pck / .glb)
+            <input id="dlcUrl" placeholder="https://..." />
+          </label>
+          <label>URL Thumbnail (opsional, untuk map)
+            <input id="dlcThumbUrl" placeholder="https://dev.bungtemin.net/api/drive/..." />
+          </label>
+        </div>
+        <label style="display:block;margin-top:8px;">Deskripsi Singkat
+          <input id="dlcDesc" placeholder="Deskripsi konten DLC..." style="width:100%;margin-top:4px;" />
+        </label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0;">
+          <button class="tab-btn active" type="button" onclick="saveDlcPackage()">Simpan DLC</button>
+          <button class="tab-btn" type="button" onclick="resetDlcForm()">Reset Form</button>
+        </div>
+        <table style="margin-bottom:10px;">
+          <thead>
+            <tr>
+              <th>ID &amp; Tipe</th>
+              <th>Judul &amp; Versi</th>
+              <th>Mode Unduh</th>
+              <th>Unduhan</th>
+              <th>Status</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="dlcTableBody">
+            <tr><td colspan="6" style="color:#8aa4c8;">Masukkan Admin Key lalu klik Muat Data Admin.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="card">
         <h2 style="margin-top:0;font-size:16px;">Atur Season Aktif</h2>
         <div class="form-grid">
           <label>Season ID
@@ -448,6 +519,8 @@
               </td>
             </tr>
           `).join("");
+      loadSponsorAds();
+      loadDlcPackages();
     }
 
     function fillMissionForm(id, title, metric, target, xp, rp, active) {
@@ -691,6 +764,97 @@
           <div style="font-size:11px;color:#cde0f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px;">${escapeHtml(it.name)}</div>
         </div>
       `).join("");
+    }
+
+    let cachedDlcList = [];
+
+    function resetDlcForm() {
+      document.getElementById("dlcId").value = "";
+      document.getElementById("dlcTitle").value = "";
+      document.getElementById("dlcKind").value = "map";
+      document.getElementById("dlcVersion").value = "1";
+      document.getElementById("dlcUrl").value = "";
+      document.getElementById("dlcThumbUrl").value = "";
+      document.getElementById("dlcSha256").value = "";
+      document.getElementById("dlcSizeBytes").value = "0";
+      document.getElementById("dlcRequired").value = "1";
+      document.getElementById("dlcActive").value = "1";
+      document.getElementById("dlcDesc").value = "";
+    }
+
+    async function loadDlcPackages() {
+      const tbody = document.getElementById("dlcTableBody");
+      if (!tbody) return;
+      try {
+        const res = await fetch("/api/dlc?all=1", { headers: adminHeaders() });
+        const data = await res.json();
+        const list = data.packages || [];
+        cachedDlcList = list;
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="color:#8aa4c8;">Belum ada paket DLC.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = list.map((p, idx) => `
+          <tr>
+            <td><code>${escapeHtml(p.id)}</code><br/><span style="font-size:11px;color:#8aa4c8;">${escapeHtml(p.kind)}</span></td>
+            <td><strong>${escapeHtml(p.title)}</strong> <span style="color:#38e8ff;font-size:11px;">v${Number(p.version || 1)}</span><br/><span style="font-size:11px;color:#8aa4c8;">${escapeHtml(p.description || p.url || "")}</span></td>
+            <td>${Number(p.required) === 1 ? '<span style="color:#fbbf24;font-weight:700;">Auto</span>' : '<span style="color:#93c5fd;">Manual</span>'}</td>
+            <td>${Number(p.downloads || 0)}</td>
+            <td>${Number(p.active) === 1 ? '<span style="color:#4ade80;font-weight:700;">AKTIF</span>' : '<span style="color:#f87171;">OFF</span>'}</td>
+            <td>
+              <button class="tab-btn" style="padding:4px 8px;font-size:12px;" onclick="editDlcPackage(${idx})">Edit</button>
+              <button class="tab-btn" style="padding:4px 8px;font-size:12px;border-color:#ef4444;color:#fca5a5;" onclick="deleteDlcPackage('${escapeHtml(p.id)}')">Hapus</button>
+            </td>
+          </tr>
+        `).join("");
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="6" style="color:#f87171;">Gagal memuat daftar DLC.</td></tr>';
+      }
+    }
+
+    function editDlcPackage(idx) {
+      const p = cachedDlcList[idx];
+      if (!p) return;
+      document.getElementById("dlcId").value = p.id || "";
+      document.getElementById("dlcTitle").value = p.title || "";
+      document.getElementById("dlcKind").value = p.kind || "map";
+      document.getElementById("dlcVersion").value = String(p.version ?? 1);
+      document.getElementById("dlcUrl").value = p.url || "";
+      document.getElementById("dlcThumbUrl").value = p.thumb_url || "";
+      document.getElementById("dlcSha256").value = p.sha256 || "";
+      document.getElementById("dlcSizeBytes").value = String(p.size_bytes ?? 0);
+      document.getElementById("dlcRequired").value = String(Number(p.required) === 1 ? 1 : 0);
+      document.getElementById("dlcActive").value = String(Number(p.active) === 1 ? 1 : 0);
+      document.getElementById("dlcDesc").value = p.description || "";
+    }
+
+    async function saveDlcPackage() {
+      const payload = {
+        action: "upsert",
+        id: document.getElementById("dlcId").value.trim(),
+        title: document.getElementById("dlcTitle").value.trim(),
+        kind: document.getElementById("dlcKind").value,
+        version: Number(document.getElementById("dlcVersion").value || 1),
+        url: normalizeDriveUrl(document.getElementById("dlcUrl").value),
+        thumb_url: normalizeDriveUrl(document.getElementById("dlcThumbUrl").value),
+        sha256: document.getElementById("dlcSha256").value.trim(),
+        size_bytes: Number(document.getElementById("dlcSizeBytes").value || 0),
+        required: Number(document.getElementById("dlcRequired").value) === 1,
+        active: Number(document.getElementById("dlcActive").value) === 1,
+        description: document.getElementById("dlcDesc").value.trim(),
+      };
+      const res = await fetch("/api/dlc", { method: "POST", headers: adminHeaders(), body: JSON.stringify(payload) });
+      const data = await res.json();
+      showAdminMsg(data.ok ? ("Paket DLC disimpan (" + data.id + ").") : (data.error || "Gagal simpan DLC."), !!data.ok);
+      if (data.ok) loadDlcPackages();
+    }
+
+    async function deleteDlcPackage(id) {
+      if (!confirm("Hapus paket DLC " + id + "?")) return;
+      const res = await fetch("/api/dlc", { method: "POST", headers: adminHeaders(), body: JSON.stringify({ action: "delete", id }) });
+      const data = await res.json();
+      showAdminMsg(data.ok ? "Paket DLC dihapus." : (data.error || "Gagal hapus DLC."), !!data.ok);
+      if (data.ok) loadDlcPackages();
     }
 
     function escapeHtml(s) {

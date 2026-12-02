@@ -1,0 +1,135 @@
+import { isAdminAuthorized, queryTurso, setCors } from "./_turso.js";
+
+const VALID_KINDS = ["map", "cosmetic", "pck", "config"];
+
+async function ensureDlcTable() {
+  await queryTurso(`
+    CREATE TABLE IF NOT EXISTS dlc_packages (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      kind TEXT NOT NULL DEFAULT 'map',
+      version INTEGER NOT NULL DEFAULT 1,
+      url TEXT NOT NULL,
+      thumb_url TEXT DEFAULT '',
+      sha256 TEXT DEFAULT '',
+      size_bytes INTEGER DEFAULT 0,
+      required INTEGER NOT NULL DEFAULT 1,
+      min_app_version TEXT DEFAULT '',
+      active INTEGER NOT NULL DEFAULT 1,
+      downloads INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+}
+
+function sanitizeId(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48);
+}
+
+export default async function handler(req, res) {
+  setCors(res);
+  if (req.method === "OPTIONS") return res.status(200).end();
+
+  try {
+    await ensureDlcTable();
+
+    if (req.method === "GET") {
+      const includeAll = String(req.query?.all || "") === "1" && isAdminAuthorized(req, {});
+      const kind = String(req.query?.kind || "").trim().toLowerCase();
+      let sql = `SELECT id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, downloads, updated_at FROM dlc_packages`;
+      const where = [];
+      const args = [];
+      if (!includeAll) {
+        where.push(`active = 1`);
+      }
+      if (kind && VALID_KINDS.includes(kind)) {
+        where.push(`kind = ?`);
+        args.push(kind);
+      }
+      if (where.length > 0) {
+        sql += ` WHERE ${where.join(" AND ")}`;
+      }
+      sql += ` ORDER BY required DESC, updated_at DESC LIMIT 50`;
+      const result = await queryTurso(sql, args);
+      return res.status(200).json({ ok: true, packages: result?.rows || [] });
+    }
+
+    if (req.method === "POST") {
+      const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {});
+      const action = String(body.action || "track").toLowerCase();
+
+      // 1. Tracking unduhan publik
+      if (action === "track") {
+        const id = sanitizeId(body.id || body.pkg_id || "");
+        if (!id) return res.status(400).json({ ok: false, error: "id wajib diisi" });
+        await queryTurso(`UPDATE dlc_packages SET downloads = downloads + 1 WHERE id = ?`, [id]);
+        return res.status(200).json({ ok: true, tracked: id });
+      }
+
+      // 2. Manajemen paket DLC oleh Admin (upsert / delete)
+      if (!isAdminAuthorized(req, body)) {
+        return res.status(401).json({ ok: false, error: "Akses admin ditolak: kirim X-Admin-Key yang valid." });
+      }
+
+      if (action === "upsert") {
+        const id = sanitizeId(body.id);
+        if (!id) return res.status(400).json({ ok: false, error: "id paket DLC wajib diisi (huruf/angka/_/-)" });
+        const url = String(body.url || "").trim().slice(0, 600);
+        if (!/^https?:\/\//i.test(url)) {
+          return res.status(400).json({ ok: false, error: "url DLC wajib diawali http:// atau https://" });
+        }
+        const title = String(body.title || id).trim().slice(0, 80) || id;
+        const description = String(body.description || "").trim().slice(0, 240);
+        const kindRaw = String(body.kind || "map").trim().toLowerCase();
+        const kind = VALID_KINDS.includes(kindRaw) ? kindRaw : "map";
+        const version = Math.max(1, parseInt(body.version ?? 1, 10) || 1);
+        const thumbUrl = String(body.thumb_url || "").trim().slice(0, 600);
+        const sha256 = String(body.sha256 || "").trim().toLowerCase().replace(/[^a-f0-9]/g, "").slice(0, 64);
+        const sizeBytes = Math.max(0, parseInt(body.size_bytes ?? 0, 10) || 0);
+        const required = body.required === false || body.required === 0 || String(body.required) === "0" ? 0 : 1;
+        const minAppVersion = String(body.min_app_version || "").trim().slice(0, 24);
+        const active = body.active === false || body.active === 0 || String(body.active) === "0" ? 0 : 1;
+
+        await queryTurso(
+          `INSERT INTO dlc_packages (id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+           ON CONFLICT(id) DO UPDATE SET
+             title = excluded.title,
+             description = excluded.description,
+             kind = excluded.kind,
+             version = excluded.version,
+             url = excluded.url,
+             thumb_url = excluded.thumb_url,
+             sha256 = excluded.sha256,
+             size_bytes = excluded.size_bytes,
+             required = excluded.required,
+             min_app_version = excluded.min_app_version,
+             active = excluded.active,
+             updated_at = CURRENT_TIMESTAMP`,
+          [id, title, description, kind, version, url, thumbUrl, sha256, sizeBytes, required, minAppVersion, active]
+        );
+        return res.status(200).json({ ok: true, id, saved: true });
+      }
+
+      if (action === "delete") {
+        const id = sanitizeId(body.id);
+        if (!id) return res.status(400).json({ ok: false, error: "id wajib diisi" });
+        await queryTurso(`DELETE FROM dlc_packages WHERE id = ?`, [id]);
+        return res.status(200).json({ ok: true, deleted: id });
+      }
+
+      return res.status(400).json({ ok: false, error: "Action tidak dikenal" });
+    }
+
+    return res.status(405).json({ ok: false, error: "Method not allowed" });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: String(err?.message || err) });
+  }
+}

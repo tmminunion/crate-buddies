@@ -220,12 +220,15 @@ func _build() -> void:
 
 func begin_boot() -> void:
 	_boot_sync = true
-	_boot_max_time = 6.5
-	_custom_status = "Sinkronisasi ranking, leaderboard & battle pass..."
+	_boot_max_time = 8.0
+	_custom_status = "Sinkronisasi ranking, DLC & battle pass..."
 	_start("", 1.8, false, true)
 	var rc: Node = get_node_or_null("/root/RankingClient")
 	if rc != null and rc.has_method("begin_startup_sync"):
 		rc.call("begin_startup_sync")
+	var dlc: Node = get_node_or_null("/root/DlcManager")
+	if dlc != null and dlc.has_method("begin_startup_sync"):
+		dlc.call("begin_startup_sync")
 
 
 func begin_match(arena_name: String) -> void:
@@ -287,6 +290,18 @@ func _process(delta: float) -> void:
 			if rc.has_method("get_startup_sync_status_text"):
 				rc_status = String(rc.call("get_startup_sync_status_text"))
 
+		var dlc: Node = get_node_or_null("/root/DlcManager")
+		var dlc_done: bool = true
+		var dlc_counts: Vector2i = Vector2i.ZERO
+		var dlc_status: String = ""
+		if dlc != null:
+			if dlc.has_method("is_startup_sync_done"):
+				dlc_done = bool(dlc.call("is_startup_sync_done"))
+			if dlc.has_method("get_startup_sync_counts"):
+				dlc_counts = dlc.call("get_startup_sync_counts") as Vector2i
+			if dlc.has_method("get_startup_sync_status_text"):
+				dlc_status = String(dlc.call("get_startup_sync_status_text"))
+
 		var sa: Node = get_node_or_null("/root/SponsorAds")
 		var sa_done: bool = true
 		var sa_counts: Vector2i = Vector2i.ZERO
@@ -299,12 +314,12 @@ func _process(delta: float) -> void:
 			if sa.has_method("get_sync_status_text"):
 				sa_status = String(sa.call("get_sync_status_text"))
 
-		var all_done: bool = rc_done and sa_done
+		var all_done: bool = rc_done and dlc_done and sa_done
 		var sync_ratio: float = 1.0
 		if not all_done:
 			var sa_total: int = sa_counts.y if sa_counts.y > 0 else (0 if sa_done else 1)
-			var total_done: int = rc_counts.x + sa_counts.x
-			var total_steps: int = maxi(1, rc_counts.y + sa_total)
+			var total_done: int = rc_counts.x + dlc_counts.x + sa_counts.x
+			var total_steps: int = maxi(1, rc_counts.y + dlc_counts.y + sa_total)
 			sync_ratio = 0.20 + 0.72 * clampf(float(total_done) / float(total_steps), 0.0, 1.0)
 		var timed_out: bool = _t >= _boot_max_time
 		if not all_done and not timed_out:
@@ -315,6 +330,8 @@ func _process(delta: float) -> void:
 			_custom_status = Loc.t("load.stage3", STAGES[3])
 		elif not rc_done and rc_status != "":
 			_custom_status = rc_status
+		elif not dlc_done and dlc_status != "":
+			_custom_status = dlc_status
 		elif not sa_done and sa_status != "":
 			_custom_status = sa_status
 		else:
