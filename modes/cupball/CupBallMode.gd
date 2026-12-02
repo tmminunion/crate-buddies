@@ -61,6 +61,7 @@ var _ball_node: Node3D
 var _ball_pos: Vector3 = Vector3(0, BALL_RADIUS, 0)
 var _ball_vel: Vector3 = Vector3.ZERO
 var _ball_carrier: int = -1       # indeks pemain yang sedang menguasai/dribble bola (-1 = bola bebas)
+var _pass_btn_attack: bool = true   # tombol OPER/REBUT: true = mode oper
 var _steal_cd: float = 0.0        # cooldown global singkat setelah perebutan bola agar tidak ping-pong
 var _last_pass_target: int = -1   # target rekan saat mengoper agar auto-switch responsif
 var _last_pass_t: float = 0.0
@@ -984,7 +985,7 @@ func _kick_ball_from(p: Dictionary, power: float, aim_override: Vector2 = Vector
 		dir2 = dir2.normalized()
 
 		var final_pwr: float = power
-		var loft: float = 4.6 if power > 26.0 else 2.2
+		var loft: float = 4.6 if power > 25.0 else 2.2
 
 		# Aim-assist cerdas untuk user: oper halus ke rekan searah bidikan, atau tembak tajam ke mulut gawang
 		if bool(p["is_player"]) and mode != "shoot":
@@ -1015,13 +1016,13 @@ func _kick_ball_from(p: Dictionary, power: float, aim_override: Vector2 = Vector
 			if best_mate_idx >= 0:
 				dir2 = dir2.lerp(best_lead2, 0.38).normalized()
 				var dist_m: float = p2.distance_to(Vector2((_players[best_mate_idx]["pos"] as Vector3).x, (_players[best_mate_idx]["pos"] as Vector3).z))
-				final_pwr = clampf(dist_m * 1.28, 19.5, 29.0)
+				final_pwr = clampf(dist_m * 1.08, 16.5, 24.0)
 				loft = 2.0
 				_last_pass_target = best_mate_idx
 				_last_pass_t = 1.25
 			elif mode == "pass":
 				# Tidak ada rekan searah bidikan: oper datar ke depan agar bola tetap mengalir
-				final_pwr = 21.0
+				final_pwr = 17.5
 				loft = 1.8
 			elif dist_enemy_g < 22.0 and dir2.x * atk0 > 0.45:
 				# Dekat gawang lawan & membidik ke gawang -> bantu jaga bidikan masuk area tiang gawang
@@ -1084,13 +1085,13 @@ func _shoot_dir(p: Dictionary) -> Vector2:
 func _do_shoot(p: Dictionary) -> void:
 	p["kick_cd"] = 0.38
 	var d: Vector2 = _shoot_dir(p) if _is_user_ball_nearby(p) else _aim_dir
-	_kick_ball_from(p, 36.0, d, "shoot")
+	_kick_ball_from(p, 30.0, d, "shoot")
 
 func _do_pass(p: Dictionary) -> void:
 	if not _is_user_ball_nearby(p):
 		return
 	p["kick_cd"] = 0.30
-	_kick_ball_from(p, 24.0, _aim_dir, "pass")
+	_kick_ball_from(p, 20.0, _aim_dir, "pass")
 
 # REBUT: saat bola dikuasai lawan / bola lepas -> pemain tim terdekat meluncur menekel, jangkauan rebut diperlebar
 func _do_tackle(p: Dictionary) -> void:
@@ -1139,10 +1140,19 @@ func _update_action_glow() -> void:
 	var has_ball: bool = _is_user_ball_nearby(p)
 	var opp_ball: bool = _ball_carrier >= 0 and _ball_carrier < _players.size() and int(_players[_ball_carrier]["team"]) != 0
 	_touch_pad.set_button_glow("shoot", has_ball)
-	_touch_pad.set_button_glow("pass", has_ball)
-	_touch_pad.set_button_glow("tackle", opp_ball or _ball_carrier < 0)
-	var cd: float = float(p["tackle_cd"])
-	_touch_pad.set_button_fill("tackle", 1.0 - clampf(cd / 1.4, 0.0, 1.0), cd > 0.0)
+	_touch_pad.set_button_glow("pass", has_ball or opp_ball or _ball_carrier < 0)
+	# Tombol OPER berubah jadi REBUT (ikon tekel, biru) saat tidak memegang bola
+	if has_ball != _pass_btn_attack:
+		_pass_btn_attack = has_ball
+		if has_ball:
+			_touch_pad.update_button("pass", "", Color(0.96, 0.74, 0.14), "pass")
+		else:
+			_touch_pad.update_button("pass", "", Color(0.20, 0.50, 0.94), "tackle")
+	if has_ball:
+		_touch_pad.set_button_fill("pass", 1.0, false)
+	else:
+		var cd: float = float(p["tackle_cd"])
+		_touch_pad.set_button_fill("pass", 1.0 - clampf(cd / 1.4, 0.0, 1.0), cd > 0.0)
 
 func _get_team_gk_z(team_id: int) -> float:
 	for p in _players:
@@ -1229,7 +1239,7 @@ func _update_ai_carrier(idx: int, p: Dictionary, spd: float, delta: float) -> Ve
 			_ball_carrier = -1
 			_ball_pos.x = pos.x + dir3.x * (BALL_RADIUS + 1.15)
 			_ball_pos.z = pos.z + dir3.z * (BALL_RADIUS + 1.15)
-			_launch_ball(Vector2(dir3.x, dir3.z), 27.5, 4.4)
+			_launch_ball(Vector2(dir3.x, dir3.z), 23.0, 4.4)
 			p["touch_cd"] = 0.42
 			_steal_cd = 0.24
 			_play_sfx("build", -2.0)
@@ -1273,7 +1283,7 @@ func _update_ai_carrier(idx: int, p: Dictionary, spd: float, delta: float) -> Ve
 				_ball_carrier = -1
 				_ball_pos.x = pos.x + d_u.x * (BALL_RADIUS + 1.05)
 				_ball_pos.z = pos.z + d_u.z * (BALL_RADIUS + 1.05)
-				_launch_ball(Vector2(d_u.x, d_u.z), clampf(b_xz.distance_to(lead_u) * 1.25, 19.0, 27.5), 2.2)
+				_launch_ball(Vector2(d_u.x, d_u.z), clampf(b_xz.distance_to(lead_u) * 1.06, 16.0, 23.0), 2.2)
 				p["touch_cd"] = 0.34
 				_steal_cd = 0.22
 				_last_pass_target = _active_player_idx
@@ -1289,7 +1299,7 @@ func _update_ai_carrier(idx: int, p: Dictionary, spd: float, delta: float) -> Ve
 			var spread: float = 1.35 if difficulty == "easy" else (0.24 if difficulty == "hard" else 0.55)
 			aim_z = clampf(aim_z + randf_range(-spread, spread), -GOAL_HALF_Z + 0.65, GOAL_HALF_Z - 0.65)
 			var shot_d: Vector3 = (Vector3(enemy_goal_x, 0.0, aim_z) - b_xz).normalized()
-			var shot_pwr: float = (27.5 if difficulty == "easy" else (32.5 if difficulty == "hard" else 30.2)) + float(cup_round - 1) * 1.1
+			var shot_pwr: float = (23.0 if difficulty == "easy" else (27.5 if difficulty == "hard" else 25.5)) + float(cup_round - 1) * 0.9
 			_ball_carrier = -1
 			_ball_pos.x = pos.x + shot_d.x * (BALL_RADIUS + 1.05)
 			_ball_pos.z = pos.z + shot_d.z * (BALL_RADIUS + 1.05)
@@ -1306,7 +1316,7 @@ func _update_ai_carrier(idx: int, p: Dictionary, spd: float, delta: float) -> Ve
 			if not mate.is_empty():
 				var lead_m: Vector3 = (mate["pos"] as Vector3) + (mate["vel"] as Vector3) * 0.40 + Vector3(atk_dir * 2.6, 0.0, 0.0)
 				var pass_d: Vector3 = (lead_m - b_xz).normalized()
-				var pass_pwr: float = clampf(b_xz.distance_to(lead_m) * 1.26, 18.0, 27.0)
+				var pass_pwr: float = clampf(b_xz.distance_to(lead_m) * 1.06, 15.5, 23.0)
 				_ball_carrier = -1
 				_ball_pos.x = pos.x + pass_d.x * (BALL_RADIUS + 1.05)
 				_ball_pos.z = pos.z + pass_d.z * (BALL_RADIUS + 1.05)
@@ -1585,8 +1595,8 @@ func _process(delta: float) -> void:
 		_switch_to_best_teammate()
 	_switch_key_held = sw_down
 
-	var ally_spd: float = 10.8
-	var enemy_spd: float = (8.6 if difficulty == "easy" else (11.4 if difficulty == "hard" else 10.1)) + float(cup_round - 1) * 0.42
+	var ally_spd: float = 8.8
+	var enemy_spd: float = (7.0 if difficulty == "easy" else (9.2 if difficulty == "hard" else 8.2)) + float(cup_round - 1) * 0.35
 	var b_xz := Vector3(_ball_pos.x, 0.0, _ball_pos.z)
 	var b_vel_xz := Vector3(_ball_vel.x, 0.0, _ball_vel.z)
 	var pred_ball: Vector3 = _pred_ball_xz(0.32)
@@ -1618,9 +1628,9 @@ func _process(delta: float) -> void:
 		if bool(p["is_player"]):
 			if in_dash:
 				var dd: Vector3 = p["dash_dir"]
-				desired_vel = dd * (18.8 if is_carrier else 17.6)
+				desired_vel = dd * (15.2 if is_carrier else 14.2)
 			else:
-				var u_spd: float = 11.4 if is_carrier else 12.1
+				var u_spd: float = 9.2 if is_carrier else 9.8
 				desired_vel = Vector3(move_in.x, 0.0, move_in.y) * u_spd
 			if Input.is_key_pressed(KEY_SPACE) and float(p["kick_cd"]) <= 0.0:
 				_do_shoot(p)
@@ -1630,7 +1640,7 @@ func _process(delta: float) -> void:
 				_do_tackle(p)
 		elif in_dash:
 			var dd_ai: Vector3 = p["dash_dir"]
-			desired_vel = dd_ai * (16.8 if is_carrier else 16.0)
+			desired_vel = dd_ai * (13.6 if is_carrier else 13.0)
 		elif is_carrier:
 			var spd_c: float = ally_spd if team == 0 else enemy_spd
 			desired_vel = _update_ai_carrier(idx, p, spd_c, delta)
@@ -1849,9 +1859,9 @@ func _process(delta: float) -> void:
 			if p2.distance_to(b2f) < grab_r:
 				# Kiper menepis bola super keras ke sisi aman, atau menangkap bola terkendali
 				var atk_dir_gk: float = _team_atk_dir(int(p["team"]))
-				if is_gk and _ball_vel.length() > 21.0 and _ball_vel.x * (-atk_dir_gk) > 10.0:
+				if is_gk and _ball_vel.length() > 18.0 and _ball_vel.x * (-atk_dir_gk) > 10.0:
 					var parry_dir := Vector2(atk_dir_gk * 0.85, (1.0 if _ball_pos.z >= 0.0 else -1.0) * 0.52).normalized()
-					_launch_ball(parry_dir, 18.5, 3.6)
+					_launch_ball(parry_dir, 16.0, 3.6)
 					p["touch_cd"] = 0.40
 					_play_sfx("build", -1.5)
 					break
@@ -2192,9 +2202,7 @@ func _build_hud() -> void:
 	root.add_child(_touch_pad)
 	_touch_pad.setup_buttons([
 		{"id": "shoot",  "icon": "kick",   "label": "TEMBAK",  "col": Color(0.96, 0.30, 0.20), "r": 58.0, "off": Vector2(-112.0, -116.0)},
-		{"id": "pass",   "icon": "pass",   "label": "OPER",    "col": Color(0.96, 0.74, 0.14), "r": 46.0, "off": Vector2(-240.0, -98.0)},
-		{"id": "tackle", "icon": "tackle", "label": "REBUT",   "col": Color(0.20, 0.50, 0.94), "r": 44.0, "off": Vector2(-358.0, -98.0)},
-		{"id": "dash",   "icon": "dash",   "label": "GOCEK",   "col": Color(0.16, 0.72, 0.96), "r": 40.0, "off": Vector2(-362.0, -200.0)},
+		{"id": "pass",   "icon": "pass",   "label": "",        "col": Color(0.96, 0.74, 0.14), "r": 52.0, "off": Vector2(-250.0, -104.0)},
 		{"id": "switch", "icon": "switch", "label": "PIVOT",   "col": Color(0.62, 0.32, 0.96), "r": 46.0, "off": Vector2(-124.0, -242.0)},
 		{"id": "order",  "icon": "order",  "label": "AUTO",    "col": Color(0.10, 0.68, 0.56), "r": 38.0, "off": Vector2(-246.0, -232.0)},
 	], true)
@@ -2231,23 +2239,13 @@ func _build_hud() -> void:
 			return
 		if btn_id == "shoot" and float(p["kick_cd"]) <= 0.0:
 			_do_shoot(p)
-		elif btn_id == "pass" and float(p["kick_cd"]) <= 0.0:
-			_do_pass(p)
-		elif btn_id == "tackle":
-			_do_tackle(p)
-		elif btn_id == "dash" and float(p["dash_cd"]) <= 0.0:
-			# Gocek / Skill-Burst halus (bukan teleport!) — menjaga bola di kaki + kebal tekel sesaat
-			var dash_dir := Vector3(_last_move_in.x, 0.0, _last_move_in.y)
-			if dash_dir.length_squared() < 0.04:
-				dash_dir = Vector3(_aim_dir.x, 0.0, _aim_dir.y)
-			if dash_dir.length_squared() < 0.04:
-				dash_dir = Vector3(sin(float(p["yaw"])), 0.0, cos(float(p["yaw"])))
-			dash_dir = dash_dir.normalized()
-			p["dash_dir"] = dash_dir
-			p["dash_t"] = 0.26
-			p["evade_t"] = 0.28
-			p["dash_cd"] = 1.25
-			_play_sfx("switch", 0.5)
+		elif btn_id == "pass":
+			# Tombol dinamis: pegang bola -> OPER ke rekan; tanpa bola -> REBUT / bertahan
+			if _is_user_ball_nearby(p):
+				if float(p["kick_cd"]) <= 0.0:
+					_do_pass(p)
+			else:
+				_do_tackle(p)
 	)
 
 	# Overlay Akhir Babak / Juara
