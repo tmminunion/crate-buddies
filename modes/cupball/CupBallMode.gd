@@ -18,6 +18,7 @@ const SurvivalLobby = preload("res://modes/survival/SurvivalLobby.gd")
 const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
+const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
 
 const MatchStatsScript = preload("res://scripts/MatchStats.gd")
 signal exit_requested
@@ -87,7 +88,8 @@ var _time_left: float = HALF_SECONDS
 var _goal_pause: float = 0.0
 var _goal_team: int = -1
 var _goal_confetti: Array = []
-var _cele_kind: int = -1          # varian selebrasi gol: 0 konfeti, 1 kembang api, 2 cincin kejut, 3 hujan bintang
+const CELE_KIND: Dictionary = {"celeb_classic": 0, "celeb_weldstorm": 1, "celeb_cyberneon": 2, "celeb_royal": 3}
+var _cele_kind: int = 0          # varian selebrasi gol: 0 konfeti, 1 kembang api, 2 cincin kejut, 3 hujan bintang
 var _cele_mats: Dictionary = {}   # material berbagi per warna (hemat: bukan 1 material per kepingan)
 var _cele_box: BoxMesh = null
 var _cele_ring: TorusMesh = null
@@ -318,14 +320,22 @@ func _cele_piece(origin: Vector3, col: Color, vel: Vector3, life: float, g: floa
 	_goal_confetti.append(e)
 
 func _spawn_goal_celebration(origin: Vector3) -> void:
-	# Varian berganti setiap gol (tidak pernah sama dua kali berturut-turut). Total objek efek <= ~45.
-	if _cele_kind < 0:
-		_cele_kind = randi() % 4
-	else:
-		_cele_kind = (_cele_kind + 1 + randi() % 3) % 4
+	# Selebrasi gol mengikuti item "Selebrasi" yang sedang dipakai pemain (Victory Shop / hadiah musim).
+	# Gol lawan selalu memakai efek klasik. Mapping: klasik=konfeti, Badai Las=kembang api, Cyber Neon=cincin, Royal=hujan bintang.
+	var celeb_id: String = "celeb_classic"
+	if _goal_team == 0:
+		var rc: Node = get_node_or_null("/root/RankingClient")
+		if rc != null and rc.has_method("get_equipped_cosmetics"):
+			celeb_id = String(rc.get_equipped_cosmetics().get("celeb", "celeb_classic"))
+	_cele_kind = int(CELE_KIND.get(celeb_id, 0))
+	var theme: Dictionary = BuddyCosmetics.celeb_theme(celeb_id)
 	var team_col: Color = TeamColors.palette(player_color_idx if _goal_team == 0 else enemy_color_idx)["main"]
 	var gold := Color(1.0, 0.84, 0.16)
-	var cols: Array = [gold, Color(0.20, 0.94, 1.0), Color(1.0, 0.32, 0.58), Color(0.24, 0.96, 0.48), team_col]
+	if celeb_id != "celeb_classic":
+		team_col = theme["accent"]
+		gold = theme["rim"]
+	var cols: Array = (theme["firework_cols"] as Array).duplicate()
+	cols.append(team_col)
 
 	if _cele_kind == 0:
 		# Konfeti warna-warni menyembur dari gawang
