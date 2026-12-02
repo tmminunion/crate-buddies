@@ -338,7 +338,7 @@ func _setup_players_and_pawns() -> void:
 		var rc_cos: Node = get_node_or_null("/root/RankingClient")
 		var player_ld: Dictionary = rc_cos.get_equipped_cosmetics() if (not is_ai and rc_cos != null and rc_cos.has_method("get_equipped_cosmetics")) else {}
 		for pi in range(_pawns_per_player):
-			var built_p: Dictionary = LudoBoardBuilder.create_pawn_mesh(tc, player_ld)
+			var built_p: Dictionary = LudoBoardBuilder.create_pawn_mesh(tc, player_ld, pi + 1)
 			var pnode: Node3D = built_p["root"] as Node3D
 			pnode.position = LudoBoardBuilder.pawn_world_pos(ti, pi, -1, _tile_h)
 			add_child(pnode)
@@ -349,6 +349,9 @@ func _setup_players_and_pawns() -> void:
 				"steps": -1,
 				"node": pnode,
 				"ring": built_p["ring"],
+				"callout": built_p["callout"],
+				"callout_lbl": built_p["callout_lbl"],
+				"callout_arrow": built_p["callout_arrow"],
 				"body": sb,
 			})
 		_pawns[ti] = plist
@@ -661,35 +664,11 @@ func _get_movable_pawns(team_idx: int, roll: int) -> Array:
 			out.append(pi)
 	return out
 
-func _ai_choose_pawn(team_idx: int, cands: Array, roll: int) -> int:
-	var best_pi: int = int(cands[0])
-	var best_score: float = -999.0
-	var plist: Array = _pawns[team_idx]
-	for pi_v in cands:
-		var pi: int = int(pi_v)
-		var st: int = int((plist[pi] as Dictionary)["steps"])
-		var nxt: int = 0 if st == -1 else (st + roll)
-		var score: float = float(nxt) * 0.6
-		if st == -1:
-			score += 35.0
-		if nxt == 56:
-			score += 90.0
-		if nxt <= 50:
-			var g_idx: int = (int(LudoBoardBuilder.START_TRACK_INDEX[team_idx]) + nxt) % 52
-			if _safe_stars.has(g_idx):
-				score += 24.0
-			if not _safe_stars.has(g_idx) and _has_enemy_at_track(team_idx, g_idx):
-				score += 75.0
-		if _difficulty == "easy":
-			score += randf_range(-25.0, 25.0)
-		elif _difficulty == "normal":
-			score += randf_range(-8.0, 8.0)
-		if score > best_score:
-			best_score = score
-			best_pi = pi
-	return best_pi
-
-func _has_enemy_at_track(team_idx: int, g_idx: int) -> bool:
+func _enemy_capture_info(team_idx: int, g_idx: int) -> Dictionary:
+	var count: int = 0
+	var max_steps: int = 0
+	if _safe_stars.has(g_idx):
+		return {"count": 0, "max_steps": 0}
 	for other_t in _active_teams:
 		if int(other_t) == team_idx:
 			continue
@@ -698,19 +677,147 @@ func _has_enemy_at_track(team_idx: int, g_idx: int) -> bool:
 			if ost >= 0 and ost <= 50:
 				var og: int = (int(LudoBoardBuilder.START_TRACK_INDEX[int(other_t)]) + ost) % 52
 				if og == g_idx:
-					return true
-	return false
+					count += 1
+					max_steps = maxi(max_steps, ost)
+	return {"count": count, "max_steps": max_steps}
+
+func _threat_count_behind(team_idx: int, g_idx: int) -> int:
+	if _safe_stars.has(g_idx):
+		return 0
+	var threats: int = 0
+	for other_t in _active_teams:
+		if int(other_t) == team_idx:
+			continue
+		for pw in (_pawns[other_t] as Array):
+			var ost: int = int((pw as Dictionary)["steps"])
+			if ost >= 0 and ost <= 50:
+				var og: int = (int(LudoBoardBuilder.START_TRACK_INDEX[int(other_t)]) + ost) % 52
+				var dist: int = (g_idx - og + 52) % 52
+				if dist >= 1 and dist <= 6 and (ost + dist) <= 50:
+					threats += 1
+	return threats
+
+func _enemy_ahead_within_six(team_idx: int, g_idx: int) -> int:
+	var targets: int = 0
+	for other_t in _active_teams:
+		if int(other_t) == team_idx:
+			continue
+		for pw in (_pawns[other_t] as Array):
+			var ost: int = int((pw as Dictionary)["steps"])
+			if ost >= 0 and ost <= 50:
+				var og: int = (int(LudoBoardBuilder.START_TRACK_INDEX[int(other_t)]) + ost) % 52
+				if _safe_stars.has(og):
+					continue
+				var dist: int = (og - g_idx + 52) % 52
+				if dist >= 1 and dist <= 6:
+					targets += 1
+	return targets
+
+func _can_pawn_capture(team_idx: int, pawn_idx: int, roll: int) -> bool:
+	var plist: Array = _pawns.get(team_idx, [])
+	if pawn_idx < 0 or pawn_idx >= plist.size():
+		return false
+	var st: int = int((plist[pawn_idx] as Dictionary)["steps"])
+	var nxt: int = 0 if st == -1 else (st + roll)
+	if nxt < 0 or nxt > 50:
+		return false
+	var g_idx: int = (int(LudoBoardBuilder.START_TRACK_INDEX[team_idx]) + nxt) % 52
+	return int(_enemy_capture_info(team_idx, g_idx)["count"]) > 0
+
+func _ai_choose_pawn(team_idx: int, cands: Array, roll: int) -> int:
+	var best_pi: int = int(cands[0])
+	var best_score: float = -9999.0
+	var plist: Array = _pawns[team_idx]
+	var active_on_board: int = 0
+	for pw in plist:
+		var pst: int = int((pw as Dictionary)["steps"])
+		if pst >= 0 and pst < 56:
+			active_on_board += 1
+
+	for pi_v in cands:
+		var pi: int = int(pi_v)
+		var st: int = int((plist[pi] as Dictionary)["steps"])
+		var nxt: int = 0 if st == -1 else (st + roll)
+		var score: float = float(nxt) * 0.65
+
+		# 1. PRIORITAS UTAMA: Hancurkan / makan pion lawan (+bonus lempar & rusak progres lawan)
+		if nxt >= 0 and nxt <= 50:
+			var g_idx: int = (int(LudoBoardBuilder.START_TRACK_INDEX[team_idx]) + nxt) % 52
+			var cap_info: Dictionary = _enemy_capture_info(team_idx, g_idx)
+			var cap_n: int = int(cap_info["count"])
+			if cap_n > 0:
+				var cap_base: float = 140.0 if _difficulty == "easy" else 320.0
+				score += cap_base * float(cap_n) + float(int(cap_info["max_steps"])) * 1.8
+
+		# 2. Masuk Mahkota Emas Tengah (finish + bonus lempar)
+		if nxt == 56:
+			score += 175.0
+		# 3. Masuk jalur pulang berwarna (kebal dari makan)
+		elif st <= 50 and nxt >= 51:
+			score += 78.0
+
+		# 4. Evaluasi posisi tujuan di jalur keliling (aman vs terancam vs memburu)
+		if nxt >= 0 and nxt <= 50:
+			var dst_g: int = (int(LudoBoardBuilder.START_TRACK_INDEX[team_idx]) + nxt) % 52
+			if _safe_stars.has(dst_g):
+				score += 40.0
+			else:
+				var dst_threats: int = _threat_count_behind(team_idx, dst_g)
+				var danger_pen: float = 10.0 if _difficulty == "easy" else (28.0 if _difficulty == "normal" else 42.0)
+				score -= float(dst_threats) * danger_pen
+			# Proaktif memburu lawan 1..6 petak di depan
+			if _difficulty != "easy":
+				score += float(_enemy_ahead_within_six(team_idx, dst_g)) * 16.0
+
+		# 5. Kabur dari ancaman saat ini (jika pion sedang diincar dari belakang)
+		if st >= 0 and st <= 50:
+			var cur_g: int = (int(LudoBoardBuilder.START_TRACK_INDEX[team_idx]) + st) % 52
+			var cur_threats: int = _threat_count_behind(team_idx, cur_g)
+			if cur_threats > 0:
+				var escape_bonus: float = 20.0 if _difficulty == "easy" else (48.0 if _difficulty == "normal" else 64.0)
+				score += float(cur_threats) * escape_bonus + float(st) * 0.45
+			# Jangan tinggalkan petak Bintang kecuali untuk makan/masuk rumah/progres besar
+			if _safe_stars.has(cur_g) and nxt <= 50:
+				score -= 14.0
+
+		# 6. Membuka pion baru dari markas saat dadu 6
+		if st == -1:
+			score += 56.0 if active_on_board == 0 else (42.0 if active_on_board == 1 else 28.0)
+
+		# Noise tingkat kesulitan (Hard = murni taktis; Normal = sedikit variasi; Easy = santai)
+		if _difficulty == "easy":
+			score += randf_range(-24.0, 24.0)
+		elif _difficulty == "normal":
+			score += randf_range(-5.0, 5.0)
+
+		if score > best_score:
+			best_score = score
+			best_pi = pi
+	return best_pi
 
 func _highlight_movable_pawns(team_idx: int, cands: Array) -> void:
 	var plist: Array = _pawns[team_idx]
 	for pi in range(plist.size()):
-		var ring: MeshInstance3D = (plist[pi] as Dictionary)["ring"] as MeshInstance3D
-		ring.visible = cands.has(pi)
+		var pw: Dictionary = plist[pi] as Dictionary
+		var active: bool = cands.has(pi)
+		(pw["ring"] as MeshInstance3D).visible = active
+		var co: Node3D = pw.get("callout", null) as Node3D
+		if co != null:
+			co.visible = active
+			if active:
+				var can_cap: bool = _can_pawn_capture(team_idx, pi, _dice_val)
+				var clbl: Label3D = pw.get("callout_lbl", null) as Label3D
+				if clbl != null:
+					clbl.text = ("%d ⚔" % (pi + 1)) if can_cap else str(pi + 1)
+					clbl.modulate = Color(1.0, 0.36, 0.28) if can_cap else Color(1.0, 0.96, 0.52)
 
 func _clear_pawn_highlights() -> void:
 	for ti in _active_teams:
 		for pw in (_pawns[ti] as Array):
 			((pw as Dictionary)["ring"] as MeshInstance3D).visible = false
+			var co: Node3D = (pw as Dictionary).get("callout", null) as Node3D
+			if co != null:
+				co.visible = false
 
 func _show_pawn_choice_bar(team_idx: int, cands: Array) -> void:
 	if _pawn_bar == null:
@@ -720,7 +827,9 @@ func _show_pawn_choice_bar(team_idx: int, cands: Array) -> void:
 	var tc: Color = _team_colors[team_idx] as Color
 	for pi_v in cands:
 		var pi: int = int(pi_v)
-		var b := LobbyKit.hex_btn("PION %d" % (pi + 1), tc, 14, Vector2(96, 44))
+		var can_cap: bool = _can_pawn_capture(team_idx, pi, _dice_val)
+		var btn_txt: String = ("PION %d ⚔" % (pi + 1)) if can_cap else ("PION %d" % (pi + 1))
+		var b := LobbyKit.hex_btn(btn_txt, Color(0.96, 0.28, 0.22) if can_cap else tc, 14, Vector2(106, 44))
 		var cap_pi: int = pi
 		b.pressed.connect(func():
 			if _phase == "choose_pawn" and _current_team() == team_idx:
@@ -906,6 +1015,19 @@ func _process(delta: float) -> void:
 	if _crown_node != null:
 		_crown_node.rotate_y(delta * 1.1)
 		_crown_node.position.y = _tile_h + 0.55 + sin(_anim_t * 2.6) * 0.08
+
+	# Animasi melayang (bobbing) untuk callout 1/2/3/4 di atas Buddy saat fase pilih pion
+	if _phase == "choose_pawn":
+		var cur_t: int = _current_team()
+		var plist: Array = _pawns.get(cur_t, [])
+		for pi in range(plist.size()):
+			var pw: Dictionary = plist[pi] as Dictionary
+			var co: Node3D = pw.get("callout", null) as Node3D
+			if co != null and co.visible:
+				co.position.y = 1.88 + sin(_anim_t * 6.0 + float(pi) * 1.1) * 0.14
+				var arr: MeshInstance3D = pw.get("callout_arrow", null) as MeshInstance3D
+				if arr != null:
+					arr.rotate_y(delta * 3.0)
 
 	# Animasi cincin tumbukan pantulan dadu
 	if _dice_impact_t > 0.0 and _dice_impact_ring != null:

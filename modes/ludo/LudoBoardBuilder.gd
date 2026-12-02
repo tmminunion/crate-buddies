@@ -457,7 +457,7 @@ static func _apply_buddy_team_mats(node: Node, tcol: Color, pcol: Color, gcol: C
 	for ch in node.get_children():
 		_apply_buddy_team_mats(ch, tcol, pcol, gcol)
 
-static func create_pawn_mesh(team_col: Color, cosmetics_loadout: Dictionary = {}) -> Dictionary:
+static func create_pawn_mesh(team_col: Color, cosmetics_loadout: Dictionary = {}, pawn_number: int = 1) -> Dictionary:
 	var root := Node3D.new()
 
 	# Cincin sorotan (menyala saat Buddy bisa dipilih!)
@@ -493,7 +493,41 @@ static func create_pawn_mesh(team_col: Color, cosmetics_loadout: Dictionary = {}
 	sb.add_child(cs)
 	root.add_child(sb)
 
-	return {"root": root, "ring": ring, "body": sb}
+	# Callout nomor unit melayang di atas kepala Buddy (muncul saat fase pilih pion)
+	var callout := Node3D.new()
+	callout.name = "PawnCallout"
+	callout.position = Vector3(0.0, 1.88, 0.0)
+	callout.visible = false
+	root.add_child(callout)
+
+	# Panah kerucut penunjuk ke kepala Buddy
+	var arrow := MeshInstance3D.new()
+	var acm := CylinderMesh.new()
+	acm.top_radius = 0.16
+	acm.bottom_radius = 0.01
+	acm.height = 0.24
+	acm.radial_segments = 8
+	arrow.mesh = acm
+	arrow.position = Vector3(0.0, -0.26, 0.0)
+	arrow.material_override = _mat(Color(1.0, 0.86, 0.18), 0.15, 0.2, 1.8)
+	callout.add_child(arrow)
+
+	# Angka callout billboard 1 / 2 / 3 / 4 selalu menghadap kamera & tembus pandang
+	var lbl := Label3D.new()
+	lbl.name = "CalloutLabel"
+	lbl.text = str(pawn_number)
+	lbl.font_size = 112
+	lbl.outline_size = 24
+	lbl.pixel_size = 0.0068
+	lbl.modulate = Color(1.0, 0.96, 0.55)
+	lbl.outline_modulate = Color(0.04, 0.08, 0.20, 1.0)
+	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	lbl.no_depth_test = true
+	lbl.render_priority = 24
+	lbl.position = Vector3(0.0, 0.14, 0.0)
+	callout.add_child(lbl)
+
+	return {"root": root, "ring": ring, "callout": callout, "callout_lbl": lbl, "callout_arrow": arrow, "body": sb}
 
 # ---------------------------------------------------------------- MESH DADU 3D SUDUT MEMBULAT HALUS (ROUNDED CUBE)
 static func _build_rounded_dice_mesh(box_size: float = 1.5, radius: float = 0.24) -> ArrayMesh:
