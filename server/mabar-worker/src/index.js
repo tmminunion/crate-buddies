@@ -311,16 +311,130 @@ export class GameRoom extends DurableObject {
   }
 }
 
+// Generic Pub/Sub WebSocket Channel untuk proyek lain: /ch/<app>/<channel>
+export class ChannelHub extends DurableObject {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const channel = url.pathname.replace(/^\/ch\//i, "");
+    const cors = {
+      "content-type": "application/json",
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": "Content-Type, x-api-key",
+    };
+
+    if (request.method === "POST") {
+      const raw = await request.text();
+      if (!raw) return new Response(JSON.stringify({ ok: false, error: "Empty body" }), { status: 400, headers: cors });
+      let payload = raw;
+      try {
+        JSON.parse(raw);
+      } catch {
+        payload = JSON.stringify({ t: "msg", from: "server", data: raw });
+      }
+      const sockets = this.ctx.getWebSockets();
+      for (const sock of sockets) {
+        try { sock.send(payload); } catch {}
+      }
+      return new Response(JSON.stringify({ ok: true, channel, sent: sockets.length }), { headers: cors });
+    }
+
+    if (request.headers.get("Upgrade") !== "websocket") {
+      return new Response(JSON.stringify({ ok: true, channel, online: this.ctx.getWebSockets().length }), { headers: cors });
+    }
+
+    const name = (url.searchParams.get("name") || "anon").slice(0, 24);
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ name, joinedAt: Date.now() });
+
+    const online = this.ctx.getWebSockets().length;
+    try {
+      server.send(JSON.stringify({ t: "connected", channel, name, online }));
+    } catch {}
+    this._broadcast(JSON.stringify({ t: "presence", channel, online }), server);
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, message) {
+    if (typeof message !== "string") return;
+    const trimmed = message.trim();
+    if (!trimmed) return;
+    if (trimmed === "ping") {
+      try { ws.send(JSON.stringify({ t: "pong" })); } catch {}
+      return;
+    }
+    let isJson = false;
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === "object") {
+        isJson = true;
+        if (parsed.t === "ping") {
+          try { ws.send(JSON.stringify({ t: "pong" })); } catch {}
+          return;
+        }
+      }
+    } catch {}
+    const meta = ws.deserializeAttachment() || {};
+    const out = isJson ? trimmed : JSON.stringify({ t: "msg", from: meta.name || "anon", data: trimmed });
+    this._broadcast(out, ws);
+  }
+
+  async webSocketClose(ws) {
+    this._broadcastPresence(ws);
+  }
+
+  async webSocketError(ws) {
+    this._broadcastPresence(ws);
+  }
+
+  _broadcast(raw, excludeWs = null) {
+    for (const sock of this.ctx.getWebSockets()) {
+      if (sock !== excludeWs) {
+        try { sock.send(raw); } catch {}
+      }
+    }
+  }
+
+  _broadcastPresence(excludeWs) {
+    const remaining = this.ctx.getWebSockets().filter((s) => s !== excludeWs).length;
+    this._broadcast(JSON.stringify({ t: "presence", online: remaining }), excludeWs);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    const cors = { "content-type": "application/json", "access-control-allow-origin": "*" };
+    const cors = {
+      "content-type": "application/json",
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": "Content-Type, x-api-key",
+    };
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: cors });
+    }
     if (url.pathname === "/" || url.pathname === "/health") {
-      return new Response(JSON.stringify({ ok: true, service: "thecuptip-mabar", maxPlayers: MAX_PLAYERS, openRooms: true }), { headers: cors });
+      return new Response(JSON.stringify({ ok: true, service: "thecuptip-mabar", maxPlayers: MAX_PLAYERS, openRooms: true, channels: true }), { headers: cors });
     }
     if (url.pathname === "/rooms") {
       const reg = env.ROOM_REGISTRY.get(env.ROOM_REGISTRY.idFromName("GLOBAL"));
       return reg.fetch("https://reg/list");
+    }
+    const chMatch = url.pathname.match(/^\/ch\/([a-z0-9_-]{1,32})\/([a-z0-9_-]{1,64})$/i);
+    if (chMatch) {
+      const requiredKey = String(env.CHANNEL_API_KEY || "").trim();
+      if (requiredKey) {
+        const provided = String(url.searchParams.get("key") || request.headers.get("x-api-key") || "").trim();
+        if (provided !== requiredKey) {
+          return new Response(JSON.stringify({ ok: false, error: "Unauthorized" }), { status: 401, headers: cors });
+        }
+      }
+      const key = `${chMatch[1]}:${chMatch[2]}`.toLowerCase();
+      const id = env.CHANNEL_HUB.idFromName(key);
+      return env.CHANNEL_HUB.get(id).fetch(request);
     }
     const match = url.pathname.match(/^\/room\/([A-Z0-9-]{4,12})$/i);
     if (!match) return new Response("Not Found", { status: 404 });

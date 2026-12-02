@@ -10,6 +10,10 @@ class_name = "GameRoom"
 name = "ROOM_REGISTRY"
 class_name = "RoomRegistry"
 
+[[durable_objects.bindings]]
+name = "CHANNEL_HUB"
+class_name = "ChannelHub"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["GameRoom"]
@@ -17,3 +21,7 @@ new_sqlite_classes = ["GameRoom"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["RoomRegistry"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["ChannelHub"]
