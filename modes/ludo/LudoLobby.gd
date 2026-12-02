@@ -10,7 +10,6 @@ const LudoCatalog = preload("res://modes/ludo/LudoCatalog.gd")
 const ACCENT: Color = Color(0.24, 0.88, 1.0)
 const GOLD: Color = Color(1.0, 0.84, 0.20)
 const EMERALD: Color = Color(0.16, 0.96, 0.60)
-const PAWN_ICON_BASES: Array = ["pawn_biru", "pawn_merah", "pawn_kuning", "pawn_hijau"]
 
 signal back_requested
 signal state_changed(state: Dictionary)
@@ -463,14 +462,6 @@ func _on_start_pressed() -> void:
 		"dice_id": _dice_id,
 		"flag_id": _flag_id,
 	})
-
-static func _load_pawn_color_icon(idx: int) -> Texture2D:
-	var base: String = String(PAWN_ICON_BASES[clampi(idx, 0, PAWN_ICON_BASES.size() - 1)])
-	for ext in ["jpg", "png", "webp"]:
-		var path: String = "res://assets/ludo/%s.%s" % [base, ext]
-		if ResourceLoader.exists(path):
-			return load(path) as Texture2D
-	return null
 
 func _sec_lbl(t: String) -> Label:
 	var l := UiTheme.label(t, 12, GOLD, 3)
