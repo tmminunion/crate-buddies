@@ -147,21 +147,24 @@ static func _build_cinematic_lut(env_d: Dictionary) -> Texture2D:
 	var preset: String = String(env_d.get("lut_preset", "cinematic_day")).strip_edges().to_lower()
 	if preset == "none" or preset == "off":
 		return null
-	var sh_c := Color(0.05, 0.08, 0.14)
-	var md_c := Color(0.51, 0.50, 0.50)
-	var hi_c := Color(1.00, 0.98, 0.94)
+	# Kurva-S 5 titik (hitam murni di 0.0 -> bayangan pekat -> highlight tajam ala Smart HDR iPhone)
+	var blk_c := Color(0.0, 0.0, 0.0)
+	var sh_c := Color(0.16, 0.17, 0.20)
+	var md_c := Color(0.50, 0.50, 0.51)
+	var hi_c := Color(0.84, 0.84, 0.82)
+	var wht_c := Color(1.0, 0.99, 0.97)
 	if preset == "cyber_copper":
-		sh_c = Color(0.04, 0.07, 0.14)
-		md_c = Color(0.52, 0.49, 0.47)
-		hi_c = Color(1.00, 0.95, 0.88)
+		sh_c = Color(0.15, 0.16, 0.21)
+		md_c = Color(0.51, 0.49, 0.48)
+		hi_c = Color(0.85, 0.82, 0.78)
 	elif preset == "royal_velvet":
-		sh_c = Color(0.08, 0.05, 0.15)
-		md_c = Color(0.51, 0.49, 0.53)
-		hi_c = Color(1.00, 0.97, 0.89)
+		sh_c = Color(0.17, 0.14, 0.22)
+		md_c = Color(0.50, 0.49, 0.53)
+		hi_c = Color(0.85, 0.83, 0.80)
 	elif preset == "warm_sunset":
-		sh_c = Color(0.10, 0.05, 0.12)
-		md_c = Color(0.54, 0.49, 0.47)
-		hi_c = Color(1.00, 0.94, 0.85)
+		sh_c = Color(0.18, 0.14, 0.19)
+		md_c = Color(0.52, 0.49, 0.47)
+		hi_c = Color(0.86, 0.81, 0.76)
 	if env_d.has("lut_shadow"):
 		sh_c = _col(env_d.get("lut_shadow"), sh_c)
 	if env_d.has("lut_mid"):
@@ -171,8 +174,8 @@ static func _build_cinematic_lut(env_d: Dictionary) -> Texture2D:
 
 	var grad := Gradient.new()
 	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
-	grad.offsets = PackedFloat32Array([0.0, 0.48, 1.0])
-	grad.colors = PackedColorArray([sh_c, md_c, hi_c])
+	grad.offsets = PackedFloat32Array([0.0, 0.22, 0.50, 0.78, 1.0])
+	grad.colors = PackedColorArray([blk_c, sh_c, md_c, hi_c, wht_c])
 	var tex := GradientTexture1D.new()
 	tex.gradient = grad
 	tex.width = 256
@@ -183,9 +186,9 @@ static func _generate_tile_texture(style: String, base_col: Color, accent_col: C
 	var sz: int = 128
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	img.fill(base_col)
-	var border_c: Color = base_col.darkened(0.18)
-	var hi_c: Color = base_col.lightened(0.14)
-	var acc_soft: Color = base_col.lerp(accent_col, 0.38)
+	var border_c: Color = base_col.darkened(0.30)
+	var hi_c: Color = base_col.lightened(0.18)
+	var acc_soft: Color = base_col.lerp(accent_col, 0.48)
 
 	# Bevel tepi halus
 	for b in range(5):
@@ -435,58 +438,49 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_color = _col(env_d.get("ambient_color", "#9ac6f5"), Color(0.60, 0.78, 0.96))
-	env.ambient_light_sky_contribution = 0.58
-	env.ambient_light_energy = clampf(float(env_d.get("ambient_energy", 0.44)), 0.25, 0.65)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = _col(env_d.get("ambient_color", "#7ca6d8"), Color(0.48, 0.65, 0.85))
+	env.ambient_light_energy = clampf(float(env_d.get("ambient_energy", 0.22)), 0.14, 0.30)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.02
+	env.tonemap_exposure = 0.88
 	env.tonemap_white = 6.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.26
-	env.glow_bloom = 0.04
-	env.glow_hdr_threshold = 1.35
+	env.glow_intensity = 0.18
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.65
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 0.99
-	env.adjustment_contrast = float(env_d.get("contrast", 1.10))
-	env.adjustment_saturation = float(env_d.get("saturation", 1.18))
+	env.adjustment_brightness = 0.96
+	env.adjustment_contrast = clampf(float(env_d.get("contrast", 1.18)), 1.08, 1.28)
+	env.adjustment_saturation = clampf(float(env_d.get("saturation", 1.24)), 1.10, 1.35)
 	var lut_tex: Texture2D = _build_cinematic_lut(env_d)
 	if lut_tex != null:
 		env.adjustment_color_correction = lut_tex
-	env.fog_enabled = true
-	env.fog_light_color = _col(env_d.get("fog_color", "#4ea8f5"), Color(0.31, 0.66, 0.96))
-	env.fog_density = float(env_d.get("fog_density", 0.0022))
+	# Matikan fog di papan agar warna tajam & tidak berkabut pucat
+	env.fog_enabled = false
 
-	# 3-Point Studio Lighting agar tetap terang & sinematik saat diputar 360°
+	# Crisp Daylight Lighting (Smart HDR iPhone look: kontras tinggi, bayangan tegas, anti-silau)
 	var sun := DirectionalLight3D.new()
-	sun.light_color = _col(env_d.get("sun_color", "#fff5e4"), Color(1.0, 0.96, 0.89))
-	sun.light_energy = clampf(float(env_d.get("sun_energy", 0.92)), 0.55, 1.15)
-	sun.rotation_degrees = Vector3(-54.0, 36.0, 0.0)
+	sun.light_color = _col(env_d.get("sun_color", "#fff6e8"), Color(1.0, 0.96, 0.91))
+	sun.light_energy = clampf(float(env_d.get("sun_energy", 0.86)), 0.65, 0.96)
+	sun.rotation_degrees = Vector3(-52.0, 34.0, 0.0)
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.38
-	sun.shadow_blur = 1.8
+	sun.shadow_opacity = 0.66
+	sun.shadow_blur = 0.85
 	root.add_child(sun)
 
 	var fill_l := DirectionalLight3D.new()
-	fill_l.light_color = _col(env_d.get("fill_color", "#cfe6ff"), trim_col.lightened(0.35))
-	fill_l.light_energy = 0.44
-	fill_l.rotation_degrees = Vector3(-36.0, -144.0, 0.0)
+	fill_l.light_color = _col(env_d.get("fill_color", "#a8d2ff"), trim_col.lightened(0.25))
+	fill_l.light_energy = 0.16
+	fill_l.rotation_degrees = Vector3(-34.0, -146.0, 0.0)
 	fill_l.shadow_enabled = false
 	root.add_child(fill_l)
 
-	var rim_l := DirectionalLight3D.new()
-	rim_l.light_color = crown_col.lightened(0.45)
-	rim_l.light_energy = 0.28
-	rim_l.rotation_degrees = Vector3(-30.0, 126.0, 0.0)
-	rim_l.shadow_enabled = false
-	root.add_child(rim_l)
-
-	# Lampu lembut yang mengikuti sudut orbit kamera agar wajah pion tidak pernah gelap
+	# Lampu aksen tipis mengikuti orbit kamera 360° (cukup terangi wajah pion tanpa memutihkan papan)
 	var cam_fill := DirectionalLight3D.new()
 	cam_fill.name = "CameraOrbitFill"
 	cam_fill.light_color = Color(0.96, 0.98, 1.0)
-	cam_fill.light_energy = 0.34
-	cam_fill.rotation_degrees = Vector3(-32.0, 0.0, 0.0)
+	cam_fill.light_energy = 0.12
+	cam_fill.rotation_degrees = Vector3(-28.0, 0.0, 0.0)
 	cam_fill.shadow_enabled = false
 	root.add_child(cam_fill)
 
@@ -789,8 +783,8 @@ static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
 	# 7. Area "Ngopi Santai" (Chill Cafe Lounge) di Sisi Luar 4 Markas untuk Pion Finish
 	var steam_puffs: Array = []
 	if lounge_enabled:
-		var deck_col: Color = frame_col.lightened(0.08)
-		var deck_mat := _mat(deck_col, 0.42, 0.32)
+		var deck_col: Color = frame_col.darkened(0.14)
+		var deck_mat := _mat(deck_col, 0.32, 0.50)
 		var lounge_defs: Array = [
 			{"ti": 0, "cx": -9.95, "cz": -4.725, "tx": -9.25, "t_zs": [-6.08, -3.38]},
 			{"ti": 1, "cx": 9.95, "cz": -4.725, "tx": 9.25, "t_zs": [-6.08, -3.38]},
@@ -955,17 +949,30 @@ static func _apply_buddy_team_mats(node: Node, tcol: Color, pcol: Color, gcol: C
 				if m.resource_name.contains("TeamColor"):
 					var d1 := StandardMaterial3D.new()
 					d1.albedo_color = tcol
+					d1.roughness = 0.26
+					d1.metallic = 0.10
+					d1.emission_enabled = true
+					d1.emission = tcol
+					d1.emission_energy_multiplier = 0.16
+					d1.rim_enabled = true
+					d1.rim = 0.35
+					d1.rim_tint = 0.35
 					mi.set_surface_override_material(s, d1)
 				elif m.resource_name.contains("Plate"):
 					var d2 := StandardMaterial3D.new()
 					d2.albedo_color = pcol
+					d2.roughness = 0.30
+					d2.metallic = 0.18
+					d2.emission_enabled = true
+					d2.emission = pcol
+					d2.emission_energy_multiplier = 0.08
 					mi.set_surface_override_material(s, d2)
 				elif m.resource_name.contains("Glow"):
 					var d3 := StandardMaterial3D.new()
 					d3.albedo_color = gcol
 					d3.emission_enabled = true
 					d3.emission = gcol
-					d3.emission_energy_multiplier = 1.35
+					d3.emission_energy_multiplier = 1.45
 					mi.set_surface_override_material(s, d3)
 	for ch in node.get_children():
 		_apply_buddy_team_mats(ch, tcol, pcol, gcol)
@@ -989,7 +996,11 @@ static func create_pawn_mesh(team_col: Color, cosmetics_loadout: Dictionary = {}
 		var buddy_inst: Node3D = BuddyModel.instantiate() as Node3D
 		buddy_inst.scale = Vector3(0.66, 0.66, 0.66)
 		buddy_inst.rotation.y = PI
-		_apply_buddy_team_mats(buddy_inst, team_col, team_col.darkened(0.42), team_col.lightened(0.32))
+		# Angkat warna pion ber-luminance rendah (seperti biru) agar cerah & tidak jadi biru dongker gelap
+		var pawn_tcol: Color = team_col.lightened(0.18) if team_col.get_luminance() < 0.28 else team_col.lightened(0.06)
+		var pawn_pcol: Color = pawn_tcol.darkened(0.18)
+		var pawn_gcol: Color = pawn_tcol.lightened(0.38)
+		_apply_buddy_team_mats(buddy_inst, pawn_tcol, pawn_pcol, pawn_gcol)
 		if not cosmetics_loadout.is_empty():
 			var head_n: Node3D = buddy_inst.find_child("Head", true, false) as Node3D
 			BuddyCosmetics.apply_to_buddy(buddy_inst, head_n, cosmetics_loadout)
