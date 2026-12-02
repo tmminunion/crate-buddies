@@ -149,16 +149,53 @@ func _build_squad_col() -> Control:
 	top_bar.add_child(ttl)
 	top_bar.add_child(UiTheme.pill("AMUNISI AUTO-ISI", Color(0.14, 0.56, 0.86), Color(1, 1, 1)))
 
+	var z_frame := PanelContainer.new()
+	z_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	z_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	z_frame.custom_minimum_size = Vector2(0, 220)
+	z_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.10, 0.08, 0.96), 16, ACCENT, 2, 0.55, 2))
+	col.add_child(z_frame)
+	var z_clip := PanelContainer.new()
+	z_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	z_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	z_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var z_csb := StyleBoxFlat.new()
+	z_csb.bg_color = Color(0.04, 0.10, 0.08, 1.0)
+	z_csb.set_corner_radius_all(12)
+	z_clip.add_theme_stylebox_override("panel", z_csb)
+	z_frame.add_child(z_clip)
+	var z_tex := TextureRect.new()
+	var z_path: String = "res://assets/sub/stage_zombie.jpg" if ResourceLoader.exists("res://assets/sub/stage_zombie.jpg") else "res://assets/squad/squad_3.jpg"
+	if ResourceLoader.exists(z_path):
+		z_tex.texture = load(z_path) as Texture2D
+	z_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	z_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	z_tex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	z_tex.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	z_clip.add_child(z_tex)
+
 	var grid := GridContainer.new()
 	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.add_theme_constant_override("h_separation", 8)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(grid)
 	_slot_avatars.clear()
 	for s in _slots:
-		grid.add_child(_make_slot_card(s))
+		var is_me: bool = not bool(s["is_ai"])
+		var is_z: bool = bool(s["zombie"])
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var bcol: Color = Color(0.32, 0.98, 0.40) if is_z else (UiTheme.COL_GOLD if is_me else Color(0.20, 0.72, 1.0))
+		card.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.06, 0.15, 0.09, 0.88) if is_z else Color(0.04, 0.09, 0.20, 0.88), 12, bcol, 2, 4, 6))
+		var v := VBoxContainer.new()
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 2)
+		card.add_child(v)
+		v.add_child(UiTheme.label(String(s["name"]), 13, Color(0.45, 1.0, 0.50) if is_z else (UiTheme.COL_GOLD if is_me else UiTheme.COL_TEXT), 4))
+		var st := UiTheme.label(String(s["status"]), 11, UiTheme.COL_MUTED)
+		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(st)
+		grid.add_child(card)
 
 	col.add_child(UiTheme.label("15 Survivor bersenjata melawan 1 Alpha Zombie cepat! Setiap Survivor yang tumbang langsung berubah jadi Zombie.", 13, UiTheme.COL_MUTED))
 	return col

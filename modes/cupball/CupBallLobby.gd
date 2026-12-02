@@ -15,7 +15,9 @@ signal start_mode_requested(mode_id: String, options: Dictionary)
 
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
 var _format: String = "cup"       # "quick" (1 match) | "cup" (Turnamen 3 Babak)
-var _avatar: UiTheme.BuddyPortrait
+var _stage_frame: PanelContainer = null
+var _stage_tex: TextureRect = null
+var _stage_badge: Label = null
 var _trophy_lbl: Label
 var _swatches: Dictionary = {}
 var _map_carousel: SubWidgets.MapCarousel = null
@@ -53,10 +55,34 @@ func _build_ui() -> void:
 	_trophy_lbl = UiTheme.label("🏆 PIALA TURNAMEN: 0", 19, UiTheme.COL_GOLD, 6)
 	lv.add_child(_trophy_lbl)
 
-	_avatar = UiTheme.BuddyPortrait.new(172, 186, true, false)
-	_avatar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_avatar.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lv.add_child(_avatar)
+	_stage_frame = PanelContainer.new()
+	_stage_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_stage_frame.custom_minimum_size = Vector2(0, 200)
+	_stage_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 16, ACCENT, 2, 0.45, 2))
+	lv.add_child(_stage_frame)
+	var cb_clip := PanelContainer.new()
+	cb_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	cb_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cb_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var cb_csb := StyleBoxFlat.new()
+	cb_csb.bg_color = Color(0.04, 0.08, 0.18, 1.0)
+	cb_csb.set_corner_radius_all(12)
+	cb_clip.add_theme_stylebox_override("panel", cb_csb)
+	_stage_frame.add_child(cb_clip)
+	_stage_tex = TextureRect.new()
+	_stage_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_stage_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_stage_tex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage_tex.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cb_clip.add_child(_stage_tex)
+	var cb_bar := PanelContainer.new()
+	cb_bar.anchor_left = 0.0; cb_bar.anchor_right = 1.0; cb_bar.anchor_top = 1.0; cb_bar.anchor_bottom = 1.0
+	cb_bar.offset_top = -34; cb_bar.offset_bottom = 0
+	cb_bar.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.02, 0.06, 0.14, 0.84), 0, Color(0, 0, 0, 0), 0, 0, 4))
+	cb_clip.add_child(cb_bar)
+	_stage_badge = UiTheme.label("SKUAD FUTSAL 5v5 · TIM BIRU", 14, UiTheme.COL_GOLD, 5)
+	cb_bar.add_child(_stage_badge)
 
 	var color_box := PanelContainer.new()
 	color_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -158,10 +184,18 @@ func _build_ui() -> void:
 
 func sync_state(state: Dictionary) -> void:
 	_state = state.duplicate()
-	if _avatar == null:
+	if _stage_tex == null:
 		return
 	var pc: int = int(_state["pc"])
-	_avatar.set_team_color_idx(pc)
+	var pp: Dictionary = TeamColors.palette(pc)
+	var stage_path: String = "res://assets/sub/stage_cupball.jpg" if ResourceLoader.exists("res://assets/sub/stage_cupball.jpg") else ("res://assets/squad/squad_%d.jpg" % clampi(pc, 0, 3))
+	if ResourceLoader.exists(stage_path):
+		_stage_tex.texture = load(stage_path) as Texture2D
+	if _stage_frame != null:
+		_stage_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 16, pp["glow"], 2, 0.55, 2))
+	if _stage_badge != null:
+		_stage_badge.text = "SKUAD FUTSAL 5v5 · TIM %s" % TeamColors.color_name(pc).to_upper()
+		_stage_badge.add_theme_color_override("font_color", Color(pp["glow"]).lightened(0.55))
 	var prog: Dictionary = SurvivalLobby.load_progress()
 	_trophy_lbl.text = "🏆 PIALA TURNAMEN: %d" % int(prog.get("cup_trophies", 0))
 	for i in _swatches.keys():

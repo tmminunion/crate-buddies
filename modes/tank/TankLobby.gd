@@ -81,6 +81,8 @@ var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0
 var _sub_rule: String = "duel20"   # "duel20" | "duel30" | "siege"
 var _slot_avatars: Array = []
 var _team_title: Label = null
+var _stage_frame: PanelContainer = null
+var _stage_tex: TextureRect = null
 var _swatches: Dictionary = {}
 var _map_carousel: SubWidgets.MapCarousel = null
 var _diff_btns: Dictionary = {}
@@ -225,40 +227,48 @@ func _build_squad_col() -> Control:
 	top_bar.add_child(_team_title)
 	top_bar.add_child(UiTheme.pill("AUTO-RELOAD", Color(0.24, 0.64, 0.36), Color(1, 1, 1)))
 
-	if ResourceLoader.exists("res://assets/sub/tank_banner.png"):
-		var art_frame := PanelContainer.new()
-		art_frame.custom_minimum_size = Vector2(0, 128)
-		art_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		art_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 14, ACCENT, 2, 0.45, 2))
-		col.add_child(art_frame)
-		var art_clip := PanelContainer.new()
-		art_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-		art_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		art_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		var csb := StyleBoxFlat.new()
-		csb.bg_color = Color(0.04, 0.08, 0.18, 1.0)
-		csb.corner_detail = 1
-		csb.set_corner_radius_all(10)
-		art_clip.add_theme_stylebox_override("panel", csb)
-		art_frame.add_child(art_clip)
-		var art_tex := TextureRect.new()
-		art_tex.texture = load("res://assets/sub/tank_banner.png") as Texture2D
-		art_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		art_tex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		art_tex.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		art_clip.add_child(art_tex)
+	_stage_frame = PanelContainer.new()
+	_stage_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_stage_frame.custom_minimum_size = Vector2(0, 210)
+	_stage_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 16, ACCENT, 2, 0.55, 2))
+	col.add_child(_stage_frame)
+	var art_clip := PanelContainer.new()
+	art_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	art_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	art_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var csb := StyleBoxFlat.new()
+	csb.bg_color = Color(0.04, 0.08, 0.18, 1.0)
+	csb.set_corner_radius_all(12)
+	art_clip.add_theme_stylebox_override("panel", csb)
+	_stage_frame.add_child(art_clip)
+	_stage_tex = TextureRect.new()
+	_stage_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_stage_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_stage_tex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage_tex.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	art_clip.add_child(_stage_tex)
 
 	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(grid)
 	_slot_avatars.clear()
 	for s in _slots:
-		grid.add_child(_make_slot_card(s))
+		var is_me: bool = not bool(s["is_ai"])
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.04, 0.09, 0.20, 0.88), 12, UiTheme.COL_GOLD if is_me else Color(0.22, 0.78, 1.0, 0.65), 2, 4, 6))
+		var v := VBoxContainer.new()
+		v.alignment = BoxContainer.ALIGNMENT_CENTER
+		v.add_theme_constant_override("separation", 2)
+		card.add_child(v)
+		v.add_child(UiTheme.label(String(s["name"]), 13, UiTheme.COL_GOLD if is_me else UiTheme.COL_TEXT, 4))
+		var st := UiTheme.label(String(s["status"]), 10, UiTheme.COL_MUTED)
+		st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(st)
+		grid.add_child(card)
 
 	var color_box := PanelContainer.new()
 	color_box.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.025, 0.065, 0.165, 0.70), 18, Color(0.14, 0.84, 1.0, 0.78), 2, 4, 10))
@@ -316,8 +326,12 @@ func sync_state(st: Dictionary) -> void:
 	if _team_title != null:
 		_team_title.text = "TIM %s · BATTLE TANK" % TeamColors.color_name(pc).to_upper()
 		_team_title.add_theme_color_override("font_color", Color(pp["glow"]).lightened(0.6))
-	for av in _slot_avatars:
-		av.set_team_color_idx(pc)
+	if _stage_tex != null:
+		var tp: String = "res://assets/sub/stage_tank.jpg" if ResourceLoader.exists("res://assets/sub/stage_tank.jpg") else ("res://assets/squad/squad_%d.jpg" % clampi(pc, 0, 3))
+		if ResourceLoader.exists(tp):
+			_stage_tex.texture = load(tp) as Texture2D
+	if _stage_frame != null:
+		_stage_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 16, pp["glow"], 2, 0.55, 2))
 	for i in _swatches.keys():
 		var pal: Dictionary = TeamColors.palette(int(i))
 		UiTheme.style_swatch(_swatches[i], pal["main"], int(i) == pc, String(TeamColors.NAMES[int(i)]).to_upper())

@@ -15,7 +15,9 @@ signal start_mode_requested(mode_id: String, options: Dictionary)
 const SAVE_PATH: String = "user://cup_progress.json"
 
 var _state: Dictionary = {"map": MapLoader.DEFAULT_ID, "diff": "normal", "pc": 0, "ec": 1}
-var _avatar: UiTheme.BuddyPortrait
+var _stage_frame: PanelContainer = null
+var _stage_tex: TextureRect = null
+var _stage_badge: Label = null
 var _rank_pill: Label
 var _record_lbl: Label
 var _swatches: Dictionary = {}
@@ -81,10 +83,34 @@ func _build_ui() -> void:
 	_rank_pill = UiTheme.pill("BRONZE", Color(0.82, 0.48, 0.24), Color(1, 1, 1))
 	top_r.add_child(_rank_pill)
 
-	_avatar = UiTheme.BuddyPortrait.new(172, 188, true, false)
-	_avatar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_avatar.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	lv.add_child(_avatar)
+	_stage_frame = PanelContainer.new()
+	_stage_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_stage_frame.custom_minimum_size = Vector2(0, 200)
+	_stage_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 16, ACCENT, 2, 0.45, 2))
+	lv.add_child(_stage_frame)
+	var sv_clip := PanelContainer.new()
+	sv_clip.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	sv_clip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sv_clip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var sv_csb := StyleBoxFlat.new()
+	sv_csb.bg_color = Color(0.04, 0.08, 0.18, 1.0)
+	sv_csb.set_corner_radius_all(12)
+	sv_clip.add_theme_stylebox_override("panel", sv_csb)
+	_stage_frame.add_child(sv_clip)
+	_stage_tex = TextureRect.new()
+	_stage_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_stage_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_stage_tex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_stage_tex.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sv_clip.add_child(_stage_tex)
+	var sv_bar := PanelContainer.new()
+	sv_bar.anchor_left = 0.0; sv_bar.anchor_right = 1.0; sv_bar.anchor_top = 1.0; sv_bar.anchor_bottom = 1.0
+	sv_bar.offset_top = -34; sv_bar.offset_bottom = 0
+	sv_bar.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.02, 0.06, 0.14, 0.84), 0, Color(0, 0, 0, 0), 0, 0, 4))
+	sv_clip.add_child(sv_bar)
+	_stage_badge = UiTheme.label("CO-OP 4 SKUAD · TIM BIRU", 14, UiTheme.COL_GOLD, 5)
+	sv_bar.add_child(_stage_badge)
 
 	_record_lbl = UiTheme.label("Rekor Terbaik: Wave 0 · Skor 0", 15, UiTheme.COL_GOLD, 4)
 	lv.add_child(_record_lbl)
@@ -170,10 +196,18 @@ func _build_ui() -> void:
 
 func sync_state(state: Dictionary) -> void:
 	_state = state.duplicate()
-	if _avatar == null:
+	if _stage_tex == null:
 		return
 	var pc: int = int(_state["pc"])
-	_avatar.set_team_color_idx(pc)
+	var pp: Dictionary = TeamColors.palette(pc)
+	var stage_path: String = "res://assets/sub/stage_survival.jpg" if ResourceLoader.exists("res://assets/sub/stage_survival.jpg") else ("res://assets/squad/squad_%d.jpg" % clampi(pc, 0, 3))
+	if ResourceLoader.exists(stage_path):
+		_stage_tex.texture = load(stage_path) as Texture2D
+	if _stage_frame != null:
+		_stage_frame.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.03, 0.08, 0.18, 0.96), 16, pp["glow"], 2, 0.55, 2))
+	if _stage_badge != null:
+		_stage_badge.text = "CO-OP 4 SKUAD · TIM %s" % TeamColors.color_name(pc).to_upper()
+		_stage_badge.add_theme_color_override("font_color", Color(pp["glow"]).lightened(0.55))
 	var prog: Dictionary = load_progress()
 	var bw: int = int(prog.get("best_wave", 0))
 	var bs: int = int(prog.get("best_score", 0))
