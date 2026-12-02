@@ -38,6 +38,7 @@ var _team_colors: Array = []
 var _safe_stars: Array = []
 var _bonus_on_six: bool = true
 var _bonus_on_capture: bool = true
+var _sfx_owner: Node = null
 
 var _cam: Camera3D = null
 var _cam_top_mode: bool = false
@@ -476,6 +477,7 @@ class LudoHudIcon extends Control:
 
 
 func start_mode(cfg: Dictionary) -> void:
+	_sfx_owner = cfg.get("sfx_owner", null) as Node
 	var opts: Dictionary = cfg.get("options", {}) as Dictionary
 	_difficulty = String(cfg.get("difficulty", "normal"))
 	_player_count = clampi(int(opts.get("player_count", 4)), 2, 4)
@@ -1445,7 +1447,10 @@ func _execute_move(team_idx: int, pawn_idx: int, roll: int) -> void:
 			tw.parallel().tween_property(pnode, "rotation:y", target_yaw, 0.07).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		tw.tween_property(pnode, "position", dst, 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		var cap_s: int = s
-		tw.tween_callback(func(): _pulse_tile(team_idx, cap_s))
+		tw.tween_callback(func():
+			_pulse_tile(team_idx, cap_s)
+			_play_sfx("ludo_step", -1.0)
+		)
 		cur_pos = dst
 		cur_yaw = target_yaw
 
@@ -1487,6 +1492,7 @@ func _after_move_landed(team_idx: int, _pawn_idx: int, final_st: int, roll: int)
 							rtw.tween_property(onode, "rotation:y", atan2(-home_p.x, -home_p.z), 0.14)
 							pd["stars"] = int(pd["stars"]) + 10
 							pd["captures"] = int(pd["captures"]) + 1
+							_play_sfx("ludo_kill", 2.0)
 							if _bonus_on_capture:
 								bonus_turn = true
 							_set_chat("💥 %s memakan pion %s! (+10 ★ & bonus lempar!)" % [String(pd["name"]), String((_players[other_t] as Dictionary)["name"])])
@@ -1494,6 +1500,7 @@ func _after_move_landed(team_idx: int, _pawn_idx: int, final_st: int, roll: int)
 	# Cek pion masuk Mahkota Emas Tengah
 	if final_st >= 56:
 		pd["finished"] = int(pd["finished"]) + 1
+		_play_sfx("victory", 1.5)
 		pd["stars"] = int(pd["stars"]) + 25
 		bonus_turn = true
 		_set_chat("👑 Pion %s mencapai Mahkota Emas! (+25 ★)" % String(pd["name"]))
@@ -1507,6 +1514,10 @@ func _after_move_landed(team_idx: int, _pawn_idx: int, final_st: int, roll: int)
 	else:
 		_consec_six = 0
 		_advance_turn()
+
+func _play_sfx(sfx_name: String, vol_db: float = 0.0) -> void:
+	if _sfx_owner != null and _sfx_owner.has_method("play_sfx"):
+		_sfx_owner.call("play_sfx", sfx_name, vol_db)
 
 func _pulse_tile(team_idx: int, step_idx: int) -> void:
 	var tile_n: MeshInstance3D = null

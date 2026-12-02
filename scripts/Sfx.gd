@@ -50,6 +50,8 @@ func _generate_all_sfx() -> void:
 	_streams["switch"] = _make_arpeggio([520.0, 740.0], 0.04, 0.35)
 	_streams["victory"] = _make_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.11, 0.6)
 	_streams["defeat"] = _make_arpeggio([392.0, 349.23, 311.13, 261.63], 0.14, 0.6)
+	_streams["ludo_step"] = _make_arpeggio([523.25, 659.25], 0.036, 0.44)
+	_streams["ludo_kill"] = _make_arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.062, 0.68)
 
 func play(sfx_name: String, volume_offset_db: float = 0.0) -> void:
 	if muted:
