@@ -16,7 +16,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException;
 import androidx.credentials.exceptions.GetCredentialException;
 import androidx.credentials.exceptions.NoCredentialException;
 
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 
 import org.godotengine.godot.Godot;
@@ -65,10 +65,7 @@ public class CupTipGoogleSignIn extends GodotPlugin {
         }
         try {
             CredentialManager manager = CredentialManager.create(activity);
-            GetGoogleIdOption option = new GetGoogleIdOption.Builder()
-                    .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId(serverClientId)
-                    .setAutoSelectEnabled(false)
+            GetSignInWithGoogleOption option = new GetSignInWithGoogleOption.Builder(serverClientId)
                     .build();
             GetCredentialRequest request = new GetCredentialRequest.Builder()
                     .addCredentialOption(option)
@@ -98,13 +95,17 @@ public class CupTipGoogleSignIn extends GodotPlugin {
 
                         @Override
                         public void onError(GetCredentialException e) {
+                            String raw = e.getErrorMessage() != null ? e.getErrorMessage().toString() : e.getClass().getSimpleName();
+                            if (raw.length() > 80) {
+                                raw = raw.substring(0, 80);
+                            }
                             String message;
                             if (e instanceof GetCredentialCancellationException) {
                                 message = "Login dibatalkan.";
                             } else if (e instanceof NoCredentialException) {
-                                message = "Tidak ada akun Google di perangkat ini.";
+                                message = "Akun Google tidak ditemukan (" + raw + "). Cek SHA-1 App Signing di Google Cloud.";
                             } else {
-                                message = "Login Google gagal.";
+                                message = "Login Google gagal (" + raw + ").";
                             }
                             emitSignal("sign_in_failed", message);
                         }
