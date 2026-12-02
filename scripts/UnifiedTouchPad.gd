@@ -230,6 +230,16 @@ func _draw_icon(kind: String, c: Vector2, s: float, w: Color = Color(1, 1, 1, 0.
 			c + Vector2(-s * 0.48, 0.08),
 		])
 		draw_colored_polygon(fpts, w)
+	elif kind == "pass":
+		# Oper: panah lurus dengan bola kecil di pangkal
+		draw_circle(c + Vector2(-s * 0.85, 0.0), s * 0.20, w)
+		draw_line(c + Vector2(-s * 0.55, 0.0), c + Vector2(s * 0.55, 0.0), w, 3.6)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.98, 0.0), c + Vector2(s * 0.42, -s * 0.52), c + Vector2(s * 0.42, s * 0.52)]), w)
+	elif kind == "tackle":
+		# Rebut: perisai lengkung menghadang di depan + panah dorong
+		draw_arc(c + Vector2(s * 0.30, 0.0), s * 0.78, -PI * 0.5, PI * 0.5, 16, w, 4.0, true)
+		draw_line(c + Vector2(-s * 0.95, 0.0), c + Vector2(s * 0.15, 0.0), w, 3.4)
+		draw_colored_polygon(PackedVector2Array([c + Vector2(s * 0.40, 0.0), c + Vector2(-s * 0.08, -s * 0.38), c + Vector2(-s * 0.08, s * 0.38)]), w)
 	elif kind == "turbo":
 		_draw_icon("drift", c, s, w)
 	elif kind == "missile":
