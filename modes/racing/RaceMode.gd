@@ -97,6 +97,8 @@ var _roul_slot: int = -1
 var _weather: CPUParticles3D = null  # R7: cuaca/atmosfer per peta, mengikuti pemain
 var _weather_off: Vector3 = Vector3.ZERO
 var _weather_gust: bool = false
+var _tod_base: Dictionary = {}       # R7b: warna cahaya/langit awal (siklus waktu peta island)
+var _tod_clock: float = 0.0
 var _fx_q: float = 1.0               # R7: kualitas efek (1.0 = TINGGI, 0.35 = RENDAH)
 var _cd_lbl: Label
 var _touch_pad: Control
@@ -509,6 +511,8 @@ func _process(delta: float) -> void:
 		if _banner_timer <= 0.0 and _banner_lbl != null:
 			_banner_lbl.visible = false
 
+	_update_time_of_day(delta)
+
 	# R7: cuaca mengikuti pemain (salju / debu / percikan / serbuk sari)
 	if _weather != null and _player != null and is_instance_valid(_player):
 		_weather.global_position = _player.global_position + _weather_off
@@ -641,7 +645,64 @@ func _update_tunnel_fx(delta: float) -> void:
 	_tun_omni.light_energy = 2.4 * _tun_t
 	_tun_omni.visible = _tun_t > 0.01
 
+# R7b: siklus waktu peta island — siang perlahan menuju senja selama balapan (hanya warna + sudut matahari; energi cahaya tetap
+# dikendalikan efek terowongan). Dikembalikan saat keluar mode.
+func _update_time_of_day(delta: float) -> void:
+	if track_id != "island" or not _race_active:
+		return
+	var nd: Dictionary = _tunnel_env()
+	if nd.is_empty() or not nd.has("sun") or nd["sun"] == null or not is_instance_valid(nd["sun"]):
+		return
+	var sun: DirectionalLight3D = nd["sun"]
+	var env: Environment = null
+	if nd.has("env"):
+		env = nd["env"]
+	var sky_mat: ProceduralSkyMaterial = null
+	if env != null and env.sky != null and env.sky.sky_material is ProceduralSkyMaterial:
+		sky_mat = env.sky.sky_material
+	if _tod_base.is_empty():
+		_tod_base["sun_col"] = sun.light_color
+		_tod_base["sun_rx"] = sun.rotation_degrees.x
+		if env != null:
+			_tod_base["amb"] = env.ambient_light_color
+			_tod_base["fog"] = env.fog_light_color
+		if sky_mat != null:
+			_tod_base["sky_top"] = sky_mat.sky_top_color
+			_tod_base["sky_hor"] = sky_mat.sky_horizon_color
+			_tod_base["gnd_hor"] = sky_mat.ground_horizon_color
+	_tod_clock += delta
+	var ph: float = smoothstep(0.0, 1.0, clampf(_tod_clock / 210.0, 0.0, 1.0))   # ±3,5 menit menuju senja
+	sun.light_color = (_tod_base["sun_col"] as Color).lerp(Color(1.0, 0.58, 0.32), ph)
+	sun.rotation_degrees.x = lerpf(float(_tod_base["sun_rx"]), float(_tod_base["sun_rx"]) * 0.45, ph)
+	if env != null and _tod_base.has("amb"):
+		env.ambient_light_color = (_tod_base["amb"] as Color).lerp(Color(0.78, 0.56, 0.62), ph)
+		env.fog_light_color = (_tod_base["fog"] as Color).lerp(Color(0.95, 0.60, 0.42), ph)
+	if sky_mat != null and _tod_base.has("sky_top"):
+		sky_mat.sky_top_color = (_tod_base["sky_top"] as Color).lerp(Color(0.30, 0.22, 0.46), ph)
+		sky_mat.sky_horizon_color = (_tod_base["sky_hor"] as Color).lerp(Color(1.0, 0.62, 0.38), ph)
+		sky_mat.ground_horizon_color = (_tod_base["gnd_hor"] as Color).lerp(Color(0.85, 0.5, 0.36), ph)
+
+func _restore_time_of_day() -> void:
+	if _tod_base.is_empty():
+		return
+	var nd: Dictionary = _tunnel_env()
+	if nd.has("sun") and nd["sun"] != null and is_instance_valid(nd["sun"]):
+		var sun: DirectionalLight3D = nd["sun"]
+		sun.light_color = _tod_base["sun_col"]
+		sun.rotation_degrees.x = float(_tod_base["sun_rx"])
+	if nd.has("env") and _tod_base.has("amb"):
+		var env: Environment = nd["env"]
+		env.ambient_light_color = _tod_base["amb"]
+		env.fog_light_color = _tod_base["fog"]
+		if env.sky != null and env.sky.sky_material is ProceduralSkyMaterial and _tod_base.has("sky_top"):
+			var sm: ProceduralSkyMaterial = env.sky.sky_material
+			sm.sky_top_color = _tod_base["sky_top"]
+			sm.sky_horizon_color = _tod_base["sky_hor"]
+			sm.ground_horizon_color = _tod_base["gnd_hor"]
+	_tod_base.clear()
+
 func _exit_tree() -> void:
+	_restore_time_of_day()
 	# kembalikan pencahayaan dunia bila keluar mode saat berada di terowongan
 	if _tun_base.is_empty():
 		return
