@@ -18,6 +18,7 @@ const UiTheme = preload("res://scripts/UiTheme.gd")
 
 var api_base: String = DEFAULT_API_BASE
 var packages: Array = []
+var last_debug_status: String = ""
 
 var _installed: Dictionary = {}        # pkg_id -> {version, sha256, kind, path, thumb_path}
 var _mounted_pcks: Dictionary = {}     # pkg_id -> true
@@ -41,16 +42,19 @@ func _ready() -> void:
 
 	_http_manifest = HTTPRequest.new()
 	_http_manifest.timeout = 8.0
+	_http_manifest.accept_gzip = false
 	add_child(_http_manifest)
 	_http_manifest.request_completed.connect(_on_manifest_done)
 
 	_http_dl = HTTPRequest.new()
-	_http_dl.timeout = 12.0
+	_http_dl.timeout = 20.0
+	_http_dl.accept_gzip = false
 	add_child(_http_dl)
 	_http_dl.request_completed.connect(_on_dl_done)
 
 	_http_track = HTTPRequest.new()
 	_http_track.timeout = 8.0
+	_http_track.accept_gzip = false
 	add_child(_http_track)
 	_http_track.request_completed.connect(_on_track_done)
 
@@ -61,6 +65,7 @@ func _ready() -> void:
 func _ensure_dirs() -> void:
 	for d in [DLC_ROOT, DLC_ROOT + "/maps", DLC_ROOT + "/cosmetics", DLC_ROOT + "/pcks", DLC_ROOT + "/config"]:
 		DirAccess.make_dir_recursive_absolute(d)
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
 
 
 func _safe_id(raw: String) -> String:
@@ -189,6 +194,7 @@ func _on_manifest_done(result: int, code: int, _headers: PackedStringArray, body
 			var raw_list: Variant = (parsed as Dictionary).get("packages", [])
 			if raw_list is Array:
 				packages = raw_list as Array
+				last_debug_status = "DLC manifest OK (%d)" % packages.size()
 				_save_local_manifest()
 				for item in packages:
 					if item is Dictionary:
@@ -197,6 +203,12 @@ func _on_manifest_done(result: int, code: int, _headers: PackedStringArray, body
 						var is_act: bool = int(p.get("active", 1)) == 1
 						if is_req and is_act:
 							_enqueue_pkg_if_needed(p, false)
+		else:
+			last_debug_status = "DLC ERR manifest parse (b=%d)" % body.size()
+			dlc_updated.emit()
+	else:
+		last_debug_status = "DLC ERR manifest r=%d c=%d" % [result, code]
+		dlc_updated.emit()
 	_manifest_done = true
 	_sync_done += 1
 	_sync_total = maxi(_sync_total, _sync_done + _dl_queue.size() + (0 if _dl_active.is_empty() else 1))
@@ -296,16 +308,22 @@ func _on_dl_done(result: int, code: int, _headers: PackedStringArray, body: Pack
 				var actual_sha: String = _sha256_bytes(body)
 				if actual_sha != expected_sha:
 					push_error("DlcManager: SHA-256 tidak cocok untuk '%s' (dapat %s, harap %s)" % [pid, actual_sha, expected_sha])
+					last_debug_status = "DLC ERR sha %s (b=%d)" % [pid, body.size()]
+					dlc_updated.emit()
 					ok_valid = false
 			if ok_valid and kind == "map":
 				var err_msg: String = MapLoader.validate_json_text(body.get_string_from_utf8())
 				if err_msg != "":
 					push_error("DlcManager: JSON map '%s' tidak valid: %s" % [pid, err_msg])
+					last_debug_status = "DLC ERR json %s: %s" % [pid, err_msg]
+					dlc_updated.emit()
 					ok_valid = false
 			elif ok_valid and kind == "config":
 				var parsed_cfg: Variant = JSON.parse_string(body.get_string_from_utf8())
 				if typeof(parsed_cfg) != TYPE_DICTIONARY and typeof(parsed_cfg) != TYPE_ARRAY:
 					push_error("DlcManager: JSON config '%s' tidak valid" % pid)
+					last_debug_status = "DLC ERR cfg %s" % pid
+					dlc_updated.emit()
 					ok_valid = false
 
 		if ok_valid:
@@ -325,6 +343,7 @@ func _on_dl_done(result: int, code: int, _headers: PackedStringArray, body: Pack
 					rec["path"] = dest
 					_installed[pid] = rec
 					_save_local_manifest()
+					last_debug_status = "DLC OK %s" % pid
 					if kind == "pck":
 						_mount_pck(pid, dest)
 					elif kind == "map":
@@ -332,6 +351,12 @@ func _on_dl_done(result: int, code: int, _headers: PackedStringArray, body: Pack
 					package_installed.emit(pid, kind)
 					dlc_updated.emit()
 					_queue_track(pid)
+			else:
+				last_debug_status = "DLC ERR write %s" % pid
+				dlc_updated.emit()
+	elif not job.is_empty():
+		last_debug_status = "DLC ERR dl %s r=%d c=%d b=%d" % [String(job.get("pkg_id", "")), result, code, body.size()]
+		dlc_updated.emit()
 
 	_sync_done += 1
 	_pump_downloads()

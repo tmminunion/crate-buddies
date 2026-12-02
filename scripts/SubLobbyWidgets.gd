@@ -18,6 +18,7 @@ class MapCarousel extends VBoxContainer:
 	var _slots: Array = []
 	var _dots: Array = []
 	var _dots_row: HBoxContainer = null
+	var _dlc_dbg_lbl: Label = null
 	var _drag_x: float = 0.0
 	var _dragging: bool = false
 	var _card_h: float = 330.0
@@ -37,9 +38,25 @@ class MapCarousel extends VBoxContainer:
 			if not dlc.is_connected("dlc_updated", cb):
 				dlc.connect("dlc_updated", cb)
 		refresh_keys(MapLoader.list_ids())
+		_sync_dlc_dbg()
 
 	func _on_dlc_updated() -> void:
 		refresh_keys(MapLoader.list_ids())
+		_sync_dlc_dbg()
+
+	func _sync_dlc_dbg() -> void:
+		if _dlc_dbg_lbl == null:
+			return
+		var dlc: Node = get_node_or_null("/root/DlcManager")
+		if dlc == null:
+			_dlc_dbg_lbl.visible = false
+			return
+		var st: String = String(dlc.get("last_debug_status"))
+		if st.find("ERR") != -1:
+			_dlc_dbg_lbl.text = st
+			_dlc_dbg_lbl.visible = true
+		else:
+			_dlc_dbg_lbl.visible = false
 
 	func refresh_keys(new_keys: Array) -> void:
 		if new_keys.is_empty():
@@ -144,6 +161,11 @@ class MapCarousel extends VBoxContainer:
 		_dots_row.alignment = BoxContainer.ALIGNMENT_CENTER
 		_dots_row.add_theme_constant_override("separation", 8)
 		add_child(_dots_row)
+
+		_dlc_dbg_lbl = UiTheme.label("", 11, Color(1.0, 0.72, 0.35), 1)
+		_dlc_dbg_lbl.visible = false
+		add_child(_dlc_dbg_lbl)
+
 		_rebuild_dots()
 		_refresh()
 
