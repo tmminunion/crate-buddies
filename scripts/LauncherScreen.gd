@@ -44,6 +44,9 @@ var _hold: bool = false
 var _prefix: String = ""
 var _closing: bool = false
 var _covered_sent: bool = false
+var _boot_sync: bool = false
+var _boot_max_time: float = 6.0
+var _custom_status: String = ""
 
 
 func _ready() -> void:
@@ -215,10 +218,21 @@ func _build() -> void:
 
 
 func begin_boot() -> void:
-	_start("", 2.6, false)
+	_boot_sync = true
+	_boot_max_time = 6.0
+	_custom_status = "Sinkronisasi data server..."
+	_start("", 1.8, false)
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc != null:
+		if rc.has_method("fetch_missions"):
+			rc.call("fetch_missions")
+		if rc.has_method("fetch_shop"):
+			rc.call("fetch_shop")
 
 
 func begin_match(arena_name: String) -> void:
+	_boot_sync = false
+	_custom_status = ""
 	_start(arena_name, 1.1, true)
 
 
@@ -255,9 +269,33 @@ func _start(prefix: String, min_time: float, hold: bool) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	# bar naik halus; saat menahan, berhenti di 90%
-	var target := minf(1.0, _t / _min_time)
-	if _hold:
+	# bar naik halus; saat boot sync tunggu server/cache siap (maks _boot_max_time dtk)
+	var target: float = minf(1.0, _t / _min_time)
+	if _boot_sync:
+		var sa: Node = get_node_or_null("/root/SponsorAds")
+		var sync_done: bool = true
+		var counts: Vector2i = Vector2i.ZERO
+		var status_txt: String = ""
+		if sa != null:
+			if sa.has_method("is_initial_sync_done"):
+				sync_done = bool(sa.call("is_initial_sync_done"))
+			if sa.has_method("get_sync_counts"):
+				counts = sa.call("get_sync_counts") as Vector2i
+			if sa.has_method("get_sync_status_text"):
+				status_txt = String(sa.call("get_sync_status_text"))
+		var sync_ratio: float = 1.0
+		if not sync_done:
+			if counts.y > 0:
+				sync_ratio = 0.30 + 0.62 * (float(counts.x) / float(counts.y))
+			else:
+				sync_ratio = minf(0.35, _t * 0.25)
+		var timed_out: bool = _t >= _boot_max_time
+		if not sync_done and not timed_out:
+			target = minf(maxf(target * 0.5, sync_ratio), 0.92)
+		elif _t >= _min_time:
+			target = 1.0
+		_custom_status = status_txt if _progress < 0.95 else Loc.t("load.stage3", STAGES[3])
+	elif _hold:
 		target = minf(target, 0.9)
 	_progress = move_toward(_progress, target, delta * 0.9)
 	_update_bar()
@@ -275,7 +313,12 @@ func _update_bar() -> void:
 	_fill.size = Vector2(minf(w, _bar.size.x), _bar.size.y)
 	_pct.text = "%d%%" % int(round(_progress * 100.0))
 	var idx := clampi(int(_progress * STAGES.size()), 0, STAGES.size() - 1)
-	_status.text = Loc.t("load.stage%d" % idx, STAGES[idx]) if _prefix == "" else _prefix
+	if _prefix != "":
+		_status.text = _prefix
+	elif _boot_sync and _custom_status != "":
+		_status.text = _custom_status
+	else:
+		_status.text = Loc.t("load.stage%d" % idx, STAGES[idx])
 
 
 func _close() -> void:
