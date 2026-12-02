@@ -239,12 +239,14 @@ jobs:
           AAB_NAME="The-Cup-Tip-v${{ steps.meta.outputs.version_name }}-code${{ steps.meta.outputs.version_code }}-release.aab"
 
           "$GODOT" --headless --path . --import || true
-          "$GODOT" --headless --path . --export-debug "Android" "$APK_NAME"
-          ls -lh "$APK_NAME"
-
           if [ -n "$KEYSTORE_B64" ]; then
+            "$GODOT" --headless --path . --export-release "Android" "$APK_NAME"
+            ls -lh "$APK_NAME"
             "$GODOT" --headless --path . --export-release "Android AAB" "$AAB_NAME"
             ls -lh "$AAB_NAME"
+          else
+            "$GODOT" --headless --path . --export-debug "Android" "$APK_NAME"
+            ls -lh "$APK_NAME"
           fi
 
       - name: Verifikasi plugin Google Sign-In ada di AAB
