@@ -33,6 +33,7 @@ var racer_index: int = 0
 var racer_name: String = "KAMU"
 var color_idx: int = 0
 var kart_class: String = "speedster"
+var kart_accessory: String = "acc_none"
 var _cs: Dictionary = {}
 var is_player: bool = false
 var ai_skill: float = 1.0          # easy: 0.88, normal: 0.98, hard: 1.07
@@ -253,6 +254,58 @@ func _class_visual(body_mat: Material, trim_mat: Material, dark_mat: Material, r
 		"retro":
 			_alt_retro()
 	_apply_livery()
+	_apply_accessory()
+
+func _apply_accessory() -> void:
+	if kart_accessory == "" or kart_accessory == "acc_none" or _body_pivot == null:
+		return
+	var b: Node3D = _body_pivot
+	if kart_accessory == "acc_gt_wing":
+		var carbon := StandardMaterial3D.new()
+		carbon.albedo_color = Color(0.10, 0.12, 0.16)
+		carbon.metallic = 0.55
+		carbon.roughness = 0.28
+		var accent := StandardMaterial3D.new()
+		accent.albedo_color = Color(1.0, 0.78, 0.14)
+		accent.emission_enabled = true
+		accent.emission = Color(1.0, 0.74, 0.12)
+		accent.emission_energy_multiplier = 0.9
+		_kbox(b, Vector3(1.85, 0.08, 0.44), Vector3(0, 1.38, -1.28), carbon, Vector3(-12, 0, 0))
+		for sx in [-0.44, 0.44]:
+			_kbox(b, Vector3(0.08, 0.56, 0.22), Vector3(sx, 1.08, -1.20), carbon)
+		for sx in [-0.94, 0.94]:
+			_kbox(b, Vector3(0.06, 0.34, 0.54), Vector3(sx, 1.36, -1.28), accent)
+	elif kart_accessory == "acc_neon_glow":
+		var neon := StandardMaterial3D.new()
+		neon.albedo_color = Color(0.16, 0.92, 1.0)
+		neon.emission_enabled = true
+		neon.emission = Color(0.16, 0.92, 1.0)
+		neon.emission_energy_multiplier = 2.4
+		for sx in [-0.82, 0.82]:
+			_kbox(b, Vector3(0.10, 0.07, 1.85), Vector3(sx, 0.20, 0.0), neon)
+		_kbox(b, Vector3(1.55, 0.07, 0.10), Vector3(0, 0.20, 1.02), neon)
+		_kbox(b, Vector3(1.55, 0.07, 0.10), Vector3(0, 0.20, -1.02), neon)
+	elif kart_accessory == "acc_gold_rims":
+		var gold := StandardMaterial3D.new()
+		gold.albedo_color = Color(1.0, 0.82, 0.22)
+		gold.metallic = 0.92
+		gold.roughness = 0.18
+		for w in _wheels:
+			if w is Node3D:
+				_kcyl(w as Node3D, 0.20, 0.20, 0.46, Vector3.ZERO, gold, Vector3(0, 0, 90), 10)
+	elif kart_accessory == "acc_twin_turbo":
+		var chrome := StandardMaterial3D.new()
+		chrome.albedo_color = Color(0.84, 0.88, 0.94)
+		chrome.metallic = 0.9
+		chrome.roughness = 0.16
+		var flame := StandardMaterial3D.new()
+		flame.albedo_color = Color(0.24, 0.84, 1.0)
+		flame.emission_enabled = true
+		flame.emission = Color(0.20, 0.78, 1.0)
+		flame.emission_energy_multiplier = 2.6
+		for sx in [-0.34, 0.34]:
+			_kcyl(b, 0.11, 0.13, 0.72, Vector3(sx, 0.56, -1.36), chrome, Vector3(82, 0, 0), 8)
+			_ksph(b, 0.12, Vector3(sx, 0.62, -1.72), flame, Vector3(0.9, 0.9, 1.7))
 
 # ================================================================= R11: model mobil lebih variatif
 # bodi lengkap alternatif (base kart disembunyikan): FORMULA (open-wheel), MONSTER (truk raksasa), HOT ROD (klasik)

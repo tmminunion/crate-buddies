@@ -12,6 +12,7 @@ signal profile_bootstrapped(ok: bool, player: Dictionary)
 
 const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
+const RacingCatalog = preload("res://modes/racing/RacingCatalog.gd")
 const SAVE_PATH: String = "user://ranking_state.json"
 
 var base_url: String = "https://thecuptip.nufat.id"
@@ -667,6 +668,14 @@ func _claim_mission_offline(mission_id: String) -> bool:
 							got_dlc = true
 			if got_dlc and dlc_node.has_method("notify_unlock_changed"):
 				dlc_node.call("notify_unlock_changed")
+		# Gift otomatis item Racing eksklusif misi harian (Hot Rod + Gold Rims)
+		var got_rc: bool = false
+		for rc_gift in ["rc_car_retro", "rc_acc_gold_rims"]:
+			if not owned_cosmetics.has(rc_gift):
+				owned_cosmetics.append(rc_gift)
+				got_rc = true
+		if got_rc and dlc_node != null and dlc_node.has_method("notify_unlock_changed"):
+			dlc_node.call("notify_unlock_changed")
 		_save_local()
 		mission_claimed.emit(true, cid, rxp, rrp)
 		return true
@@ -985,6 +994,8 @@ func _on_shop_done(result: int, code: int, _headers: PackedStringArray, body: Pa
 		shop_loaded.emit(false, {"vp_total": vp_total, "owned": owned_cosmetics, "loadout": equipped_cosmetics, "catalog": shop_catalog})
 
 func _get_offline_item_cost(clean_id: String) -> int:
+	if clean_id.begins_with("rc_"):
+		return RacingCatalog.get_item_cost_vp(clean_id)
 	if clean_id.begins_with("dlc_"):
 		var dlc_node: Node = get_node_or_null("/root/DlcManager")
 		if dlc_node != null and dlc_node.has_method("get_package"):
@@ -1014,14 +1025,14 @@ func _buy_item_offline(clean_id: String) -> void:
 		return
 	vp_total -= cost
 	owned_cosmetics.append(clean_id)
-	if not clean_id.begins_with("dlc_"):
+	if not clean_id.begins_with("dlc_") and not clean_id.begins_with("rc_"):
 		var info: Dictionary = BuddyCosmetics.get_item(clean_id)
 		if not info.is_empty():
 			var sl: String = String(info.get("slot", ""))
 			if sl != "":
 				equipped_cosmetics[sl] = clean_id
 	_save_local()
-	if clean_id.begins_with("dlc_"):
+	if clean_id.begins_with("dlc_") or clean_id.begins_with("rc_"):
 		var dlc_node: Node = get_node_or_null("/root/DlcManager")
 		if dlc_node != null and dlc_node.has_method("notify_unlock_changed"):
 			dlc_node.call("notify_unlock_changed")
@@ -1088,7 +1099,7 @@ func _on_shop_act_done(result: int, code: int, _headers: PackedStringArray, body
 	var target_id: String = String(act_info.get("item_id", ""))
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300:
-		if act == "buy" and (result != HTTPRequest.RESULT_SUCCESS or code == 0 or code >= 500 or (code == 404 and target_id.begins_with("dlc_"))):
+		if act == "buy" and (result != HTTPRequest.RESULT_SUCCESS or code == 0 or code >= 500 or (code == 404 and (target_id.begins_with("dlc_") or target_id.begins_with("rc_")))):
 			_buy_item_offline(target_id)
 			return
 		var err_msg: String = "Transaksi gagal (HTTP %d)" % code

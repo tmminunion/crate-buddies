@@ -15,6 +15,7 @@ const TeamColors = preload("res://scripts/TeamColors.gd")
 const MapLoader = preload("res://scripts/MapLoader.gd")
 const RaceTrackScript = preload("res://modes/racing/RaceTrack.gd")
 const KartRacerScript = preload("res://modes/racing/KartRacer.gd")
+const RacingCatalog = preload("res://modes/racing/RacingCatalog.gd")
 
 const NEON: Color = Color(0.16, 0.88, 1.0)
 const AQUA: Color = Color(0.14, 0.98, 0.92)
@@ -35,6 +36,7 @@ var _race_fx: String = "high"
 var _fx_toggle: HexChipBtn = null
 var _race_track: String = ""
 var _race_class: String = "speedster"
+var _race_acc: String = "acc_none"
 
 var _showcase: KartShowcaseStage = null
 var _stats_box: TelemetryStatsBox = null
@@ -46,6 +48,12 @@ var _trk_btns: Dictionary = {}
 var _trk_map_built: String = ""
 var _race_diff_btns: Dictionary = {}
 var _cls_btns: Dictionary = {}
+var _acc_btns: Dictionary = {}
+var _rc_unlock_row: HBoxContainer = null
+var _rc_unlock_lbl: Label = null
+var _rc_buy_btn: Button = null
+var _rc_buy_id: String = ""
+var _rc_buy_pending: bool = false
 
 
 # =========================================================================
@@ -998,7 +1006,36 @@ func _ready() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 8)
 	_build_ui()
+	var dlc: Node = get_node_or_null("/root/DlcManager")
+	if dlc != null and dlc.has_signal("dlc_updated"):
+		dlc.connect("dlc_updated", func(): sync_state(_state))
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc != null and rc.has_signal("item_purchased"):
+		rc.connect("item_purchased", _on_rc_item_purchased)
 	sync_state(_state)
+
+func _on_rc_item_purchased(ok: bool, item_id: String, msg: String) -> void:
+	if not item_id.begins_with("rc_") and not item_id.begins_with("dlc_"):
+		return
+	_rc_buy_pending = false
+	if ok:
+		sync_state(_state)
+	elif _rc_unlock_lbl != null:
+		_rc_unlock_lbl.text = msg if msg != "" else "Pembelian gagal"
+		if _rc_buy_btn != null:
+			_rc_buy_btn.disabled = false
+
+func _on_rc_buy_pressed() -> void:
+	if _rc_buy_pending or _rc_buy_id == "":
+		return
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc != null and rc.has_method("buy_cosmetic"):
+		_rc_buy_pending = true
+		if _rc_buy_btn != null:
+			_rc_buy_btn.disabled = true
+		if _rc_unlock_lbl != null:
+			_rc_unlock_lbl.text = "Memproses pembelian VP..."
+		rc.call("buy_cosmetic", _rc_buy_id)
 
 func _sec_lbl(txt: String, col: Color = GOLD) -> Label:
 	var l := UiTheme.label(txt, 12, col, 3)
@@ -1068,13 +1105,54 @@ func _build_ui() -> void:
 	var tip_lbl := UiTheme.label("Pad Kiri belok halus  ·  Tahan DRIFT untuk Mini-Turbo 3 tier!", 11, Color(0.66, 0.84, 0.96, 0.90), 2)
 	lv.add_child(tip_lbl)
 
+	# Aksesori 3D Balap (Shop VP / Battle Pass / Gift Misi)
+	lv.add_child(_sec_lbl("AKSESORI 3D BALAP", GOLD))
+	var acc_bar := HBoxContainer.new()
+	acc_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	acc_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	acc_bar.add_theme_constant_override("separation", 5)
+	lv.add_child(acc_bar)
+	_acc_btns.clear()
+	for aid in RacingCatalog.ACC_ORDER:
+		var aid_s: String = String(aid)
+		var aname: String = String((RacingCatalog.ACCESSORIES[aid_s] as Dictionary)["name"])
+		var ab := HexChipBtn.new(aname, NEON, Vector2(68, 30), 10)
+		ab.pressed.connect(func():
+			_race_acc = aid_s
+			sync_state(_state)
+		)
+		acc_bar.add_child(ab)
+		_acc_btns[aid_s] = ab
+
+	_rc_unlock_row = HBoxContainer.new()
+	_rc_unlock_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_rc_unlock_row.add_theme_constant_override("separation", 8)
+	_rc_unlock_row.visible = false
+	lv.add_child(_rc_unlock_row)
+	_rc_unlock_lbl = UiTheme.label("", 11, GOLD, 2)
+	_rc_unlock_row.add_child(_rc_unlock_lbl)
+	_rc_buy_btn = Button.new()
+	_rc_buy_btn.text = "🔓 BELI VP"
+	_rc_buy_btn.custom_minimum_size = Vector2(118, 28)
+	_rc_buy_btn.add_theme_font_size_override("font_size", 11)
+	_rc_buy_btn.add_theme_color_override("font_color", Color(0.06, 0.08, 0.12))
+	var rbsb := StyleBoxFlat.new()
+	rbsb.bg_color = GOLD
+	rbsb.set_corner_radius_all(8)
+	rbsb.content_margin_left = 8; rbsb.content_margin_right = 8
+	_rc_buy_btn.add_theme_stylebox_override("normal", rbsb)
+	_rc_buy_btn.add_theme_stylebox_override("hover", rbsb)
+	_rc_buy_btn.add_theme_stylebox_override("pressed", rbsb)
+	_rc_buy_btn.pressed.connect(_on_rc_buy_pressed)
+	_rc_unlock_row.add_child(_rc_buy_btn)
+
 	# --------------------------------------------------------- KOLOM KANAN
 	var right := HudFrame.new("SIRKUIT & SETELAN BALAP", GOLD, NEON, "GRAND PRIX")
 	right.size_flags_stretch_ratio = 1.08
 	body.add_child(right)
 	var rcol: VBoxContainer = right.body
 
-	_map_carousel = SubWidgets.MapCarousel.new(MapLoader.list_ids(), 194.0)
+	_map_carousel = SubWidgets.MapCarousel.new(RacingCatalog.list_track_ids(), 194.0, Callable(RacingCatalog, "list_track_ids"))
 	_map_carousel.map_selected.connect(func(k: String):
 		_state["map"] = k
 		state_changed.emit(_state.duplicate())
@@ -1146,10 +1224,19 @@ func _build_ui() -> void:
 	# Tombol CTA Utama
 	var start := CyberStartBtn.new("START CUP RACING")
 	start.pressed.connect(func():
+		var trk_key: String = String(_state.get("map", "island"))
+		for pair in [["track", trk_key], ["car", _race_class], ["acc", _race_acc]]:
+			var info: Dictionary = RacingCatalog.get_lock_info(String(pair[0]), String(pair[1]))
+			if not bool(info.get("unlocked", true)):
+				if _rc_unlock_row != null and _rc_unlock_lbl != null:
+					_rc_unlock_row.visible = true
+					_rc_unlock_lbl.text = "🔒 " + String(info.get("hint", "Item terkunci!"))
+				return
 		start_mode_requested.emit("racing", {
 			"laps": _race_laps,
 			"track": _race_track,
 			"kart_class": _race_class,
+			"kart_accessory": _race_acc,
 			"fx": _race_fx,
 		})
 	)
@@ -1158,6 +1245,9 @@ func _build_ui() -> void:
 
 func sync_state(state: Dictionary) -> void:
 	_state = state.duplicate()
+	var valid_tracks: Array = RacingCatalog.list_track_ids()
+	if not valid_tracks.has(String(_state.get("map", "island"))):
+		_state["map"] = String(valid_tracks[0]) if not valid_tracks.is_empty() else "island"
 	if _showcase == null:
 		return
 	var pc: int = int(_state["pc"])
@@ -1200,8 +1290,39 @@ func sync_state(state: Dictionary) -> void:
 
 	for ck in _cls_btns.keys():
 		var cb: HexChipBtn = _cls_btns[ck]
-		var cname: String = String(KartRacerScript.CLASSES[String(ck)]["name"])
-		cb.set_chip(cname, ORANGE, String(ck) == _race_class)
+		var ck_s: String = String(ck)
+		var cname: String = String(KartRacerScript.CLASSES[ck_s]["name"])
+		var c_open: bool = RacingCatalog.is_unlocked("car", ck_s)
+		cb.set_chip(cname if c_open else ("🔒 " + cname), ORANGE if c_open else Color(0.55, 0.58, 0.68), ck_s == _race_class)
+
+	for ak in _acc_btns.keys():
+		var ab: HexChipBtn = _acc_btns[ak]
+		var ak_s: String = String(ak)
+		var aname: String = String((RacingCatalog.ACCESSORIES[ak_s] as Dictionary)["name"])
+		var a_open: bool = RacingCatalog.is_unlocked("acc", ak_s)
+		ab.set_chip(aname if a_open else ("🔒 " + aname), NEON if a_open else Color(0.55, 0.58, 0.68), ak_s == _race_acc)
+
+	if _rc_unlock_row != null and _rc_unlock_lbl != null and _rc_buy_btn != null:
+		var locked_info: Dictionary = {}
+		var car_info: Dictionary = RacingCatalog.get_lock_info("car", _race_class)
+		var acc_info: Dictionary = RacingCatalog.get_lock_info("acc", _race_acc)
+		if not bool(car_info.get("unlocked", true)):
+			locked_info = car_info
+		elif not bool(acc_info.get("unlocked", true)):
+			locked_info = acc_info
+		if not locked_info.is_empty():
+			_rc_unlock_row.visible = true
+			_rc_unlock_lbl.text = String(locked_info.get("hint", "Item terkunci"))
+			var can_buy: bool = bool(locked_info.get("can_buy", false))
+			_rc_buy_id = String(locked_info.get("buy_id", ""))
+			_rc_buy_btn.visible = can_buy and _rc_buy_id != ""
+			_rc_buy_btn.disabled = _rc_buy_pending
+			if can_buy:
+				_rc_buy_btn.text = "🔓 BELI %d VP" % int(locked_info.get("cost_vp", 0))
+		else:
+			_rc_unlock_row.visible = false
+			_rc_buy_id = ""
+			_rc_buy_pending = false
 
 	for lp in _race_lap_btns.keys():
 		var lb: HexChipBtn = _race_lap_btns[lp]

@@ -438,11 +438,15 @@ func start_mode(cfg: Dictionary) -> void:
 		cfg.get("sfx_owner", null),
 		String(opts.get("track", "")),
 		String(opts.get("kart_class", "speedster")),
-		String(opts.get("fx", "high"))
+		String(opts.get("fx", "high")),
+		String(opts.get("kart_accessory", "acc_none"))
 	)
 
-func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node: Node, track_file: String = "", p_class: String = "speedster", fx_quality: String = "high") -> void:
+var player_accessory: String = "acc_none"
+
+func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node: Node, track_file: String = "", p_class: String = "speedster", fx_quality: String = "high", p_acc: String = "acc_none") -> void:
 	player_class = p_class if KartRacerScript.CLASSES.has(p_class) else "speedster"
+	player_accessory = p_acc if p_acc != "" else "acc_none"
 	track_id = map_key
 	total_laps = clampi(laps, 1, 5)
 	difficulty = diff
@@ -483,6 +487,7 @@ func _spawn_racers() -> void:
 		var kart := Node3D.new()
 		kart.set_script(KartRacerScript)
 		kart.kart_class = player_class if is_p else String(ai_classes[i % ai_classes.size()])
+		kart.kart_accessory = player_accessory if is_p else "acc_none"
 		add_child(kart)
 		kart.setup_racer(i, rname, cidx, is_p, skill, grid)
 		_racers.append(kart)

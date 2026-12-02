@@ -140,7 +140,8 @@ static func list_variants(map_key: String) -> Array:
 func _load_track_cfg(key: String, theme_key: String = "") -> Dictionary:
 	if theme_key == "":
 		theme_key = key
-	var path: String = "%s/%s.json" % [TRACK_DIR, key]
+	var dlc_path: String = "user://dlc/tracks/%s.json" % key
+	var path: String = dlc_path if FileAccess.file_exists(dlc_path) else ("%s/%s.json" % [TRACK_DIR, key])
 	var has_custom: bool = FileAccess.file_exists(path)
 	if not has_custom:
 		path = "%s/island.json" % TRACK_DIR

@@ -25,17 +25,26 @@ class MapCarousel extends VBoxContainer:
 	var _lock_lbl: Label = null
 	var _buy_pending: bool = false
 	var _dlc_dbg_lbl: Label = null
+	var _keys_provider: Callable = Callable()
 	var _drag_x: float = 0.0
 	var _dragging: bool = false
 	var _card_h: float = 330.0
 
-	func _init(map_keys: Array, card_h: float = 330.0) -> void:
+	func _init(map_keys: Array, card_h: float = 330.0, keys_provider: Callable = Callable()) -> void:
 		_card_h = card_h
 		_keys = map_keys.duplicate()
+		_keys_provider = keys_provider
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER   # kartu peta tidak melar ke atas-bawah (lebih kotak)
 		add_theme_constant_override("separation", 8)
 		_build()
+
+	func _fetch_keys() -> Array:
+		if _keys_provider.is_valid():
+			var res: Variant = _keys_provider.call()
+			if res is Array and not (res as Array).is_empty():
+				return res as Array
+		return MapLoader.list_ids()
 
 	func _ready() -> void:
 		var dlc: Node = get_node_or_null("/root/DlcManager")
@@ -48,7 +57,7 @@ class MapCarousel extends VBoxContainer:
 			var cb_buy := Callable(self, "_on_item_purchased")
 			if not rc.is_connected("item_purchased", cb_buy):
 				rc.connect("item_purchased", cb_buy)
-		refresh_keys(MapLoader.list_ids())
+		refresh_keys(_fetch_keys())
 		_sync_dlc_dbg()
 
 	func _on_item_purchased(ok: bool, item_id: String, msg: String) -> void:
@@ -76,7 +85,7 @@ class MapCarousel extends VBoxContainer:
 			rc.call("buy_cosmetic", "dlc_" + key)
 
 	func _on_dlc_updated() -> void:
-		refresh_keys(MapLoader.list_ids())
+		refresh_keys(_fetch_keys())
 		_sync_dlc_dbg()
 
 	func _sync_dlc_dbg() -> void:
@@ -299,7 +308,14 @@ class MapCarousel extends VBoxContainer:
 			var k_idx: int = (_idx + pos - 1 + n) % n
 			var key: String = String(_keys[k_idx])
 			var def: Dictionary = MapLoader.load_map(key)
-			var nm: String = String(def["menu"]["name"])
+			var nm: String = String(def["menu"]["name"]) if String(def.get("id", "")) == key else key.replace("_", " ").capitalize()
+			if String(def.get("id", "")) != key:
+				var dlc_n: Node = get_node_or_null("/root/DlcManager")
+				if dlc_n != null and dlc_n.has_method("get_package"):
+					var pkg_n: Dictionary = dlc_n.call("get_package", key) as Dictionary
+					var ttl_n: String = String(pkg_n.get("title", "")).strip_edges()
+					if ttl_n != "":
+						nm = ttl_n
 			var slot: Dictionary = _slots[pos]
 			var pic_r: TextureRect = slot["pic"] as TextureRect
 			pic_r.texture = UiTheme._load_map_tex(key)
