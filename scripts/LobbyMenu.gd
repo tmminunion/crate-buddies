@@ -105,6 +105,8 @@ var _off_pill: Label = null
 var _prof_name_l: Label = null
 var _prof_lv_l: Label = null
 var _lobbies: Dictionary = {}
+var _coin_lbl: Label = null            # label saldo koin di bar profil (diperbarui saat hadiah Sponsor Card diklaim)
+var _sponsor_modal = null              # modal Sponsor Card (SponsorAdModal.gd), dibuat saat pertama dibuka
 
 
 # ---------------------------------------------------------------- Tombol pengaturan heksagon (roda gigi)
