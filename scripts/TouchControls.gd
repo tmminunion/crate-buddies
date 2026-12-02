@@ -848,7 +848,7 @@ func set_menu_visible(vis: bool) -> void:
 	_settings_btn.visible = not vis
 	_weapon_label.visible = not vis
 	if _cmd_bar != null:
-		_cmd_bar.visible = not vis
+		_cmd_bar.visible = false
 	if _spec_bar != null:
 		_spec_bar.visible = false
 	if vis:

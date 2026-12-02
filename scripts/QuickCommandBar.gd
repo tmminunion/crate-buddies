@@ -9,6 +9,10 @@ var _active_id: String = ""
 var _btns: Dictionary = {}
 var _row: HBoxContainer = null
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and visible:
+		visible = false
+
 func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
