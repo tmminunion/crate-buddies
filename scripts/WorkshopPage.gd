@@ -7,6 +7,7 @@ extends VBoxContainer
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
+const RacingCatalog = preload("res://modes/racing/RacingCatalog.gd")
 
 const NEON: Color = Color(0.16, 0.88, 1.0)
 const AQUA: Color = Color(0.14, 0.98, 0.92)
@@ -15,14 +16,62 @@ const COPPER: Color = Color(0.94, 0.56, 0.18)
 const EMERALD: Color = Color(0.16, 0.96, 0.60)
 const MAGENTA: Color = Color(0.88, 0.24, 1.0)
 
+const PAGE_SIZE: int = 6
+
+const MODE_TABS: Array = [
+	{"id": "all", "title": "SEMUA", "sub": "All Modes", "icon": "★", "col": GOLD},
+	{"id": "br", "title": "BR", "sub": "Battle Royale", "icon": "🪂", "col": Color(1.0, 0.68, 0.16)},
+	{"id": "tdm", "title": "TDM", "sub": "Team Deathmatch", "icon": "⚔️", "col": NEON},
+	{"id": "racing", "title": "RACING", "sub": "Cup Racing", "icon": "🏁", "col": EMERALD},
+	{"id": "cupball", "title": "BALL", "sub": "Cup Ball 5v5", "icon": "⚽", "col": Color(0.32, 0.72, 1.0)},
+	{"id": "other", "title": "LAINNYA", "sub": "LTM & DLC", "icon": "❖", "col": MAGENTA},
+]
+
+const ITEM_CATS: Array = [
+	{"id": "all", "label": "SEMUA"},
+	{"id": "finish", "label": "SKIN"},
+	{"id": "hat", "label": "KEPALA"},
+	{"id": "trail", "label": "JEJAK"},
+	{"id": "celeb", "label": "SELEBRASI"},
+	{"id": "racing_gear", "label": "KART & ACC"},
+	{"id": "dlc", "label": "MAP / DLC"},
+]
+
+const CAR_META: Dictionary = {
+	"hover": {"title": "Hover Pulse", "subtitle": "Mobil melayang futuristik anti-gravitasi", "icon": "🛸", "color": Color(0.18, 0.88, 1.0), "accent": Color(0.55, 0.98, 1.0)},
+	"muscle": {"title": "V8 Muscle GT", "subtitle": "Torsi buas dengan bodi klasik berotot", "icon": "🏎️", "color": Color(0.96, 0.34, 0.22), "accent": Color(1.0, 0.78, 0.24)},
+	"retro": {"title": "Retro Turbo", "subtitle": "Desain balap klasik hadiah Misi Harian", "icon": "🚗", "color": Color(0.96, 0.76, 0.18), "accent": Color(1.0, 0.94, 0.62)},
+	"truck": {"title": "Titan Truck", "subtitle": "Bodi berat tahan benturan di tikungan", "icon": "🚛", "color": Color(0.24, 0.78, 0.44), "accent": Color(0.62, 1.0, 0.74)},
+	"formula": {"title": "Formula Apex", "subtitle": "Sasis jet aerodinamis kecepatan puncak", "icon": "🏁", "color": Color(0.74, 0.28, 1.0), "accent": Color(0.24, 0.92, 1.0)},
+}
+
+const ACC_VISUAL: Dictionary = {
+	"acc_gt_wing": {"icon": "🪽", "color": Color(0.20, 0.28, 0.42), "accent": NEON},
+	"acc_neon_glow": {"icon": "💡", "color": Color(0.14, 0.88, 1.0), "accent": MAGENTA},
+	"acc_gold_rims": {"icon": "🛞", "color": GOLD, "accent": Color(1.0, 0.96, 0.68)},
+	"acc_twin_turbo": {"icon": "🔥", "color": Color(1.0, 0.42, 0.14), "accent": Color(0.22, 0.88, 1.0)},
+}
+
 signal back_requested
 
-var _active_slot: String = "finish"
+var _active_mode: String = "all"
+var _active_cat: String = "all"
+var _page_idx: int = 0
+var _selected_id: String = ""
 var _vp_pill: VpBalancePill = null
 var _status_lbl: Label = null
 var _preview: Control = null
-var _loadout_box: VBoxContainer = null
-var _items_box: VBoxContainer = null
+var _preview_badge_wrap: CenterContainer = null
+var _preview_title_l: Label = null
+var _preview_mode_l: Label = null
+var _preview_desc_l: Label = null
+var _preview_price_l: Label = null
+var _preview_cta_wrap: VBoxContainer = null
+var _grid_box: GridContainer = null
+var _page_lbl: Label = null
+var _page_prev_btn: Button = null
+var _page_next_btn: Button = null
+var _mode_btns: Dictionary = {}
 var _tab_btns: Dictionary = {}
 var _busy_item: String = ""
 
@@ -332,7 +381,7 @@ class ShopHeaderBanner extends Control:
 		l_s.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(l_s)
 
-		var sub := UiTheme.label("BENGKEL KUSTOMISASI CUP TIP BUDDY", 11, Color(0.86, 0.95, 1.0), 3)
+		var sub := UiTheme.label("PLAY · EARN · UPGRADE", 11, Color(0.86, 0.95, 1.0), 3)
 		sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(sub)
 
@@ -808,25 +857,159 @@ class BuddyPreviewCanvas extends Control:
 
 
 # =========================================================================
-# LIFECYCLE & LAYOUT UTAMA
+# TOMBOL SIDEBAR MODE GAME (KIRI — GAYA VICTORY SHOP)
+# =========================================================================
+class ModeSidebarBtn extends Button:
+	var accent: Color = NEON
+	var is_active: bool = false
+	var _title_l: Label = null
+	var _sub_l: Label = null
+
+	func _init(ico: String, title_txt: String, sub_txt: String, col: Color) -> void:
+		accent = col
+		custom_minimum_size = Vector2(0, 52)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		text = ""
+
+		var emp := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", emp)
+		add_theme_stylebox_override("hover", emp)
+		add_theme_stylebox_override("pressed", emp)
+		add_theme_stylebox_override("disabled", emp)
+		add_theme_stylebox_override("focus", emp)
+
+		var pad := MarginContainer.new()
+		pad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		pad.add_theme_constant_override("margin_left", 10)
+		pad.add_theme_constant_override("margin_right", 8)
+		pad.add_theme_constant_override("margin_top", 5)
+		pad.add_theme_constant_override("margin_bottom", 5)
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(pad)
+
+		var hb := HBoxContainer.new()
+		hb.alignment = BoxContainer.ALIGNMENT_BEGIN
+		hb.add_theme_constant_override("separation", 8)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pad.add_child(hb)
+
+		var ico_l := UiTheme.label(ico, 20, Color(1, 1, 1), 3)
+		ico_l.custom_minimum_size = Vector2(26, 0)
+		ico_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(ico_l)
+
+		var vb := VBoxContainer.new()
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 0)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(vb)
+
+		_title_l = UiTheme.label(title_txt, 13, Color(0.98, 0.99, 1.0), 4)
+		LobbyKit.slant(_title_l)
+		_title_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(_title_l)
+
+		_sub_l = UiTheme.label(sub_txt, 10, Color(0.72, 0.86, 1.0), 2)
+		_sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(_sub_l)
+
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+
+	func set_active(active: bool) -> void:
+		is_active = active
+		if _title_l != null:
+			_title_l.add_theme_color_override("font_color", Color(1.0, 0.98, 0.86) if active else Color(0.84, 0.92, 1.0))
+		if _sub_l != null:
+			_sub_l.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56) if active else Color(0.58, 0.74, 0.92))
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 24.0 or h < 20.0:
+			return
+		var hov: bool = is_hovered()
+		var poly := Gfx.chamfer_poly(w, h, 10.0, 2.0)
+		var loop := poly.duplicate(); loop.append(poly[0])
+		if is_active:
+			draw_polyline(loop, Color(GOLD.r, GOLD.g, GOLD.b, 0.35), 6.0, true)
+			draw_colored_polygon(poly, Color(0.32, 0.21, 0.04, 0.96))
+			var glaze := Gfx.chamfer_poly(w, h * 0.48, 9.0, 3.0)
+			draw_colored_polygon(glaze, Color(GOLD.r, GOLD.g, GOLD.b, 0.16))
+			draw_polyline(loop, GOLD.lightened(0.22), 2.2, true)
+			draw_rect(Rect2(4.0, 9.0, 3.5, h - 18.0), GOLD, true)
+		else:
+			draw_colored_polygon(poly, Color(0.03, 0.08, 0.20, 0.90 if hov else 0.78))
+			draw_polyline(loop, Color(accent.r, accent.g, accent.b, 0.72 if hov else 0.36), 1.5, true)
+
+
+# =========================================================================
+# KARTU ITEM GRID (2x3 / HALAMAN) — KLIK UNTUK PREVIEW, TOMBOL UNTUK AKSI
+# =========================================================================
+class ShopGridCard extends PanelContainer:
+	var border_col: Color = NEON
+	var is_selected: bool = false
+	var glow_on: bool = false
+
+	func _init(col: Color, selected: bool, glow: bool) -> void:
+		border_col = col
+		is_selected = selected
+		glow_on = glow
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var sb := StyleBoxEmpty.new()
+		sb.content_margin_left = 10
+		sb.content_margin_right = 10
+		sb.content_margin_top = 8
+		sb.content_margin_bottom = 8
+		add_theme_stylebox_override("panel", sb)
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 24.0 or h < 24.0:
+			return
+		var poly := Gfx.chamfer_poly(w, h, 11.0, 2.0)
+		var loop := poly.duplicate(); loop.append(poly[0])
+		if is_selected:
+			draw_polyline(loop, Color(GOLD.r, GOLD.g, GOLD.b, 0.42), 7.0, true)
+		elif glow_on:
+			draw_polyline(loop, Color(border_col.r, border_col.g, border_col.b, 0.22), 5.0, true)
+		draw_colored_polygon(poly, Color(0.04, 0.11, 0.26, 0.95) if is_selected else Color(0.025, 0.068, 0.165, 0.92))
+		var top_g := Gfx.chamfer_poly(w, h * 0.42, 10.0, 3.0)
+		draw_colored_polygon(top_g, Color(border_col.r, border_col.g, border_col.b, 0.14 if is_selected else 0.07))
+		var rim_c: Color = GOLD.lightened(0.18) if is_selected else Color(border_col.r, border_col.g, border_col.b, 0.84)
+		draw_polyline(loop, rim_c, 2.4 if is_selected else 1.6, true)
+
+
+# =========================================================================
+# LIFECYCLE & LAYOUT UTAMA (3 KOLOM: MODE KIRI · GRID+PAGE TENGAH · PREVIEW KANAN)
 # =========================================================================
 func _ready() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 10)
+	add_theme_constant_override("separation", 8)
 	_build_ui()
 	_connect_signals()
 	refresh()
 
 func _build_ui() -> void:
-	# 1. HEADER CYBER-ESPORTS (KEMBALI · BANNER VICTORY SHOP · VP PILL · SINKRON)
+	# 1. HEADER CYBER-ESPORTS
 	var head := HBoxContainer.new()
 	head.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.alignment = BoxContainer.ALIGNMENT_CENTER
 	head.add_theme_constant_override("separation", 10)
 	add_child(head)
 
-	var back_btn := CyberActionBtn.new("KEMBALI", NEON, "back", Vector2(138, 46), 14, false)
+	var back_btn := CyberActionBtn.new("KEMBALI", NEON, "back", Vector2(132, 44), 14, false)
 	back_btn.pressed.connect(func(): back_requested.emit())
 	head.add_child(back_btn)
 
@@ -840,93 +1023,177 @@ func _build_ui() -> void:
 	_vp_pill = VpBalancePill.new()
 	right_hb.add_child(_vp_pill)
 
-	var sync_b := CyberActionBtn.new("SINKRON", NEON, "refresh", Vector2(126, 46), 14, false)
+	var sync_b := CyberActionBtn.new("SINKRON", NEON, "refresh", Vector2(120, 44), 13, false)
 	sync_b.pressed.connect(_on_sync_pressed)
 	right_hb.add_child(sync_b)
 
-	# 2. BODY 2 KOLOM: KIRI SHOWCASE BUDDY, KANAN KATALOG HEKSAGONAL
+	# 2. BODY 3 KOLOM: SIDEBAR MODE (KIRI) · KATALOG GRID + PAGE (TENGAH) · PREVIEW ITEM (KANAN)
 	var body := HBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 12)
+	body.add_theme_constant_override("separation", 10)
 	add_child(body)
 
-	# Kolom Kiri — Showcase Buddy
-	var left_card := BuddyShowcaseFrame.new()
-	body.add_child(left_card)
+	# --- KOLOM KIRI: PILIH MODE GAME ---
+	var mode_panel := ShopCatalogFrame.new()
+	mode_panel.size_flags_horizontal = Control.SIZE_FILL
+	mode_panel.custom_minimum_size = Vector2(182, 0)
+	body.add_child(mode_panel)
 
-	var left_vb := VBoxContainer.new()
-	left_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_vb.add_theme_constant_override("separation", 8)
-	left_card.add_child(left_vb)
+	var mode_vb := VBoxContainer.new()
+	mode_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mode_vb.add_theme_constant_override("separation", 6)
+	mode_panel.add_child(mode_vb)
 
-	var sec_hb := HBoxContainer.new()
-	sec_hb.alignment = BoxContainer.ALIGNMENT_BEGIN
-	sec_hb.add_theme_constant_override("separation", 7)
-	left_vb.add_child(sec_hb)
-	sec_hb.add_child(VectorIcon.new("hexstar", GOLD, Vector2(20, 20)))
-	var sec_l := UiTheme.label("PRATINJAU BUDDY AKTIF", 14, Color(0.96, 0.99, 1.0), 4)
-	LobbyKit.slant(sec_l)
-	sec_hb.add_child(sec_l)
+	var mode_hdr := UiTheme.label("PILIH MODE GAME", 12, NEON, 3)
+	LobbyKit.slant(mode_hdr)
+	mode_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	mode_vb.add_child(mode_hdr)
 
-	_preview = BuddyPreviewCanvas.new()
-	left_vb.add_child(_preview)
+	var mode_sc := ScrollContainer.new()
+	mode_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mode_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mode_vb.add_child(mode_sc)
 
-	_loadout_box = VBoxContainer.new()
-	_loadout_box.add_theme_constant_override("separation", 5)
-	left_vb.add_child(_loadout_box)
+	var mode_list := VBoxContainer.new()
+	mode_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mode_list.add_theme_constant_override("separation", 6)
+	mode_sc.add_child(mode_list)
 
-	var tip_l := UiTheme.label("Semua item murni kosmetik · Beli pakai VP hasil menang!", 11, Color(0.70, 0.84, 0.98), 2)
-	tip_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	left_vb.add_child(tip_l)
+	for mt in MODE_TABS:
+		var mid: String = String(mt["id"])
+		var mb := ModeSidebarBtn.new(String(mt["icon"]), String(mt["title"]), String(mt["sub"]), mt["col"])
+		var cap_m: String = mid
+		mb.pressed.connect(func(): _select_mode(cap_m))
+		mode_list.add_child(mb)
+		_mode_btns[cap_m] = mb
 
-	# Kolom Kanan — Tab Kategori Heksagonal + Katalog
-	var right_card := ShopCatalogFrame.new()
-	body.add_child(right_card)
+	# --- KOLOM TENGAH: TAB KATEGORI ITEM + GRID 3x2 + PAGINASI ---
+	var center_card := ShopCatalogFrame.new()
+	center_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center_card.size_flags_stretch_ratio = 2.15
+	body.add_child(center_card)
 
-	var right_vb := VBoxContainer.new()
-	right_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_vb.add_theme_constant_override("separation", 10)
-	right_card.add_child(right_vb)
+	var center_vb := VBoxContainer.new()
+	center_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center_vb.add_theme_constant_override("separation", 8)
+	center_card.add_child(center_vb)
 
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 7)
-	right_vb.add_child(tabs)
+	tabs.add_theme_constant_override("separation", 5)
+	center_vb.add_child(tabs)
 
-	for slot in BuddyCosmetics.SLOT_ORDER:
-		var lbl: String = String(BuddyCosmetics.SLOT_META[slot]["label"])
-		var tb := HexTabBtn.new(lbl.to_upper(), GOLD)
-		var cap_slot: String = String(slot)
-		tb.pressed.connect(func(): _select_slot(cap_slot))
+	for cat in ITEM_CATS:
+		var cid: String = String(cat["id"])
+		var tb := HexTabBtn.new(String(cat["label"]), GOLD)
+		tb.custom_minimum_size = Vector2(0, 36)
+		var cap_c: String = cid
+		tb.pressed.connect(func(): _select_cat(cap_c))
 		tabs.add_child(tb)
-		_tab_btns[cap_slot] = tb
+		_tab_btns[cap_c] = tb
 
-	var sc := ScrollContainer.new()
-	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_vb.add_child(sc)
+	_grid_box = GridContainer.new()
+	_grid_box.columns = 3
+	_grid_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_grid_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_grid_box.add_theme_constant_override("h_separation", 8)
+	_grid_box.add_theme_constant_override("v_separation", 8)
+	center_vb.add_child(_grid_box)
 
-	_items_box = VBoxContainer.new()
-	_items_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_items_box.add_theme_constant_override("separation", 9)
-	sc.add_child(_items_box)
+	# Bar Paginasi (< 1 / N >) + Status singkat
+	var foot_hb := HBoxContainer.new()
+	foot_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot_hb.add_theme_constant_override("separation", 10)
+	center_vb.add_child(foot_hb)
 
-	_status_lbl = UiTheme.label("Pilih kosmetik favoritmu untuk dipasang atau dibeli dengan VP.", 12, Color(0.78, 0.90, 1.0), 2)
+	_status_lbl = UiTheme.label("Kumpulkan VP & buka item eksklusif tiap mode!", 11, Color(0.76, 0.90, 1.0), 2)
+	_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	right_vb.add_child(_status_lbl)
+	_status_lbl.clip_text = true
+	foot_hb.add_child(_status_lbl)
+
+	_page_prev_btn = CyberActionBtn.new("◀", NEON, "", Vector2(44, 34), 14, false)
+	_page_prev_btn.pressed.connect(func(): _change_page(-1))
+	foot_hb.add_child(_page_prev_btn)
+
+	_page_lbl = UiTheme.label("1 / 1", 14, Color(1, 1, 1), 4)
+	_page_lbl.custom_minimum_size = Vector2(64, 0)
+	foot_hb.add_child(_page_lbl)
+
+	_page_next_btn = CyberActionBtn.new("▶", NEON, "", Vector2(44, 34), 14, false)
+	_page_next_btn.pressed.connect(func(): _change_page(1))
+	foot_hb.add_child(_page_next_btn)
+
+	# --- KOLOM KANAN: PREVIEW ITEM ---
+	var preview_card := BuddyShowcaseFrame.new()
+	preview_card.custom_minimum_size = Vector2(268, 0)
+	preview_card.size_flags_stretch_ratio = 0.85
+	body.add_child(preview_card)
+
+	var prev_vb := VBoxContainer.new()
+	prev_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prev_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	prev_vb.add_theme_constant_override("separation", 6)
+	preview_card.add_child(prev_vb)
+
+	var prev_hdr := HBoxContainer.new()
+	prev_hdr.alignment = BoxContainer.ALIGNMENT_CENTER
+	prev_hdr.add_theme_constant_override("separation", 6)
+	prev_vb.add_child(prev_hdr)
+	prev_hdr.add_child(VectorIcon.new("crown", GOLD, Vector2(20, 18)))
+	var prev_l := UiTheme.label("PREVIEW ITEM", 14, Color(0.98, 0.99, 1.0), 4)
+	LobbyKit.slant(prev_l)
+	prev_hdr.add_child(prev_l)
+
+	# Stage preview (Buddy live 2D/3D atau Swatch besar untuk Racing/DLC)
+	var stage_stack := Control.new()
+	stage_stack.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stage_stack.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stage_stack.custom_minimum_size = Vector2(0, 178)
+	prev_vb.add_child(stage_stack)
+
+	_preview = BuddyPreviewCanvas.new()
+	_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	stage_stack.add_child(_preview)
+
+	_preview_badge_wrap = CenterContainer.new()
+	_preview_badge_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_preview_badge_wrap.visible = false
+	stage_stack.add_child(_preview_badge_wrap)
+
+	_preview_mode_l = UiTheme.label("ALL MODES", 11, NEON, 2)
+	prev_vb.add_child(_preview_mode_l)
+
+	_preview_title_l = UiTheme.label("Pilih Item", 17, GOLD, 5)
+	prev_vb.add_child(_preview_title_l)
+
+	_preview_desc_l = UiTheme.label("Ketuk kartu item di tengah untuk melihat detail & pratinjau.", 12, Color(0.82, 0.92, 1.0), 2)
+	_preview_desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_preview_desc_l.custom_minimum_size = Vector2(0, 36)
+	prev_vb.add_child(_preview_desc_l)
+
+	_preview_price_l = UiTheme.label("", 13, EMERALD, 3)
+	prev_vb.add_child(_preview_price_l)
+
+	_preview_cta_wrap = VBoxContainer.new()
+	_preview_cta_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prev_vb.add_child(_preview_cta_wrap)
 
 func _connect_signals() -> void:
 	var rc: Node = get_node_or_null("/root/RankingClient")
-	if rc == null:
-		return
-	if rc.has_signal("shop_loaded") and not rc.shop_loaded.is_connected(_on_shop_loaded):
-		rc.shop_loaded.connect(_on_shop_loaded)
-	if rc.has_signal("item_purchased") and not rc.item_purchased.is_connected(_on_item_purchased):
-		rc.item_purchased.connect(_on_item_purchased)
-	if rc.has_signal("cosmetics_changed") and not rc.cosmetics_changed.is_connected(_on_cosmetics_changed):
-		rc.cosmetics_changed.connect(_on_cosmetics_changed)
+	if rc != null:
+		if rc.has_signal("shop_loaded") and not rc.shop_loaded.is_connected(_on_shop_loaded):
+			rc.shop_loaded.connect(_on_shop_loaded)
+		if rc.has_signal("item_purchased") and not rc.item_purchased.is_connected(_on_item_purchased):
+			rc.item_purchased.connect(_on_item_purchased)
+		if rc.has_signal("cosmetics_changed") and not rc.cosmetics_changed.is_connected(_on_cosmetics_changed):
+			rc.cosmetics_changed.connect(_on_cosmetics_changed)
+	var dlc: Node = get_node_or_null("/root/DlcManager")
+	if dlc != null and dlc.has_signal("dlc_updated") and not dlc.dlc_updated.is_connected(_redraw_all):
+		dlc.dlc_updated.connect(_redraw_all)
 
 func refresh() -> void:
 	_redraw_all()
@@ -938,13 +1205,23 @@ func refresh_all() -> void:
 	refresh()
 
 func _on_sync_pressed() -> void:
-	_set_status("Menyinkronkan saldo VP & inventaris dari server...", NEON)
+	_set_status("Menyinkronkan saldo VP & inventaris...", NEON)
 	var rc: Node = get_node_or_null("/root/RankingClient")
 	if rc != null and rc.has_method("fetch_shop"):
 		rc.fetch_shop()
 
-func _select_slot(slot: String) -> void:
-	_active_slot = slot
+func _select_mode(mode_id: String) -> void:
+	_active_mode = mode_id
+	_page_idx = 0
+	_redraw_all()
+
+func _select_cat(cat_id: String) -> void:
+	_active_cat = cat_id
+	_page_idx = 0
+	_redraw_all()
+
+func _change_page(delta: int) -> void:
+	_page_idx = maxi(0, _page_idx + delta)
 	_redraw_all()
 
 func _set_status(msg: String, col: Color = Color(0.78, 0.90, 1.0)) -> void:
@@ -957,19 +1234,213 @@ func _on_shop_loaded(ok: bool, _data: Dictionary) -> void:
 	if ok:
 		_set_status("Victory Shop tersinkron dengan server!", EMERALD)
 	else:
-		_set_status("Mode offline · menampilkan katalog & loadout lokal tersimpan.", Color(0.98, 0.80, 0.36))
+		_set_status("Mode offline · katalog & loadout lokal aktif.", Color(0.98, 0.80, 0.36))
 	_redraw_all()
 
 func _on_item_purchased(ok: bool, _item_id: String, message: String) -> void:
 	_busy_item = ""
-	if ok:
-		_set_status(message, EMERALD)
-	else:
-		_set_status(message, Color(1.0, 0.48, 0.42))
+	_set_status(message, EMERALD if ok else Color(1.0, 0.48, 0.42))
 	_redraw_all()
 
 func _on_cosmetics_changed(_loadout: Dictionary) -> void:
 	_redraw_all()
+
+# =========================================================================
+# AGREGATOR KATALOG TERPADU (BUDDY + RACING + DLC)
+# =========================================================================
+func _collect_all_items(rc: Node, ld: Dictionary, srv_cat: Array) -> Array:
+	var out: Array = []
+
+	# 1. Kosmetik Buddy (Finishing, Kepala, Jejak, Selebrasi)
+	for slot in BuddyCosmetics.SLOT_ORDER:
+		var slot_s: String = String(slot)
+		var equipped_id: String = String(ld.get(slot_s, ""))
+		var modes_for_slot: Array = ["br", "tdm", "other"] if slot_s == "trail" else ["br", "tdm", "cupball", "other"]
+		var badge_m: String = "ARENA / BR" if slot_s == "trail" else "ALL"
+		var badge_col: Color = NEON if slot_s == "trail" else Color(0.32, 0.78, 1.0)
+		for it in BuddyCosmetics.items_for_slot(slot_s, srv_cat):
+			var iid: String = String(it["item_id"])
+			var cost: int = maxi(0, int(it.get("cost_vp", 0)))
+			var owned: bool = (cost <= 0) or (rc != null and rc.has_method("is_cosmetic_owned") and rc.is_cosmetic_owned(iid))
+			out.append({
+				"id": iid,
+				"buy_id": iid,
+				"kind": "buddy",
+				"slot": slot_s,
+				"cat": slot_s,
+				"modes": modes_for_slot,
+				"mode_badge": badge_m,
+				"mode_col": badge_col,
+				"title": String(it.get("title", iid)),
+				"subtitle": String(it.get("subtitle", "")),
+				"icon": String(it.get("icon", "✦")),
+				"color": it.get("color", COPPER),
+				"accent": it.get("accent", GOLD),
+				"cost_vp": cost,
+				"owned": owned,
+				"equipped": (iid == equipped_id),
+				"can_equip": true,
+				"can_buy": (not owned) and cost > 0,
+				"lock_hint": "",
+				"lock_badge": "",
+			})
+
+	# 2. Mobil Eksklusif Cup Racing (RacingCatalog.CAR_LOCKS)
+	for cid in RacingCatalog.CAR_LOCKS.keys():
+		var car_id: String = String(cid)
+		var li: Dictionary = RacingCatalog.get_lock_info("car", car_id)
+		var meta: Dictionary = CAR_META.get(car_id, {"title": car_id.capitalize(), "subtitle": "Mobil balap eksklusif Cup Racing", "icon": "🏎️", "color": EMERALD, "accent": GOLD})
+		var unlocked: bool = bool(li.get("unlocked", false))
+		var cost: int = maxi(0, int(li.get("cost_vp", 0)))
+		out.append({
+			"id": "rc_car_" + car_id,
+			"buy_id": String(li.get("buy_id", "rc_car_" + car_id)),
+			"kind": "racing_car",
+			"slot": "",
+			"cat": "racing_gear",
+			"modes": ["racing"],
+			"mode_badge": "RACING ONLY",
+			"mode_col": EMERALD,
+			"title": String(meta["title"]),
+			"subtitle": String(meta["subtitle"]),
+			"icon": String(meta["icon"]),
+			"color": meta["color"],
+			"accent": meta["accent"],
+			"cost_vp": cost,
+			"owned": unlocked,
+			"equipped": false,
+			"can_equip": false,
+			"can_buy": (not unlocked) and bool(li.get("can_buy", false)),
+			"lock_hint": String(li.get("hint", "")),
+			"lock_badge": String(li.get("badge", "")),
+		})
+
+	# 3. Aksesori 3D Cup Racing (RacingCatalog.ACCESSORIES)
+	for aid in RacingCatalog.ACC_ORDER:
+		var acc_id: String = String(aid)
+		if acc_id == "acc_none":
+			continue
+		var adef: Dictionary = RacingCatalog.ACCESSORIES.get(acc_id, {})
+		var li: Dictionary = RacingCatalog.get_lock_info("acc", acc_id)
+		var avis: Dictionary = ACC_VISUAL.get(acc_id, {"icon": "⚙️", "color": NEON, "accent": GOLD})
+		var unlocked: bool = bool(li.get("unlocked", false))
+		var cost: int = maxi(0, int(li.get("cost_vp", 0)))
+		out.append({
+			"id": "rc_acc_" + acc_id,
+			"buy_id": String(li.get("buy_id", "rc_acc_" + acc_id)),
+			"kind": "racing_acc",
+			"slot": "",
+			"cat": "racing_gear",
+			"modes": ["racing"],
+			"mode_badge": "RACING ONLY",
+			"mode_col": EMERALD,
+			"title": String(adef.get("name", acc_id)),
+			"subtitle": String(adef.get("desc", "Aksesori 3D Cup Racing")),
+			"icon": String(avis["icon"]),
+			"color": avis["color"],
+			"accent": avis["accent"],
+			"cost_vp": cost,
+			"owned": unlocked,
+			"equipped": false,
+			"can_equip": false,
+			"can_buy": (not unlocked) and bool(li.get("can_buy", false)),
+			"lock_hint": String(li.get("hint", "")),
+			"lock_badge": String(li.get("badge", "")),
+		})
+
+	# 4. Paket DLC (Map Arena, Sirkuit Racing, Stadion Cup Ball, Cosmetic)
+	var dlc: Node = get_node_or_null("/root/DlcManager")
+	if dlc != null and dlc.has_method("get_packages"):
+		var pkgs: Array = dlc.call("get_packages") as Array
+		for p_var in pkgs:
+			if not (p_var is Dictionary):
+				continue
+			var pkg: Dictionary = p_var as Dictionary
+			var pid: String = String(pkg.get("id", "")).strip_edges()
+			if pid == "":
+				continue
+			var pkind: String = String(pkg.get("kind", "map")).strip_edges().to_lower()
+			var li: Dictionary = dlc.call("get_lock_info", pid) as Dictionary if dlc.has_method("get_lock_info") else {"unlocked": true, "cost_vp": 0, "can_buy": false}
+			var unlocked: bool = bool(li.get("unlocked", true))
+			var cost: int = maxi(0, int(li.get("cost_vp", int(pkg.get("cost_vp", 0)))))
+			var p_modes: Array = ["br", "tdm", "other"]
+			var p_badge: String = "ARENA / BR"
+			var p_col: Color = NEON
+			var p_ico: String = "🗺️"
+			if pkind == "track":
+				p_modes = ["racing"]
+				p_badge = "RACING ONLY"
+				p_col = EMERALD
+				p_ico = "🏁"
+			elif pkind == "stadium":
+				p_modes = ["cupball"]
+				p_badge = "BALL ONLY"
+				p_col = Color(0.32, 0.72, 1.0)
+				p_ico = "🏟️"
+			elif pkind != "map":
+				p_modes = ["other"]
+				p_badge = "DLC"
+				p_col = MAGENTA
+				p_ico = "📦"
+			out.append({
+				"id": "dlc_" + pid,
+				"buy_id": "dlc_" + pid,
+				"kind": "dlc",
+				"slot": "",
+				"cat": "dlc",
+				"modes": p_modes,
+				"mode_badge": p_badge,
+				"mode_col": p_col,
+				"title": String(pkg.get("title", pid.capitalize())),
+				"subtitle": String(pkg.get("description", "Paket konten DLC eksklusif.")),
+				"icon": p_ico,
+				"color": p_col,
+				"accent": GOLD,
+				"cost_vp": cost,
+				"owned": unlocked,
+				"equipped": false,
+				"can_equip": false,
+				"can_buy": (not unlocked) and bool(li.get("can_buy", false)),
+				"lock_hint": String(li.get("hint", "")),
+				"lock_badge": String(li.get("badge", "")),
+			})
+	return out
+
+func _filter_items(all_items: Array) -> Array:
+	var out: Array = []
+	for it in all_items:
+		var m_ok: bool = (_active_mode == "all") or (it["modes"] as Array).has(_active_mode)
+		var c_ok: bool = (_active_cat == "all") or (String(it["cat"]) == _active_cat)
+		if m_ok and c_ok:
+			out.append(it)
+	return out
+
+func _trigger_item_action(it: Dictionary) -> void:
+	var rcn: Node = get_node_or_null("/root/RankingClient")
+	if rcn == null:
+		return
+	var owned: bool = bool(it["owned"])
+	var can_equip: bool = bool(it["can_equip"])
+	var title_s: String = String(it["title"])
+	if owned:
+		if can_equip:
+			var slot_s: String = String(it["slot"])
+			var iid: String = String(it["id"])
+			if rcn.has_method("equip_cosmetic") and rcn.equip_cosmetic(slot_s, iid):
+				_set_status("%s berhasil dipasang ke Buddy!" % title_s, EMERALD)
+		else:
+			_set_status("%s sudah terbuka — pilih langsung di lobi mode!" % title_s, EMERALD)
+		return
+	if not bool(it["can_buy"]):
+		var hint: String = String(it.get("lock_hint", ""))
+		_set_status(hint if hint != "" else "Selesaikan syarat untuk membuka item ini.", GOLD)
+		return
+	var buy_id: String = String(it["buy_id"])
+	_busy_item = buy_id
+	_set_status("Memproses pembelian %s..." % title_s, GOLD)
+	_redraw_all()
+	if rcn.has_method("buy_cosmetic"):
+		rcn.buy_cosmetic(buy_id)
 
 func _redraw_all() -> void:
 	var rc: Node = get_node_or_null("/root/RankingClient")
@@ -979,144 +1450,292 @@ func _redraw_all() -> void:
 
 	if _vp_pill != null:
 		_vp_pill.set_vp(vp_val)
-	if _preview != null and _preview.has_method("set_loadout"):
-		_preview.set_loadout(ld)
 
-	for s_key in _tab_btns.keys():
-		var tb: HexTabBtn = _tab_btns[s_key] as HexTabBtn
+	for m_key in _mode_btns.keys():
+		var mb: ModeSidebarBtn = _mode_btns[m_key] as ModeSidebarBtn
+		if mb != null:
+			mb.set_active(String(m_key) == _active_mode)
+
+	for c_key in _tab_btns.keys():
+		var tb: HexTabBtn = _tab_btns[c_key] as HexTabBtn
 		if tb != null:
-			tb.set_active(String(s_key) == _active_slot)
+			tb.set_active(String(c_key) == _active_cat)
 
-	# Ringkasan loadout aktif di kiri dalam pil chamfered
-	if _loadout_box != null:
-		for ch in _loadout_box.get_children():
+	var all_items: Array = _collect_all_items(rc, ld, srv_cat)
+	var filtered: Array = _filter_items(all_items)
+
+	var total_pages: int = maxi(1, int(ceil(float(filtered.size()) / float(PAGE_SIZE))))
+	_page_idx = clampi(_page_idx, 0, total_pages - 1)
+
+	if _page_lbl != null:
+		_page_lbl.text = "%d / %d" % [_page_idx + 1, total_pages]
+	if _page_prev_btn != null:
+		_page_prev_btn.disabled = (_page_idx <= 0)
+	if _page_next_btn != null:
+		_page_next_btn.disabled = (_page_idx >= total_pages - 1)
+
+	# Pastikan _selected_id menunjuk item valid pada filter saat ini
+	var selected_item: Dictionary = {}
+	for it in filtered:
+		if String(it["id"]) == _selected_id:
+			selected_item = it
+			break
+	if selected_item.is_empty() and not filtered.is_empty():
+		var first_idx: int = mini(_page_idx * PAGE_SIZE, filtered.size() - 1)
+		selected_item = filtered[first_idx]
+		_selected_id = String(selected_item["id"])
+
+	# Render Grid 3x2 halaman aktif
+	if _grid_box != null:
+		for ch in _grid_box.get_children():
 			ch.queue_free()
-		for slot in BuddyCosmetics.SLOT_ORDER:
-			var cur_id: String = String(ld.get(slot, BuddyCosmetics.DEFAULT_LOADOUT[slot]))
-			var info: Dictionary = BuddyCosmetics.get_item(cur_id)
-			var lp := LoadoutPill.new()
-			_loadout_box.add_child(lp)
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6)
-			lp.add_child(row)
-			var k_l := UiTheme.label(String(BuddyCosmetics.SLOT_META[slot]["short"]).to_upper(), 11, Color(0.68, 0.84, 0.98), 2)
-			k_l.custom_minimum_size = Vector2(76, 0)
-			k_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			row.add_child(k_l)
-			var v_txt: String = "%s %s" % [String(info.get("icon", "•")), String(info.get("title", cur_id))]
-			var v_l := UiTheme.label(v_txt, 12, GOLD, 2)
-			v_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			v_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			row.add_child(v_l)
 
-	# Daftar kartu item di tab aktif
-	if _items_box == null:
-		return
-	for ch in _items_box.get_children():
-		ch.queue_free()
-
-	var items: Array = BuddyCosmetics.items_for_slot(_active_slot, srv_cat)
-	var equipped_id: String = String(ld.get(_active_slot, ""))
-	for item in items:
-		var iid: String = String(item["item_id"])
-		var cost: int = maxi(0, int(item.get("cost_vp", 0)))
-		var owned: bool = (cost <= 0) or (rc != null and rc.has_method("is_cosmetic_owned") and rc.is_cosmetic_owned(iid))
-		var equipped: bool = (iid == equipped_id)
-		var can_buy: bool = (not owned) and (vp_val >= cost)
-
-		var border_col: Color = EMERALD if equipped else (NEON if owned else (GOLD if can_buy else Color(0.28, 0.44, 0.68)))
-		var card := ShopItemRowFrame.new(border_col, equipped or can_buy)
-		_items_box.add_child(card)
-
-		var hb := HBoxContainer.new()
-		hb.alignment = BoxContainer.ALIGNMENT_CENTER
-		hb.add_theme_constant_override("separation", 12)
-		card.add_child(hb)
-
-		# Lencana Swatch Heksagonal
-		var sw_col: Color = item.get("color", COPPER)
-		var sw_acc: Color = item.get("accent", GOLD)
-		hb.add_child(HexSwatchBadge.new(sw_col, sw_acc, String(item.get("icon", "✦"))))
-
-		# Info Item
-		var info_vb := VBoxContainer.new()
-		info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-		info_vb.add_theme_constant_override("separation", 2)
-		hb.add_child(info_vb)
-
-		var name_l := UiTheme.label(String(item.get("title", iid)), 16, Color(0.98, 0.99, 1.0), 4)
-		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		info_vb.add_child(name_l)
-
-		var sub_l := UiTheme.label(String(item.get("subtitle", "")), 12, Color(0.76, 0.88, 1.0), 2)
-		sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		info_vb.add_child(sub_l)
-
-		var pr_hb := HBoxContainer.new()
-		pr_hb.alignment = BoxContainer.ALIGNMENT_BEGIN
-		pr_hb.add_theme_constant_override("separation", 5)
-		info_vb.add_child(pr_hb)
-		if cost > 0 and not owned:
-			pr_hb.add_child(VectorIcon.new("trophy", GOLD, Vector2(14, 14)))
-		var price_txt: String = "GRATIS · Default" if cost <= 0 else ("DIMILIKI" if owned else "Harga: %d VP" % cost)
-		var price_col: Color = EMERALD if owned else GOLD
-		var price_l := UiTheme.label(price_txt, 12, price_col, 2)
-		price_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		pr_hb.add_child(price_l)
-
-		# Tombol Aksi Cyber
-		var btn_txt: String = ""
-		var btn_col: Color = NEON
-		var btn_ico: String = ""
-		var btn_disabled: bool = false
-		var btn_muted: bool = false
-		if equipped:
-			btn_txt = "DIPAKAI"
-			btn_col = EMERALD
-			btn_ico = "check"
-			btn_disabled = true
-			btn_muted = true
-		elif owned:
-			btn_txt = "PASANG"
-			btn_col = NEON
-			btn_ico = "check"
-		elif _busy_item == iid:
-			btn_txt = "MEMBELI..."
-			btn_col = GOLD
-			btn_disabled = true
-			btn_muted = true
-		elif vp_val >= cost:
-			btn_txt = "BELI · %d VP" % cost
-			btn_col = GOLD
-			btn_ico = "trophy"
+		if filtered.is_empty():
+			var empty_l := UiTheme.label("Belum ada item untuk kombinasi mode & kategori ini.", 14, Color(0.70, 0.84, 0.98), 3)
+			empty_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_grid_box.add_child(empty_l)
 		else:
-			btn_txt = "%d VP" % cost
-			btn_col = Color(0.28, 0.44, 0.68)
-			btn_ico = "lock"
-			btn_disabled = true
-			btn_muted = true
+			var start_i: int = _page_idx * PAGE_SIZE
+			var end_i: int = mini(filtered.size(), start_i + PAGE_SIZE)
+			for i in range(start_i, end_i):
+				var it: Dictionary = filtered[i]
+				var iid: String = String(it["id"])
+				var buy_id: String = String(it["buy_id"])
+				var cost: int = int(it["cost_vp"])
+				var owned: bool = bool(it["owned"])
+				var equipped: bool = bool(it["equipped"])
+				var can_buy: bool = bool(it["can_buy"]) and vp_val >= cost
+				var is_sel: bool = (iid == _selected_id)
 
-		var act_b := CyberActionBtn.new(btn_txt, btn_col, btn_ico, Vector2(142, 46), 13, btn_muted)
-		act_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		act_b.disabled = btn_disabled
-		var cap_id: String = iid
-		var cap_slot: String = _active_slot
-		var cap_owned: bool = owned
-		var cap_title: String = String(item.get("title", iid))
-		act_b.pressed.connect(func():
-			var rcn: Node = get_node_or_null("/root/RankingClient")
-			if rcn == null:
-				return
-			if cap_owned:
-				if rcn.has_method("equip_cosmetic") and rcn.equip_cosmetic(cap_slot, cap_id):
-					_set_status("%s berhasil dipasang ke Buddy!" % cap_title, EMERALD)
+				var b_col: Color = EMERALD if equipped else (NEON if owned else (GOLD if can_buy else Color(0.28, 0.44, 0.68)))
+				var card := ShopGridCard.new(b_col, is_sel, equipped or can_buy)
+				var cap_sel_id: String = iid
+				card.gui_input.connect(func(ev: InputEvent):
+					var mb_ev := ev as InputEventMouseButton
+					if mb_ev != null and mb_ev.pressed and mb_ev.button_index == MOUSE_BUTTON_LEFT:
+						_selected_id = cap_sel_id
+						_redraw_all()
+				)
+				_grid_box.add_child(card)
+
+				var cvb := VBoxContainer.new()
+				cvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				cvb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				cvb.alignment = BoxContainer.ALIGNMENT_CENTER
+				cvb.add_theme_constant_override("separation", 4)
+				cvb.mouse_filter = Control.MOUSE_FILTER_PASS
+				card.add_child(cvb)
+
+				# Baris atas kartu: Badge Mode
+				var top_r := HBoxContainer.new()
+				top_r.alignment = BoxContainer.ALIGNMENT_BEGIN
+				top_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				cvb.add_child(top_r)
+				var m_col: Color = it["mode_col"]
+				var tag_pill := UiTheme.pill(String(it["mode_badge"]), Color(m_col.r * 0.25, m_col.g * 0.25, m_col.b * 0.30, 0.92), m_col.lightened(0.32))
+				tag_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				top_r.add_child(tag_pill)
+
+				# Nama Item
+				var name_l := UiTheme.label(String(it["title"]), 13, Color(0.98, 0.99, 1.0), 3)
+				name_l.clip_text = true
+				name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				cvb.add_child(name_l)
+
+				# Swatch Heksagon di tengah
+				var sw_cc := CenterContainer.new()
+				sw_cc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+				sw_cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				cvb.add_child(sw_cc)
+				var sw := HexSwatchBadge.new(it["color"], it["accent"], String(it["icon"]))
+				sw.custom_minimum_size = Vector2(56, 56)
+				sw_cc.add_child(sw)
+
+				# Harga / Status
+				var pr_txt: String = ""
+				var pr_col: Color = GOLD
+				if equipped:
+					pr_txt = "★ DIPAKAI"
+					pr_col = EMERALD
+				elif owned:
+					pr_txt = "DIMILIKI" if cost > 0 else "GRATIS"
+					pr_col = EMERALD
+				elif bool(it["can_buy"]):
+					pr_txt = "★ %d VP" % cost
+					pr_col = GOLD if vp_val >= cost else Color(0.76, 0.84, 0.96)
+				else:
+					pr_txt = String(it["lock_badge"]) if String(it["lock_badge"]) != "" else "TERKUNCI"
+					pr_col = Color(0.86, 0.72, 1.0)
+				var pr_l := UiTheme.label(pr_txt, 12, pr_col, 2)
+				pr_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				cvb.add_child(pr_l)
+
+				# Tombol aksi cepat kartu
+				var btn_txt: String = "BELI"
+				var btn_col: Color = GOLD
+				var btn_dis: bool = false
+				var btn_muted: bool = false
+				if equipped:
+					btn_txt = "DIPAKAI"
+					btn_col = EMERALD
+					btn_dis = true
+					btn_muted = true
+				elif owned:
+					btn_txt = "PASANG" if bool(it["can_equip"]) else "TERBUKA"
+					btn_col = NEON if bool(it["can_equip"]) else EMERALD
+					btn_dis = not bool(it["can_equip"])
+					btn_muted = not bool(it["can_equip"])
+				elif _busy_item == buy_id:
+					btn_txt = "PROSES..."
+					btn_col = GOLD
+					btn_dis = true
+					btn_muted = true
+				elif bool(it["can_buy"]):
+					btn_txt = "BELI"
+					btn_col = GOLD if vp_val >= cost else Color(0.28, 0.44, 0.68)
+					btn_dis = vp_val < cost
+					btn_muted = vp_val < cost
+				else:
+					btn_txt = "SYARAT"
+					btn_col = Color(0.32, 0.38, 0.56)
+					btn_dis = false
+					btn_muted = true
+
+				var card_btn := CyberActionBtn.new(btn_txt, btn_col, "", Vector2(0, 32), 12, btn_muted)
+				card_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				card_btn.disabled = btn_dis
+				var cap_it: Dictionary = it
+				card_btn.pressed.connect(func():
+					_selected_id = String(cap_it["id"])
+					_trigger_item_action(cap_it)
+				)
+				cvb.add_child(card_btn)
+
+	# Render Panel PREVIEW ITEM (Kanan)
+	_render_preview_panel(selected_item, ld, vp_val)
+
+func _render_preview_panel(it: Dictionary, ld: Dictionary, vp_val: int) -> void:
+	if _preview_cta_wrap != null:
+		for ch in _preview_cta_wrap.get_children():
+			ch.queue_free()
+
+	if it.is_empty():
+		if _preview != null:
+			_preview.visible = true
+			if _preview.has_method("set_loadout"):
+				_preview.set_loadout(ld)
+		if _preview_badge_wrap != null:
+			_preview_badge_wrap.visible = false
+		if _preview_mode_l != null:
+			_preview_mode_l.text = "VICTORY SHOP"
+		if _preview_title_l != null:
+			_preview_title_l.text = "Tidak ada item"
+		if _preview_desc_l != null:
+			_preview_desc_l.text = "Ganti filter mode game atau kategori item di sebelah kiri."
+		if _preview_price_l != null:
+			_preview_price_l.text = ""
+		return
+
+	var is_buddy: bool = (String(it["kind"]) == "buddy")
+	if _preview != null:
+		_preview.visible = is_buddy
+		if is_buddy and _preview.has_method("set_loadout"):
+			# Live try-on: tampilkan item yang dipilih langsung pada Buddy!
+			var try_ld: Dictionary = ld.duplicate(true)
+			try_ld[String(it["slot"])] = String(it["id"])
+			_preview.set_loadout(try_ld)
+
+	if _preview_badge_wrap != null:
+		_preview_badge_wrap.visible = not is_buddy
+		if not is_buddy:
+			for ch in _preview_badge_wrap.get_children():
+				ch.queue_free()
+			var big_sw := HexSwatchBadge.new(it["color"], it["accent"], String(it["icon"]))
+			big_sw.custom_minimum_size = Vector2(120, 120)
+			_preview_badge_wrap.add_child(big_sw)
+
+	if _preview_mode_l != null:
+		_preview_mode_l.text = "%s · %s" % [String(it["mode_badge"]), String(it["cat"]).to_upper().replace("_", " ")]
+		var mc: Color = it["mode_col"]
+		_preview_mode_l.add_theme_color_override("font_color", mc.lightened(0.28))
+
+	if _preview_title_l != null:
+		_preview_title_l.text = String(it["title"])
+
+	if _preview_desc_l != null:
+		var d_txt: String = String(it["subtitle"])
+		if not bool(it["owned"]) and String(it["lock_hint"]) != "":
+			d_txt += "\n" + String(it["lock_hint"])
+		_preview_desc_l.text = d_txt
+
+	var cost: int = int(it["cost_vp"])
+	var owned: bool = bool(it["owned"])
+	var equipped: bool = bool(it["equipped"])
+	var buy_id: String = String(it["buy_id"])
+
+	if _preview_price_l != null:
+		if equipped:
+			_preview_price_l.text = "✓ SEDANG DIPAKAI"
+			_preview_price_l.add_theme_color_override("font_color", EMERALD)
+		elif owned:
+			_preview_price_l.text = "✓ SUDAH DIMILIKI"
+			_preview_price_l.add_theme_color_override("font_color", EMERALD)
+		elif bool(it["can_buy"]):
+			_preview_price_l.text = "HARGA: ★ %d VP" % cost
+			_preview_price_l.add_theme_color_override("font_color", GOLD if vp_val >= cost else Color(1.0, 0.56, 0.46))
+		else:
+			_preview_price_l.text = String(it["lock_badge"]) if String(it["lock_badge"]) != "" else "TERKUNCI"
+			_preview_price_l.add_theme_color_override("font_color", Color(0.86, 0.72, 1.0))
+
+	if _preview_cta_wrap != null:
+		var cta_txt: String = "BELI SEKARANG"
+		var cta_col: Color = GOLD
+		var cta_ico: String = "trophy"
+		var cta_dis: bool = false
+		var cta_muted: bool = false
+		if equipped:
+			cta_txt = "SEDANG DIPAKAI"
+			cta_col = EMERALD
+			cta_ico = "check"
+			cta_dis = true
+			cta_muted = true
+		elif owned:
+			if bool(it["can_equip"]):
+				cta_txt = "PASANG SEKARANG"
+				cta_col = NEON
+				cta_ico = "check"
 			else:
-				_busy_item = cap_id
-				_set_status("Memproses pembelian %s..." % cap_title, GOLD)
-				_redraw_all()
-				if rcn.has_method("buy_cosmetic"):
-					rcn.buy_cosmetic(cap_id)
-		)
-		hb.add_child(act_b)
+				cta_txt = "SUDAH TERBUKA"
+				cta_col = EMERALD
+				cta_ico = "check"
+				cta_dis = true
+				cta_muted = true
+		elif _busy_item == buy_id:
+			cta_txt = "MEMPROSES..."
+			cta_col = GOLD
+			cta_ico = ""
+			cta_dis = true
+			cta_muted = true
+		elif bool(it["can_buy"]):
+			if vp_val >= cost:
+				cta_txt = "BELI SEKARANG"
+				cta_col = GOLD
+				cta_ico = "trophy"
+			else:
+				cta_txt = "VP KURANG (%d)" % cost
+				cta_col = Color(0.28, 0.44, 0.68)
+				cta_ico = "lock"
+				cta_dis = true
+				cta_muted = true
+		else:
+			cta_txt = "LIHAT SYARAT"
+			cta_col = Color(0.32, 0.38, 0.56)
+			cta_ico = "lock"
+			cta_muted = true
+
+		var cta_b := CyberActionBtn.new(cta_txt, cta_col, cta_ico, Vector2(0, 44), 14, cta_muted)
+		cta_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cta_b.disabled = cta_dis
+		var cap_it: Dictionary = it
+		cta_b.pressed.connect(func(): _trigger_item_action(cap_it))
+		_preview_cta_wrap.add_child(cta_b)
