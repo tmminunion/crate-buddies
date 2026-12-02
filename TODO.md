@@ -134,6 +134,7 @@ Detail desain, kriteria & alur kerja: **`modes/racing/RACING_PLAN.md`** (bagian 
 - [x] S11 Mode Street Runner (F6 — `modes/racing/StreetRunMode.gd`: 3 jalur, chunk 60 m streaming + auto-free, lalu lintas, koin/nitro, near-miss combo, rekor `user://street_run.json`, toggle GP/STREET RUNNER di `RacingLobby.gd`)
 - [x] S12 Poles & performa & dokumentasi (F9 — pooling mesh/material `StreetRunMode`, AI lookahead/lane-clamp/slope 3D di `KartRacer`, lolos `validate_tracks.py --strict` 4 peta × 2 mode, sinkron `RACING_PLAN.md`/`TODO.md`/`PLAN.md`; belum dites di HP)
 - [x] (kecil) Joystick TDM defleksi rendah (`Unit.gd` lantai `0.12->0.21`) & kecepatan `NeutralNpc` ×~0.71 (`NeutralNpc.gd`)
+- [x] **Cup Ball Independent Catalog & DLC (`modes/cupball/BallCatalog.gd`, `CupBallLobby.gd`, `CupBallMode.gd`, `DlcManager.gd`)**: isolasi stadion Cup Ball dari TDM `MapLoader`, dukungan DLC `kind: "stadium"` (`user://dlc/stadiums/*.json` + tekstur lapangan prosedural), 6 skin bola 3D (`ball_classic/gold/cyber/magma/frost/galaxy`), & 5 selebrasi gol (`celeb_classic/weldstorm/cyberneon/royal/lightning`) dengan sistem kunci Free / Shop VP / Battle Pass / Gift Misi (Offline-First).
 
 ## Phase 12: Poles Estetika Submenu (lobi mode) — satu gaya dengan lobi utama (SEDANG BERJALAN)
 Acuan: lobi utama `scripts/LobbyMenu.gd` (skor estetika ±9/10) vs submenu TDM (±7/10). Perbaikan dilakukan di komponen bersama

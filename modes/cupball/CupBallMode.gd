@@ -19,6 +19,7 @@ const UnifiedTouchPad = preload("res://scripts/UnifiedTouchPad.gd")
 const QuickCommandBar = preload("res://scripts/QuickCommandBar.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
+const BallCatalog = preload("res://modes/cupball/BallCatalog.gd")
 
 const MatchStatsScript = preload("res://scripts/MatchStats.gd")
 signal exit_requested
@@ -93,8 +94,10 @@ var _time_left: float = HALF_SECONDS
 var _goal_pause: float = 0.0
 var _goal_team: int = -1
 var _goal_confetti: Array = []
-const CELE_KIND: Dictionary = {"celeb_classic": 0, "celeb_weldstorm": 1, "celeb_cyberneon": 2, "celeb_royal": 3}
-var _cele_kind: int = 0          # varian selebrasi gol: 0 konfeti, 1 kembang api, 2 cincin kejut, 3 hujan bintang
+const CELE_KIND: Dictionary = {"celeb_classic": 0, "celeb_weldstorm": 1, "celeb_cyberneon": 2, "celeb_royal": 3, "celeb_lightning": 4}
+var _cele_kind: int = 0          # varian selebrasi gol: 0 konfeti, 1 kembang api, 2 cincin kejut, 3 hujan bintang, 4 badai petir
+var _ball_skin: String = "ball_classic"
+var _selected_celeb: String = ""
 var _cele_mats: Dictionary = {}   # material berbagi per warna (hemat: bukan 1 material per kepingan)
 var _cele_box: BoxMesh = null
 var _cele_ring: TorusMesh = null
@@ -138,6 +141,12 @@ func start_mode(cfg: Dictionary) -> void:
 	var opts: Dictionary = cfg.get("options", {})
 	is_tournament = (String(opts.get("format", "cup")) == "cup")
 	cup_round = clampi(int(opts.get("round", 1)), 1, 3)
+	_ball_skin = String(opts.get("ball_skin", "ball_classic"))
+	if not BallCatalog.BALLS.has(_ball_skin) or not BallCatalog.is_unlocked("ball", _ball_skin):
+		_ball_skin = "ball_classic"
+	_selected_celeb = String(opts.get("celeb_id", ""))
+	if _selected_celeb != "" and (not BallCatalog.CELEBS.has(_selected_celeb) or not BallCatalog.is_unlocked("celeb", _selected_celeb)):
+		_selected_celeb = ""
 	_sfx_owner = cfg.get("sfx_owner", null)
 
 	_half = 1
@@ -329,11 +338,14 @@ func _spawn_goal_celebration(origin: Vector3) -> void:
 	# Gol lawan selalu memakai efek klasik. Mapping: klasik=konfeti, Badai Las=kembang api, Cyber Neon=cincin, Royal=hujan bintang.
 	var celeb_id: String = "celeb_classic"
 	if _goal_team == 0:
-		var rc: Node = get_node_or_null("/root/RankingClient")
-		if rc != null and rc.has_method("get_equipped_cosmetics"):
-			celeb_id = String(rc.get_equipped_cosmetics().get("celeb", "celeb_classic"))
+		if _selected_celeb != "":
+			celeb_id = _selected_celeb
+		else:
+			var rc: Node = get_node_or_null("/root/RankingClient")
+			if rc != null and rc.has_method("get_equipped_cosmetics"):
+				celeb_id = String(rc.get_equipped_cosmetics().get("celeb", "celeb_classic"))
 	_cele_kind = int(CELE_KIND.get(celeb_id, 0))
-	var theme: Dictionary = BuddyCosmetics.celeb_theme(celeb_id)
+	var theme: Dictionary = BuddyCosmetics.celeb_theme(celeb_id if celeb_id != "celeb_lightning" else "celeb_cyberneon")
 	var team_col: Color = TeamColors.palette(player_color_idx if _goal_team == 0 else enemy_color_idx)["main"]
 	var gold := Color(1.0, 0.84, 0.16)
 	if celeb_id != "celeb_classic":
@@ -362,64 +374,96 @@ func _spawn_goal_celebration(origin: Vector3) -> void:
 		for _k in range(10):
 			var ang2: float = randf() * TAU
 			_cele_piece(origin, gold, Vector3(cos(ang2) * 5.0, randf_range(6.0, 9.0), sin(ang2) * 5.0), 1.5)
-	else:
+	elif _cele_kind == 3:
 		# Hujan bintang emas dari atas lapangan
 		for _k in range(30):
 			var sp := Vector3(origin.x * 0.55 + randf_range(-11.0, 11.0), randf_range(8.5, 10.5), origin.z + randf_range(-14.0, 14.0))
 			_cele_piece(sp, gold if _k % 3 != 0 else Color(1.0, 1.0, 1.0), Vector3(0.0, randf_range(-4.2, -3.0), 0.0), 2.8, 0.0, randf_range(0.0, 0.55), 1.4)
+	else:
+		# Badai Petir: 3 pilar kilat plasma + 24 percikan listrik cyan-putih-emas
+		var elec_c := Color(0.22, 0.94, 1.0)
+		var white_c := Color(0.95, 0.99, 1.0)
+		for b_i in range(3):
+			var bx: float = origin.x * 0.88 + (float(b_i) - 1.0) * 2.4
+			var bz: float = origin.z + (float(b_i) - 1.0) * 4.5
+			for s_i in range(6):
+				_cele_piece(Vector3(bx + randf_range(-0.35, 0.35), 1.0 + float(s_i) * 1.45, bz), white_c if s_i % 2 == 0 else elec_c, Vector3(0.0, 3.2, 0.0), 0.85, 0.0, float(b_i) * 0.16, 1.8)
+		for _k in range(24):
+			var ang3: float = randf() * TAU
+			var spd3: float = randf_range(5.5, 11.5)
+			var col3: Color = elec_c if _k % 3 == 0 else (gold if _k % 3 == 1 else white_c)
+			_cele_piece(origin + Vector3(0.0, 1.0, 0.0), col3, Vector3(cos(ang3) * spd3, randf_range(4.5, 10.0), sin(ang3) * spd3), randf_range(1.2, 2.0), 10.0, randf_range(0.0, 0.25), 1.25)
 
 func _build_stadium() -> void:
-	var mdef: Dictionary = MapLoader.load_map(map_id)
+	var sdef: Dictionary = BallCatalog.load_stadium_def(map_id)
+	var is_dlc_stadium: bool = not sdef.is_empty()
+	var mdef: Dictionary = MapLoader.load_map(map_id if not is_dlc_stadium else "island")
 	var outer_cols: Dictionary = {
 		"island": Color(0.14, 0.36, 0.52),
 		"canyon": Color(0.32, 0.18, 0.12),
 		"factory": Color(0.07, 0.09, 0.14),
 		"arctic": Color(0.16, 0.28, 0.42),
 	}
-	# Atmosfer & pencahayaan khas tiap arena
+	# Atmosfer & pencahayaan khas tiap arena / stadion DLC
 	var env_d: Dictionary = mdef.get("environment", {})
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = MapLoader.color(env_d.get("sky_top", [0.14, 0.28, 0.55]))
-	sky_mat.sky_horizon_color = MapLoader.color(env_d.get("sky_hor", [0.48, 0.68, 0.88]))
+	if is_dlc_stadium:
+		sky_mat.sky_top_color = MapLoader.color(sdef.get("sky_top", [0.08, 0.12, 0.28]))
+		sky_mat.sky_horizon_color = MapLoader.color(sdef.get("sky_hor", [0.24, 0.42, 0.68]))
+	else:
+		sky_mat.sky_top_color = MapLoader.color(env_d.get("sky_top", [0.14, 0.28, 0.55]))
+		sky_mat.sky_horizon_color = MapLoader.color(env_d.get("sky_hor", [0.48, 0.68, 0.88]))
 	sky_mat.ground_bottom_color = sky_mat.sky_top_color.darkened(0.5)
 	var sky := Sky.new(); sky.sky_material = sky_mat
 	var env := Environment.new(); env.background_mode = Environment.BG_SKY; env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.ambient_light_energy = 0.65
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 
-	# Lantai dasar stadion luar sesuai gaya arena
+	# Lantai dasar stadion luar sesuai gaya arena / DLC
 	var outer := MeshInstance3D.new()
 	var om := BoxMesh.new()
 	om.size = Vector3(HALF_X * 2.0 + 58.0, 0.6, HALF_Z * 2.0 + 52.0)
 	outer.mesh = om
 	outer.position = Vector3(0, -0.45, 0)
 	var omat := StandardMaterial3D.new()
-	omat.albedo_color = outer_cols.get(map_id, Color(0.10, 0.13, 0.20))
+	if is_dlc_stadium:
+		omat.albedo_color = MapLoader.color(sdef.get("outer_color", [0.08, 0.12, 0.22]))
+	else:
+		omat.albedo_color = outer_cols.get(map_id, Color(0.10, 0.13, 0.20))
 	omat.roughness = 0.86
 	outer.material_override = omat
 	add_child(outer)
 
-	# Lapangan Street Football bertekstur gambar khusus per arena
+	# Lapangan Street Football bertekstur gambar khusus per arena atau prosedural untuk DLC stadium
 	var pitch_mi := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(HALF_X * 2.0 + 2.0, HALF_Z * 2.0 + 2.0)
 	pitch_mi.mesh = pm
 	pitch_mi.position = Vector3(0, 0.01, 0)
 	var pmat := StandardMaterial3D.new()
-	pmat.albedo_texture = PITCH_TEX.get(map_id, PITCH_TEX["island"])
-	pmat.roughness = 0.72 if map_id != "arctic" else 0.28
-	pmat.metallic = 0.12 if map_id == "factory" else 0.0
+	if is_dlc_stadium:
+		var pc_col: Color = MapLoader.color(sdef.get("pitch_color", [0.10, 0.48, 0.26]))
+		var st_col: Color = MapLoader.color(sdef.get("stripe_color", [0.14, 0.56, 0.30]))
+		var ln_col: Color = MapLoader.color(sdef.get("line_color", [0.95, 0.98, 1.0]))
+		pmat.albedo_texture = _make_procedural_pitch_tex(pc_col, st_col, ln_col)
+		pmat.roughness = float(sdef.get("roughness", 0.65))
+		pmat.metallic = float(sdef.get("metallic", 0.05))
+	else:
+		pmat.albedo_texture = PITCH_TEX.get(map_id, PITCH_TEX["island"])
+		pmat.roughness = 0.72 if map_id != "arctic" else 0.28
+		pmat.metallic = 0.12 if map_id == "factory" else 0.0
 	pitch_mi.material_override = pmat
 	add_child(pitch_mi)
 
-	# Garis lapangan sudah menyatu rapi pada tekstur Street Football (pitch_*.png)
+	# Garis lapangan sudah menyatu rapi pada tekstur Street Football (pitch_*.png / prosedural DLC)
 
 	# Papan LED Digital Perimeter Stadion (seperti stadion sepak bola profesional)
 	_build_perimeter_leds()
 
 	# Banner nama stadion diletakkan di lis atap tribun utara agar papan LED lapangan 100% bersih
 	var banner_txt := Label3D.new()
-	banner_txt.text = "★  THE CUP TIP  ·  FUTSAL STADIUM 5v5  ·  NUFAT.ID  ★"
+	var custom_banner: String = String(sdef.get("banner_text", "")).strip_edges() if is_dlc_stadium else ""
+	banner_txt.text = custom_banner if custom_banner != "" else "★  THE CUP TIP  ·  FUTSAL STADIUM 5v5  ·  NUFAT.ID  ★"
 	banner_txt.position = Vector3(0, 8.65, -(HALF_Z + 2.55))
 	banner_txt.font_size = 54
 	banner_txt.outline_size = 10
@@ -793,6 +837,114 @@ func _refresh_goal_colors() -> void:
 		_goal_mat_r.albedo_color = col_r
 		_goal_mat_r.emission = col_r
 
+func _make_procedural_pitch_tex(base_col: Color, stripe_col: Color, line_col: Color) -> ImageTexture:
+	var w: int = 256
+	var h: int = 160
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		for x in range(w):
+			var stripe_idx: int = int(x / 16)
+			var col: Color = base_col if (stripe_idx % 2 == 0) else stripe_col
+			# Batas lapangan, garis tengah, lingkaran tengah, & kotak penalti kiri/kanan
+			var border_x: bool = (x >= 8 and x <= w - 9) and (y == 8 or y == 9 or y == h - 9 or y == h - 10)
+			var border_y: bool = (y >= 8 and y <= h - 9) and (x == 8 or x == 9 or x == w - 9 or x == w - 10)
+			var mid_line: bool = (y >= 8 and y <= h - 9) and (x == w / 2 or x == w / 2 - 1)
+			var dx: float = float(x) - float(w) * 0.5
+			var dy: float = float(y) - float(h) * 0.5
+			var r: float = sqrt(dx * dx + dy * dy)
+			var center_ring: bool = absf(r - 24.0) < 1.35 or r < 2.6
+			var pen_top_bot: bool = (y == 36 or y == 37 or y == h - 37 or y == h - 38) and (x <= 46 or x >= w - 47) and x >= 8 and x <= w - 9
+			var pen_vert: bool = (y >= 36 and y <= h - 37) and (x == 45 or x == 46 or x == w - 46 or x == w - 47)
+			if border_x or border_y or mid_line or center_ring or pen_top_bot or pen_vert:
+				col = line_col
+			img.set_pixel(x, y, col)
+	return ImageTexture.create_from_image(img)
+
+
+func _make_ball_material(skin_id: String) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	if skin_id == "ball_classic":
+		mat.albedo_texture = BALL_TEX
+		mat.albedo_color = Color(1.0, 1.0, 1.0)
+		mat.roughness = 0.30
+		return mat
+
+	var w: int = 128
+	var h: int = 64
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for y in range(h):
+		var v: float = float(y) / float(h)
+		for x in range(w):
+			var u: float = float(x) / float(w)
+			var c := Color(1, 1, 1)
+			var cell_x: int = int(u * 8.0)
+			var cell_y: int = int(v * 4.0)
+			var fx: float = fposmod(u * 8.0, 1.0)
+			var fy: float = fposmod(v * 4.0, 1.0)
+			var edge: bool = fx < 0.08 or fx > 0.92 or fy < 0.10 or fy > 0.90
+			var checker: bool = ((cell_x + cell_y) % 2) == 0
+			if skin_id == "ball_gold":
+				c = Color(1.0, 0.84, 0.24) if checker else Color(0.96, 0.92, 0.78)
+				if edge:
+					c = Color(0.62, 0.42, 0.08)
+			elif skin_id == "ball_cyber":
+				c = Color(0.05, 0.08, 0.16)
+				if edge:
+					c = Color(0.14, 0.96, 1.0) if checker else Color(1.0, 0.22, 0.78)
+				elif absf(fx - 0.5) < 0.09 and absf(fy - 0.5) < 0.09:
+					c = Color(0.24, 1.0, 0.82)
+			elif skin_id == "ball_magma":
+				var wave: float = sin(u * TAU * 4.0 + sin(v * TAU * 3.0) * 1.4)
+				c = Color(0.10, 0.06, 0.06)
+				if absf(wave) < 0.22 or edge:
+					c = Color(1.0, 0.38, 0.06) if absf(wave) < 0.12 else Color(1.0, 0.76, 0.14)
+			elif skin_id == "ball_frost":
+				c = Color(0.55, 0.88, 1.0) if checker else Color(0.86, 0.96, 1.0)
+				if edge:
+					c = Color(0.18, 0.62, 0.94)
+			else: # ball_galaxy
+				var swirl: float = sin(u * TAU * 3.0 + v * TAU * 2.0)
+				c = Color(0.12, 0.06, 0.28).lerp(Color(0.56, 0.18, 0.84), 0.5 + 0.5 * swirl)
+				if ((x * 37 + y * 17) % 53) == 0:
+					c = Color(1.0, 0.92, 0.58)
+				elif edge:
+					c = Color(0.28, 0.82, 1.0)
+			img.set_pixel(x, y, c)
+
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	mat.albedo_texture = tex
+	if skin_id == "ball_gold":
+		mat.metallic = 0.85
+		mat.roughness = 0.22
+		mat.emission_enabled = true
+		mat.emission = Color(1.0, 0.78, 0.18)
+		mat.emission_energy_multiplier = 0.35
+	elif skin_id == "ball_cyber":
+		mat.metallic = 0.40
+		mat.roughness = 0.26
+		mat.emission_enabled = true
+		mat.emission_texture = tex
+		mat.emission_energy_multiplier = 1.45
+	elif skin_id == "ball_magma":
+		mat.roughness = 0.42
+		mat.emission_enabled = true
+		mat.emission_texture = tex
+		mat.emission_energy_multiplier = 1.55
+	elif skin_id == "ball_frost":
+		mat.metallic = 0.35
+		mat.roughness = 0.16
+		mat.emission_enabled = true
+		mat.emission = Color(0.28, 0.86, 1.0)
+		mat.emission_energy_multiplier = 0.45
+	else: # ball_galaxy
+		mat.metallic = 0.45
+		mat.roughness = 0.24
+		mat.emission_enabled = true
+		mat.emission_texture = tex
+		mat.emission_energy_multiplier = 1.25
+	return mat
+
+
 func _build_ball() -> void:
 	_ball_node = Node3D.new()
 	add_child(_ball_node)
@@ -803,11 +955,7 @@ func _build_ball() -> void:
 	sph.radial_segments = 20
 	sph.rings = 14
 	mi.mesh = sph
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = BALL_TEX
-	mat.albedo_color = Color(1.0, 1.0, 1.0)
-	mat.roughness = 0.30
-	mi.material_override = mat
+	mi.material_override = _make_ball_material(_ball_skin)
 	_ball_node.add_child(mi)
 
 func _build_active_markers() -> void:
@@ -1550,6 +1698,12 @@ func _process(delta: float) -> void:
 					nd.position.y = maxf(0.0, sin(_match_t * 7.0 - ph * 2.0)) * 1.5
 					nd.rotation.x = 0.0
 					nd.rotation.z = 0.0
+				elif _cele_kind == 4:
+					# Badai Petir: lompatan penuh energi + putaran cepat
+					nd.position.y = absf(sin(_match_t * 14.0 + ph)) * 1.75
+					nd.rotation.x = 0.0
+					nd.rotation.y += 9.5 * delta
+					nd.rotation.z = sin(_match_t * 22.0 + ph) * 0.24
 				else:
 					var jp: float = absf(sin(_match_t * 9.5 + ph)) * 1.15
 					nd.position.y = jp

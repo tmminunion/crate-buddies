@@ -13,6 +13,7 @@ signal profile_bootstrapped(ok: bool, player: Dictionary)
 const BuddyCosmetics = preload("res://scripts/BuddyCosmetics.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
 const RacingCatalog = preload("res://modes/racing/RacingCatalog.gd")
+const BallCatalog = preload("res://modes/cupball/BallCatalog.gd")
 const SAVE_PATH: String = "user://ranking_state.json"
 
 var base_url: String = "https://thecuptip.nufat.id"
@@ -1020,6 +1021,8 @@ func _on_shop_done(result: int, code: int, _headers: PackedStringArray, body: Pa
 func _get_offline_item_cost(clean_id: String) -> int:
 	if clean_id.begins_with("rc_"):
 		return RacingCatalog.get_item_cost_vp(clean_id)
+	if clean_id.begins_with("cb_"):
+		return BallCatalog.get_item_cost_vp(clean_id)
 	if clean_id.begins_with("dlc_"):
 		var dlc_node: Node = get_node_or_null("/root/DlcManager")
 		if dlc_node != null and dlc_node.has_method("get_package"):

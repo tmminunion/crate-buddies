@@ -415,19 +415,20 @@ static func _load_map_tex(key: String) -> Texture2D:
 		var p: String = "res://assets/maps/%s.%s" % [key, ext]
 		if ResourceLoader.exists(p):
 			return load(p) as Texture2D
-	for dext in ["img", "png", "jpg", "webp"]:
-		var dp: String = "user://dlc/maps/%s.%s" % [key, dext]
-		if FileAccess.file_exists(dp):
-			var raw: PackedByteArray = FileAccess.get_file_as_bytes(dp)
-			if raw.size() > 64:
-				var img := Image.new()
-				var ok: int = img.load_png_from_buffer(raw)
-				if ok != OK:
-					ok = img.load_jpg_from_buffer(raw)
-				if ok != OK:
-					ok = img.load_webp_from_buffer(raw)
-				if ok == OK:
-					var tex: ImageTexture = ImageTexture.create_from_image(img)
-					_dlc_map_thumbs[key] = tex
-					return tex
+	for sub in ["maps", "tracks", "stadiums"]:
+		for dext in ["img", "png", "jpg", "webp"]:
+			var dp: String = "user://dlc/%s/%s.%s" % [sub, key, dext]
+			if FileAccess.file_exists(dp):
+				var raw: PackedByteArray = FileAccess.get_file_as_bytes(dp)
+				if raw.size() > 64:
+					var img := Image.new()
+					var ok: int = img.load_png_from_buffer(raw)
+					if ok != OK:
+						ok = img.load_jpg_from_buffer(raw)
+					if ok != OK:
+						ok = img.load_webp_from_buffer(raw)
+					if ok == OK:
+						var tex: ImageTexture = ImageTexture.create_from_image(img)
+						_dlc_map_thumbs[key] = tex
+						return tex
 	return null

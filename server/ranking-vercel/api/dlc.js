@@ -1,6 +1,6 @@
 import { isAdminAuthorized, queryTurso, setCors } from "./_turso.js";
 
-const VALID_KINDS = ["map", "track", "cosmetic", "pck", "config"];
+const VALID_KINDS = ["map", "track", "stadium", "cosmetic", "pck", "config"];
 const VALID_UNLOCK_TYPES = ["free", "shop", "timed", "battlepass", "mission"];
 let dlcTableReady = false;
 

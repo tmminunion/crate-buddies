@@ -78,7 +78,7 @@ func _bind_ranking_signals() -> void:
 
 
 func _ensure_dirs() -> void:
-	for d in [DLC_ROOT, DLC_ROOT + "/maps", DLC_ROOT + "/tracks", DLC_ROOT + "/cosmetics", DLC_ROOT + "/pcks", DLC_ROOT + "/config"]:
+	for d in [DLC_ROOT, DLC_ROOT + "/maps", DLC_ROOT + "/tracks", DLC_ROOT + "/stadiums", DLC_ROOT + "/cosmetics", DLC_ROOT + "/pcks", DLC_ROOT + "/config"]:
 		DirAccess.make_dir_recursive_absolute(d)
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
 
@@ -100,6 +100,8 @@ func _dest_path_for(pkg_id: String, kind: String, url: String) -> String:
 		return "%s/maps/%s.json" % [DLC_ROOT, sid]
 	if kind == "track":
 		return "%s/tracks/%s.json" % [DLC_ROOT, sid]
+	if kind == "stadium":
+		return "%s/stadiums/%s.json" % [DLC_ROOT, sid]
 	if kind == "pck":
 		return "%s/pcks/%s.pck" % [DLC_ROOT, sid]
 	if kind == "config":
@@ -272,7 +274,7 @@ func _enqueue_pkg_if_needed(pkg: Dictionary, force: bool) -> bool:
 		queued = true
 
 	var thumb_url: String = String(pkg.get("thumb_url", "")).strip_edges()
-	if (kind == "map" or kind == "track") and thumb_url.begins_with("http"):
+	if (kind == "map" or kind == "track" or kind == "stadium") and thumb_url.begins_with("http"):
 		var tdest: String = _thumb_path_for(pid)
 		var local_turl: String = String(rec.get("thumb_url", ""))
 		var needs_thumb: bool = force or local_ver < ver or local_turl != thumb_url or not FileAccess.file_exists(tdest)
@@ -353,6 +355,13 @@ func _on_dl_done(result: int, code: int, _headers: PackedStringArray, body: Pack
 				if typeof(parsed_trk) != TYPE_DICTIONARY or not ((parsed_trk as Dictionary).get("pts") is Array):
 					push_error("DlcManager: JSON track '%s' tidak valid (butuh pts Array)" % pid)
 					last_debug_status = "DLC ERR track %s" % pid
+					dlc_updated.emit()
+					ok_valid = false
+			elif ok_valid and kind == "stadium":
+				var parsed_std: Variant = JSON.parse_string(body.get_string_from_utf8())
+				if typeof(parsed_std) != TYPE_DICTIONARY or (not (parsed_std as Dictionary).has("title") and not (parsed_std as Dictionary).has("pitch_color") and not (parsed_std as Dictionary).has("outer_color")):
+					push_error("DlcManager: JSON stadium '%s' tidak valid" % pid)
+					last_debug_status = "DLC ERR stadium %s" % pid
 					dlc_updated.emit()
 					ok_valid = false
 			elif ok_valid and kind == "config":
