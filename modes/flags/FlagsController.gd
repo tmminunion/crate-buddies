@@ -24,6 +24,12 @@ var _scores: Array = [0, 0, 0, 0]
 var _flags: Array = []   # {owner, state, pos, home_pos, carrier, drop_t, node, beam, lbl}
 var _anim_t: float = 0.0
 var _ended: bool = false
+var _stall_t: float = 0.0          # detik tanpa bendera dicuri/jatuh -> AI diperintah menyerbu (anti-macet)
+var _steals: Array = [0, 0, 0, 0]  # jumlah pencurian per tim (penentu bila skor seri)
+var _overtime: bool = false
+const CARRY_MAX_SEC: float = 60.0  # pembawa macet -> bendera kembali ke markas
+const STALL_RUSH_SEC: float = 20.0
+const OVERTIME_SEC: float = 60.0
 
 var _canvas: CanvasLayer = null
 var _score_lbls: Array = []
@@ -35,6 +41,9 @@ func setup(main_node: Node, opts: Dictionary) -> void:
 	_target_score = int(opts.get("target", 3))
 	_time_left = float(opts.get("duration", 180.0))
 	_scores = [0, 0, 0, 0]
+	_steals = [0, 0, 0, 0]
+	_stall_t = 0.0
+	_overtime = false
 	_ended = false
 	_build_flags()
 	_build_hud()
@@ -46,7 +55,7 @@ func _exit_tree() -> void:
 	_canvas = null
 
 func get_ai_target(unit: Node3D) -> Dictionary:
-	return FlagsAiHelper.compute_target(unit, _main, _flags)
+	return FlagsAiHelper.compute_target(unit, _main, _flags, _stall_t >= STALL_RUSH_SEC)
 
 func _flag_stand_pos(team_id: int) -> Vector3:
 	var bxz: Vector2 = _main.base_xz(team_id)
@@ -194,12 +203,15 @@ func _process(delta: float) -> void:
 	var units: Array = get_tree().get_nodes_in_group("units")
 	var player_carrying: bool = false
 	var own_flag_stolen: bool = false
+	var any_active: bool = false
 
 	for f in _flags:
 		var st: int = int(f["state"])
 		var own: int = int(f["owner"])
 		var nd: Node3D = f["node"]
 
+		if st != FLAG_HOME:
+			any_active = true
 		if st == FLAG_HOME or st == FLAG_DROPPED:
 			nd.rotation.y += delta * (2.2 if st == FLAG_DROPPED else 0.75)
 			if st == FLAG_DROPPED:
@@ -224,6 +236,12 @@ func _process(delta: float) -> void:
 			if c == null or not is_instance_valid(c) or c.is_dead:
 				_drop_flag(f)
 				continue
+			f["carry_t"] = float(f.get("carry_t", 0.0)) + delta
+			if float(f["carry_t"]) > CARRY_MAX_SEC:
+				# Pembawa macet terlalu lama (tersangkut / tak sampai) -> bendera kembali agar permainan tidak beku
+				_return_flag(f, false)
+				_main.show_banner("🔄 BENDERA KEMBALI KE MARKAS (PEMBAWA MACET)")
+				continue
 			if c == _main._active_player:
 				player_carrying = true
 			if own == 0:
@@ -242,6 +260,13 @@ func _process(delta: float) -> void:
 				_score_flag(f, c_team)
 				if _ended:
 					return
+
+	if any_active:
+		_stall_t = 0.0
+	else:
+		_stall_t += delta
+		if absf(_stall_t - STALL_RUSH_SEC) < delta and _hint_lbl != null:
+			_main.show_banner("⚡ SEMUA PASUKAN SERBU! CURI BENDERA SEKARANG!")
 
 	if _hint_lbl != null:
 		if player_carrying:
@@ -263,6 +288,8 @@ func _unit_carries_any_flag(u: Node3D) -> bool:
 func _steal_flag(f: Dictionary, u: Node3D) -> void:
 	f["state"] = FLAG_CARRIED
 	f["carrier"] = u
+	f["carry_t"] = 0.0
+	_steals[int(u.team)] = int(_steals[int(u.team)]) + 1
 	(f["beam"] as Node3D).visible = false
 	(f["ring"] as Node3D).visible = false
 	var tn: String = TeamColors.short_name(int(_main.team_color_idx[int(u.team)])).to_upper()
@@ -308,13 +335,54 @@ func _score_flag(f: Dictionary, scorer_team: int) -> void:
 		_declare_winner(scorer_team)
 
 func _finish_by_score() -> void:
-	var best_t: int = 0
 	var best_s: int = -1
+	var leaders: Array = []
 	for t in range(4):
-		if int(_scores[t]) > best_s:
-			best_s = int(_scores[t])
-			best_t = t
-	_declare_winner(best_t)
+		var sc: int = int(_scores[t])
+		if sc > best_s:
+			best_s = sc
+			leaders = [t]
+		elif sc == best_s:
+			leaders.append(t)
+	if leaders.size() == 1:
+		_declare_winner(int(leaders[0]))
+		return
+	# Seri -> perpanjangan waktu sekali: poin berikutnya langsung menang (sudden death)
+	if not _overtime:
+		_overtime = true
+		_time_left = OVERTIME_SEC
+		_target_score = best_s + 1
+		for t in range(4):
+			if t < _score_lbls.size():
+				var tn: String = TeamColors.short_name(int(_main.team_color_idx[t])).to_upper()
+				(_score_lbls[t] as Label).text = "%s %d/%d" % [tn, int(_scores[t]), _target_score]
+		_main.show_banner("⏱ SERI! PERPANJANGAN %d DETIK — POIN BERIKUTNYA MENANG!" % int(OVERTIME_SEC))
+		return
+	# Masih seri: pemenang = paling banyak mencuri bendera; kalau tetap sama -> seri (dianggap tidak menang)
+	var best_st: int = -1
+	var st_leaders: Array = []
+	for t in leaders:
+		var stl: int = int(_steals[int(t)])
+		if stl > best_st:
+			best_st = stl
+			st_leaders = [int(t)]
+		elif stl == best_st:
+			st_leaders.append(int(t))
+	if st_leaders.size() == 1:
+		_declare_winner(int(st_leaders[0]))
+	else:
+		_declare_draw()
+
+func _declare_draw() -> void:
+	if _ended:
+		return
+	_ended = true
+	if "stats" in _main:
+		var best_enemy: int = 0
+		for et in range(1, 4):
+			best_enemy = maxi(best_enemy, int(_scores[et]))
+		_main.stats.mode_result(int(_scores[0]), {"score_own": int(_scores[0]), "score_best_enemy": best_enemy, "target": _target_score})
+	_main._finish_match("🚩 SERI! TIDAK ADA PEMENANG FLAGS", false)
 
 func _declare_winner(win_t: int) -> void:
 	if _ended:

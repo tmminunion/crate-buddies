@@ -5,7 +5,7 @@ extends RefCounted
 #   - Slot 2 (DEFENDER / PENJAGA): rakit senjata lalu jaga bendera sendiri & cegat pencuri lawan.
 #   - Slot 3 (ESCORT / STRIKER): rakit senjata dulu, lalu kawal pembawa bendera setim dengan jarak lebar.
 
-static func compute_target(unit: Node3D, main_node: Node, flags: Array) -> Dictionary:
+static func compute_target(unit: Node3D, main_node: Node, flags: Array, aggressive: bool = false) -> Dictionary:
 	if unit == null or not is_instance_valid(unit) or unit.is_dead or main_node == null:
 		return {"active": false}
 	var my_team: int = int(unit.team)
@@ -17,6 +17,12 @@ static func compute_target(unit: Node3D, main_node: Node, flags: Array) -> Dicti
 	for f in flags:
 		if int(f["state"]) == 1 and f["carrier"] == unit:
 			return {"active": true, "pos": home_p, "stop_r": 2.2}
+
+	# 1b. Anti-macet: lama tidak ada bendera bergerak -> semua (kecuali penjaga slot 2) serbu bendera lawan
+	if aggressive and slot != 2:
+		var rush_p: Vector3 = _pick_best_enemy_flag(unit.global_position, my_team, main_node, flags)
+		if rush_p != Vector3.ZERO:
+			return {"active": true, "pos": rush_p, "stop_r": 1.4}
 
 	# 2. Slot 0 (CRAFTER): biarkan AI dasar Unit.gd kumpulkan peti & rakit senjata/menara
 	if slot == 0:
