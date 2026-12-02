@@ -1,0 +1,43 @@
+{
+  "id": "sky_island",
+  "title": "Cyber Sky Island",
+  "subtitle": "Panggung langit futuristik dengan menara The Cup Tip",
+  "version": 1,
+  "environment": {
+    "sky_top": "#1c6ee8",
+    "sky_horizon": "#7ad0ff",
+    "ground_bottom": "#19386b",
+    "ambient_color": "#b8dcff",
+    "ambient_energy": 0.65,
+    "sun_color": "#fff8e8",
+    "sun_energy": 1.25,
+    "fog_color": "#6ec2ff",
+    "fog_density": 0.004
+  },
+  "board": {
+    "frame_color": "#1a2848",
+    "trim_color": "#28dcff",
+    "tile_color": "#eef4ff",
+    "tile_alt_color": "#d5e4fa",
+    "star_color": "#ffd84d",
+    "center_color": "#1b3466",
+    "crown_color": "#ffc824",
+    "tile_height": 0.22,
+    "glow_intensity": 1.6,
+    "team_colors": ["#e62e3d", "#2478ff", "#24c25e", "#f7be1c"]
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "safe_stars": [0, 8, 13, 21, 26, 34, 39, 47]
+  },
+  "props": [
+    {"type": "island", "pos": [0, -1.6, 0], "scale": [17.8, 2.2, 17.8], "color": "#253966", "accent": "#28dcff"},
+    {"type": "tower", "pos": [13.5, -1.5, -10.5], "scale": [2.8, 8.5, 2.8], "color": "#2a437a", "accent": "#ffc824"},
+    {"type": "banner", "pos": [11.8, 2.8, -8.8], "scale": [2.2, 3.6, 0.3], "rot_y": -35, "color": "#ffc824", "accent": "#18305a"},
+    {"type": "tower", "pos": [-13.5, -2.0, -11.0], "scale": [2.4, 7.2, 2.4], "color": "#243b6d", "accent": "#28dcff"},
+    {"type": "crystal", "pos": [-11.5, 0.6, 10.5], "scale": [1.1, 2.6, 1.1], "color": "#28dcff", "accent": "#9cf4ff"},
+    {"type": "crystal", "pos": [11.5, 0.6, 10.5], "scale": [1.1, 2.6, 1.1], "color": "#ffc824", "accent": "#fff0a6"},
+    {"type": "ring", "pos": [0, -0.35, 0], "scale": [10.6, 0.14, 10.6], "color": "#28dcff", "accent": "#28dcff"}
+  ]
+}

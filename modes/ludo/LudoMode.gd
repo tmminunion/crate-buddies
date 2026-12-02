@@ -1,0 +1,737 @@
+extends Node3D
+# LudoMode.gd — Gameplay Ludo 3D modular berbasis JSON (papan bawaan & DLC).
+# Mendukung 2P (1v1 diagonal) atau 4P (1 manusia vs 3 AI), dadu 3D animasi lempar,
+# pion Cup Tip 3D, tap 3D raycast + tombol cepat pion, minimap 2D live, & RankingClient.
+
+const UiTheme = preload("res://scripts/UiTheme.gd")
+const TeamColors = preload("res://scripts/TeamColors.gd")
+const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
+const LudoCatalog = preload("res://modes/ludo/LudoCatalog.gd")
+const LudoBoardBuilder = preload("res://modes/ludo/LudoBoardBuilder.gd")
+
+signal exit_requested
+signal restart_requested
+
+const NEON: Color = Color(0.18, 0.88, 1.0)
+const GOLD: Color = Color(1.0, 0.82, 0.20)
+const TEAM_LABELS: Array = ["Merah", "Biru", "Hijau", "Kuning"]
+const AI_NAMES: Array = ["Neng", "TeminUnity", "Kumis", "BaimBot"]
+
+# Pemetaan index warna TeamColors (0=Biru, 1=Merah, 2=Kuning, 3=Hijau) -> slot papan Ludo (0=Merah, 1=Biru, 2=Hijau, 3=Kuning)
+const TEAM_COLOR_TO_LUDO: Array = [1, 0, 3, 2]
+
+var _board_id: String = "sky_island"
+var _board_def: Dictionary = {}
+var _difficulty: String = "normal"
+var _player_count: int = 4
+var _pawns_per_player: int = 4
+var _human_team: int = 0
+var _active_teams: Array = [0, 1, 2, 3]
+
+var _tile_h: float = 0.22
+var _team_colors: Array = []
+var _safe_stars: Array = []
+var _bonus_on_six: bool = true
+var _bonus_on_capture: bool = true
+
+var _cam: Camera3D = null
+var _cam_top_mode: bool = false
+var _crown_node: Node3D = null
+var _dice_node: Node3D = null
+
+# Data pemain & pion: _pawns[team][pawn_idx] = {steps: int (-1=yard, 0..50=track, 51..55=home, 56=done), node: Node3D, ring: MeshInstance3D, body: StaticBody3D}
+var _players: Dictionary = {} # team_idx -> {name, is_ai, stars, finished, captures}
+var _pawns: Dictionary = {}   # team_idx -> Array of Dictionary
+
+var _turn_ptr: int = 0
+var _phase: String = "wait_roll" # wait_roll | rolling | choose_pawn | moving | game_over
+var _dice_val: int = 1
+var _consec_six: int = 0
+var _movable_pawns: Array = []
+var _match_start_ms: int = 0
+var _winner_team: int = -1
+var _recorded: bool = false
+
+# HUD refs
+var _hud_layer: CanvasLayer = null
+var _player_cards: Dictionary = {} # team_idx -> {panel, stars_l, dice_l, turn_dot}
+var _roll_btn: Button = null
+var _dice_val_lbl: Label = null
+var _status_lbl: Label = null
+var _chat_lbl: Label = null
+var _pawn_bar: HBoxContainer = null
+var _minimap: Control = null
+var _victory_panel: Control = null
+
+var _anim_t: float = 0.0
+var _dice_spin_t: float = 0.0
+
+class LudoMinimap extends Control:
+	var mode_ref = null
+
+	func _init(m_ref) -> void:
+		mode_ref = m_ref
+		custom_minimum_size = Vector2(118, 118)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		draw_rect(Rect2(0, 0, w, h), Color(0.03, 0.09, 0.22, 0.88), true)
+		draw_rect(Rect2(1, 1, w - 2, h - 2), Color(0.18, 0.88, 1.0, 0.85), false, 2.0)
+		if mode_ref == null:
+			return
+		var cols: Array = mode_ref._team_colors
+		if cols.size() < 4:
+			return
+		var pad: float = 8.0
+		var span: float = minf(w, h) - pad * 2.0
+		var cell: float = span / 15.0
+		# 4 sudut markas
+		var yards: Array = [Vector2(0, 0), Vector2(9, 0), Vector2(9, 9), Vector2(0, 9)]
+		for ti in range(4):
+			var y0: Vector2 = yards[ti]
+			var tc: Color = cols[ti]
+			draw_rect(Rect2(pad + y0.x * cell, pad + y0.y * cell, cell * 6.0, cell * 6.0), Color(tc.r, tc.g, tc.b, 0.42), true)
+		# Tengah emas
+		draw_rect(Rect2(pad + 6.0 * cell, pad + 6.0 * cell, cell * 3.0, cell * 3.0), Color(1.0, 0.82, 0.20, 0.65), true)
+		# Pion
+		for ti in mode_ref._active_teams:
+			var plist: Array = mode_ref._pawns.get(ti, [])
+			var tc: Color = cols[ti]
+			for pw in plist:
+				var pos3: Vector3 = (pw["node"] as Node3D).position
+				var gx: float = (pos3.x / LudoBoardBuilder.TILE_STEP) + LudoBoardBuilder.BOARD_ORIGIN_OFFSET
+				var gz: float = (pos3.z / LudoBoardBuilder.TILE_STEP) + LudoBoardBuilder.BOARD_ORIGIN_OFFSET
+				var pt := Vector2(pad + clampf(gx + 0.5, 0.5, 14.5) * cell, pad + clampf(gz + 0.5, 0.5, 14.5) * cell)
+				draw_circle(pt, 4.0, Color(1, 1, 1, 0.95))
+				draw_circle(pt, 2.8, tc)
+
+func start_mode(cfg: Dictionary) -> void:
+	var opts: Dictionary = cfg.get("options", {}) as Dictionary
+	_difficulty = String(cfg.get("difficulty", "normal"))
+	_player_count = clampi(int(opts.get("player_count", 4)), 2, 4)
+	_pawns_per_player = clampi(int(opts.get("pawns_per_player", 4)), 2, 4)
+	_board_id = String(opts.get("board_id", String(opts.get("board_theme", LudoCatalog.DEFAULT_BOARD_ID))))
+	if _board_id == "sky":
+		_board_id = "sky_island"
+	elif _board_id == "copper":
+		_board_id = "copper_lab"
+	elif _board_id == "royal":
+		_board_id = "royal_gold"
+
+	var pc_idx: int = clampi(int(cfg.get("player_color", 0)), 0, 3)
+	_human_team = int(TEAM_COLOR_TO_LUDO[pc_idx])
+	if _player_count == 2:
+		_active_teams = [_human_team, (_human_team + 2) % 4]
+	else:
+		_active_teams = [_human_team, (_human_team + 1) % 4, (_human_team + 2) % 4, (_human_team + 3) % 4]
+
+	_board_def = LudoCatalog.load_board(_board_id)
+	var rules: Dictionary = _board_def.get("rules", {}) as Dictionary
+	_bonus_on_six = bool(rules.get("bonus_on_six", true))
+	_bonus_on_capture = bool(rules.get("bonus_on_capture", true))
+
+	var built: Dictionary = LudoBoardBuilder.build_scene(self, _board_def)
+	_crown_node = built.get("crown", null) as Node3D
+	_tile_h = float(built.get("tile_height", 0.22))
+	_team_colors = built.get("team_colors", []) as Array
+	_safe_stars = built.get("safe_stars", [0, 8, 13, 21, 26, 34, 39, 47]) as Array
+
+	_setup_camera()
+	_setup_dice()
+	_setup_players_and_pawns()
+	_build_hud()
+
+	_match_start_ms = Time.get_ticks_msec()
+	_turn_ptr = 0
+	_phase = "wait_roll"
+	_set_chat("%s: Ayo main Ludo 3D di %s!" % [PlayerProfile.player_name(), String(_board_def.get("title", _board_id))])
+	_refresh_hud()
+	_begin_turn()
+
+func _setup_camera() -> void:
+	_cam = Camera3D.new()
+	_cam.fov = 44.0
+	_cam.current = true
+	add_child(_cam)
+	_apply_camera_pose()
+
+func _apply_camera_pose() -> void:
+	if _cam == null:
+		return
+	if _cam_top_mode:
+		_cam.position = Vector3(0.0, 21.5, 3.2)
+		_cam.look_at(Vector3(0.0, 0.0, 0.0), Vector3.UP)
+	else:
+		_cam.position = Vector3(0.0, 15.8, 14.6)
+		_cam.look_at(Vector3(0.0, 0.0, 0.4), Vector3.UP)
+
+func _setup_dice() -> void:
+	_dice_node = LudoBoardBuilder.create_dice_mesh()
+	_dice_node.position = Vector3(0.0, 4.4, -2.0)
+	add_child(_dice_node)
+
+func _setup_players_and_pawns() -> void:
+	_players.clear()
+	_pawns.clear()
+	var ai_i: int = 0
+	for ti in _active_teams:
+		var is_ai: bool = (ti != _human_team)
+		var pname: String = PlayerProfile.player_name() if not is_ai else String(AI_NAMES[ai_i % AI_NAMES.size()])
+		if is_ai:
+			ai_i += 1
+		_players[ti] = {
+			"name": pname,
+			"is_ai": is_ai,
+			"stars": 0,
+			"finished": 0,
+			"captures": 0,
+		}
+		var plist: Array = []
+		var tc: Color = _team_colors[ti] as Color
+		for pi in range(_pawns_per_player):
+			var built_p: Dictionary = LudoBoardBuilder.create_pawn_mesh(tc)
+			var pnode: Node3D = built_p["root"] as Node3D
+			pnode.position = LudoBoardBuilder.pawn_world_pos(ti, pi, -1, _tile_h)
+			add_child(pnode)
+			var sb: StaticBody3D = built_p["body"] as StaticBody3D
+			sb.set_meta("team", ti)
+			sb.set_meta("pawn", pi)
+			plist.append({
+				"steps": -1,
+				"node": pnode,
+				"ring": built_p["ring"],
+				"body": sb,
+			})
+		_pawns[ti] = plist
+
+func _panel_sb(bg: Color, border: Color, rad: int = 12, pad: int = 8) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(rad)
+	sb.set_content_margin_all(pad)
+	return sb
+
+func _build_hud() -> void:
+	_hud_layer = CanvasLayer.new()
+	_hud_layer.layer = 10
+	add_child(_hud_layer)
+
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_layer.add_child(root)
+
+	# --- TOP BAR: Judul Papan + Status Giliran + Minimap + Kamera + Keluar ---
+	var top_bar := HBoxContainer.new()
+	top_bar.anchor_left = 0.0; top_bar.anchor_right = 1.0
+	top_bar.anchor_top = 0.0; top_bar.anchor_bottom = 0.0
+	top_bar.offset_left = 12; top_bar.offset_right = -12
+	top_bar.offset_top = 10; top_bar.offset_bottom = 58
+	top_bar.add_theme_constant_override("separation", 8)
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top_bar)
+
+	var title_box := PanelContainer.new()
+	title_box.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.09, 0.22, 0.88), GOLD, 12, 8))
+	top_bar.add_child(title_box)
+	var board_lbl := UiTheme.label("🎲 LUDO 3D · %s" % String(_board_def.get("title", "ARENA")).to_upper(), 14, GOLD, 4)
+	title_box.add_child(board_lbl)
+
+	var status_box := PanelContainer.new()
+	status_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_box.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.09, 0.22, 0.84), NEON, 12, 8))
+	top_bar.add_child(status_box)
+	_status_lbl = UiTheme.label("Giliranmu! Ketuk ROLL untuk melempar dadu.", 14, Color(1, 1, 1), 3)
+	status_box.add_child(_status_lbl)
+
+	var cam_b := UiTheme.btn("📷 KAMERA", Color(0.12, 0.36, 0.68), 12, Vector2(98, 42))
+	cam_b.pressed.connect(func():
+		_cam_top_mode = not _cam_top_mode
+		_apply_camera_pose()
+	)
+	top_bar.add_child(cam_b)
+
+	var exit_b := UiTheme.btn("✖ KELUAR", Color(0.72, 0.18, 0.22), 12, Vector2(96, 42))
+	exit_b.pressed.connect(func(): exit_requested.emit())
+	top_bar.add_child(exit_b)
+
+	# --- KIRI: 4 Kartu Pemain (seperti konsep 188138) ---
+	var left_col := VBoxContainer.new()
+	left_col.anchor_left = 0.0; left_col.anchor_top = 0.0
+	left_col.offset_left = 12; left_col.offset_top = 74
+	left_col.offset_right = 202; left_col.offset_bottom = 370
+	left_col.add_theme_constant_override("separation", 8)
+	left_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(left_col)
+
+	_player_cards.clear()
+	for ti in _active_teams:
+		var pd: Dictionary = _players[ti]
+		var tc: Color = _team_colors[ti] as Color
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", _panel_sb(Color(0.04, 0.10, 0.24, 0.88), tc, 12, 7))
+		left_col.add_child(pc)
+
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 8)
+		pc.add_child(hb)
+
+		var dot := ColorRect.new()
+		dot.color = tc
+		dot.custom_minimum_size = Vector2(10, 38)
+		hb.add_child(dot)
+
+		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 2)
+		hb.add_child(vb)
+
+		var nl := UiTheme.label(String(pd["name"]), 13, Color(1, 1, 1), 3)
+		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		vb.add_child(nl)
+
+		var sl := UiTheme.label("★ 0 · %s" % String(TEAM_LABELS[ti]), 11, GOLD, 2)
+		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		vb.add_child(sl)
+
+		var dl := UiTheme.label("🎲", 18, Color(1, 1, 1), 3)
+		hb.add_child(dl)
+
+		_player_cards[ti] = {"panel": pc, "stars_l": sl, "dice_l": dl, "dot": dot}
+
+	# --- KANAN ATAS: Minimap 2D Live ---
+	var mm_wrap := PanelContainer.new()
+	mm_wrap.anchor_left = 1.0; mm_wrap.anchor_right = 1.0
+	mm_wrap.anchor_top = 0.0; mm_wrap.anchor_bottom = 0.0
+	mm_wrap.offset_left = -138; mm_wrap.offset_right = -12
+	mm_wrap.offset_top = 72; mm_wrap.offset_bottom = 198
+	mm_wrap.add_theme_stylebox_override("panel", _panel_sb(Color(0.02, 0.06, 0.16, 0.80), NEON, 12, 4))
+	root.add_child(mm_wrap)
+	_minimap = LudoMinimap.new(self)
+	mm_wrap.add_child(_minimap)
+
+	# --- KIRI BAWAH: Quick Chat / Log Aksi ---
+	var chat_box := PanelContainer.new()
+	chat_box.anchor_left = 0.0; chat_box.anchor_bottom = 1.0
+	chat_box.anchor_top = 1.0; chat_box.anchor_right = 0.0
+	chat_box.offset_left = 12; chat_box.offset_right = 380
+	chat_box.offset_top = -54; chat_box.offset_bottom = -12
+	chat_box.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.09, 0.22, 0.88), Color(NEON.r, NEON.g, NEON.b, 0.72), 18, 8))
+	root.add_child(chat_box)
+	_chat_lbl = UiTheme.label("💬 Selamat bermain Ludo 3D!", 12, Color(0.86, 0.96, 1.0), 2)
+	_chat_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_chat_lbl.clip_text = true
+	chat_box.add_child(_chat_lbl)
+
+	# --- TENGAH BAWAH: Tombol Pilihan Pion Cepat (saat harus pilih pion) ---
+	_pawn_bar = HBoxContainer.new()
+	_pawn_bar.anchor_left = 0.5; _pawn_bar.anchor_right = 0.5
+	_pawn_bar.anchor_top = 1.0; _pawn_bar.anchor_bottom = 1.0
+	_pawn_bar.offset_left = -170; _pawn_bar.offset_right = 170
+	_pawn_bar.offset_top = -64; _pawn_bar.offset_bottom = -14
+	_pawn_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	_pawn_bar.add_theme_constant_override("separation", 8)
+	_pawn_bar.visible = false
+	root.add_child(_pawn_bar)
+
+	# --- KANAN BAWAH: Tombol ROLL Besar + Indikator Nilai Dadu ---
+	var roll_vb := VBoxContainer.new()
+	roll_vb.anchor_left = 1.0; roll_vb.anchor_right = 1.0
+	roll_vb.anchor_top = 1.0; roll_vb.anchor_bottom = 1.0
+	roll_vb.offset_left = -142; roll_vb.offset_right = -14
+	roll_vb.offset_top = -142; roll_vb.offset_bottom = -14
+	roll_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	roll_vb.add_theme_constant_override("separation", 4)
+	root.add_child(roll_vb)
+
+	_dice_val_lbl = UiTheme.label("DADU: -", 13, GOLD, 4)
+	roll_vb.add_child(_dice_val_lbl)
+
+	_roll_btn = UiTheme.btn("🎲\nROLL", Color(0.10, 0.48, 0.94), 20, Vector2(114, 96))
+	var r_sb := _panel_sb(Color(0.10, 0.48, 0.94, 0.96), Color(0.55, 0.94, 1.0), 48, 6)
+	_roll_btn.add_theme_stylebox_override("normal", r_sb)
+	_roll_btn.add_theme_stylebox_override("hover", _panel_sb(Color(0.16, 0.60, 1.0, 0.98), GOLD, 48, 6))
+	_roll_btn.add_theme_stylebox_override("pressed", _panel_sb(Color(0.06, 0.34, 0.72, 0.98), NEON, 48, 6))
+	_roll_btn.pressed.connect(_on_roll_pressed)
+	roll_vb.add_child(_roll_btn)
+
+func _set_chat(msg: String) -> void:
+	if _chat_lbl != null:
+		_chat_lbl.text = "💬 " + msg
+
+func _current_team() -> int:
+	return int(_active_teams[_turn_ptr % _active_teams.size()])
+
+func _refresh_hud() -> void:
+	var cur_t: int = _current_team()
+	var cur_p: Dictionary = _players[cur_t]
+	for ti in _player_cards.keys():
+		var card_d: Dictionary = _player_cards[ti]
+		var pd: Dictionary = _players[ti]
+		var is_cur: bool = (int(ti) == cur_t)
+		var tc: Color = _team_colors[int(ti)] as Color
+		var pc: PanelContainer = card_d["panel"] as PanelContainer
+		pc.add_theme_stylebox_override("panel", _panel_sb(
+			Color(tc.r * 0.28 + 0.04, tc.g * 0.28 + 0.05, tc.b * 0.28 + 0.08, 0.96) if is_cur else Color(0.04, 0.10, 0.24, 0.84),
+			GOLD if is_cur else Color(tc.r, tc.g, tc.b, 0.72),
+			12, 7
+		))
+		(card_d["stars_l"] as Label).text = "★ %d  ·  %d/%d" % [int(pd["stars"]), int(pd["finished"]), _pawns_per_player]
+		(card_d["dice_l"] as Label).text = ("🎲 %d" % _dice_val) if (is_cur and _phase != "wait_roll") else ("▶" if is_cur else "")
+
+	var can_human_roll: bool = (_phase == "wait_roll" and not bool(cur_p["is_ai"]))
+	if _roll_btn != null:
+		_roll_btn.disabled = not can_human_roll
+		_roll_btn.modulate = Color(1, 1, 1, 1.0) if can_human_roll else Color(0.65, 0.72, 0.85, 0.70)
+	if _minimap != null:
+		_minimap.queue_redraw()
+
+func _begin_turn() -> void:
+	if _phase == "game_over":
+		return
+	_phase = "wait_roll"
+	_movable_pawns.clear()
+	_clear_pawn_highlights()
+	if _pawn_bar != null:
+		_pawn_bar.visible = false
+	var cur_t: int = _current_team()
+	var pd: Dictionary = _players[cur_t]
+	if _status_lbl != null:
+		_status_lbl.text = "Giliranmu (%s)! Ketuk ROLL." % String(TEAM_LABELS[cur_t]) if not bool(pd["is_ai"]) else "Giliran %s (%s)..." % [String(pd["name"]), String(TEAM_LABELS[cur_t])]
+	_refresh_hud()
+	if bool(pd["is_ai"]):
+		get_tree().create_timer(0.65).timeout.connect(func():
+			if is_inside_tree() and _phase == "wait_roll" and _current_team() == cur_t:
+				_do_roll()
+		)
+
+func _on_roll_pressed() -> void:
+	if _phase != "wait_roll":
+		return
+	var cur_t: int = _current_team()
+	if bool((_players[cur_t] as Dictionary)["is_ai"]):
+		return
+	_do_roll()
+
+func _do_roll() -> void:
+	_phase = "rolling"
+	_dice_val = randi_range(1, 6)
+	_dice_spin_t = 0.55
+	_refresh_hud()
+	if _dice_val_lbl != null:
+		_dice_val_lbl.text = "MELEMPAR..."
+
+func _on_roll_finished() -> void:
+	var cur_t: int = _current_team()
+	var pd: Dictionary = _players[cur_t]
+	if _dice_val_lbl != null:
+		_dice_val_lbl.text = "DADU: %d" % _dice_val
+	_set_chat("%s melempar dadu: angka %d!" % [String(pd["name"]), _dice_val])
+
+	if _dice_val == 6:
+		_consec_six += 1
+		if _consec_six >= 3:
+			_consec_six = 0
+			_set_chat("%s dapat angka 6 tiga kali berturut-turut — giliran hangus!" % String(pd["name"]))
+			_advance_turn()
+			return
+	else:
+		_consec_six = 0
+
+	_movable_pawns = _get_movable_pawns(cur_t, _dice_val)
+	if _movable_pawns.is_empty():
+		if _status_lbl != null:
+			_status_lbl.text = "%s tidak bisa jalan (dadu %d)." % [String(pd["name"]), _dice_val]
+		get_tree().create_timer(0.75).timeout.connect(func():
+			if is_inside_tree() and _phase != "game_over":
+				_advance_turn()
+		)
+		return
+
+	if bool(pd["is_ai"]):
+		_phase = "choose_pawn"
+		var chosen: int = _ai_choose_pawn(cur_t, _movable_pawns, _dice_val)
+		get_tree().create_timer(0.45).timeout.connect(func():
+			if is_inside_tree() and _phase == "choose_pawn":
+				_execute_move(cur_t, chosen, _dice_val)
+		)
+	else:
+		if _movable_pawns.size() == 1:
+			_execute_move(cur_t, int(_movable_pawns[0]), _dice_val)
+		else:
+			_phase = "choose_pawn"
+			if _status_lbl != null:
+				_status_lbl.text = "Dadu %d! Ketuk pion yang menyala atau pilih tombol di bawah." % _dice_val
+			_highlight_movable_pawns(cur_t, _movable_pawns)
+			_show_pawn_choice_bar(cur_t, _movable_pawns)
+	_refresh_hud()
+
+func _get_movable_pawns(team_idx: int, roll: int) -> Array:
+	var out: Array = []
+	var plist: Array = _pawns.get(team_idx, [])
+	for pi in range(plist.size()):
+		var st: int = int((plist[pi] as Dictionary)["steps"])
+		if st == -1:
+			if roll == 6:
+				out.append(pi)
+		elif st < 56 and st + roll <= 56:
+			out.append(pi)
+	return out
+
+func _ai_choose_pawn(team_idx: int, cands: Array, roll: int) -> int:
+	var best_pi: int = int(cands[0])
+	var best_score: float = -999.0
+	var plist: Array = _pawns[team_idx]
+	for pi_v in cands:
+		var pi: int = int(pi_v)
+		var st: int = int((plist[pi] as Dictionary)["steps"])
+		var nxt: int = 0 if st == -1 else (st + roll)
+		var score: float = float(nxt) * 0.6
+		if st == -1:
+			score += 35.0
+		if nxt == 56:
+			score += 90.0
+		if nxt <= 50:
+			var g_idx: int = (int(LudoBoardBuilder.START_TRACK_INDEX[team_idx]) + nxt) % 52
+			if _safe_stars.has(g_idx):
+				score += 24.0
+			if not _safe_stars.has(g_idx) and _has_enemy_at_track(team_idx, g_idx):
+				score += 75.0
+		if _difficulty == "easy":
+			score += randf_range(-25.0, 25.0)
+		elif _difficulty == "normal":
+			score += randf_range(-8.0, 8.0)
+		if score > best_score:
+			best_score = score
+			best_pi = pi
+	return best_pi
+
+func _has_enemy_at_track(team_idx: int, g_idx: int) -> bool:
+	for other_t in _active_teams:
+		if int(other_t) == team_idx:
+			continue
+		for pw in (_pawns[other_t] as Array):
+			var ost: int = int((pw as Dictionary)["steps"])
+			if ost >= 0 and ost <= 50:
+				var og: int = (int(LudoBoardBuilder.START_TRACK_INDEX[int(other_t)]) + ost) % 52
+				if og == g_idx:
+					return true
+	return false
+
+func _highlight_movable_pawns(team_idx: int, cands: Array) -> void:
+	var plist: Array = _pawns[team_idx]
+	for pi in range(plist.size()):
+		var ring: MeshInstance3D = (plist[pi] as Dictionary)["ring"] as MeshInstance3D
+		ring.visible = cands.has(pi)
+
+func _clear_pawn_highlights() -> void:
+	for ti in _active_teams:
+		for pw in (_pawns[ti] as Array):
+			((pw as Dictionary)["ring"] as MeshInstance3D).visible = false
+
+func _show_pawn_choice_bar(team_idx: int, cands: Array) -> void:
+	if _pawn_bar == null:
+		return
+	for ch in _pawn_bar.get_children():
+		ch.queue_free()
+	var tc: Color = _team_colors[team_idx] as Color
+	for pi_v in cands:
+		var pi: int = int(pi_v)
+		var b := UiTheme.btn("PION %d" % (pi + 1), tc, 14, Vector2(82, 44))
+		var cap_pi: int = pi
+		b.pressed.connect(func():
+			if _phase == "choose_pawn" and _current_team() == team_idx:
+				_execute_move(team_idx, cap_pi, _dice_val)
+		)
+		_pawn_bar.add_child(b)
+	_pawn_bar.visible = true
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _phase != "choose_pawn" or _cam == null:
+		return
+	var cur_t: int = _current_team()
+	if bool((_players[cur_t] as Dictionary)["is_ai"]):
+		return
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+		var from: Vector3 = _cam.project_ray_origin(mb.position)
+		var to: Vector3 = from + _cam.project_ray_normal(mb.position) * 80.0
+		var query := PhysicsRayQueryParameters3D.create(from, to)
+		var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+		if not hit.is_empty():
+			var col_obj: Object = hit.get("collider", null)
+			if col_obj is StaticBody3D:
+				var sb: StaticBody3D = col_obj as StaticBody3D
+				if sb.has_meta("team") and int(sb.get_meta("team")) == cur_t:
+					var pi: int = int(sb.get_meta("pawn"))
+					if _movable_pawns.has(pi):
+						_execute_move(cur_t, pi, _dice_val)
+
+func _execute_move(team_idx: int, pawn_idx: int, roll: int) -> void:
+	_phase = "moving"
+	_clear_pawn_highlights()
+	if _pawn_bar != null:
+		_pawn_bar.visible = false
+
+	var pw: Dictionary = (_pawns[team_idx] as Array)[pawn_idx] as Dictionary
+	var pnode: Node3D = pw["node"] as Node3D
+	var old_st: int = int(pw["steps"])
+	var path_steps: Array = []
+	if old_st == -1:
+		path_steps.append(0)
+	else:
+		for s in range(old_st + 1, mini(56, old_st + roll) + 1):
+			path_steps.append(s)
+
+	var tw := create_tween()
+	for s_v in path_steps:
+		var s: int = int(s_v)
+		var dst: Vector3 = LudoBoardBuilder.pawn_world_pos(team_idx, pawn_idx, s, _tile_h)
+		var mid: Vector3 = pnode.position.lerp(dst, 0.5) + Vector3(0.0, 0.85, 0.0)
+		tw.tween_property(pnode, "position", mid, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(pnode, "position", dst, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+	var final_st: int = int(path_steps[path_steps.size() - 1])
+	pw["steps"] = final_st
+	tw.finished.connect(func():
+		if is_inside_tree():
+			_after_move_landed(team_idx, pawn_idx, final_st, roll)
+	)
+
+func _after_move_landed(team_idx: int, _pawn_idx: int, final_st: int, roll: int) -> void:
+	var pd: Dictionary = _players[team_idx] as Dictionary
+	var bonus_turn: bool = (_bonus_on_six and roll == 6)
+
+	# Cek makan pion lawan di petak keliling non-bintang
+	if final_st >= 0 and final_st <= 50:
+		var g_idx: int = (int(LudoBoardBuilder.START_TRACK_INDEX[team_idx]) + final_st) % 52
+		if not _safe_stars.has(g_idx):
+			for other_t in _active_teams:
+				if int(other_t) == team_idx:
+					continue
+				var olist: Array = _pawns[other_t] as Array
+				for opi in range(olist.size()):
+					var opw: Dictionary = olist[opi] as Dictionary
+					var ost: int = int(opw["steps"])
+					if ost >= 0 and ost <= 50:
+						var og: int = (int(LudoBoardBuilder.START_TRACK_INDEX[int(other_t)]) + ost) % 52
+						if og == g_idx:
+							opw["steps"] = -1
+							var home_p: Vector3 = LudoBoardBuilder.pawn_world_pos(int(other_t), opi, -1, _tile_h)
+							var rtw := create_tween()
+							rtw.tween_property(opw["node"] as Node3D, "position", home_p, 0.35).set_trans(Tween.TRANS_BACK)
+							pd["stars"] = int(pd["stars"]) + 10
+							pd["captures"] = int(pd["captures"]) + 1
+							if _bonus_on_capture:
+								bonus_turn = true
+							_set_chat("💥 %s memakan pion %s! (+10 ★ & bonus lempar!)" % [String(pd["name"]), String((_players[other_t] as Dictionary)["name"])])
+
+	# Cek pion masuk Mahkota Emas Tengah
+	if final_st >= 56:
+		pd["finished"] = int(pd["finished"]) + 1
+		pd["stars"] = int(pd["stars"]) + 25
+		bonus_turn = true
+		_set_chat("👑 Pion %s mencapai Mahkota Emas! (+25 ★)" % String(pd["name"]))
+		if int(pd["finished"]) >= _pawns_per_player:
+			_finish_game(team_idx)
+			return
+
+	_refresh_hud()
+	if bonus_turn:
+		_begin_turn()
+	else:
+		_consec_six = 0
+		_advance_turn()
+
+func _advance_turn() -> void:
+	_turn_ptr = (_turn_ptr + 1) % _active_teams.size()
+	_begin_turn()
+
+func _finish_game(winner_t: int) -> void:
+	_phase = "game_over"
+	_winner_team = winner_t
+	_clear_pawn_highlights()
+	if _pawn_bar != null:
+		_pawn_bar.visible = false
+	var human_won: bool = (winner_t == _human_team)
+	var hpd: Dictionary = _players[_human_team] as Dictionary
+	var wpd: Dictionary = _players[winner_t] as Dictionary
+
+	if not _recorded:
+		_recorded = true
+		var rc: Node = get_node_or_null("/root/RankingClient")
+		if rc != null and rc.has_method("record_match_result"):
+			var dur_s: int = maxi(1, int((Time.get_ticks_msec() - _match_start_ms) / 1000))
+			rc.call("record_match_result", {
+				"won": human_won,
+				"mode": "ludo",
+				"map_id": _board_id,
+				"difficulty": _difficulty,
+				"kills": int(hpd["captures"]),
+				"bases_destroyed": int(hpd["finished"]),
+				"duration_s": dur_s,
+				"xp_delta": 40 if human_won else 15,
+			})
+
+	_show_victory_modal(human_won, String(wpd["name"]), int(hpd["stars"]), int(hpd["captures"]))
+
+func _show_victory_modal(human_won: bool, winner_name: String, stars: int, caps: int) -> void:
+	if _hud_layer == null:
+		return
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.01, 0.03, 0.09, 0.72)
+	_hud_layer.add_child(dim)
+	_victory_panel = dim
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.add_child(cc)
+
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(440, 250)
+	card.add_theme_stylebox_override("panel", _panel_sb(Color(0.04, 0.10, 0.24, 0.97), GOLD if human_won else NEON, 18, 18))
+	cc.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 12)
+	card.add_child(vb)
+
+	vb.add_child(UiTheme.label("👑 KEMENANGAN LUDO 3D!" if human_won else "PERTANDINGAN SELESAI", 26, GOLD if human_won else NEON, 6))
+	vb.add_child(UiTheme.label("Pemenang: %s  ·  Skor Kamu: ★ %d  ·  Makan Pion: %d" % [winner_name, stars, caps], 14, Color(0.90, 0.96, 1.0), 3))
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 12)
+	vb.add_child(btn_row)
+
+	var replay_b := UiTheme.btn("🔄 MAIN LAGI", Color(0.14, 0.68, 0.42), 16, Vector2(160, 48))
+	replay_b.pressed.connect(func(): restart_requested.emit())
+	btn_row.add_child(replay_b)
+
+	var home_b := UiTheme.btn("◀ LOBI UTAMA", Color(0.20, 0.34, 0.58), 16, Vector2(160, 48))
+	home_b.pressed.connect(func(): exit_requested.emit())
+	btn_row.add_child(home_b)
+
+func _process(delta: float) -> void:
+	_anim_t += delta
+	if _crown_node != null:
+		_crown_node.rotate_y(delta * 1.1)
+		_crown_node.position.y = _tile_h + 0.55 + sin(_anim_t * 2.6) * 0.08
+	if _dice_node != null:
+		if _phase == "rolling":
+			_dice_spin_t -= delta
+			_dice_node.rotate_x(delta * 14.0)
+			_dice_node.rotate_y(delta * 17.0)
+			_dice_node.position.y = 4.6 + absf(sin(_anim_t * 16.0)) * 1.2
+			if _dice_spin_t <= 0.0:
+				_dice_node.rotation_degrees = LudoBoardBuilder.dice_rotation_for_value(_dice_val)
+				_dice_node.position.y = 4.2
+				_on_roll_finished()
+		else:
+			_dice_node.position.y = 4.2 + sin(_anim_t * 2.4) * 0.14

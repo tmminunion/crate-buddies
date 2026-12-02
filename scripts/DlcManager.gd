@@ -78,7 +78,7 @@ func _bind_ranking_signals() -> void:
 
 
 func _ensure_dirs() -> void:
-	for d in [DLC_ROOT, DLC_ROOT + "/maps", DLC_ROOT + "/tracks", DLC_ROOT + "/stadiums", DLC_ROOT + "/cosmetics", DLC_ROOT + "/pcks", DLC_ROOT + "/config"]:
+	for d in [DLC_ROOT, DLC_ROOT + "/maps", DLC_ROOT + "/tracks", DLC_ROOT + "/stadiums", DLC_ROOT + "/ludo", DLC_ROOT + "/cosmetics", DLC_ROOT + "/pcks", DLC_ROOT + "/config"]:
 		DirAccess.make_dir_recursive_absolute(d)
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
 
@@ -102,6 +102,8 @@ func _dest_path_for(pkg_id: String, kind: String, url: String) -> String:
 		return "%s/tracks/%s.json" % [DLC_ROOT, sid]
 	if kind == "stadium":
 		return "%s/stadiums/%s.json" % [DLC_ROOT, sid]
+	if kind == "ludo":
+		return "%s/ludo/%s.json" % [DLC_ROOT, sid]
 	if kind == "pck":
 		return "%s/pcks/%s.pck" % [DLC_ROOT, sid]
 	if kind == "config":
@@ -274,7 +276,7 @@ func _enqueue_pkg_if_needed(pkg: Dictionary, force: bool) -> bool:
 		queued = true
 
 	var thumb_url: String = String(pkg.get("thumb_url", "")).strip_edges()
-	if (kind == "map" or kind == "track" or kind == "stadium") and thumb_url.begins_with("http"):
+	if (kind == "map" or kind == "track" or kind == "stadium" or kind == "ludo") and thumb_url.begins_with("http"):
 		var tdest: String = _thumb_path_for(pid)
 		var local_turl: String = String(rec.get("thumb_url", ""))
 		var needs_thumb: bool = force or local_ver < ver or local_turl != thumb_url or not FileAccess.file_exists(tdest)

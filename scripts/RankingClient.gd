@@ -28,6 +28,8 @@ var frame_id: String = "cyan"
 var local_xp: int = 0
 var local_wins: int = 0
 var local_matches: int = 0
+var total_kills: int = 0      # akumulasi seumur hidup (untuk K/D di profil)
+var total_deaths: int = 0
 var rank_points: int = 100
 var tier: String = "Rookie C"
 var active_season: String = "S1-2026"
@@ -38,7 +40,7 @@ var best_streak: int = 0
 const VP_MODE_BASE: Dictionary = {
 	"tdm": 20, "br": 30, "racing": 15, "survival": 20, "bomb": 20,
 	"flags": 20, "kill": 20, "koth": 20, "zombie": 20,
-	"bossraid": 25, "tank": 20, "cupball": 20, "ranked": 25, "tournament": 30,
+	"bossraid": 25, "tank": 20, "cupball": 20, "ludo": 20, "ranked": 25, "tournament": 30,
 }
 const AI_ID_PREFIX: String = "ai-bot-"
 
@@ -599,6 +601,8 @@ func record_match_result(report: Dictionary) -> Dictionary:
 	local_matches += 1
 	if won:
 		local_wins += 1
+	total_kills += kills
+	total_deaths += maxi(0, int(report.get("deaths", 0)))
 
 	var mode_base_rp: int = int(VP_MODE_BASE.get(mode_s, 20)) + 5
 	var rp_before_human: int = rank_points
@@ -1647,6 +1651,8 @@ func _save_local() -> void:
 		"local_xp": local_xp,
 		"local_wins": local_wins,
 		"local_matches": local_matches,
+		"total_kills": total_kills,
+		"total_deaths": total_deaths,
 		"rank_points": rank_points,
 		"tier": tier,
 		"active_season": active_season,
@@ -1698,6 +1704,8 @@ func _load_local() -> void:
 	local_xp = int(d.get("local_xp", 0))
 	local_wins = int(d.get("local_wins", 0))
 	local_matches = int(d.get("local_matches", 0))
+	total_kills = int(d.get("total_kills", 0))
+	total_deaths = int(d.get("total_deaths", 0))
 	rank_points = int(d.get("rank_points", 100))
 	tier = String(d.get("tier", "Rookie C"))
 	active_season = String(d.get("active_season", "S1-2026"))

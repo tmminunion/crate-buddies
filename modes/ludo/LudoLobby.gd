@@ -1,0 +1,338 @@
+extends VBoxContainer
+# LudoLobby.gd — Lobi terisolasi untuk mode LUDO 3D · THE CUP TIP (modular JSON + DLC).
+# Membaca daftar papan dari LudoCatalog (res://modes/ludo/boards/*.json + user://dlc/ludo/*.json).
+
+const UiTheme = preload("res://scripts/UiTheme.gd")
+const LobbyKit = preload("res://scripts/LobbyKit.gd")
+const TeamColors = preload("res://scripts/TeamColors.gd")
+const LudoCatalog = preload("res://modes/ludo/LudoCatalog.gd")
+
+const ACCENT: Color = Color(0.24, 0.88, 1.0)
+const GOLD: Color = Color(1.0, 0.84, 0.20)
+const EMERALD: Color = Color(0.16, 0.96, 0.60)
+
+signal back_requested
+signal state_changed(state: Dictionary)
+signal start_mode_requested(mode_id: String, options: Dictionary)
+
+var _state: Dictionary = {"map": "sky_island", "diff": "normal", "pc": 0, "ec": 1}
+var _player_count: int = 4     # 2 (1v1 Diagonal) | 4 (4 Pemain)
+var _pawns_per_player: int = 4 # 4 (Klasik) | 2 (Cepat)
+var _board_id: String = LudoCatalog.DEFAULT_BOARD_ID
+
+var _swatches: Dictionary = {}
+var _count_btns: Dictionary = {}
+var _format_btns: Dictionary = {}
+var _board_row: HBoxContainer = null
+var _board_btns: Dictionary = {}
+var _diff_btns: Dictionary = {}
+var _preview_tex: TextureRect = null
+var _board_sub_lbl: Label = null
+var _summary_lbl: Label = null
+var _start_btn: Button = null
+
+func _ready() -> void:
+	LobbyKit.mode_accent = ACCENT
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_theme_constant_override("separation", 12)
+	_build_ui()
+	_connect_dlc()
+	_rebuild_board_buttons()
+	sync_state(_state)
+
+func _connect_dlc() -> void:
+	var dlc: Node = get_node_or_null("/root/DlcManager")
+	if dlc != null and dlc.has_signal("dlc_updated") and not dlc.dlc_updated.is_connected(_on_dlc_updated):
+		dlc.dlc_updated.connect(_on_dlc_updated)
+
+func _on_dlc_updated() -> void:
+	_rebuild_board_buttons()
+	_refresh_option_buttons()
+
+func _build_ui() -> void:
+	var hdr_right: Array = [
+		LobbyKit.pill("PAPAN 3D · DLC JSON", UiTheme.COL_CYAN, Color(1, 1, 1)),
+		LobbyKit.pill("DADU & STRATEGI", GOLD, Color(0.10, 0.08, 0.02)),
+	]
+	var head := LobbyKit.sub_header("ludo", "LUDO 3D · CUP TIP", 28, hdr_right, func(): back_requested.emit())
+	add_child(head)
+
+	var body := HBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 14)
+	add_child(body)
+
+	# --- KOLOM KIRI: Preview Papan + Pilihan Warna Pion ---
+	var left_c := LobbyKit.glass_card(ACCENT)
+	left_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_c.size_flags_stretch_ratio = 1.0
+	body.add_child(left_c)
+
+	var lv := VBoxContainer.new()
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lv.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lv.add_theme_constant_override("separation", 8)
+	left_c.add_child(lv)
+
+	var l_hdr := UiTheme.label("PAPAN ARENA LUDO 3D", 14, GOLD, 4)
+	l_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	lv.add_child(l_hdr)
+
+	var img_box := PanelContainer.new()
+	img_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	img_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	img_box.custom_minimum_size = Vector2(0, 162)
+	var img_sb := StyleBoxFlat.new()
+	img_sb.bg_color = Color(0.03, 0.08, 0.20, 0.92)
+	img_sb.border_color = Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.72)
+	img_sb.set_border_width_all(2)
+	img_sb.set_corner_radius_all(12)
+	img_sb.set_content_margin_all(4)
+	img_box.add_theme_stylebox_override("panel", img_sb)
+	lv.add_child(img_box)
+
+	_preview_tex = TextureRect.new()
+	_preview_tex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_preview_tex.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	img_box.add_child(_preview_tex)
+
+	_board_sub_lbl = UiTheme.label("Panggung langit futuristik dengan menara The Cup Tip", 12, Color(0.84, 0.95, 1.0), 2)
+	_board_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_board_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lv.add_child(_board_sub_lbl)
+
+	var col_hdr := UiTheme.label("PILIH WARNA PION CUP TIP", 13, Color(0.86, 0.94, 1.0), 3)
+	col_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	lv.add_child(col_hdr)
+
+	var sw_row := HBoxContainer.new()
+	sw_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sw_row.add_theme_constant_override("separation", 8)
+	lv.add_child(sw_row)
+
+	for i in range(4):
+		var cname: String = TeamColors.short_name_of(i).to_upper()
+		var cval: Color = TeamColors.ui_color_of(i)
+		var b := UiTheme.btn(cname, cval.darkened(0.18), 13, Vector2(0, 40))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var cap_i: int = i
+		b.pressed.connect(func():
+			_state["pc"] = cap_i
+			_state["ec"] = TeamColors.enemy_for(cap_i)
+			state_changed.emit(_state.duplicate())
+			sync_state(_state)
+		)
+		sw_row.add_child(b)
+		_swatches[i] = b
+
+	var rules_l := UiTheme.label("• Angka 6 membuka pion & bonus lempar. Makan pion lawan = bonus!\n• Papan modular JSON: map baru bisa ditambah langsung lewat DLC.", 11, Color(0.76, 0.88, 1.0), 2)
+	rules_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	rules_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lv.add_child(rules_l)
+
+	# --- KOLOM KANAN: Pengaturan Match + Pilih Map JSON/DLC + Tombol Mulai ---
+	var right_c := LobbyKit.glass_card(GOLD)
+	right_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_c.size_flags_stretch_ratio = 1.15
+	body.add_child(right_c)
+
+	var rv := VBoxContainer.new()
+	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rv.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rv.add_theme_constant_override("separation", 9)
+	right_c.add_child(rv)
+
+	# 1. Jumlah Pemain
+	rv.add_child(_sec_lbl("JUMLAH PEMAIN"))
+	var cnt_row := HBoxContainer.new()
+	cnt_row.add_theme_constant_override("separation", 8)
+	rv.add_child(cnt_row)
+	for entry in [[2, "2 PEMAIN (1v1)"], [4, "4 PEMAIN (1 vs 3 AI)"]]:
+		var n_p: int = int(entry[0])
+		var b := UiTheme.btn(String(entry[1]), Color(0.10, 0.22, 0.42), 13, Vector2(0, 38))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func():
+			_player_count = n_p
+			_refresh_option_buttons()
+		)
+		cnt_row.add_child(b)
+		_count_btns[n_p] = b
+
+	# 2. Format Pion
+	rv.add_child(_sec_lbl("FORMAT PERMAINAN"))
+	var fmt_row := HBoxContainer.new()
+	fmt_row.add_theme_constant_override("separation", 8)
+	rv.add_child(fmt_row)
+	for entry in [[4, "KLASIK (4 PION)"], [2, "CEPAT (2 PION)"]]:
+		var n_pw: int = int(entry[0])
+		var b := UiTheme.btn(String(entry[1]), Color(0.10, 0.22, 0.42), 13, Vector2(0, 38))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func():
+			_pawns_per_player = n_pw
+			_refresh_option_buttons()
+		)
+		fmt_row.add_child(b)
+		_format_btns[n_pw] = b
+
+	# 3. Pilihan Map Papan 3D (Dinamis dari JSON Bawaan + DLC)
+	rv.add_child(_sec_lbl("PILIH PAPAN 3D (JSON · DLC)"))
+	var board_sc := ScrollContainer.new()
+	board_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	board_sc.custom_minimum_size = Vector2(0, 48)
+	board_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	rv.add_child(board_sc)
+
+	_board_row = HBoxContainer.new()
+	_board_row.add_theme_constant_override("separation", 8)
+	board_sc.add_child(_board_row)
+
+	# 4. AI Level
+	rv.add_child(_sec_lbl("LEVEL AI LAWAN"))
+	var df_row := HBoxContainer.new()
+	df_row.add_theme_constant_override("separation", 8)
+	rv.add_child(df_row)
+	for entry in [["easy", "EASY"], ["normal", "NORMAL"], ["hard", "HARD"]]:
+		var did: String = String(entry[0])
+		var b := UiTheme.btn(String(entry[1]), Color(0.10, 0.22, 0.42), 13, Vector2(0, 38))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(func():
+			_state["diff"] = did
+			state_changed.emit(_state.duplicate())
+			_refresh_option_buttons()
+		)
+		df_row.add_child(b)
+		_diff_btns[did] = b
+
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rv.add_child(sp)
+
+	_summary_lbl = UiTheme.label("4 Pemain · Klasik 4 Pion · AI Normal", 12, Color(0.74, 0.94, 1.0), 2)
+	_summary_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	rv.add_child(_summary_lbl)
+
+	_start_btn = UiTheme.btn("🎲 MULAI LUDO 3D ▶", Color(0.10, 0.62, 0.94), 20, Vector2(0, 54))
+	_start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_start_btn.pressed.connect(_on_start_pressed)
+	rv.add_child(_start_btn)
+
+func _rebuild_board_buttons() -> void:
+	if _board_row == null:
+		return
+	for ch in _board_row.get_children():
+		ch.queue_free()
+	_board_btns.clear()
+
+	var ids: Array = LudoCatalog.list_board_ids()
+	if not ids.has(_board_id) and not ids.is_empty():
+		_board_id = String(ids[0])
+
+	for bid_v in ids:
+		var bid: String = String(bid_v)
+		var li: Dictionary = LudoCatalog.get_lock_info(bid)
+		var unlocked: bool = bool(li.get("unlocked", true))
+		var badge: String = String(li.get("badge", ""))
+		var ttl: String = LudoCatalog.get_board_title(bid).to_upper()
+		if not unlocked and badge != "":
+			ttl = "%s (%s)" % [ttl, badge]
+		elif LudoCatalog.is_dlc_board(bid):
+			ttl = "★ " + ttl
+		var b := UiTheme.btn(ttl, Color(0.10, 0.22, 0.42), 12, Vector2(138, 40))
+		var cap_id: String = bid
+		b.pressed.connect(func():
+			_board_id = cap_id
+			_refresh_option_buttons()
+		)
+		_board_row.add_child(b)
+		_board_btns[bid] = b
+
+func _on_start_pressed() -> void:
+	var li: Dictionary = LudoCatalog.get_lock_info(_board_id)
+	if not bool(li.get("unlocked", true)):
+		var can_buy: bool = bool(li.get("can_buy", false))
+		var buy_id: String = String(li.get("buy_id", ""))
+		var rc: Node = get_node_or_null("/root/RankingClient")
+		if can_buy and buy_id != "" and rc != null and rc.has_method("buy_cosmetic"):
+			rc.call("buy_cosmetic", buy_id)
+			if _summary_lbl != null:
+				_summary_lbl.text = "Membeli papan DLC %s..." % LudoCatalog.get_board_title(_board_id)
+		else:
+			if _summary_lbl != null:
+				_summary_lbl.text = String(li.get("hint", "Papan DLC ini masih terkunci."))
+		return
+	start_mode_requested.emit("ludo", {
+		"player_count": _player_count,
+		"pawns_per_player": _pawns_per_player,
+		"board_id": _board_id,
+	})
+
+func _sec_lbl(t: String) -> Label:
+	var l := UiTheme.label(t, 12, GOLD, 3)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	return l
+
+func sync_state(st: Dictionary) -> void:
+	_state = st.duplicate()
+	var pc: int = clampi(int(_state.get("pc", 0)), 0, 3)
+	for k in _swatches.keys():
+		var idx: int = int(k)
+		var b: Button = _swatches[k] as Button
+		var cval: Color = TeamColors.ui_color_of(idx)
+		var sel: bool = (idx == pc)
+		b.text = ("★ " + TeamColors.short_name_of(idx).to_upper()) if sel else TeamColors.short_name_of(idx).to_upper()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = cval if sel else cval.darkened(0.45)
+		sb.border_color = GOLD if sel else cval.lightened(0.25)
+		sb.set_border_width_all(3 if sel else 1)
+		sb.set_corner_radius_all(10)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+		b.add_theme_stylebox_override("pressed", sb)
+	_refresh_option_buttons()
+
+func _style_opt(b: Button, active: bool, col: Color) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col if active else Color(0.06, 0.14, 0.28, 0.92)
+	sb.border_color = GOLD if active else Color(0.28, 0.46, 0.72, 0.7)
+	sb.set_border_width_all(2 if active else 1)
+	sb.set_corner_radius_all(10)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sb)
+	b.add_theme_stylebox_override("pressed", sb)
+
+func _refresh_option_buttons() -> void:
+	for k in _count_btns.keys():
+		_style_opt(_count_btns[k] as Button, int(k) == _player_count, Color(0.12, 0.56, 0.88))
+	for k in _format_btns.keys():
+		_style_opt(_format_btns[k] as Button, int(k) == _pawns_per_player, Color(0.14, 0.68, 0.42))
+	for k in _board_btns.keys():
+		_style_opt(_board_btns[k] as Button, String(k) == _board_id, Color(0.76, 0.48, 0.10))
+	var d_cur: String = String(_state.get("diff", "normal"))
+	for k in _diff_btns.keys():
+		_style_opt(_diff_btns[k] as Button, String(k) == d_cur, Color(0.86, 0.52, 0.12))
+
+	if _preview_tex != null:
+		_preview_tex.texture = LudoCatalog.get_thumb_texture(_board_id)
+	if _board_sub_lbl != null:
+		_board_sub_lbl.text = "%s — %s" % [LudoCatalog.get_board_title(_board_id), LudoCatalog.get_board_subtitle(_board_id)]
+
+	var li: Dictionary = LudoCatalog.get_lock_info(_board_id)
+	var unlocked: bool = bool(li.get("unlocked", true))
+	if _start_btn != null:
+		if unlocked:
+			_start_btn.text = "🎲 MULAI LUDO 3D ▶"
+		elif bool(li.get("can_buy", false)):
+			_start_btn.text = "🔒 BUKA PAPAN (%d VP)" % int(li.get("cost_vp", 0))
+		else:
+			_start_btn.text = "🔒 TERKUNCI (%s)" % String(li.get("badge", "DLC"))
+	if _summary_lbl != null:
+		if not unlocked:
+			_summary_lbl.text = String(li.get("hint", "Papan DLC terkunci"))
+		else:
+			_summary_lbl.text = "%d Pemain · %d Pion · %s · AI %s" % [_player_count, _pawns_per_player, LudoCatalog.get_board_title(_board_id), d_cur.to_upper()]

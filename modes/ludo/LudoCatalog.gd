@@ -1,0 +1,176 @@
+extends RefCounted
+# LudoCatalog.gd — Katalog & loader JSON modular untuk papan Ludo 3D.
+# Membaca papan bawaan di res://modes/ludo/boards/*.json dan papan DLC di user://dlc/ludo/*.json.
+
+const BUILTIN_DIR: String = "res://modes/ludo/boards"
+const DLC_DIR: String = "user://dlc/ludo"
+const BUILTIN_ORDER: Array = ["sky_island", "copper_lab", "royal_gold"]
+const DEFAULT_BOARD_ID: String = "sky_island"
+
+static func _get_singleton(node_name: String) -> Node:
+	var ml: MainLoop = Engine.get_main_loop()
+	if ml is SceneTree:
+		return (ml as SceneTree).root.get_node_or_null("/root/" + node_name)
+	return null
+
+static func list_board_ids() -> Array:
+	var out: Array = []
+	var seen: Dictionary = {}
+	for bid in BUILTIN_ORDER:
+		var s: String = String(bid)
+		seen[s] = true
+		out.append(s)
+
+	# Pindai JSON tambahan di folder bawaan bila ada
+	var da_b := DirAccess.open(BUILTIN_DIR)
+	if da_b != null:
+		var extra_b: Array = []
+		for fn in da_b.get_files():
+			var f: String = String(fn)
+			if f.ends_with(".json"):
+				var mid: String = f.trim_suffix(".json")
+				if mid != "" and not seen.has(mid):
+					seen[mid] = true
+					extra_b.append(mid)
+		extra_b.sort()
+		for eid in extra_b:
+			out.append(eid)
+
+	# Pindai papan DLC dari user://dlc/ludo/*.json
+	var da_d := DirAccess.open(DLC_DIR)
+	if da_d != null:
+		var dlc_ids: Array = []
+		for fn in da_d.get_files():
+			var f: String = String(fn)
+			if f.ends_with(".json"):
+				var mid: String = f.trim_suffix(".json")
+				if mid != "" and not seen.has(mid):
+					seen[mid] = true
+					dlc_ids.append(mid)
+		dlc_ids.sort()
+		for did in dlc_ids:
+			out.append(did)
+
+	# Sertakan juga paket DLC kind="ludo" yang terdaftar di manifest DlcManager (meski belum terunduh/terkunci)
+	var dlc: Node = _get_singleton("DlcManager")
+	if dlc != null and dlc.has_method("get_packages"):
+		var pkgs: Array = dlc.call("get_packages") as Array
+		for p_var in pkgs:
+			if p_var is Dictionary:
+				var pkg: Dictionary = p_var as Dictionary
+				if String(pkg.get("kind", "")).strip_edges().to_lower() == "ludo":
+					var pid: String = String(pkg.get("id", "")).strip_edges().to_lower()
+					if pid != "" and not seen.has(pid):
+						seen[pid] = true
+						out.append(pid)
+	return out
+
+static func _read_json_file(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var raw: String = f.get_as_text()
+	f.close()
+	var parsed: Variant = JSON.parse_string(raw)
+	if parsed is Dictionary:
+		return parsed as Dictionary
+	return {}
+
+static func is_dlc_board(board_id: String) -> bool:
+	var bid: String = board_id.strip_edges().to_lower()
+	return not BUILTIN_ORDER.has(bid) and not FileAccess.file_exists("%s/%s.json" % [BUILTIN_DIR, bid])
+
+static func load_board(board_id: String) -> Dictionary:
+	var bid: String = board_id.strip_edges().to_lower()
+	if bid == "":
+		bid = DEFAULT_BOARD_ID
+	# Prioritas 1: DLC override di user://dlc/ludo/<id>.json
+	var dlc_path: String = "%s/%s.json" % [DLC_DIR, bid]
+	var data: Dictionary = _read_json_file(dlc_path)
+	if data.is_empty():
+		# Prioritas 2: Built-in di res://modes/ludo/boards/<id>.json
+		var built_path: String = "%s/%s.json" % [BUILTIN_DIR, bid]
+		data = _read_json_file(built_path)
+	if data.is_empty() and bid != DEFAULT_BOARD_ID:
+		data = _read_json_file("%s/%s.json" % [BUILTIN_DIR, DEFAULT_BOARD_ID])
+	if data.is_empty():
+		return _fallback_def(bid)
+	data["id"] = String(data.get("id", bid))
+	return data
+
+static func get_board_title(board_id: String) -> String:
+	var d: Dictionary = load_board(board_id)
+	var ttl: String = String(d.get("title", "")).strip_edges()
+	if ttl != "":
+		return ttl
+	var dlc: Node = _get_singleton("DlcManager")
+	if dlc != null and dlc.has_method("get_package"):
+		var pkg: Dictionary = dlc.call("get_package", board_id) as Dictionary
+		var pt: String = String(pkg.get("title", "")).strip_edges()
+		if pt != "":
+			return pt
+	return board_id.replace("_", " ").capitalize()
+
+static func get_board_subtitle(board_id: String) -> String:
+	var d: Dictionary = load_board(board_id)
+	return String(d.get("subtitle", "Arena papan Ludo 3D modular")).strip_edges()
+
+static func get_thumb_texture(board_id: String) -> Texture2D:
+	var dlc: Node = _get_singleton("DlcManager")
+	if dlc != null and dlc.has_method("get_thumb_texture"):
+		var tex: Texture2D = dlc.call("get_thumb_texture", board_id) as Texture2D
+		if tex != null:
+			return tex
+	if ResourceLoader.exists("res://assets/modes/poster_ludo.jpg"):
+		return load("res://assets/modes/poster_ludo.jpg") as Texture2D
+	return null
+
+static func get_lock_info(board_id: String) -> Dictionary:
+	var bid: String = board_id.strip_edges().to_lower()
+	if not is_dlc_board(bid):
+		return {"unlocked": true, "unlock_type": "free", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false, "buy_id": ""}
+	var dlc: Node = _get_singleton("DlcManager")
+	if dlc != null and dlc.has_method("get_lock_info"):
+		var info: Dictionary = (dlc.call("get_lock_info", bid) as Dictionary).duplicate()
+		info["buy_id"] = "dlc_" + bid
+		return info
+	return {"unlocked": true, "unlock_type": "free", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false, "buy_id": ""}
+
+static func _fallback_def(bid: String) -> Dictionary:
+	return {
+		"id": bid,
+		"title": "Cyber Sky Island",
+		"subtitle": "Panggung langit futuristik The Cup Tip",
+		"version": 1,
+		"environment": {
+			"sky_top": "#1c6ee8",
+			"sky_horizon": "#7ad0ff",
+			"ground_bottom": "#19386b",
+			"ambient_color": "#b8dcff",
+			"ambient_energy": 0.65,
+			"sun_color": "#fff8e8",
+			"sun_energy": 1.25,
+			"fog_color": "#6ec2ff",
+			"fog_density": 0.004,
+		},
+		"board": {
+			"frame_color": "#1a2848",
+			"trim_color": "#28dcff",
+			"tile_color": "#eef4ff",
+			"tile_alt_color": "#d5e4fa",
+			"star_color": "#ffd84d",
+			"center_color": "#1b3466",
+			"crown_color": "#ffc824",
+			"tile_height": 0.22,
+			"glow_intensity": 1.6,
+			"team_colors": ["#e62e3d", "#2478ff", "#24c25e", "#f7be1c"],
+		},
+		"rules": {
+			"bonus_on_six": true,
+			"bonus_on_capture": true,
+			"safe_stars": [0, 8, 13, 21, 26, 34, 39, 47],
+		},
+		"props": [],
+	}

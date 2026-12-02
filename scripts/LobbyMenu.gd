@@ -63,6 +63,7 @@ const HUD_ROWS: Dictionary = {
 	"racing": [["PEMBALAP", "6", -1.0], ["FITUR", "DRIFT + ITEM", -1.0], ["AKSI", "MAKSIMAL", 0.95], ["STRATEGI", "SEDANG", 0.5]],
 	"survival": [["FORMAT", "CO-OP 4 SKUAD", -1.0], ["BOSS", "TIAP 3 WAVE", -1.0], ["AKSI", "TINGGI", 0.85], ["STRATEGI", "SEDANG", 0.6]],
 	"cupball": [["FORMAT", "5v5", -1.0], ["DURASI", "2 MENIT", -1.0], ["AKSI", "TINGGI", 0.8], ["STRATEGI", "SEDANG", 0.55]],
+	"ludo": [["FORMAT", "2-4 PEMAIN", -1.0], ["PAPAN", "3D DLC JSON", -1.0], ["AKSI", "SANTAI", 0.55], ["STRATEGI", "TINGGI", 0.9]],
 }
 
 signal colors_changed(player_idx: int, enemy_idx: int)

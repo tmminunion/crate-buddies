@@ -206,6 +206,21 @@ const MODES: Array = [
 		"lobby_script": "res://modes/cupball/CupBallLobby.gd",
 		"game_script": "res://modes/cupball/CupBallMode.gd",
 	},
+	{
+		"id": "ludo",
+		"name": "LUDO 3D\nCUP TIP",
+		"badge": "4 TIM · PAPAN 3D",
+		"sub": "Lempar dadu 3D & adu strategi ke Mahkota Emas",
+		"open": true,
+		"top_col": Color(0.10, 0.32, 0.72),
+		"bot_col": Color(0.04, 0.10, 0.26),
+		"accent": Color(0.24, 0.88, 1.0),
+		"portrait": 0,
+		"rival_portrait": 1,
+		"theme": "tournament",
+		"lobby_script": "res://modes/ludo/LudoLobby.gd",
+		"game_script": "res://modes/ludo/LudoMode.gd",
+	},
 ]
 
 static func get_mode(mode_id: String) -> Dictionary:

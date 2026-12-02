@@ -1,0 +1,42 @@
+{
+  "id": "copper_lab",
+  "title": "Copper Lab Arena",
+  "subtitle": "Meja uji elektroda tembaga dengan pendaran plasma cyan",
+  "version": 1,
+  "environment": {
+    "sky_top": "#121a2e",
+    "sky_horizon": "#2e4163",
+    "ground_bottom": "#0a0e18",
+    "ambient_color": "#ffd2ad",
+    "ambient_energy": 0.55,
+    "sun_color": "#ffdfbe",
+    "sun_energy": 1.15,
+    "fog_color": "#1c2840",
+    "fog_density": 0.006
+  },
+  "board": {
+    "frame_color": "#261b17",
+    "trim_color": "#ff8828",
+    "tile_color": "#e5e8ef",
+    "tile_alt_color": "#cfd6e3",
+    "star_color": "#26e8ff",
+    "center_color": "#3d2215",
+    "crown_color": "#ffaa33",
+    "tile_height": 0.24,
+    "glow_intensity": 1.8,
+    "team_colors": ["#e63535", "#2488ff", "#1ec268", "#f7b51c"]
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "safe_stars": [0, 8, 13, 21, 26, 34, 39, 47]
+  },
+  "props": [
+    {"type": "island", "pos": [0, -1.6, 0], "scale": [17.6, 2.0, 17.6], "color": "#2c211d", "accent": "#ff8828"},
+    {"type": "tower", "pos": [-12.8, -1.0, -11.5], "scale": [2.2, 6.8, 2.2], "color": "#5e3622", "accent": "#26e8ff"},
+    {"type": "tower", "pos": [12.8, -1.0, -11.5], "scale": [2.2, 6.8, 2.2], "color": "#5e3622", "accent": "#ff8828"},
+    {"type": "crystal", "pos": [-11.5, 0.8, 10.2], "scale": [1.0, 2.4, 1.0], "color": "#ff8828", "accent": "#ffd19c"},
+    {"type": "crystal", "pos": [11.5, 0.8, 10.2], "scale": [1.0, 2.4, 1.0], "color": "#26e8ff", "accent": "#a6f6ff"},
+    {"type": "ring", "pos": [0, -0.35, 0], "scale": [10.4, 0.14, 10.4], "color": "#ff8828", "accent": "#ff8828"}
+  ]
+}

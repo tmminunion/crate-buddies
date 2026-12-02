@@ -1,0 +1,539 @@
+extends RefCounted
+# LudoBoardBuilder.gd — Builder 3D modular untuk papan Ludo 15x15, lingkungan langit/props JSON,
+# pion Cup Tip 3D, dan dadu 3D ber-pip.
+
+const TILE_STEP: float = 1.05
+const BOARD_ORIGIN_OFFSET: float = 7.0 # grid 0..14 berpusat di 7
+
+# 52 koordinat petak keliling standar Ludo 15x15 (col, row), searah jarum jam
+# Team 0 (Merah - Kiri Atas) mulai di index 0 -> (1, 6)
+# Team 1 (Biru  - Kanan Atas) mulai di index 13 -> (8, 1)
+# Team 2 (Hijau - Kanan Bawah) mulai di index 26 -> (13, 8)
+# Team 3 (Kuning - Kiri Bawah) mulai di index 39 -> (6, 13)
+const TRACK_GRID: Array = [
+	Vector2i(1, 6), Vector2i(2, 6), Vector2i(3, 6), Vector2i(4, 6), Vector2i(5, 6),
+	Vector2i(6, 5), Vector2i(6, 4), Vector2i(6, 3), Vector2i(6, 2), Vector2i(6, 1), Vector2i(6, 0),
+	Vector2i(7, 0), Vector2i(8, 0),
+	Vector2i(8, 1), Vector2i(8, 2), Vector2i(8, 3), Vector2i(8, 4), Vector2i(8, 5),
+	Vector2i(9, 6), Vector2i(10, 6), Vector2i(11, 6), Vector2i(12, 6), Vector2i(13, 6), Vector2i(14, 6),
+	Vector2i(14, 7), Vector2i(14, 8),
+	Vector2i(13, 8), Vector2i(12, 8), Vector2i(11, 8), Vector2i(10, 8), Vector2i(9, 8),
+	Vector2i(8, 9), Vector2i(8, 10), Vector2i(8, 11), Vector2i(8, 12), Vector2i(8, 13), Vector2i(8, 14),
+	Vector2i(7, 14), Vector2i(6, 14),
+	Vector2i(6, 13), Vector2i(6, 12), Vector2i(6, 11), Vector2i(6, 10), Vector2i(6, 9),
+	Vector2i(5, 8), Vector2i(4, 8), Vector2i(3, 8), Vector2i(2, 8), Vector2i(1, 8), Vector2i(0, 8),
+	Vector2i(0, 7), Vector2i(0, 6),
+]
+
+const START_TRACK_INDEX: Array = [0, 13, 26, 39]
+
+# 5 petak jalur pulang per tim menuju Mahkota Tengah (7, 7)
+const HOME_LANES: Array = [
+	[Vector2i(1, 7), Vector2i(2, 7), Vector2i(3, 7), Vector2i(4, 7), Vector2i(5, 7)],     # 0: Merah
+	[Vector2i(7, 1), Vector2i(7, 2), Vector2i(7, 3), Vector2i(7, 4), Vector2i(7, 5)],     # 1: Biru
+	[Vector2i(13, 7), Vector2i(12, 7), Vector2i(11, 7), Vector2i(10, 7), Vector2i(9, 7)], # 2: Hijau
+	[Vector2i(7, 13), Vector2i(7, 12), Vector2i(7, 11), Vector2i(7, 10), Vector2i(7, 9)], # 3: Kuning
+]
+
+# 4 slot markas yard per tim (2x2)
+const YARD_SLOTS: Array = [
+	[Vector2i(1, 1), Vector2i(4, 1), Vector2i(1, 4), Vector2i(4, 4)],     # 0: Merah (Kiri Atas)
+	[Vector2i(10, 1), Vector2i(13, 1), Vector2i(10, 4), Vector2i(13, 4)], # 1: Biru (Kanan Atas)
+	[Vector2i(10, 10), Vector2i(13, 10), Vector2i(10, 13), Vector2i(13, 13)], # 2: Hijau (Kanan Bawah)
+	[Vector2i(1, 10), Vector2i(4, 10), Vector2i(1, 13), Vector2i(4, 13)], # 3: Kuning (Kiri Bawah)
+]
+
+const YARD_ORIGINS: Array = [
+	Vector2i(0, 0),
+	Vector2i(9, 0),
+	Vector2i(9, 9),
+	Vector2i(0, 9),
+]
+
+static func _col(raw: Variant, fallback: Color) -> Color:
+	if raw is Color:
+		return raw as Color
+	if raw is String:
+		var s: String = (raw as String).strip_edges()
+		if s != "":
+			return Color.from_string(s, fallback)
+	return fallback
+
+static func _mat(col: Color, rough: float = 0.42, metal: float = 0.15, emit_e: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.roughness = rough
+	m.metallic = metal
+	if emit_e > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = emit_e
+	return m
+
+static func grid_to_world(cell: Vector2i, y: float = 0.24) -> Vector3:
+	return Vector3(
+		(float(cell.x) - BOARD_ORIGIN_OFFSET) * TILE_STEP,
+		y,
+		(float(cell.y) - BOARD_ORIGIN_OFFSET) * TILE_STEP
+	)
+
+static func pawn_world_pos(team_idx: int, pawn_idx: int, steps: int, tile_h: float = 0.24) -> Vector3:
+	var ti: int = clampi(team_idx, 0, 3)
+	var pi: int = clampi(pawn_idx, 0, 3)
+	if steps < 0:
+		var cell: Vector2i = (YARD_SLOTS[ti] as Array)[pi]
+		return grid_to_world(cell, tile_h + 0.06)
+	if steps <= 50:
+		var g_idx: int = (int(START_TRACK_INDEX[ti]) + steps) % 52
+		return grid_to_world(TRACK_GRID[g_idx], tile_h + 0.02)
+	if steps <= 55:
+		var lane: Array = HOME_LANES[ti] as Array
+		return grid_to_world(lane[steps - 51], tile_h + 0.02)
+	# Selesai (steps >= 56): melingkar di panggung Mahkota Emas tengah
+	var angle: float = (float(ti) * 90.0 + float(pi) * 20.0 - 30.0) * PI / 180.0
+	var rad: float = 0.85
+	return Vector3(cos(angle) * rad, tile_h + 0.16, sin(angle) * rad)
+
+static func get_team_colors(board_def: Dictionary) -> Array:
+	var b: Dictionary = board_def.get("board", {}) as Dictionary
+	var raw_arr: Array = b.get("team_colors", []) as Array
+	var defaults: Array = [Color(0.90, 0.18, 0.24), Color(0.14, 0.47, 1.0), Color(0.14, 0.76, 0.37), Color(0.97, 0.75, 0.11)]
+	var out: Array = []
+	for i in range(4):
+		if i < raw_arr.size():
+			out.append(_col(raw_arr[i], defaults[i]))
+		else:
+			out.append(defaults[i])
+	return out
+
+static func get_safe_stars(board_def: Dictionary) -> Array:
+	var r: Dictionary = board_def.get("rules", {}) as Dictionary
+	var arr: Array = r.get("safe_stars", [0, 8, 13, 21, 26, 34, 39, 47]) as Array
+	var out: Array = []
+	for v in arr:
+		out.append(int(v))
+	return out
+
+static func build_scene(parent: Node3D, board_def: Dictionary) -> Dictionary:
+	var root := Node3D.new()
+	root.name = "LudoBoardRoot"
+	parent.add_child(root)
+
+	var env_d: Dictionary = board_def.get("environment", {}) as Dictionary
+	var brd_d: Dictionary = board_def.get("board", {}) as Dictionary
+	var team_cols: Array = get_team_colors(board_def)
+	var safe_stars: Array = get_safe_stars(board_def)
+
+	var frame_col: Color = _col(brd_d.get("frame_color", "#1a2848"), Color(0.10, 0.16, 0.28))
+	var trim_col: Color = _col(brd_d.get("trim_color", "#28dcff"), Color(0.16, 0.86, 1.0))
+	var tile_col: Color = _col(brd_d.get("tile_color", "#eef4ff"), Color(0.93, 0.96, 1.0))
+	var tile_alt: Color = _col(brd_d.get("tile_alt_color", "#d5e4fa"), Color(0.84, 0.89, 0.98))
+	var star_col: Color = _col(brd_d.get("star_color", "#ffd84d"), Color(1.0, 0.85, 0.30))
+	var center_col: Color = _col(brd_d.get("center_color", "#1b3466"), Color(0.11, 0.20, 0.40))
+	var crown_col: Color = _col(brd_d.get("crown_color", "#ffc824"), Color(1.0, 0.78, 0.14))
+	var tile_h: float = float(brd_d.get("tile_height", 0.22))
+	var glow_e: float = float(brd_d.get("glow_intensity", 1.6))
+
+	# 1. WorldEnvironment & Lighting
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = _col(env_d.get("sky_top", "#1c6ee8"), Color(0.11, 0.43, 0.91))
+	sky_mat.sky_horizon_color = _col(env_d.get("sky_horizon", "#7ad0ff"), Color(0.48, 0.82, 1.0))
+	sky_mat.ground_bottom_color = _col(env_d.get("ground_bottom", "#19386b"), Color(0.10, 0.22, 0.42))
+	sky_mat.ground_horizon_color = sky_mat.sky_horizon_color.darkened(0.25)
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = _col(env_d.get("ambient_color", "#b8dcff"), Color(0.72, 0.86, 1.0))
+	env.ambient_light_energy = float(env_d.get("ambient_energy", 0.65))
+	env.fog_enabled = true
+	env.fog_light_color = _col(env_d.get("fog_color", "#6ec2ff"), Color(0.43, 0.76, 1.0))
+	env.fog_density = float(env_d.get("fog_density", 0.004))
+	we.environment = env
+	root.add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.light_color = _col(env_d.get("sun_color", "#fff8e8"), Color(1.0, 0.97, 0.91))
+	sun.light_energy = float(env_d.get("sun_energy", 1.25))
+	sun.rotation_degrees = Vector3(-52.0, 32.0, 0.0)
+	sun.shadow_enabled = true
+	root.add_child(sun)
+
+	var fill_l := DirectionalLight3D.new()
+	fill_l.light_color = trim_col.lightened(0.35)
+	fill_l.light_energy = 0.35
+	fill_l.rotation_degrees = Vector3(-28.0, -140.0, 0.0)
+	root.add_child(fill_l)
+
+	# 2. Rangka Panggung Papan Futuristik
+	var board_span: float = 15.0 * TILE_STEP + 1.4
+	var base_mi := MeshInstance3D.new()
+	var base_bm := BoxMesh.new()
+	base_bm.size = Vector3(board_span, 0.9, board_span)
+	base_mi.mesh = base_bm
+	base_mi.position = Vector3(0.0, -0.46, 0.0)
+	base_mi.material_override = _mat(frame_col, 0.38, 0.45)
+	root.add_child(base_mi)
+
+	# 4 strip trim neon di sisi papan
+	var trim_mat := _mat(trim_col, 0.2, 0.1, glow_e)
+	for side_i in range(4):
+		var tm := MeshInstance3D.new()
+		var tbm := BoxMesh.new()
+		if side_i < 2:
+			tbm.size = Vector3(board_span + 0.16, 0.14, 0.16)
+			tm.position = Vector3(0.0, -0.06, (board_span * 0.5 + 0.04) * (1.0 if side_i == 0 else -1.0))
+		else:
+			tbm.size = Vector3(0.16, 0.14, board_span + 0.16)
+			tm.position = Vector3((board_span * 0.5 + 0.04) * (1.0 if side_i == 2 else -1.0), -0.06, 0.0)
+		tm.mesh = tbm
+		tm.material_override = trim_mat
+		root.add_child(tm)
+
+	# 3. 52 Petak Jalur Keliling
+	var tile_m_a := _mat(tile_col, 0.35, 0.06)
+	var tile_m_b := _mat(tile_alt, 0.38, 0.06)
+	var star_m := _mat(star_col, 0.22, 0.65, 0.75)
+
+	for idx in range(TRACK_GRID.size()):
+		var cell: Vector2i = TRACK_GRID[idx]
+		var tmi := MeshInstance3D.new()
+		var tbm := BoxMesh.new()
+		tbm.size = Vector3(TILE_STEP * 0.92, tile_h, TILE_STEP * 0.92)
+		tmi.mesh = tbm
+		tmi.position = grid_to_world(cell, tile_h * 0.5)
+		var start_team: int = START_TRACK_INDEX.find(idx)
+		if start_team >= 0:
+			tmi.material_override = _mat((team_cols[start_team] as Color).lightened(0.08), 0.30, 0.12, 0.22)
+		else:
+			tmi.material_override = tile_m_a if (idx % 2 == 0) else tile_m_b
+		root.add_child(tmi)
+
+		# Penanda Bintang Aman 3D
+		if safe_stars.has(idx):
+			var st := MeshInstance3D.new()
+			var stm := CylinderMesh.new()
+			stm.top_radius = 0.26
+			stm.bottom_radius = 0.30
+			stm.height = 0.06
+			stm.radial_segments = 5
+			st.mesh = stm
+			st.position = grid_to_world(cell, tile_h + 0.03)
+			st.material_override = star_m
+			root.add_child(st)
+
+	# 4. 4x5 Petak Jalur Pulang Warna Tim
+	for ti in range(4):
+		var lane: Array = HOME_LANES[ti] as Array
+		var lmat := _mat(team_cols[ti] as Color, 0.28, 0.18, 0.28)
+		for cell in lane:
+			var lmi := MeshInstance3D.new()
+			var lbm := BoxMesh.new()
+			lbm.size = Vector3(TILE_STEP * 0.90, tile_h + 0.03, TILE_STEP * 0.90)
+			lmi.mesh = lbm
+			lmi.position = grid_to_world(cell, (tile_h + 0.03) * 0.5)
+			lmi.material_override = lmat
+			root.add_child(lmi)
+
+	# 5. 4 Markas Yard Tim + 4 Lubang Slot Pion
+	for ti in range(4):
+		var orig: Vector2i = YARD_ORIGINS[ti]
+		var tc: Color = team_cols[ti] as Color
+		var center_cell := Vector2(float(orig.x) + 2.5, float(orig.y) + 2.5)
+		var y_pos := Vector3((center_cell.x - BOARD_ORIGIN_OFFSET) * TILE_STEP, tile_h * 0.55, (center_cell.y - BOARD_ORIGIN_OFFSET) * TILE_STEP)
+		var ymi := MeshInstance3D.new()
+		var ybm := BoxMesh.new()
+		ybm.size = Vector3(TILE_STEP * 5.85, tile_h + 0.06, TILE_STEP * 5.85)
+		ymi.mesh = ybm
+		ymi.position = y_pos
+		ymi.material_override = _mat(tc, 0.26, 0.20, 0.18)
+		root.add_child(ymi)
+
+		# Panel dalam terang
+		var imi := MeshInstance3D.new()
+		var ibm := BoxMesh.new()
+		ibm.size = Vector3(TILE_STEP * 4.55, 0.05, TILE_STEP * 4.55)
+		imi.mesh = ibm
+		imi.position = y_pos + Vector3(0.0, tile_h * 0.5 + 0.03, 0.0)
+		imi.material_override = _mat(tc.lightened(0.28), 0.32, 0.12)
+		root.add_child(imi)
+
+		# 4 cincin slot pion
+		for scell in (YARD_SLOTS[ti] as Array):
+			var smi := MeshInstance3D.new()
+			var scm := CylinderMesh.new()
+			scm.top_radius = 0.42
+			scm.bottom_radius = 0.46
+			scm.height = 0.08
+			scm.radial_segments = 18
+			smi.mesh = scm
+			smi.position = grid_to_world(scell, tile_h + 0.06)
+			smi.material_override = _mat(Color(0.96, 0.98, 1.0), 0.25, 0.12)
+			root.add_child(smi)
+
+	# 6. Panggung Tengah + Mahkota Emas 3D berputar
+	var cmi := MeshInstance3D.new()
+	var cbm := BoxMesh.new()
+	cbm.size = Vector3(TILE_STEP * 2.95, tile_h + 0.12, TILE_STEP * 2.95)
+	cmi.mesh = cbm
+	cmi.position = Vector3(0.0, (tile_h + 0.12) * 0.5, 0.0)
+	cmi.material_override = _mat(center_col, 0.28, 0.42, 0.35)
+	root.add_child(cmi)
+
+	var crown_node := Node3D.new()
+	crown_node.name = "CenterCrown"
+	crown_node.position = Vector3(0.0, tile_h + 0.55, 0.0)
+	root.add_child(crown_node)
+
+	var crown_mat := _mat(crown_col, 0.18, 0.85, 0.55)
+	var cr_base := MeshInstance3D.new()
+	var cr_bm := CylinderMesh.new()
+	cr_bm.top_radius = 0.65
+	cr_bm.bottom_radius = 0.52
+	cr_bm.height = 0.42
+	cr_bm.radial_segments = 8
+	cr_base.mesh = cr_bm
+	cr_base.material_override = crown_mat
+	crown_node.add_child(cr_base)
+
+	for ci in range(5):
+		var ang: float = TAU * float(ci) / 5.0
+		var sp := MeshInstance3D.new()
+		var spm := CylinderMesh.new()
+		spm.top_radius = 0.03
+		spm.bottom_radius = 0.14
+		spm.height = 0.42
+		spm.radial_segments = 6
+		sp.mesh = spm
+		sp.position = Vector3(cos(ang) * 0.48, 0.32, sin(ang) * 0.48)
+		sp.material_override = crown_mat
+		crown_node.add_child(sp)
+
+	# 7. Props 3D Modular dari JSON
+	var props_arr: Array = board_def.get("props", []) as Array
+	for p_var in props_arr:
+		if not (p_var is Dictionary):
+			continue
+		var pd: Dictionary = p_var as Dictionary
+		_spawn_prop(root, pd)
+
+	return {
+		"root": root,
+		"crown": crown_node,
+		"tile_height": tile_h,
+		"team_colors": team_cols,
+		"safe_stars": safe_stars,
+	}
+
+static func _vec3(raw: Variant, fallback: Vector3) -> Vector3:
+	if raw is Array:
+		var a: Array = raw as Array
+		if a.size() >= 3:
+			return Vector3(float(a[0]), float(a[1]), float(a[2]))
+	return fallback
+
+static func _spawn_prop(root: Node3D, pd: Dictionary) -> void:
+	var ptype: String = String(pd.get("type", "tower")).strip_edges().to_lower()
+	var pos: Vector3 = _vec3(pd.get("pos", []), Vector3.ZERO)
+	var scl: Vector3 = _vec3(pd.get("scale", []), Vector3.ONE)
+	var rot_y: float = float(pd.get("rot_y", 0.0))
+	var col: Color = _col(pd.get("color", "#2a437a"), Color(0.16, 0.26, 0.48))
+	var acc: Color = _col(pd.get("accent", "#28dcff"), Color(0.16, 0.86, 1.0))
+
+	var holder := Node3D.new()
+	holder.position = pos
+	holder.rotation_degrees = Vector3(0.0, rot_y, 0.0)
+	root.add_child(holder)
+
+	if ptype == "island":
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = scl.x * 0.62
+		cm.bottom_radius = scl.x * 0.36
+		cm.height = scl.y
+		cm.radial_segments = 8
+		mi.mesh = cm
+		mi.material_override = _mat(col, 0.55, 0.25)
+		holder.add_child(mi)
+	elif ptype == "ring":
+		var mi := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = scl.x * 0.96
+		tm.outer_radius = scl.x
+		mi.mesh = tm
+		mi.material_override = _mat(acc, 0.2, 0.2, 1.4)
+		holder.add_child(mi)
+	elif ptype == "crystal":
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.05
+		cm.bottom_radius = scl.x * 0.55
+		cm.height = scl.y
+		cm.radial_segments = 6
+		mi.mesh = cm
+		mi.material_override = _mat(col, 0.15, 0.3, 1.35)
+		holder.add_child(mi)
+	elif ptype == "banner":
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = scl
+		mi.mesh = bm
+		mi.material_override = _mat(col, 0.35, 0.15, 0.35)
+		holder.add_child(mi)
+		var bar := MeshInstance3D.new()
+		var bbm := BoxMesh.new()
+		bbm.size = Vector3(scl.x * 0.65, scl.y * 0.38, scl.z + 0.08)
+		bar.mesh = bbm
+		bar.material_override = _mat(acc, 0.3, 0.2)
+		holder.add_child(bar)
+	else:
+		# Default: tower futuristik
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = scl
+		mi.mesh = bm
+		mi.position = Vector3(0.0, scl.y * 0.5, 0.0)
+		mi.material_override = _mat(col, 0.42, 0.35)
+		holder.add_child(mi)
+		var cap := MeshInstance3D.new()
+		var cbm := BoxMesh.new()
+		cbm.size = Vector3(scl.x * 1.08, 0.35, scl.z * 1.08)
+		cap.mesh = cbm
+		cap.position = Vector3(0.0, scl.y + 0.18, 0.0)
+		cap.material_override = _mat(acc, 0.2, 0.4, 1.1)
+		holder.add_child(cap)
+
+# ---------------------------------------------------------------- BUILDER PION CUP TIP 3D
+static func create_pawn_mesh(team_col: Color) -> Dictionary:
+	var root := Node3D.new()
+
+	# Cincin sorotan (menyala saat pion bisa dipilih!)
+	var ring := MeshInstance3D.new()
+	var rtm := TorusMesh.new()
+	rtm.inner_radius = 0.36
+	rtm.outer_radius = 0.48
+	ring.mesh = rtm
+	ring.position = Vector3(0.0, 0.05, 0.0)
+	ring.material_override = _mat(Color(1.0, 0.90, 0.22), 0.15, 0.2, 2.2)
+	ring.visible = false
+	root.add_child(ring)
+
+	# Badan cangkir Cup Tip (putih-tembaga glossy)
+	var body := MeshInstance3D.new()
+	var bcm := CylinderMesh.new()
+	bcm.top_radius = 0.30
+	bcm.bottom_radius = 0.24
+	bcm.height = 0.56
+	bcm.radial_segments = 16
+	body.mesh = bcm
+	body.position = Vector3(0.0, 0.30, 0.0)
+	body.material_override = _mat(Color(0.95, 0.86, 0.76), 0.25, 0.22)
+	root.add_child(body)
+
+	# Collar warna tim
+	var collar := MeshInstance3D.new()
+	var clm := CylinderMesh.new()
+	clm.top_radius = 0.33
+	clm.bottom_radius = 0.32
+	clm.height = 0.12
+	clm.radial_segments = 16
+	collar.mesh = clm
+	collar.position = Vector3(0.0, 0.56, 0.0)
+	collar.material_override = _mat(team_col, 0.24, 0.25, 0.25)
+	root.add_child(collar)
+
+	# Topi kubah warna tim (siluet Cup Tip)
+	var cap := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.31
+	sm.height = 0.46
+	cap.mesh = sm
+	cap.position = Vector3(0.0, 0.66, 0.0)
+	cap.material_override = _mat(team_col, 0.22, 0.32, 0.18)
+	root.add_child(cap)
+
+	# Dua mata mungil di sisi depan (+Z)
+	var eye_mat := _mat(Color(0.06, 0.08, 0.14), 0.15, 0.1)
+	for ex in [-0.11, 0.11]:
+		var eye := MeshInstance3D.new()
+		var esm := SphereMesh.new()
+		esm.radius = 0.055
+		esm.height = 0.11
+		eye.mesh = esm
+		eye.position = Vector3(ex, 0.38, 0.26)
+		eye.material_override = eye_mat
+		root.add_child(eye)
+
+	# Collider klik/tap 3D
+	var sb := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var shp := CylinderShape3D.new()
+	shp.radius = 0.48
+	shp.height = 1.15
+	cs.shape = shp
+	cs.position = Vector3(0.0, 0.55, 0.0)
+	sb.add_child(cs)
+	root.add_child(sb)
+
+	return {"root": root, "ring": ring, "body": sb}
+
+# ---------------------------------------------------------------- BUILDER DADU 3D BER-PIP (1..6)
+static func create_dice_mesh() -> Node3D:
+	var root := Node3D.new()
+	var cube := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.5, 1.5, 1.5)
+	cube.mesh = bm
+	cube.material_override = _mat(Color(0.97, 0.98, 1.0), 0.20, 0.08, 0.18)
+	root.add_child(cube)
+
+	var pip_mat := _mat(Color(0.10, 0.24, 0.72), 0.2, 0.1, 0.25)
+	var d: float = 0.36
+	var h: float = 0.76
+	# Definisi 6 sisi: [normal_axis, nilai, posisi 2D pip]
+	# +Y=1, -Y=6, +Z=2, -Z=5, +X=3, -X=4
+	var layouts: Dictionary = {
+		1: [Vector2(0, 0)],
+		2: [Vector2(-d, -d), Vector2(d, d)],
+		3: [Vector2(-d, -d), Vector2(0, 0), Vector2(d, d)],
+		4: [Vector2(-d, -d), Vector2(d, -d), Vector2(-d, d), Vector2(d, d)],
+		5: [Vector2(-d, -d), Vector2(d, -d), Vector2(0, 0), Vector2(-d, d), Vector2(d, d)],
+		6: [Vector2(-d, -d), Vector2(d, -d), Vector2(-d, 0), Vector2(d, 0), Vector2(-d, d), Vector2(d, d)],
+	}
+	var faces: Array = [
+		[1, Vector3(0, h, 0), Vector3(1, 0, 0), Vector3(0, 0, 1)],
+		[6, Vector3(0, -h, 0), Vector3(1, 0, 0), Vector3(0, 0, -1)],
+		[2, Vector3(0, 0, h), Vector3(1, 0, 0), Vector3(0, 1, 0)],
+		[5, Vector3(0, 0, -h), Vector3(-1, 0, 0), Vector3(0, 1, 0)],
+		[3, Vector3(h, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)],
+		[4, Vector3(-h, 0, 0), Vector3(0, 0, 1), Vector3(0, 1, 0)],
+	]
+	var pip_mesh := SphereMesh.new()
+	pip_mesh.radius = 0.13
+	pip_mesh.height = 0.14
+	for f in faces:
+		var val: int = int(f[0])
+		var center_v: Vector3 = f[1]
+		var u_ax: Vector3 = f[2]
+		var v_ax: Vector3 = f[3]
+		for p2 in (layouts[val] as Array):
+			var pm := MeshInstance3D.new()
+			pm.mesh = pip_mesh
+			pm.position = center_v + u_ax * (p2 as Vector2).x + v_ax * (p2 as Vector2).y
+			pm.material_override = pip_mat
+			root.add_child(pm)
+	return root
+
+static func dice_rotation_for_value(val: int) -> Vector3:
+	# Mengarahkan wajah nilai (1..6) menghadap ke atas (+Y)
+	match val:
+		1: return Vector3(0.0, 0.0, 0.0)
+		6: return Vector3(180.0, 0.0, 0.0)
+		2: return Vector3(-90.0, 0.0, 0.0)
+		5: return Vector3(90.0, 0.0, 0.0)
+		3: return Vector3(0.0, 0.0, 90.0)
+		4: return Vector3(0.0, 0.0, -90.0)
+	return Vector3.ZERO

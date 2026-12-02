@@ -1,0 +1,43 @@
+{
+  "id": "royal_gold",
+  "title": "Royal Gold Palace",
+  "subtitle": "Istana juara emas 24K dan neon ungu-biru megah",
+  "version": 1,
+  "environment": {
+    "sky_top": "#160c36",
+    "sky_horizon": "#3b1c7a",
+    "ground_bottom": "#0c071c",
+    "ambient_color": "#e6ccff",
+    "ambient_energy": 0.58,
+    "sun_color": "#ffe9a8",
+    "sun_energy": 1.25,
+    "fog_color": "#271454",
+    "fog_density": 0.005
+  },
+  "board": {
+    "frame_color": "#21143d",
+    "trim_color": "#ffd236",
+    "tile_color": "#f6f0ff",
+    "tile_alt_color": "#e2d6f8",
+    "star_color": "#ffd236",
+    "center_color": "#381c6b",
+    "crown_color": "#ffd942",
+    "tile_height": 0.24,
+    "glow_intensity": 2.0,
+    "team_colors": ["#f02e4c", "#2682ff", "#24cc70", "#ffc424"]
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "safe_stars": [0, 8, 13, 21, 26, 34, 39, 47]
+  },
+  "props": [
+    {"type": "island", "pos": [0, -1.6, 0], "scale": [18.0, 2.2, 18.0], "color": "#231545", "accent": "#ffd236"},
+    {"type": "tower", "pos": [-13.2, -1.2, -10.8], "scale": [2.5, 8.2, 2.5], "color": "#301b5c", "accent": "#ffd236"},
+    {"type": "tower", "pos": [13.2, -1.2, -10.8], "scale": [2.5, 8.2, 2.5], "color": "#301b5c", "accent": "#d04dff"},
+    {"type": "banner", "pos": [0.0, 3.6, -12.2], "scale": [3.4, 2.4, 0.3], "rot_y": 0, "color": "#ffd236", "accent": "#301b5c"},
+    {"type": "crystal", "pos": [-11.5, 0.8, 10.5], "scale": [1.1, 2.8, 1.1], "color": "#d04dff", "accent": "#f4b8ff"},
+    {"type": "crystal", "pos": [11.5, 0.8, 10.5], "scale": [1.1, 2.8, 1.1], "color": "#ffd236", "accent": "#fff4b8"},
+    {"type": "ring", "pos": [0, -0.35, 0], "scale": [10.6, 0.14, 10.6], "color": "#ffd236", "accent": "#ffd236"}
+  ]
+}
