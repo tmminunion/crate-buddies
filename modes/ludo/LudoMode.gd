@@ -9,6 +9,7 @@ const TeamColors = preload("res://scripts/TeamColors.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
 const LudoCatalog = preload("res://modes/ludo/LudoCatalog.gd")
 const LudoBoardBuilder = preload("res://modes/ludo/LudoBoardBuilder.gd")
+const AvatarCatalog = preload("res://scripts/AvatarCatalog.gd")
 
 signal exit_requested
 signal restart_requested
@@ -17,6 +18,7 @@ const NEON: Color = Color(0.18, 0.88, 1.0)
 const GOLD: Color = Color(1.0, 0.82, 0.20)
 const TEAM_LABELS: Array = ["Merah", "Biru", "Hijau", "Kuning"]
 const AI_NAMES: Array = ["Neng", "TeminUnity", "Kumis", "BaimBot"]
+const AI_AVATARS: Array = ["av_07", "av_12", "av_18", "av_23"]
 
 # Pemetaan index warna TeamColors (0=Biru, 1=Merah, 2=Kuning, 3=Hijau) -> slot papan Ludo (0=Merah, 1=Biru, 2=Hijau, 3=Kuning)
 const TEAM_COLOR_TO_LUDO: Array = [1, 0, 3, 2]
@@ -67,7 +69,9 @@ var _recorded: bool = false
 
 # HUD refs
 var _hud_layer: CanvasLayer = null
-var _player_cards: Dictionary = {} # team_idx -> {panel, stars_l, dice_l, turn_dot}
+var _player_cards: Dictionary = {} # team_idx -> {panel, stars_l, avatar, dice, last_val}
+var _res_star_lbl: Label = null
+var _res_coin_lbl: Label = null
 var _roll_btn: GlassCircleBtn = null
 var _dice_val_lbl: Label = null
 var _chat_lbl: Label = null
@@ -101,24 +105,49 @@ class LudoMinimap extends Control:
 	func _draw() -> void:
 		var w: float = size.x
 		var h: float = size.y
-		draw_rect(Rect2(0, 0, w, h), Color(0.03, 0.09, 0.22, 0.88), true)
-		draw_rect(Rect2(1, 1, w - 2, h - 2), Color(0.18, 0.88, 1.0, 0.85), false, 2.0)
+		draw_rect(Rect2(0, 0, w, h), Color(0.03, 0.09, 0.22, 0.90), true)
 		if mode_ref == null:
 			return
 		var cols: Array = mode_ref._team_colors
 		if cols.size() < 4:
 			return
-		var pad: float = 8.0
+		var pad: float = 6.0
 		var span: float = minf(w, h) - pad * 2.0
 		var cell: float = span / 15.0
-		# 4 sudut markas
+		var o := Vector2(pad + (w - pad * 2.0 - span) * 0.5, pad + (h - pad * 2.0 - span) * 0.5)
+		# Jalur putih bentuk salib (gaya papan referensi)
+		for gy in range(15):
+			for gx in range(15):
+				var on_arm: bool = (gx >= 6 and gx <= 8) or (gy >= 6 and gy <= 8)
+				var in_mid: bool = (gx >= 6 and gx <= 8) and (gy >= 6 and gy <= 8)
+				if on_arm and not in_mid:
+					draw_rect(Rect2(o.x + gx * cell + 0.5, o.y + gy * cell + 0.5, cell - 1.0, cell - 1.0), Color(0.92, 0.96, 1.0, 0.92), true)
+		# Jalur pulang berwarna tim
+		for k in range(1, 6):
+			var lanes: Array = [Vector2(k, 7), Vector2(7, k), Vector2(14 - k, 7), Vector2(7, 14 - k)]
+			for ti in range(4):
+				var lc: Vector2 = lanes[ti]
+				draw_rect(Rect2(o.x + lc.x * cell + 0.5, o.y + lc.y * cell + 0.5, cell - 1.0, cell - 1.0), cols[ti], true)
+		# 4 sudut markas (bingkai warna tim + isi terang)
 		var yards: Array = [Vector2(0, 0), Vector2(9, 0), Vector2(9, 9), Vector2(0, 9)]
 		for ti in range(4):
 			var y0: Vector2 = yards[ti]
 			var tc: Color = cols[ti]
-			draw_rect(Rect2(pad + y0.x * cell, pad + y0.y * cell, cell * 6.0, cell * 6.0), Color(tc.r, tc.g, tc.b, 0.42), true)
-		# Tengah emas
-		draw_rect(Rect2(pad + 6.0 * cell, pad + 6.0 * cell, cell * 3.0, cell * 3.0), Color(1.0, 0.82, 0.20, 0.65), true)
+			draw_rect(Rect2(o.x + y0.x * cell + 0.5, o.y + y0.y * cell + 0.5, cell * 6.0 - 1.0, cell * 6.0 - 1.0), tc, true)
+			draw_rect(Rect2(o.x + (y0.x + 1.0) * cell, o.y + (y0.y + 1.0) * cell, cell * 4.0, cell * 4.0), tc.lightened(0.55), true)
+		# Tengah: 4 segitiga warna tim menuju finish
+		var c0 := Vector2(o.x + 6.0 * cell, o.y + 6.0 * cell)
+		var c1 := Vector2(o.x + 9.0 * cell, o.y + 6.0 * cell)
+		var c2 := Vector2(o.x + 9.0 * cell, o.y + 9.0 * cell)
+		var c3 := Vector2(o.x + 6.0 * cell, o.y + 9.0 * cell)
+		var cm := Vector2(o.x + 7.5 * cell, o.y + 7.5 * cell)
+		draw_colored_polygon(PackedVector2Array([c0, cm, c3]), cols[0])
+		draw_colored_polygon(PackedVector2Array([c0, c1, cm]), cols[1])
+		draw_colored_polygon(PackedVector2Array([c1, c2, cm]), cols[2])
+		draw_colored_polygon(PackedVector2Array([c3, cm, c2]), cols[3])
+		draw_circle(cm, cell * 0.55, Color(1.0, 0.82, 0.20))
+		# Pion live (x memakai offset kiri papan, y memakai offset atas papan)
+		pad = o.x
 		# Pion
 		for ti in mode_ref._active_teams:
 			var plist: Array = mode_ref._pawns.get(ti, [])
@@ -127,9 +156,10 @@ class LudoMinimap extends Control:
 				var pos3: Vector3 = (pw["node"] as Node3D).position
 				var gx: float = (pos3.x / LudoBoardBuilder.TILE_STEP) + LudoBoardBuilder.BOARD_ORIGIN_OFFSET
 				var gz: float = (pos3.z / LudoBoardBuilder.TILE_STEP) + LudoBoardBuilder.BOARD_ORIGIN_OFFSET
-				var pt := Vector2(pad + clampf(gx + 0.5, 0.5, 14.5) * cell, pad + clampf(gz + 0.5, 0.5, 14.5) * cell)
-				draw_circle(pt, 4.0, Color(1, 1, 1, 0.95))
-				draw_circle(pt, 2.8, tc)
+				var pt := Vector2(pad + clampf(gx + 0.5, 0.5, 14.5) * cell, o.y + clampf(gz + 0.5, 0.5, 14.5) * cell)
+				draw_circle(pt, 4.6, Color(0.05, 0.08, 0.16, 0.85))
+				draw_circle(pt, 3.6, Color(1, 1, 1, 0.98))
+				draw_circle(pt, 2.6, tc)
 
 
 # Tombol kaca bulat 3D transparan seragam gaya Cup Racing (UnifiedTouchPad / GlassBack)
@@ -243,6 +273,197 @@ class GlassCircleBtn extends Control:
 			if sub_text != "":
 				var s_sz: int = 12
 				draw_string(font, Vector2(0.0, fc.y + r * 0.64), sub_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, s_sz, Color(1.0, 0.92, 0.45, a_mul))
+
+class LudoDraw:
+	static func star_points(cc: Vector2, rr: float) -> PackedVector2Array:
+		var pts := PackedVector2Array()
+		for i in range(10):
+			var a: float = -PI * 0.5 + TAU * float(i) / 10.0
+			var rad: float = rr if i % 2 == 0 else rr * 0.46
+			pts.append(cc + Vector2(cos(a), sin(a)) * rad)
+		return pts
+
+	static func closed(pts: PackedVector2Array) -> PackedVector2Array:
+		var out := PackedVector2Array(pts)
+		if out.size() > 0:
+			out.append(out[0])
+		return out
+
+
+# Avatar bulat bertekstur + cincin warna tim + lencana mahkota (pemain) / bintang (AI) — gaya kartu referensi
+class LudoAvatarBadge extends Control:
+	var tex: Texture2D = null
+	var ring: Color = Color(1, 1, 1)
+	var badge_kind: String = "star"
+	var active: bool = false
+	var _t: float = 0.0
+
+	func _init(t: Texture2D, col: Color, kind: String, sz: float = 54.0) -> void:
+		tex = t
+		ring = col
+		badge_kind = kind
+		custom_minimum_size = Vector2(sz, sz)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func set_active(on: bool) -> void:
+		if active != on:
+			active = on
+			queue_redraw()
+
+	func _process(delta: float) -> void:
+		if active:
+			_t += delta
+			queue_redraw()
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r: float = minf(size.x, size.y) * 0.5 - 4.0
+		if active:
+			var p: float = 0.5 + 0.5 * sin(_t * 5.0)
+			draw_circle(c, r + 3.0 + 2.5 * p, Color(ring.r, ring.g, ring.b, 0.28 + 0.26 * p))
+		draw_circle(c + Vector2(0, 2.5), r + 1.0, Color(0, 0, 0, 0.35))
+		draw_circle(c, r, ring.lightened(0.12))
+		var ir: float = r - 3.5
+		draw_circle(c, ir, Color(0.86, 0.93, 1.0))
+		if tex != null:
+			var pts := PackedVector2Array()
+			var uvs := PackedVector2Array()
+			for i in range(36):
+				var a: float = TAU * float(i) / 36.0
+				var d := Vector2(cos(a), sin(a))
+				pts.append(c + d * ir)
+				uvs.append(Vector2(0.5, 0.5) + d * 0.5)
+			draw_polygon(pts, PackedColorArray([Color(1, 1, 1)]), uvs, tex)
+		draw_arc(c, ir, 0.0, TAU, 40, Color(1, 1, 1, 0.85), 1.6, true)
+		draw_arc(c, r, deg_to_rad(200.0), deg_to_rad(340.0), 20, Color(1, 1, 1, 0.55), 1.8, true)
+		var bc: Vector2 = c + Vector2(-r * 0.80, -r * 0.80)
+		if badge_kind == "crown":
+			var w: float = r * 0.70
+			var h: float = r * 0.48
+			var by: float = bc.y + h * 0.5
+			var poly := PackedVector2Array([
+				Vector2(bc.x - w * 0.5, by), Vector2(bc.x - w * 0.5, bc.y - h * 0.38),
+				Vector2(bc.x - w * 0.22, bc.y + h * 0.02), Vector2(bc.x, bc.y - h * 0.58),
+				Vector2(bc.x + w * 0.22, bc.y + h * 0.02), Vector2(bc.x + w * 0.5, bc.y - h * 0.38),
+				Vector2(bc.x + w * 0.5, by)])
+			draw_colored_polygon(poly, Color(1.0, 0.80, 0.16))
+			draw_polyline(LudoDraw.closed(poly), Color(0.52, 0.30, 0.02), 1.4, true)
+		else:
+			var sp: PackedVector2Array = LudoDraw.star_points(bc, r * 0.34)
+			draw_colored_polygon(sp, ring.lightened(0.30))
+			draw_polyline(LudoDraw.closed(sp), Color(0, 0, 0, 0.45), 1.2, true)
+
+
+# Ikon dadu 3D mini berwarna tim di kartu pemain (beranimasi saat giliran / melempar)
+class LudoDiceIcon extends Control:
+	var col: Color = Color(1, 1, 1)
+	var value: int = 5
+	var active: bool = false
+	var rolling: bool = false
+	var _t: float = 0.0
+	var _sb_face: StyleBoxFlat = null
+	var _sb_side: StyleBoxFlat = null
+
+	func _init(c: Color, sz: float = 36.0) -> void:
+		col = c
+		custom_minimum_size = Vector2(sz, sz)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_sb_face = StyleBoxFlat.new()
+		_sb_face.bg_color = c
+		_sb_face.set_corner_radius_all(7)
+		_sb_face.border_color = c.lightened(0.45)
+		_sb_face.border_width_top = 2
+		_sb_face.border_width_left = 1
+		_sb_side = StyleBoxFlat.new()
+		_sb_side.bg_color = c.darkened(0.45)
+		_sb_side.set_corner_radius_all(7)
+
+	func set_state(v: int, is_active: bool, is_rolling: bool) -> void:
+		if not is_rolling:
+			value = clampi(v, 1, 6)
+		active = is_active
+		rolling = is_rolling
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		if rolling or active:
+			_t += delta
+			if rolling:
+				value = 1 + (int(_t * 14.0) % 6)
+			queue_redraw()
+
+	func _draw() -> void:
+		var s: float = minf(size.x, size.y) - 6.0
+		var off := Vector2.ZERO
+		var ang: float = 0.0
+		if rolling:
+			ang = sin(_t * 18.0) * 0.30
+		elif active:
+			off.y = -3.0 * absf(sin(_t * 4.0))
+		draw_set_transform(size * 0.5 + off, ang, Vector2.ONE)
+		var rect := Rect2(Vector2(-s * 0.5, -s * 0.5), Vector2(s, s))
+		if active:
+			draw_circle(Vector2.ZERO, s * 0.78, Color(col.r, col.g, col.b, 0.22))
+		_sb_side.draw(get_canvas_item(), Rect2(rect.position + Vector2(0, 3.5), rect.size))
+		_sb_face.draw(get_canvas_item(), rect)
+		var pd: float = s * 0.26
+		var pr: float = maxf(2.0, s * 0.085)
+		var layout: Array = []
+		match value:
+			1: layout = [Vector2.ZERO]
+			2: layout = [Vector2(-pd, -pd), Vector2(pd, pd)]
+			3: layout = [Vector2(-pd, -pd), Vector2.ZERO, Vector2(pd, pd)]
+			4: layout = [Vector2(-pd, -pd), Vector2(pd, -pd), Vector2(-pd, pd), Vector2(pd, pd)]
+			5: layout = [Vector2(-pd, -pd), Vector2(pd, -pd), Vector2.ZERO, Vector2(-pd, pd), Vector2(pd, pd)]
+			_: layout = [Vector2(-pd, -pd), Vector2(pd, -pd), Vector2(-pd, 0), Vector2(pd, 0), Vector2(-pd, pd), Vector2(pd, pd)]
+		for p_off in layout:
+			draw_circle(p_off + Vector2(0, 0.8), pr, Color(0, 0, 0, 0.25))
+			draw_circle(p_off, pr, Color(1, 1, 1, 0.98))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# Ikon kecil HUD: "star" (bintang emas), "coin" (koin VP), "chat" (gelembung chat biru)
+class LudoHudIcon extends Control:
+	var kind: String = "star"
+
+	func _init(k: String, sz: float = 26.0) -> void:
+		kind = k
+		custom_minimum_size = Vector2(sz, sz)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r: float = minf(size.x, size.y) * 0.5 - 1.5
+		if kind == "star":
+			var sp: PackedVector2Array = LudoDraw.star_points(c + Vector2(0, 1.5), r)
+			draw_colored_polygon(sp, Color(0.62, 0.36, 0.02))
+			sp = LudoDraw.star_points(c, r)
+			draw_colored_polygon(sp, Color(1.0, 0.80, 0.16))
+			draw_colored_polygon(LudoDraw.star_points(c + Vector2(-r * 0.12, -r * 0.14), r * 0.45), Color(1.0, 0.93, 0.55))
+		elif kind == "coin":
+			draw_circle(c + Vector2(0, 1.5), r, Color(0.62, 0.36, 0.02))
+			draw_circle(c, r, Color(1.0, 0.76, 0.12))
+			draw_arc(c, r * 0.70, 0.0, TAU, 28, Color(0.80, 0.50, 0.04), 2.0, true)
+			draw_colored_polygon(LudoDraw.star_points(c, r * 0.42), Color(1.0, 0.92, 0.50))
+			draw_arc(c, r - 1.0, deg_to_rad(200.0), deg_to_rad(300.0), 12, Color(1, 1, 1, 0.70), 1.6, true)
+		else:
+			draw_circle(c + Vector2(0, 2.0), r, Color(0.02, 0.10, 0.30, 0.6))
+			draw_circle(c, r, Color(0.16, 0.52, 1.0))
+			draw_arc(c, r - 1.0, 0.0, TAU, 32, Color(0.62, 0.86, 1.0), 2.0, true)
+			var bw: float = r * 1.05
+			var bh: float = r * 0.70
+			var br := Rect2(c - Vector2(bw * 0.5, bh * 0.62), Vector2(bw, bh))
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(1, 1, 1)
+			sb.set_corner_radius_all(int(bh * 0.40))
+			sb.draw(get_canvas_item(), br)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(br.position.x + bw * 0.22, br.end.y - 1.0),
+				Vector2(br.position.x + bw * 0.46, br.end.y - 1.0),
+				Vector2(br.position.x + bw * 0.16, br.end.y + bh * 0.34)]), Color(1, 1, 1))
+			for k in range(3):
+				draw_circle(Vector2(br.position.x + bw * (0.28 + 0.22 * float(k)), br.get_center().y), maxf(1.6, r * 0.09), Color(0.16, 0.52, 1.0))
+
 
 func start_mode(cfg: Dictionary) -> void:
 	var opts: Dictionary = cfg.get("options", {}) as Dictionary
@@ -487,6 +708,45 @@ func _panel_sb(bg: Color, border: Color, rad: int = 12, pad: int = 8) -> StyleBo
 	sb.set_content_margin_all(pad)
 	return sb
 
+func _card_sb(tc: Color, is_cur: bool) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	if is_cur:
+		sb.bg_color = Color(tc.r * 0.30 + 0.04, tc.g * 0.30 + 0.06, tc.b * 0.30 + 0.12, 0.94)
+		sb.border_color = GOLD
+		sb.set_border_width_all(2)
+		sb.shadow_color = Color(tc.r, tc.g, tc.b, 0.55)
+		sb.shadow_size = 8
+	else:
+		sb.bg_color = Color(0.04, 0.09, 0.22, 0.80)
+		sb.border_color = Color(tc.r, tc.g, tc.b, 0.70)
+		sb.set_border_width_all(1)
+	sb.border_width_left = 4
+	sb.set_corner_radius_all(16)
+	sb.corner_radius_top_left = 30
+	sb.corner_radius_bottom_left = 30
+	sb.content_margin_left = 4; sb.content_margin_right = 10
+	sb.content_margin_top = 4; sb.content_margin_bottom = 4
+	return sb
+
+func _make_res_pill(parent: Control, kind: String, txt: String) -> Label:
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.custom_minimum_size = Vector2(118, 0)
+	var sb := _panel_sb(Color(0.03, 0.08, 0.20, 0.86), Color(NEON.r, NEON.g, NEON.b, 0.45), 20, 4)
+	sb.content_margin_left = 6; sb.content_margin_right = 14
+	pc.add_theme_stylebox_override("panel", sb)
+	parent.add_child(pc)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(hb)
+	hb.add_child(LudoHudIcon.new(kind, 28.0))
+	var l := UiTheme.label(txt, 16, Color(1, 1, 1), 3)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hb.add_child(l)
+	return l
+
 func _build_hud() -> void:
 	_hud_layer = CanvasLayer.new()
 	_hud_layer.layer = 10
@@ -515,70 +775,118 @@ func _build_hud() -> void:
 	exit_b.pressed.connect(func(): exit_requested.emit())
 	root.add_child(exit_b)
 
-	# --- KIRI ATAS: 4 Kartu Pemain ---
+	# --- KANAN ATAS: Pill Bintang (match) & Koin VP (musim) seperti referensi ---
+	var res_row := HBoxContainer.new()
+	res_row.anchor_left = 1.0; res_row.anchor_right = 1.0
+	res_row.offset_left = -430; res_row.offset_right = -144
+	res_row.offset_top = 20; res_row.offset_bottom = 62
+	res_row.alignment = BoxContainer.ALIGNMENT_END
+	res_row.add_theme_constant_override("separation", 10)
+	res_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(res_row)
+	_res_star_lbl = _make_res_pill(res_row, "star", "0")
+	_res_coin_lbl = _make_res_pill(res_row, "coin", str(PlayerProfile.vp_total()))
+
+	# --- KIRI ATAS: Kartu Pemain (avatar bulat + nama + pill bintang + dadu warna tim) ---
 	var left_col := VBoxContainer.new()
 	left_col.anchor_left = 0.0; left_col.anchor_top = 0.0
 	left_col.offset_left = 14; left_col.offset_top = 16
-	left_col.offset_right = 204; left_col.offset_bottom = 320
-	left_col.add_theme_constant_override("separation", 8)
+	left_col.offset_right = 236; left_col.offset_bottom = 340
+	left_col.add_theme_constant_override("separation", 10)
 	left_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(left_col)
 
 	_player_cards.clear()
+	var ai_av_i: int = 0
 	for ti in _active_teams:
 		var pd: Dictionary = _players[ti]
 		var tc: Color = _team_colors[ti] as Color
+		var is_ai: bool = bool(pd["is_ai"])
 		var pc := PanelContainer.new()
-		pc.add_theme_stylebox_override("panel", _panel_sb(Color(0.04, 0.10, 0.24, 0.88), tc, 12, 7))
+		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.add_theme_stylebox_override("panel", _card_sb(tc, false))
 		left_col.add_child(pc)
 
 		var hb := HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 8)
+		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pc.add_child(hb)
 
-		var dot := ColorRect.new()
-		dot.color = tc
-		dot.custom_minimum_size = Vector2(10, 38)
-		hb.add_child(dot)
+		var av_tex: Texture2D = null
+		if is_ai:
+			av_tex = AvatarCatalog.load_avatar(String(AI_AVATARS[ai_av_i % AI_AVATARS.size()]))
+			ai_av_i += 1
+		else:
+			av_tex = AvatarCatalog.load_avatar(PlayerProfile.avatar_id())
+		if av_tex == null:
+			av_tex = UiTheme.PORTRAITS[int(ti) % UiTheme.PORTRAITS.size()] as Texture2D
+		var av := LudoAvatarBadge.new(av_tex, tc, "star" if is_ai else "crown", 54.0)
+		hb.add_child(av)
 
 		var vb := VBoxContainer.new()
 		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vb.add_theme_constant_override("separation", 2)
+		vb.alignment = BoxContainer.ALIGNMENT_CENTER
+		vb.add_theme_constant_override("separation", 3)
+		vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		hb.add_child(vb)
 
-		var nl := UiTheme.label(String(pd["name"]), 13, Color(1, 1, 1), 3)
+		var nl := UiTheme.label(String(pd["name"]), 14, Color(1, 1, 1), 3)
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		nl.clip_text = true
 		vb.add_child(nl)
 
-		var sl := UiTheme.label("★ 0 · %s" % String(TEAM_LABELS[ti]), 11, GOLD, 2)
+		var pill := PanelContainer.new()
+		pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var psb := _panel_sb(Color(0.01, 0.04, 0.12, 0.78), Color(1, 1, 1, 0.10), 10, 2)
+		psb.content_margin_left = 8; psb.content_margin_right = 10
+		pill.add_theme_stylebox_override("panel", psb)
+		vb.add_child(pill)
+		var sl := UiTheme.label("★ 0", 12, GOLD, 2)
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		vb.add_child(sl)
+		pill.add_child(sl)
 
-		var dl := UiTheme.label("🎲", 18, Color(1, 1, 1), 3)
-		hb.add_child(dl)
+		var dice_i := LudoDiceIcon.new(tc, 38.0)
+		dice_i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hb.add_child(dice_i)
 
-		_player_cards[ti] = {"panel": pc, "stars_l": sl, "dice_l": dl, "dot": dot}
+		_player_cards[ti] = {"panel": pc, "stars_l": sl, "avatar": av, "dice": dice_i, "last_val": 5}
 
 	# --- KANAN ATAS: Minimap 2D Live ---
 	var mm_wrap := PanelContainer.new()
 	mm_wrap.anchor_left = 1.0; mm_wrap.anchor_right = 1.0
 	mm_wrap.anchor_top = 0.0; mm_wrap.anchor_bottom = 0.0
-	mm_wrap.offset_left = -138; mm_wrap.offset_right = -14
-	mm_wrap.offset_top = 78; mm_wrap.offset_bottom = 204
-	mm_wrap.add_theme_stylebox_override("panel", _panel_sb(Color(0.02, 0.06, 0.16, 0.80), NEON, 12, 4))
+	mm_wrap.offset_left = -150; mm_wrap.offset_right = -14
+	mm_wrap.offset_top = 80; mm_wrap.offset_bottom = 216
+	var mm_sb := _panel_sb(Color(0.02, 0.06, 0.16, 0.86), NEON, 14, 5)
+	mm_sb.set_border_width_all(3)
+	mm_sb.shadow_color = Color(NEON.r, NEON.g, NEON.b, 0.35)
+	mm_sb.shadow_size = 6
+	mm_wrap.add_theme_stylebox_override("panel", mm_sb)
 	root.add_child(mm_wrap)
 	_minimap = LudoMinimap.new(self)
 	mm_wrap.add_child(_minimap)
 
-	# --- KIRI BAWAH: Quick Chat / Log Aksi ---
+	# --- KIRI BAWAH: Ikon chat bulat biru + gelembung pesan ---
+	var chat_row := HBoxContainer.new()
+	chat_row.anchor_left = 0.0; chat_row.anchor_right = 0.0
+	chat_row.anchor_top = 1.0; chat_row.anchor_bottom = 1.0
+	chat_row.offset_left = 14; chat_row.offset_right = 420
+	chat_row.offset_top = -62; chat_row.offset_bottom = -14
+	chat_row.add_theme_constant_override("separation", 8)
+	chat_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(chat_row)
+	var chat_ic := LudoHudIcon.new("chat", 46.0)
+	chat_row.add_child(chat_ic)
 	var chat_box := PanelContainer.new()
-	chat_box.anchor_left = 0.0; chat_box.anchor_bottom = 1.0
-	chat_box.anchor_top = 1.0; chat_box.anchor_right = 0.0
-	chat_box.offset_left = 12; chat_box.offset_right = 380
-	chat_box.offset_top = -54; chat_box.offset_bottom = -12
-	chat_box.add_theme_stylebox_override("panel", _panel_sb(Color(0.03, 0.09, 0.22, 0.88), Color(NEON.r, NEON.g, NEON.b, 0.72), 18, 8))
-	root.add_child(chat_box)
-	_chat_lbl = UiTheme.label("💬 Selamat bermain Ludo 3D!", 12, Color(0.86, 0.96, 1.0), 2)
+	chat_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	chat_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var csb := _panel_sb(Color(0.03, 0.09, 0.22, 0.86), Color(NEON.r, NEON.g, NEON.b, 0.55), 20, 9)
+	csb.content_margin_left = 14; csb.content_margin_right = 14
+	chat_box.add_theme_stylebox_override("panel", csb)
+	chat_row.add_child(chat_box)
+	_chat_lbl = UiTheme.label("Selamat bermain Ludo 3D!", 13, Color(0.90, 0.97, 1.0), 2)
 	_chat_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_chat_lbl.clip_text = true
 	chat_box.add_child(_chat_lbl)
@@ -613,7 +921,7 @@ func _build_hud() -> void:
 
 func _set_chat(msg: String) -> void:
 	if _chat_lbl != null:
-		_chat_lbl.text = "💬 " + msg
+		_chat_lbl.text = msg
 
 func _current_team() -> int:
 	return int(_active_teams[_turn_ptr % _active_teams.size()])
@@ -626,22 +934,15 @@ func _refresh_hud() -> void:
 		var pd: Dictionary = _players[ti]
 		var is_cur: bool = (int(ti) == cur_t)
 		var tc: Color = _team_colors[int(ti)] as Color
-		var pc: PanelContainer = card_d["panel"] as PanelContainer
-		pc.add_theme_stylebox_override("panel", _panel_sb(
-			Color(tc.r * 0.28 + 0.04, tc.g * 0.28 + 0.05, tc.b * 0.28 + 0.08, 0.96) if is_cur else Color(0.04, 0.10, 0.24, 0.84),
-			GOLD if is_cur else Color(tc.r, tc.g, tc.b, 0.72),
-			12, 7
-		))
-		(card_d["stars_l"] as Label).text = "★ %d  ·  %d/%d" % [int(pd["stars"]), int(pd["finished"]), _pawns_per_player]
-		var dice_txt: String = ""
-		if is_cur:
-			if _phase == "wait_roll":
-				dice_txt = "▶"
-			elif _phase == "rolling" and _dice_state != "landed":
-				dice_txt = "🎲 ..."
-			else:
-				dice_txt = "🎲 %d" % _dice_val
-		(card_d["dice_l"] as Label).text = dice_txt
+		(card_d["panel"] as PanelContainer).add_theme_stylebox_override("panel", _card_sb(tc, is_cur))
+		(card_d["stars_l"] as Label).text = "★ %d   %d/%d" % [int(pd["stars"]), int(pd["finished"]), _pawns_per_player]
+		(card_d["avatar"] as LudoAvatarBadge).set_active(is_cur)
+		var is_rolling: bool = is_cur and _phase == "rolling" and _dice_state != "landed"
+		if is_cur and not is_rolling and _phase != "wait_roll":
+			card_d["last_val"] = _dice_val
+		(card_d["dice"] as LudoDiceIcon).set_state(int(card_d["last_val"]), is_cur, is_rolling)
+		if int(ti) == _human_team and _res_star_lbl != null:
+			_res_star_lbl.text = str(int(pd["stars"]))
 
 	var can_human_roll: bool = (_phase == "wait_roll" and not bool(cur_p["is_ai"]))
 	_set_dice_collider_enabled(can_human_roll)
@@ -742,6 +1043,7 @@ func _on_roll_finished() -> void:
 	var pd: Dictionary = _players[cur_t]
 	if _dice_val_lbl != null:
 		_dice_val_lbl.text = "DADU: %d" % _dice_val
+	_refresh_hud()
 	_set_chat("%s melempar dadu: angka %d!" % [String(pd["name"]), _dice_val])
 
 	if _dice_val == 6:

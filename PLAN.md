@@ -80,6 +80,12 @@ Warna = array `[r, g, b]` atau `[r, g, b, a]` bernilai 0..1.
 
 ---
 
+## 2c. Mode Ludo 3D (`modes/ludo/`)
+- `LudoMode.gd` — logika giliran, dadu fisika, AI, kamera, **HUD** (kelas gambar internal: `LudoMinimap`, `GlassCircleBtn`, `LudoDraw`, `LudoAvatarBadge`, `LudoDiceIcon`, `LudoHudIcon`).
+- `LudoBoardBuilder.gd` — bangun papan 3D, pion, dadu mesh, backdrop. `LudoCatalog.gd` — katalog papan/dadu + DLC JSON. `LudoLobby.gd` — sub-lobi.
+- `boards/*.json` — definisi papan (tema, warna tim, backdrop, aturan).
+- Desain HUD mengikuti gambar referensi Aa (kartu pemain avatar bulat + dadu warna tim, pill bintang/koin kanan atas, minimap, chat bubble biru, tombol ROLL bulat kanan bawah). `_refresh_hud()` satu-satunya tempat sinkron status kartu (giliran, bintang, dadu).
+
 ## 3. Keputusan Desain yang Sudah Disepakati
 1. **Warna Tim Biru = Biru (`Color(0.09, 0.20, 0.50)`):** Jangan gunakan biru langit agar kontras dengan arena & mudah dibedakan.
 2. **Identitas Kawan/Lawan 360°:** Karakter memakai cincin warna tim penuh melingkar di badan (`BodyRingMain` + `WaistGlowRing`) agar jelas dari segala sudut kamera.
