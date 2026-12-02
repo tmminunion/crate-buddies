@@ -147,22 +147,22 @@ static func _build_cinematic_lut(env_d: Dictionary) -> Texture2D:
 	var preset: String = String(env_d.get("lut_preset", "cinematic_day")).strip_edges().to_lower()
 	if preset == "none" or preset == "off":
 		return null
-	# Kurva-S 5 titik (hitam murni di 0.0 -> bayangan pekat -> highlight tajam ala Smart HDR iPhone)
-	var blk_c := Color(0.0, 0.0, 0.0)
-	var sh_c := Color(0.16, 0.17, 0.20)
+	# Kurva-S 5 titik lembut (bayangan DIANGKAT ~0.20 agar sisi papan/pion yang membelakangi matahari tetap terbaca, bukan hitam pekat)
+	var blk_c := Color(0.02, 0.02, 0.03)
+	var sh_c := Color(0.20, 0.21, 0.24)
 	var md_c := Color(0.50, 0.50, 0.51)
 	var hi_c := Color(0.84, 0.84, 0.82)
 	var wht_c := Color(1.0, 0.99, 0.97)
 	if preset == "cyber_copper":
-		sh_c = Color(0.15, 0.16, 0.21)
+		sh_c = Color(0.19, 0.20, 0.24)
 		md_c = Color(0.51, 0.49, 0.48)
 		hi_c = Color(0.85, 0.82, 0.78)
 	elif preset == "royal_velvet":
-		sh_c = Color(0.17, 0.14, 0.22)
+		sh_c = Color(0.21, 0.18, 0.26)
 		md_c = Color(0.50, 0.49, 0.53)
 		hi_c = Color(0.85, 0.83, 0.80)
 	elif preset == "warm_sunset":
-		sh_c = Color(0.18, 0.14, 0.19)
+		sh_c = Color(0.22, 0.18, 0.23)
 		md_c = Color(0.52, 0.49, 0.47)
 		hi_c = Color(0.86, 0.81, 0.76)
 	if env_d.has("lut_shadow"):
@@ -592,47 +592,48 @@ static func build_scene(parent: Node3D, board_def: Dictionary, team_flag_defs: D
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = _col(env_d.get("ambient_color", "#7ca6d8"), Color(0.48, 0.65, 0.85))
-	env.ambient_light_energy = clampf(float(env_d.get("ambient_energy", 0.22)), 0.14, 0.30)
+	env.ambient_light_color = _col(env_d.get("ambient_color", "#a9c8ec"), Color(0.66, 0.78, 0.93))
+	env.ambient_light_energy = clampf(float(env_d.get("ambient_energy", 0.34)), 0.26, 0.55)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.88
-	env.tonemap_white = 6.0
+	env.tonemap_white = 8.0 # roll-off highlight lebih halus: petak putih & dadu tidak langsung 'gosong'
 	env.glow_enabled = true
 	env.glow_intensity = 0.18
 	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.65
 	env.adjustment_enabled = true
-	env.adjustment_brightness = 0.96
-	env.adjustment_contrast = clampf(float(env_d.get("contrast", 1.18)), 1.08, 1.28)
-	env.adjustment_saturation = clampf(float(env_d.get("saturation", 1.24)), 1.10, 1.35)
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = clampf(float(env_d.get("contrast", 1.10)), 1.0, 1.20)
+	env.adjustment_saturation = clampf(float(env_d.get("saturation", 1.14)), 1.0, 1.25)
 	var lut_tex: Texture2D = _build_cinematic_lut(env_d)
 	if lut_tex != null:
 		env.adjustment_color_correction = lut_tex
 	# Matikan fog di papan agar warna tajam & tidak berkabut pucat
 	env.fog_enabled = false
 
-	# Crisp Daylight Lighting (Smart HDR iPhone look: kontras tinggi, bayangan tegas, anti-silau)
+	# Balanced Daylight Lighting: matahari tidak lagi dominan sendirian; ambient + lampu isian kamera mengangkat sisi gelap
+	# (rasio sisi-atas : sisi-depan ~ 2:1 supaya bentuk 3D tetap terasa tapi tidak ada dinding yang menghitam)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = _col(env_d.get("sun_color", "#fff6e8"), Color(1.0, 0.96, 0.91))
-	sun.light_energy = clampf(float(env_d.get("sun_energy", 0.86)), 0.65, 0.96)
+	sun.light_energy = clampf(float(env_d.get("sun_energy", 0.62)), 0.45, 0.90)
 	sun.rotation_degrees = Vector3(-52.0, 34.0, 0.0)
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.66
-	sun.shadow_blur = 0.85
+	sun.shadow_opacity = 0.50
+	sun.shadow_blur = 1.2
 	root.add_child(sun)
 
 	var fill_l := DirectionalLight3D.new()
 	fill_l.light_color = _col(env_d.get("fill_color", "#a8d2ff"), trim_col.lightened(0.25))
-	fill_l.light_energy = 0.16
+	fill_l.light_energy = 0.12
 	fill_l.rotation_degrees = Vector3(-34.0, -146.0, 0.0)
 	fill_l.shadow_enabled = false
 	root.add_child(fill_l)
 
-	# Lampu aksen tipis mengikuti orbit kamera 360° (cukup terangi wajah pion tanpa memutihkan papan)
+	# Lampu isian mengikuti orbit kamera 360° — selalu menerangi sisi yang menghadap pemain (dinding markas & wajah pion)
 	var cam_fill := DirectionalLight3D.new()
 	cam_fill.name = "CameraOrbitFill"
 	cam_fill.light_color = Color(0.96, 0.98, 1.0)
-	cam_fill.light_energy = 0.12
+	cam_fill.light_energy = 0.24
 	cam_fill.rotation_degrees = Vector3(-28.0, 0.0, 0.0)
 	cam_fill.shadow_enabled = false
 	root.add_child(cam_fill)
