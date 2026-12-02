@@ -33,6 +33,7 @@ var _track_busy: bool = false
 
 var _sync_started: bool = false
 var _manifest_done: bool = false
+var _manifest_retries: int = 0
 var _sync_total: int = 1
 var _sync_done: int = 0
 
@@ -41,13 +42,13 @@ func _ready() -> void:
 	_ensure_dirs()
 
 	_http_manifest = HTTPRequest.new()
-	_http_manifest.timeout = 8.0
+	_http_manifest.timeout = 18.0
 	_http_manifest.accept_gzip = false
 	add_child(_http_manifest)
 	_http_manifest.request_completed.connect(_on_manifest_done)
 
 	_http_dl = HTTPRequest.new()
-	_http_dl.timeout = 20.0
+	_http_dl.timeout = 25.0
 	_http_dl.accept_gzip = false
 	add_child(_http_dl)
 	_http_dl.request_completed.connect(_on_dl_done)
@@ -173,8 +174,13 @@ func _mount_pck(pkg_id: String, path: String) -> bool:
 func begin_startup_sync() -> void:
 	_sync_started = true
 	_manifest_done = false
+	_manifest_retries = 0
 	_sync_total = 1
 	_sync_done = 0
+	_request_manifest()
+
+
+func _request_manifest() -> void:
 	if _http_manifest == null:
 		_manifest_done = true
 		_sync_done = 1
@@ -189,6 +195,7 @@ func begin_startup_sync() -> void:
 
 func _on_manifest_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	if result == HTTPRequest.RESULT_SUCCESS and code == 200:
+		_manifest_retries = 0
 		var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 		if parsed is Dictionary and bool((parsed as Dictionary).get("ok", false)):
 			var raw_list: Variant = (parsed as Dictionary).get("packages", [])
@@ -209,6 +216,10 @@ func _on_manifest_done(result: int, code: int, _headers: PackedStringArray, body
 	else:
 		last_debug_status = "DLC ERR manifest r=%d c=%d" % [result, code]
 		dlc_updated.emit()
+		if _manifest_retries < 2 and is_inside_tree():
+			_manifest_retries += 1
+			get_tree().create_timer(1.5).timeout.connect(_request_manifest, CONNECT_ONE_SHOT)
+			return
 	_manifest_done = true
 	_sync_done += 1
 	_sync_total = maxi(_sync_total, _sync_done + _dl_queue.size() + (0 if _dl_active.is_empty() else 1))
@@ -355,8 +366,15 @@ func _on_dl_done(result: int, code: int, _headers: PackedStringArray, body: Pack
 				last_debug_status = "DLC ERR write %s" % pid
 				dlc_updated.emit()
 	elif not job.is_empty():
+		var retries: int = int(job.get("retries", 0))
 		last_debug_status = "DLC ERR dl %s r=%d c=%d b=%d" % [String(job.get("pkg_id", "")), result, code, body.size()]
 		dlc_updated.emit()
+		if retries < 2 and is_inside_tree():
+			var retry_job: Dictionary = job.duplicate()
+			retry_job["retries"] = retries + 1
+			_dl_queue.append(retry_job)
+			get_tree().create_timer(1.5).timeout.connect(_pump_downloads, CONNECT_ONE_SHOT)
+			return
 
 	_sync_done += 1
 	_pump_downloads()
