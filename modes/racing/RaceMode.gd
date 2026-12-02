@@ -467,6 +467,10 @@ func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node
 func _spawn_racers() -> void:
 	_racers.clear()
 	var base_skill: float = 0.88 if difficulty == "easy" else (1.06 if difficulty == "hard" else 0.97)
+	# R11: lawan memakai kelas mobil yang berbeda-beda (tanpa kembar, di luar kelas pemain)
+	var ai_classes: Array = KartRacerScript.CLASS_ORDER.duplicate()
+	ai_classes.erase(player_class)
+	ai_classes.shuffle()
 	for i in range(6):
 		var is_p: bool = (i == 5)
 		var cidx: int = player_color_idx if is_p else ((player_color_idx + i + 1) % TeamColors.NAMES.size())
@@ -475,7 +479,7 @@ func _spawn_racers() -> void:
 		var grid: Dictionary = _track.get_start_grid_transform(i)
 		var kart := Node3D.new()
 		kart.set_script(KartRacerScript)
-		kart.kart_class = player_class if is_p else String(KartRacerScript.CLASS_ORDER[randi() % KartRacerScript.CLASS_ORDER.size()])
+		kart.kart_class = player_class if is_p else String(ai_classes[i % ai_classes.size()])
 		add_child(kart)
 		kart.setup_racer(i, rname, cidx, is_p, skill, grid)
 		_racers.append(kart)
