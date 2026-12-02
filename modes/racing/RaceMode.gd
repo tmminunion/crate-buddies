@@ -460,6 +460,7 @@ func start_race(map_key: String, laps: int, diff: String, p_color: int, sfx_node
 	_fx_q = 1.0 if fx_quality != "low" else 0.35
 	_build_weather(map_key)
 	_build_factory_presses()
+	_build_arctic_aurora()
 
 	_cam = Camera3D.new()
 	_cam.fov = 56.0
@@ -1153,6 +1154,68 @@ func _fx_box(parent: Node3D, size: Vector3, pos: Vector3, mat: Material) -> Mesh
 	mi.position = pos
 	parent.add_child(mi)
 	return mi
+
+# R7b-3: pita cahaya aurora borealis animasi di langit peta arctic (3 pita [1 bila EFEK RENDAH], 0 beban CPU)
+func _build_arctic_aurora() -> void:
+	if track_id != "arctic":
+		return
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode unshaded, cull_disabled, blend_add, depth_draw_never;
+uniform float phase_off = 0.0;
+void vertex() {
+	float sway = sin(UV.x * 10.0 + TIME * 0.55 + phase_off) * 9.0 + cos(UV.x * 5.0 - TIME * 0.35) * 5.0;
+	VERTEX.z += sway * UV.y;
+}
+void fragment() {
+	float w1 = sin(UV.x * 16.0 + TIME * 0.85 + phase_off) * 0.5 + 0.5;
+	float w2 = sin(UV.x * 29.0 - TIME * 1.25 + phase_off * 1.7) * 0.5 + 0.5;
+	float curtain = pow(clamp(w1 * 0.65 + w2 * 0.35, 0.0, 1.0), 1.35);
+	float v_fade = smoothstep(0.0, 0.28, UV.y) * smoothstep(1.0, 0.18, UV.y);
+	float h_fade = smoothstep(0.0, 0.14, UV.x) * smoothstep(1.0, 0.86, UV.x);
+	vec3 c_green = vec3(0.14, 0.96, 0.56);
+	vec3 c_cyan = vec3(0.16, 0.86, 1.0);
+	vec3 c_violet = vec3(0.62, 0.28, 1.0);
+	vec3 col = mix(c_green, c_cyan, clamp(UV.y * 1.25, 0.0, 1.0));
+	col = mix(col, c_violet, smoothstep(0.48, 0.95, UV.y));
+	ALBEDO = col * (0.75 + 0.65 * curtain);
+	ALPHA = clamp(curtain * v_fade * h_fade * 0.58, 0.0, 0.68);
+}
+"""
+	var rib_count: int = 3 if _fx_q >= 1.0 else 1
+	var configs: Array = [
+		{"r": 385.0, "y": 88.0, "h": 44.0, "a0": -1.15, "a1": 1.35, "phase": 0.0},
+		{"r": 430.0, "y": 106.0, "h": 52.0, "a0": 0.85, "a1": 3.35, "phase": 2.1},
+		{"r": 355.0, "y": 78.0, "h": 38.0, "a0": -2.85, "a1": -0.75, "phase": 4.2},
+	]
+	var segs: int = 24
+	for ri in range(rib_count):
+		var cfg: Dictionary = configs[ri] as Dictionary
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		mat.set_shader_parameter("phase_off", float(cfg["phase"]))
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		var rad: float = float(cfg["r"])
+		var base_y: float = float(cfg["y"])
+		var h: float = float(cfg["h"])
+		var a0: float = float(cfg["a0"])
+		var a1: float = float(cfg["a1"])
+		for si in range(segs + 1):
+			var u: float = float(si) / float(segs)
+			var ang: float = lerpf(a0, a1, u)
+			var wave_r: float = rad + sin(u * TAU * 1.5 + float(ri)) * 28.0
+			var x: float = cos(ang) * wave_r
+			var z: float = sin(ang) * wave_r
+			st.set_uv(Vector2(u, 0.0))
+			st.add_vertex(Vector3(x, base_y, z))
+			st.set_uv(Vector2(u, 1.0))
+			st.add_vertex(Vector3(x, base_y + h, z))
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 
 # R7: partikel atmosfer per peta; jumlah mengikuti opsi EFEK (TINGGI / RENDAH)
 func _build_weather(map_key: String) -> void:

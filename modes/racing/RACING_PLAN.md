@@ -116,7 +116,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **S5 — F2e: `arctic`** (selesai: 2,6 km; thumbnail lobi belum dicek; belum dites) (aturan sama; fokus bukit & jembatan es). Lalu perbarui thumbnail lobi bila perlu.
 - [x] **S6 — F5a: neon** (selesai: `_build_neon` + `_build_holo_gates` di RaceTrack.gd; belum dites di Godot/HP) — tepi jalan emisif, garis tengah berdenyut, gerbang holografik checkpoint.
 - [x] **S7 — F5b: ramp/jump** (selesai sebagian: ramp nyata di `_build_jump_ramps`; strip boost magnet belum; belum dites) nyata (section `ramp`/`jump` saat ini hanya nama; tambah mesh + fisika `hop_vy`), strip boost magnet.
-- [ ] **S8 — F5c: dinamis per map** (siklus waktu island, badai debu canyon, conveyor/pres factory, aurora/es arctic) + opsi "Efek: Tinggi/Rendah".
+- [x] **S8 — F5c: dinamis per map** (siklus waktu island, badai debu canyon, conveyor/pres factory, aurora/es arctic) + opsi "Efek: Tinggi/Rendah".
 - [x] **S9 — F7: senjata baru + VFX** (selesai sebagian: oil, emp, mine, well + roll_item; belum: laser, time slow, roulette, peringatan dikunci, VFX asap misil; belum dites) (homing missile, EMP, oil slick, ranjau magnet, laser, gravity well, time slow; roulette item; peringatan dikunci; `_roll_item(rank)`). Pecah 2–3 senjata per commit bila besar.
 - [x] **S10 — F8: mobil variatif** (selesai: `KartRacer.CLASSES`, `_class_visual`, pemilih di RacingLobby; belum dites) (6 kelas pengali statistik, bodi per kelas, kartu pilih + bar statistik di `RacingLobby.gd`, AI kelas acak).
 - [ ] **S11 — F6: mode Street Runner** (`StreetRunMode.gd`, chunk ±60 m di-stream, 3 jalur, lalu lintas, rintangan, koin/nitro, nyawa, skor + rekor `user://street_run.json`, pilihan GP/STREET RUNNER di lobi). Bergantung S10.
@@ -136,7 +136,7 @@ Ubah `[ ]` → `[x]` + catatan "diuji di: Godot cloud / HP / belum" setelah sele
 - [x] **R12 — NOS bertambah dari boost pad (+20) dan item box (+15)** (`KartRacer.NOS_PAD_GAIN/NOS_BOX_GAIN`; belum dites di Godot/HP)
 - [x] **R7b-1 — Siklus waktu peta island** (siang → senja ±3,5 mnt: warna matahari/ambien/kabut/langit + sudut matahari; `_update_time_of_day` di `RaceMode.gd`, dipulihkan saat keluar mode; belum dites di Godot/HP)
 - [x] **R7b-2 — Mesin pres factory** (8 mesin pres [4 bila EFEK RENDAH] di tepi trek: kepala naik-turun lewat Tween berulang + debu saat menghantam; `_build_factory_presses`; hanya dekor, tidak mengganggu jalan; belum dites di Godot/HP)
-- [ ] **R7b-3 — Aurora arctic** (pita cahaya di langit)
+- [x] **R7b-3 — Aurora arctic** (3 pita cahaya aurora borealis animasi shader di langit `arctic` [1 bila EFEK RENDAH]; `_build_arctic_aurora` di `RaceMode.gd`; belum dites di Godot/HP)
 - [ ] **R8 — Street Runner** (S11)
 - [ ] **R9 — Poles performa & tes 4 peta × 2 mode** (S12)
 
