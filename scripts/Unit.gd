@@ -171,9 +171,9 @@ func _build_visual() -> void:
 		_head_node = buddy_inst.find_child("Head", true, false) as Node3D
 		refresh_player_cosmetics()
 
-	# Weapon holder on right side (oversized stylized 3D so clearly visible from top-down camera)
+	# Weapon holder on right side (aligned to forward-extended right hand)
 	_weapon_holder = Node3D.new()
-	_weapon_holder.position = Vector3(0.86, 1.18, -0.42)
+	_weapon_holder.position = Vector3(0.76, 1.08, -0.52)
 	_soldier_group.add_child(_weapon_holder)
 
 	# 1-Crate: Bright Sci-Fi Pistol Blaster
@@ -573,21 +573,22 @@ func _animate_limbs(moving: bool, delta: float) -> void:
 		if _leg_r != null:
 			_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.0, 10.0 * delta)
 
-	# Arm poses: carrying crate overhead, aiming weapon, or walking swing
+	# Arm poses: carrying crate overhead, aiming weapon (+X rotates hanging arm forward toward -Z), or walking swing
 	if carried_crate != null:
 		if _arm_l != null:
-			_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -2.55, 14.0 * delta)
+			_arm_l.rotation.x = lerpf(_arm_l.rotation.x, 2.55, 14.0 * delta)
 		if _arm_r != null:
-			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -2.55, 14.0 * delta)
+			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, 2.55, 14.0 * delta)
 	elif weapon != "none":
-		var kick := 0.35 if _recoil_timer > 0.0 else 0.0
+		var kick := 0.28 if _recoil_timer > 0.0 else 0.0
+		var arm_r_tgt: float = (1.82 + kick * 0.6) if weapon == "bazooka" else (1.45 + kick)
 		if _arm_r != null:
-			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -1.35 - kick, 16.0 * delta)
+			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, arm_r_tgt, 16.0 * delta)
 		if _arm_l != null:
-			var idle_swing := -sin(_bob_phase) * 0.35 if moving else 0.0
-			_arm_l.rotation.x = lerpf(_arm_l.rotation.x, idle_swing, 10.0 * delta)
+			var arm_l_tgt: float = 0.88 if weapon == "heavy" else (0.45 if weapon == "bazooka" else (-sin(_bob_phase) * 0.35 if moving else 0.0))
+			_arm_l.rotation.x = lerpf(_arm_l.rotation.x, arm_l_tgt, 12.0 * delta)
 		if _weapon_holder != null:
-			_weapon_holder.position.z = lerpf(_weapon_holder.position.z, -0.20 if _recoil_timer > 0.0 else -0.42, 16.0 * delta)
+			_weapon_holder.position.z = lerpf(_weapon_holder.position.z, -0.34 if _recoil_timer > 0.0 else -0.52, 16.0 * delta)
 	else:
 		var arm_swing := sin(_bob_phase) * 0.55 if moving else 0.0
 		if _arm_l != null:
@@ -1303,6 +1304,18 @@ func _auto_aim_for_player() -> void:
 			_facing = dir.normalized()
 			_body_root.rotation.y = atan2(-_facing.x, -_facing.z)
 
+func _get_muzzle_world_pos(w_kind: String, tank_mode: bool) -> Vector3:
+	if tank_mode or w_kind == "tank":
+		return global_position + Vector3(0.0, 1.24, 0.0) + _facing.normalized() * 2.05
+	if _weapon_holder != null and is_instance_valid(_weapon_holder):
+		var local_tip := Vector3(0.0, -0.02, -0.82)
+		if w_kind == "bazooka":
+			local_tip = Vector3(-0.06, 0.34, -0.95)
+		elif w_kind == "heavy":
+			local_tip = Vector3(0.06, 0.02, -1.08)
+		return _weapon_holder.to_global(local_tip)
+	return global_position + Vector3(0.0, 1.15, 0.0) + _facing.normalized() * 1.0
+
 func _spawn_muzzle_flash(pos: Vector3, col: Color, radius: float) -> void:
 	var root := get_tree().current_scene
 	if root == null:
@@ -1482,6 +1495,8 @@ func action_fire(from_net: bool = false) -> void:
 		return
 
 	_recoil_timer = 0.16
+	var fired_weapon: String = weapon
+	var was_tank: bool = is_tank
 	var proj := Node3D.new()
 	proj.set_script(ProjectileScript)
 	proj.team = team
@@ -1553,9 +1568,7 @@ func action_fire(from_net: bool = false) -> void:
 		ammo = maxi(ammo - 1, 0)
 
 	get_tree().current_scene.add_child(proj)
-	var muzzle_dist := 1.95 if is_tank else 1.0
-	var muzzle_y := 1.22 if is_tank else 1.15
-	var muzzle_pos := global_position + Vector3(0, muzzle_y, 0) + _facing.normalized() * muzzle_dist
+	var muzzle_pos: Vector3 = _get_muzzle_world_pos(fired_weapon, was_tank)
 	proj.global_position = muzzle_pos
 	_spawn_muzzle_flash(muzzle_pos, flash_col, flash_rad)
 	if MabarNet.is_online() and MabarNet.is_host and not is_remote_player and main_node != null and "_mabar_sync" in main_node and main_node._mabar_sync != null:
