@@ -1,8 +1,10 @@
 import { isAdminAuthorized, queryTurso, setCors } from "./_turso.js";
 
 const VALID_KINDS = ["map", "cosmetic", "pck", "config"];
+let dlcTableReady = false;
 
 async function ensureDlcTable() {
+  if (dlcTableReady) return;
   await queryTurso(`
     CREATE TABLE IF NOT EXISTS dlc_packages (
       id TEXT PRIMARY KEY,
@@ -21,6 +23,7 @@ async function ensureDlcTable() {
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  dlcTableReady = true;
 }
 
 function sanitizeId(raw) {
@@ -58,6 +61,11 @@ export default async function handler(req, res) {
       }
       sql += ` ORDER BY required DESC, updated_at DESC LIMIT 50`;
       const rows = await queryTurso(sql, args);
+      if (includeAll) {
+        res.setHeader("Cache-Control", "no-store");
+      } else {
+        res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=300");
+      }
       return res.status(200).json({ ok: true, packages: Array.isArray(rows) ? rows : [] });
     }
 
