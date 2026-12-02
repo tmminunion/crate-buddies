@@ -1168,13 +1168,13 @@ func _kick_ball_from(p: Dictionary, power: float, aim_override: Vector2 = Vector
 			if best_mate_idx >= 0:
 				dir2 = dir2.lerp(best_lead2, 0.38).normalized()
 				var dist_m: float = p2.distance_to(Vector2((_players[best_mate_idx]["pos"] as Vector3).x, (_players[best_mate_idx]["pos"] as Vector3).z))
-				final_pwr = clampf(dist_m * 1.08, 16.5, 24.0)
+				final_pwr = clampf(dist_m * 1.24, 19.5, 28.5)
 				loft = 2.0
 				_last_pass_target = best_mate_idx
 				_last_pass_t = 1.25
 			elif mode == "pass":
 				# Tidak ada rekan searah bidikan: oper datar ke depan agar bola tetap mengalir
-				final_pwr = 17.5
+				final_pwr = 20.8
 				loft = 1.8
 			elif dist_enemy_g < 22.0 and dir2.x * atk0 > 0.45:
 				# Dekat gawang lawan & membidik ke gawang -> bantu jaga bidikan masuk area tiang gawang
@@ -1226,11 +1226,11 @@ func _shoot_dir(p: Dictionary) -> Vector2:
 	var tz: float = GOAL_HALF_Z * 0.72 * (-1.0 if gk_z > 0.0 else 1.0)
 	return (Vector2(gx, tz) - p2).normalized()
 
-const SHOOT_MIN_PWR := 22.0
-const SHOOT_MAX_PWR := 36.0
+const SHOOT_MIN_PWR := 26.0
+const SHOOT_MAX_PWR := 42.5
 const SHOOT_FULL_T := 0.85   # detik menahan sampai tenaga penuh
 
-func _do_shoot(p: Dictionary, power: float = 30.0) -> void:
+func _do_shoot(p: Dictionary, power: float = 35.0) -> void:
 	p["kick_cd"] = 0.38
 	var d: Vector2 = _shoot_dir(p) if _is_user_ball_nearby(p) else _aim_dir
 	_kick_ball_from(p, power, d, "shoot")
@@ -1801,8 +1801,8 @@ func _process(delta: float) -> void:
 		_switch_to_best_teammate()
 	_switch_key_held = sw_down
 
-	var ally_spd: float = 8.8
-	var enemy_spd: float = (7.0 if difficulty == "easy" else (9.2 if difficulty == "hard" else 8.2)) + float(cup_round - 1) * 0.35
+	var ally_spd: float = 9.9
+	var enemy_spd: float = (7.8 if difficulty == "easy" else (10.3 if difficulty == "hard" else 9.2)) + float(cup_round - 1) * 0.35
 	var b_xz := Vector3(_ball_pos.x, 0.0, _ball_pos.z)
 	var b_vel_xz := Vector3(_ball_vel.x, 0.0, _ball_vel.z)
 	var pred_ball: Vector3 = _pred_ball_xz(0.32)
@@ -2101,7 +2101,7 @@ func _process(delta: float) -> void:
 			else:
 				_ball_vel.y = 0.0
 
-		var drag: float = pow(0.56, delta) if _ball_pos.y <= BALL_RADIUS + 0.08 else pow(0.84, delta)
+		var drag: float = pow(0.64, delta) if _ball_pos.y <= BALL_RADIUS + 0.08 else pow(0.88, delta)
 		_ball_vel.x *= drag
 		_ball_vel.z *= drag
 
