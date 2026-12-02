@@ -71,6 +71,7 @@ var _http_shop_act: HTTPRequest = null
 var _http_profile: HTTPRequest = null
 var _http_bootstrap: HTTPRequest = null
 var _pending_shop_action: Dictionary = {}
+var _pending_claim_id: String = ""
 var _bootstrap_is_reroll: bool = false
 var _is_flushing: bool = false
 
@@ -622,20 +623,83 @@ func _on_missions_done(result: int, code: int, _headers: PackedStringArray, body
 	else:
 		missions_loaded.emit(false, daily_missions, day_key_wib)
 
+func _claim_mission_offline(mission_id: String) -> bool:
+	var cid: String = mission_id.strip_edges()
+	if cid == "":
+		return false
+	for i in range(daily_missions.size()):
+		if not (daily_missions[i] is Dictionary):
+			continue
+		var m: Dictionary = daily_missions[i] as Dictionary
+		if String(m.get("mission_id", "")) != cid:
+			continue
+		if int(m.get("claimed", 0)) == 1:
+			return false
+		if int(m.get("progress", 0)) < int(m.get("target", 1)):
+			return false
+		var rxp: int = maxi(0, int(m.get("reward_xp", 50)))
+		var rrp: int = maxi(0, int(m.get("reward_rp", 15)))
+		m["claimed"] = 1
+		daily_missions[i] = m
+		local_xp += rxp
+		rank_points += rrp
+		tier = _compute_tier(rank_points)
+		vp_total += 15
+		var dlc_node: Node = get_node_or_null("/root/DlcManager")
+		if dlc_node != null and dlc_node.has_method("get_packages"):
+			var pkgs: Array = dlc_node.call("get_packages") as Array
+			var got_dlc: bool = false
+			for item in pkgs:
+				if not (item is Dictionary):
+					continue
+				var pd: Dictionary = item as Dictionary
+				if int(pd.get("active", 1)) != 1:
+					continue
+				if String(pd.get("unlock_type", "free")).strip_edges().to_lower() != "mission":
+					continue
+				var param: String = String(pd.get("unlock_param", "")).strip_edges()
+				if param == "" or param.to_lower() == "any_daily" or param == cid:
+					var gid: String = String(pd.get("id", "")).strip_edges().to_lower()
+					if gid != "":
+						var inv_id: String = "dlc_" + gid
+						if not owned_cosmetics.has(inv_id):
+							owned_cosmetics.append(inv_id)
+							got_dlc = true
+			if got_dlc and dlc_node.has_method("notify_unlock_changed"):
+				dlc_node.call("notify_unlock_changed")
+		_save_local()
+		mission_claimed.emit(true, cid, rxp, rrp)
+		return true
+	return false
+
 func claim_mission(mission_id: String) -> void:
 	_ensure_http_nodes()
 	_ensure_player_id()
-	if mission_id.strip_edges() == "" or _http_claim == null:
+	var cid: String = mission_id.strip_edges()
+	if cid == "":
 		return
+	if _http_claim == null:
+		if not _claim_mission_offline(cid):
+			mission_claimed.emit(false, cid, 0, 0)
+		return
+	_pending_claim_id = cid
 	var headers := PackedStringArray(["Content-Type: application/json"])
-	var body_str: String = JSON.stringify({"player_id": player_id, "mission_id": mission_id})
+	var body_str: String = JSON.stringify({"player_id": player_id, "mission_id": cid})
 	var err: int = _http_claim.request(base_url + "/api/missions", headers, HTTPClient.METHOD_POST, body_str)
 	if err != OK:
-		mission_claimed.emit(false, mission_id, 0, 0)
+		_pending_claim_id = ""
+		if not _claim_mission_offline(cid):
+			mission_claimed.emit(false, cid, 0, 0)
 
 func _on_claim_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
-	if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300:
-		mission_claimed.emit(false, "", 0, 0)
+	var cid: String = _pending_claim_id
+	_pending_claim_id = ""
+	if result != HTTPRequest.RESULT_SUCCESS or code == 0 or code >= 500:
+		if not _claim_mission_offline(cid):
+			mission_claimed.emit(false, cid, 0, 0)
+		return
+	if code < 200 or code >= 300:
+		mission_claimed.emit(false, cid, 0, 0)
 		return
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if parsed is Dictionary:
@@ -907,7 +971,6 @@ func _on_shop_done(result: int, code: int, _headers: PackedStringArray, body: Pa
 		if d.has("catalog") and d["catalog"] is Array:
 			shop_catalog = d["catalog"]
 		if d.has("owned") and d["owned"] is Array:
-			owned_cosmetics = []
 			for oid in (d["owned"] as Array):
 				var s_oid: String = String(oid).strip_edges()
 				if s_oid != "" and not owned_cosmetics.has(s_oid):
@@ -921,13 +984,60 @@ func _on_shop_done(result: int, code: int, _headers: PackedStringArray, body: Pa
 	else:
 		shop_loaded.emit(false, {"vp_total": vp_total, "owned": owned_cosmetics, "loadout": equipped_cosmetics, "catalog": shop_catalog})
 
+func _get_offline_item_cost(clean_id: String) -> int:
+	if clean_id.begins_with("dlc_"):
+		var dlc_node: Node = get_node_or_null("/root/DlcManager")
+		if dlc_node != null and dlc_node.has_method("get_package"):
+			var pkg: Dictionary = dlc_node.call("get_package", clean_id.substr(4)) as Dictionary
+			if not pkg.is_empty():
+				return maxi(0, int(pkg.get("cost_vp", 0)))
+		return -1
+	for c in shop_catalog:
+		if c is Dictionary and String((c as Dictionary).get("item_id", "")) == clean_id:
+			return maxi(0, int((c as Dictionary).get("cost_vp", 0)))
+	var info: Dictionary = BuddyCosmetics.get_item(clean_id)
+	if not info.is_empty():
+		return maxi(0, int(info.get("cost_vp", 0)))
+	return -1
+
+func _buy_item_offline(clean_id: String) -> void:
+	_ensure_default_owned()
+	if is_cosmetic_owned(clean_id):
+		item_purchased.emit(true, clean_id, "Sudah dimiliki!")
+		return
+	var cost: int = _get_offline_item_cost(clean_id)
+	if cost < 0:
+		item_purchased.emit(false, clean_id, "Item tidak ditemukan secara offline")
+		return
+	if vp_total < cost:
+		item_purchased.emit(false, clean_id, "Saldo VP belum cukup (punya %d VP, butuh %d VP)" % [vp_total, cost])
+		return
+	vp_total -= cost
+	owned_cosmetics.append(clean_id)
+	if not clean_id.begins_with("dlc_"):
+		var info: Dictionary = BuddyCosmetics.get_item(clean_id)
+		if not info.is_empty():
+			var sl: String = String(info.get("slot", ""))
+			if sl != "":
+				equipped_cosmetics[sl] = clean_id
+	_save_local()
+	if clean_id.begins_with("dlc_"):
+		var dlc_node: Node = get_node_or_null("/root/DlcManager")
+		if dlc_node != null and dlc_node.has_method("notify_unlock_changed"):
+			dlc_node.call("notify_unlock_changed")
+	cosmetics_changed.emit(get_equipped_cosmetics())
+	item_purchased.emit(true, clean_id, "Berhasil dibeli (offline)!")
+
 func buy_cosmetic(item_id: String) -> void:
 	_ensure_http_nodes()
 	_ensure_player_id()
 	_ensure_default_owned()
 	var clean_id: String = item_id.strip_edges()
-	if clean_id == "" or _http_shop_act == null:
+	if clean_id == "":
 		item_purchased.emit(false, clean_id, "Item tidak valid")
+		return
+	if _http_shop_act == null:
+		_buy_item_offline(clean_id)
 		return
 	_http_shop_act.cancel_request()
 	_pending_shop_action = {"action": "buy", "item_id": clean_id}
@@ -941,7 +1051,7 @@ func buy_cosmetic(item_id: String) -> void:
 	var err: int = _http_shop_act.request(base_url + "/api/shop", headers, HTTPClient.METHOD_POST, body_str)
 	if err != OK:
 		_pending_shop_action = {}
-		item_purchased.emit(false, clean_id, "Gagal menghubungi server Victory Shop")
+		_buy_item_offline(clean_id)
 
 func equip_cosmetic(slot: String, item_id: String) -> bool:
 	_ensure_default_owned()
@@ -978,6 +1088,9 @@ func _on_shop_act_done(result: int, code: int, _headers: PackedStringArray, body
 	var target_id: String = String(act_info.get("item_id", ""))
 	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
 	if result != HTTPRequest.RESULT_SUCCESS or code < 200 or code >= 300:
+		if act == "buy" and (result != HTTPRequest.RESULT_SUCCESS or code == 0 or code >= 500 or (code == 404 and target_id.begins_with("dlc_"))):
+			_buy_item_offline(target_id)
+			return
 		var err_msg: String = "Transaksi gagal (HTTP %d)" % code
 		if parsed is Dictionary and String((parsed as Dictionary).get("error", "")) != "":
 			err_msg = String((parsed as Dictionary)["error"])
@@ -989,7 +1102,6 @@ func _on_shop_act_done(result: int, code: int, _headers: PackedStringArray, body
 		if d.has("vp_total"):
 			vp_total = maxi(0, int(d["vp_total"]))
 		if d.has("owned") and d["owned"] is Array:
-			owned_cosmetics = []
 			for oid in (d["owned"] as Array):
 				var s_oid: String = String(oid).strip_edges()
 				if s_oid != "" and not owned_cosmetics.has(s_oid):

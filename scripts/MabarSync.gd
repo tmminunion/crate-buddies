@@ -155,7 +155,7 @@ func register_extra_unit(team_id: int, u: Node3D) -> void:
 		var nid: int = team_id * 10 + slot
 		if reserved.has(nid):
 			continue
-		var prev: Node3D = _net_units.get(nid, null)
+		var prev = _net_units.get(nid, null)
 		if prev == null or not is_instance_valid(prev) or prev.is_dead:
 			u.net_id = nid
 			_net_units[nid] = u
@@ -167,10 +167,10 @@ func set_host_active_nid(nid: int) -> void:
 		host_active_nid = nid
 
 func get_host_active_unit() -> Node3D:
-	var u: Node3D = _net_units.get(host_active_nid, null)
+	var u = _net_units.get(host_active_nid, null)
 	if u != null and is_instance_valid(u) and not u.is_dead and u.visible:
 		return u
-	var fb: Node3D = _net_units.get(0, null)
+	var fb = _net_units.get(0, null)
 	if fb != null and is_instance_valid(fb) and not fb.is_dead and fb.visible:
 		return fb
 	return null
@@ -218,7 +218,7 @@ func on_unit_respawned(team_id: int, nu: Node3D, squad_size: int) -> bool:
 		# cadangan: slot tim yang unitnya sudah tidak valid/mati
 		for slot in range(squad_size):
 			var cand: int = team_id * 10 + slot
-			var prev: Node3D = _net_units.get(cand, null)
+			var prev = _net_units.get(cand, null)
 			if prev == null or not is_instance_valid(prev) or prev.is_dead:
 				nid = cand
 				break
@@ -368,7 +368,7 @@ func tick(delta: float) -> void:
 			_world_acc = 0.0
 			var u_arr: Array = []
 			for nid in _net_units.keys():
-				var u: Node3D = _net_units[nid]
+				var u = _net_units[nid]
 				if u == null or not is_instance_valid(u) or u.is_dead:
 					u_arr.append([int(nid), 0.0, 0.0, 0.0, 0, 0, ""])   # mati / menunggu respawn
 					continue
@@ -444,7 +444,7 @@ func _on_roster_live(peers_arr: Array, _specs: int) -> void:
 					t_assign = 0
 					coop_slot += 1
 				if nid >= 0 and _net_units.has(nid):
-					var u: Node3D = _net_units[nid]
+					var u = _net_units[nid]
 					if u != null and is_instance_valid(u):
 						u.is_remote_player = true
 						u.remote_peer_id = pid
@@ -582,7 +582,7 @@ func _on_packet(pkt: Dictionary) -> void:
 				if item is Array and item.size() >= 6:
 					var nid: int = int(item[0])
 					var alive: bool = int(item[5]) == 1
-					var u: Node3D = _net_units.get(nid, null)
+					var u = _net_units.get(nid, null)
 					var valid: bool = u != null and is_instance_valid(u) and not u.is_dead
 					var ux: float = float(item[1])
 					var uz: float = float(item[2])
@@ -705,7 +705,7 @@ func _on_packet(pkt: Dictionary) -> void:
 	# 3. Event tembakan unit (manusia maupun AI) beserta arah tembak presisi
 	if t == "ufire":
 		var nid: int = int(pkt.get("nid", -1))
-		var target_u: Node3D = _net_units.get(nid, null)
+		var target_u = _net_units.get(nid, null)
 		if target_u != null and is_instance_valid(target_u) and not target_u.is_dead:
 			if pkt.has("dx") and pkt.has("dz") and target_u.has_method("set_facing_dir"):
 				target_u.set_facing_dir(Vector3(float(pkt["dx"]), 0.0, float(pkt["dz"])))
@@ -718,9 +718,9 @@ func _on_packet(pkt: Dictionary) -> void:
 	var from_id: int = int(pkt.get("from", 0))
 	if from_id <= 0 or not _mabar_peers.has(from_id):
 		return
-	var ru: Node3D = _mabar_peers[from_id]
+	var ru = _mabar_peers[from_id]
 	if pkt.has("nid"):
-		var by_nid: Node3D = _net_units.get(int(pkt.get("nid", -1)), null)
+		var by_nid = _net_units.get(int(pkt.get("nid", -1)), null)
 		if by_nid != null and is_instance_valid(by_nid) and not by_nid.is_dead and int(by_nid.remote_peer_id) == from_id:
 			ru = by_nid
 	if ru == null or not is_instance_valid(ru) or ru.is_dead:
