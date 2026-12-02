@@ -61,6 +61,9 @@ var _ball_node: Node3D
 var _ball_pos: Vector3 = Vector3(0, BALL_RADIUS, 0)
 var _ball_vel: Vector3 = Vector3.ZERO
 var _ball_carrier: int = -1       # indeks pemain yang sedang menguasai/dribble bola (-1 = bola bebas)
+var _switch_btn_through: bool = false
+var _shoot_charging: bool = false
+var _shoot_charge: float = 0.0
 var _pass_btn_attack: bool = true   # tombol OPER/REBUT: true = mode oper
 var _steal_cd: float = 0.0        # cooldown global singkat setelah perebutan bola agar tidak ping-pong
 var _last_pass_target: int = -1   # target rekan saat mengoper agar auto-switch responsif
@@ -72,6 +75,7 @@ var _switch_cycle_t: float = 0.0
 var _auto_switch_cd: float = 0.0
 var _cam_focus: Vector3 = Vector3.ZERO
 var _switch_key_held: bool = false
+var _space_held: bool = false
 var _active_ring: MeshInstance3D = null
 var _active_arrow: MeshInstance3D = null
 var _aim_chev: MeshInstance3D = null
@@ -1062,7 +1066,7 @@ func _is_user_ball_nearby(p: Dictionary) -> bool:
 	var pp: Vector3 = p["pos"]
 	return _ball_carrier < 0 and Vector2(_ball_pos.x - pp.x, _ball_pos.z - pp.z).length() < BALL_RADIUS + 2.55
 
-# Arah tembakan ke gawang lawan: pilih sisi gawang yang jauh dari kiper; bidikan joystick sedikit menggeser
+# Arah tembakan: SELALU tepat sasaran ke gawang lawan (sisi yang jauh dari kiper), joystick tidak memengaruhi
 func _shoot_dir(p: Dictionary) -> Vector2:
 	var pp: Vector3 = p["pos"]
 	var p2 := Vector2(pp.x, pp.z)
@@ -1072,20 +1076,56 @@ func _shoot_dir(p: Dictionary) -> Vector2:
 		if int(m["team"]) != int(p["team"]) and String(m["role"]) == "gk":
 			gk_z = (m["pos"] as Vector3).z
 	var tz: float = GOAL_HALF_Z * 0.72 * (-1.0 if gk_z > 0.0 else 1.0)
-	var to_goal: Vector2 = (Vector2(gx, tz) - p2).normalized()
-	# Joystick ditahan -> tembakan MENGIKUTI arah joystick (bukan arah halus yang tertinggal).
-	# Bantuan ke gawang hanya bila bidikan sudah hampir mengarah ke gawang (< ~20 derajat); joystick lepas -> ke gawang.
-	if _last_move_in.length() > 0.2:
-		var aim: Vector2 = _last_move_in.normalized()
-		if absf(aim.angle_to(to_goal)) < 0.35:
-			return aim.lerp(to_goal, 0.5).normalized()
-		return aim
-	return to_goal
+	return (Vector2(gx, tz) - p2).normalized()
 
-func _do_shoot(p: Dictionary) -> void:
+const SHOOT_MIN_PWR := 22.0
+const SHOOT_MAX_PWR := 36.0
+const SHOOT_FULL_T := 0.85   # detik menahan sampai tenaga penuh
+
+func _do_shoot(p: Dictionary, power: float = 30.0) -> void:
 	p["kick_cd"] = 0.38
 	var d: Vector2 = _shoot_dir(p) if _is_user_ball_nearby(p) else _aim_dir
-	_kick_ball_from(p, 30.0, d, "shoot")
+	_kick_ball_from(p, power, d, "shoot")
+
+# Lepas tombol TEMBAK: makin lama ditahan makin kencang
+func _end_shoot_charge() -> void:
+	if not _shoot_charging:
+		return
+	_shoot_charging = false
+	var p: Dictionary = _get_active_player()
+	if p.is_empty() or float(p["kick_cd"]) > 0.0 or not _is_user_ball_nearby(p):
+		_shoot_charge = 0.0
+		return
+	var t: float = clampf(_shoot_charge / SHOOT_FULL_T, 0.0, 1.0)
+	_shoot_charge = 0.0
+	_do_shoot(p, lerpf(SHOOT_MIN_PWR, SHOOT_MAX_PWR, t))
+
+# UMPAN TEROBOSAN: bola dikirim ke ruang di depan rekan yang paling bebas (rekan berlari menyambut)
+func _do_through_ball(p: Dictionary) -> void:
+	var mate: Dictionary = _find_open_teammate(p, false)
+	var atk: float = _team_atk_dir(int(p["team"]))
+	var p3: Vector3 = p["pos"]
+	var dir2: Vector2
+	var pwr: float = 22.0
+	if not mate.is_empty():
+		var lead: Vector3 = (mate["pos"] as Vector3) + (mate["vel"] as Vector3) * 0.5 + Vector3(atk * 5.0, 0.0, 0.0)
+		lead.x = clampf(lead.x, -HALF_X + 2.0, HALF_X - 2.0)
+		lead.z = clampf(lead.z, -HALF_Z + 2.0, HALF_Z - 2.0)
+		dir2 = Vector2(lead.x - p3.x, lead.z - p3.z)
+		pwr = clampf(dir2.length() * 1.1, 17.0, 26.0)
+		_last_pass_target = _players.find(mate)
+		_last_pass_t = 1.4
+		dir2 = dir2.normalized()
+	else:
+		dir2 = Vector2(atk, 0.0)
+	p["kick_cd"] = 0.34
+	_ball_carrier = -1
+	_ball_pos.x = p3.x + dir2.x * (BALL_RADIUS + 1.05)
+	_ball_pos.z = p3.z + dir2.y * (BALL_RADIUS + 1.05)
+	_launch_ball(dir2, pwr, 1.6)
+	p["touch_cd"] = 0.30
+	_steal_cd = 0.20
+	_play_sfx("switch", -1.0)
 
 func _do_pass(p: Dictionary) -> void:
 	if not _is_user_ball_nearby(p):
@@ -1148,6 +1188,16 @@ func _update_action_glow() -> void:
 			_touch_pad.update_button("pass", "", Color(0.96, 0.74, 0.14), "pass")
 		else:
 			_touch_pad.update_button("pass", "", Color(0.20, 0.50, 0.94), "tackle")
+	if has_ball != _switch_btn_through:
+		_switch_btn_through = has_ball
+		if has_ball:
+			_touch_pad.update_button("switch", "", Color(0.16, 0.72, 0.96), "dash")   # UMPAN TEROBOSAN
+		else:
+			_touch_pad.update_button("switch", "", Color(0.62, 0.32, 0.96), "switch")  # GANTI pemain
+	if _shoot_charging:
+		_touch_pad.set_button_fill("shoot", _shoot_charge / SHOOT_FULL_T, false)
+	else:
+		_touch_pad.set_button_fill("shoot", 0.0, false)
 	if has_ball:
 		_touch_pad.set_button_fill("pass", 1.0, false)
 	else:
@@ -1583,6 +1633,8 @@ func _process(delta: float) -> void:
 
 	_auto_switch_cd = maxf(0.0, _auto_switch_cd - delta)
 	_steal_cd = maxf(0.0, _steal_cd - delta)
+	if _shoot_charging:
+		_shoot_charge = minf(_shoot_charge + delta, SHOOT_FULL_T)
 	_update_action_glow()
 	_last_pass_t = maxf(0.0, _last_pass_t - delta)
 	if _last_pass_t <= 0.0:
@@ -1632,10 +1684,18 @@ func _process(delta: float) -> void:
 			else:
 				var u_spd: float = 9.2 if is_carrier else 9.8
 				desired_vel = Vector3(move_in.x, 0.0, move_in.y) * u_spd
-			if Input.is_key_pressed(KEY_SPACE) and float(p["kick_cd"]) <= 0.0:
-				_do_shoot(p)
-			elif Input.is_key_pressed(KEY_E) and float(p["kick_cd"]) <= 0.0:
-				_do_pass(p)
+			var space_down: bool = Input.is_key_pressed(KEY_SPACE)
+			if space_down and not _space_held and float(p["kick_cd"]) <= 0.0 and _is_user_ball_nearby(p):
+				_shoot_charging = true
+				_shoot_charge = 0.0
+			elif not space_down and _space_held:
+				_end_shoot_charge()
+			_space_held = space_down
+			if Input.is_key_pressed(KEY_E) and float(p["kick_cd"]) <= 0.0:
+				if _is_user_ball_nearby(p):
+					_do_pass(p)
+			if Input.is_key_pressed(KEY_R) and float(p["kick_cd"]) <= 0.0 and _is_user_ball_nearby(p):
+				_do_through_ball(p)
 			if Input.is_key_pressed(KEY_F):
 				_do_tackle(p)
 		elif in_dash:
@@ -2203,42 +2263,24 @@ func _build_hud() -> void:
 	_touch_pad.setup_buttons([
 		{"id": "shoot",  "icon": "kick",   "label": "TEMBAK",  "col": Color(0.96, 0.30, 0.20), "r": 58.0, "off": Vector2(-112.0, -116.0)},
 		{"id": "pass",   "icon": "pass",   "label": "",        "col": Color(0.96, 0.74, 0.14), "r": 52.0, "off": Vector2(-250.0, -104.0)},
-		{"id": "switch", "icon": "switch", "label": "PIVOT",   "col": Color(0.62, 0.32, 0.96), "r": 46.0, "off": Vector2(-124.0, -242.0)},
-		{"id": "order",  "icon": "order",  "label": "AUTO",    "col": Color(0.10, 0.68, 0.56), "r": 38.0, "off": Vector2(-246.0, -232.0)},
+		{"id": "switch", "icon": "switch", "label": "",        "col": Color(0.62, 0.32, 0.96), "r": 48.0, "off": Vector2(-150.0, -250.0)},
 	], true)
-	_cmd_bar = QuickCommandBar.new()
-	_cmd_bar.anchor_left = 1.0
-	_cmd_bar.anchor_right = 1.0
-	_cmd_bar.anchor_top = 1.0
-	_cmd_bar.anchor_bottom = 1.0
-	_cmd_bar.offset_left = -460
-	_cmd_bar.offset_right = -24
-	_cmd_bar.offset_top = -372
-	_cmd_bar.offset_bottom = -308
-	root.add_child(_cmd_bar)
-	_cmd_bar.setup([
-		{"id": "auto",   "label": "AUTO",     "col": Color(0.10, 0.68, 0.56)},
-		{"id": "attack", "label": "SERANG",   "col": Color(0.96, 0.40, 0.14)},
-		{"id": "defend", "label": "BERTAHAN", "col": Color(0.20, 0.50, 0.94)},
-		{"id": "pass",   "label": "OPER!",    "col": Color(0.96, 0.74, 0.14)},
-	], "auto")
-	_cmd_bar.command_selected.connect(func(cid: String, lbl: String, col: Color):
-		_squad_order = cid
-		_touch_pad.update_button("order", lbl, col)
-		_play_sfx("switch", 0.5)
-	)
 	_touch_pad.button_pressed.connect(func(btn_id: String):
-		if btn_id == "order":
-			_cmd_bar.cycle_next()
-			return
-		if btn_id == "switch":
-			_switch_to_best_teammate()
-			return
 		var p: Dictionary = _get_active_player()
 		if p.is_empty():
 			return
-		if btn_id == "shoot" and float(p["kick_cd"]) <= 0.0:
-			_do_shoot(p)
+		if btn_id == "shoot":
+			# Tahan = isi tenaga, lepas = tendangan ke gawang (lihat _end_shoot_charge)
+			if float(p["kick_cd"]) <= 0.0 and _is_user_ball_nearby(p):
+				_shoot_charging = true
+				_shoot_charge = 0.0
+		elif btn_id == "switch":
+			# Tombol dinamis: pegang bola -> UMPAN TEROBOSAN; tanpa bola -> GANTI pemain
+			if _is_user_ball_nearby(p):
+				if float(p["kick_cd"]) <= 0.0:
+					_do_through_ball(p)
+			else:
+				_switch_to_best_teammate()
 		elif btn_id == "pass":
 			# Tombol dinamis: pegang bola -> OPER ke rekan; tanpa bola -> REBUT / bertahan
 			if _is_user_ball_nearby(p):
@@ -2246,6 +2288,10 @@ func _build_hud() -> void:
 					_do_pass(p)
 			else:
 				_do_tackle(p)
+	)
+	_touch_pad.button_released.connect(func(btn_id: String):
+		if btn_id == "shoot":
+			_end_shoot_charge()
 	)
 
 	# Overlay Akhir Babak / Juara
