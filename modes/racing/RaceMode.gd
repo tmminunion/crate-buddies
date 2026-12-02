@@ -1470,7 +1470,7 @@ func _show_finish_screen(rank: int, standings: Array) -> void:
 	VictoryShowcase.hide_hud_except(_finish_overlay)
 	_finish_title.text = "JUARA 1! PODIUM EMAS!" if rank == 1 else ("PODIUM #%d!" % rank if rank <= 3 else "FINIS POSISI #%d" % rank)
 	if rank <= 3:
-		_finish_overlay.anchor_top = 0.56
+		_finish_overlay.anchor_top = 0.42
 		VictoryShowcase.launch(self, Color(0.96, 0.42, 0.14), Color(1.0, 0.84, 0.18), 3)
 	var lines: Array = []
 	for i in range(standings.size()):
@@ -1479,7 +1479,6 @@ func _show_finish_screen(rank: int, standings: Array) -> void:
 		var t_str: String = "%05.2fs" % r.finish_time if r.finished else "Berjalan..."
 		lines.append("#%d  %s%s   (%s)" % [i + 1, r.racer_name, tag, t_str])
 	if _reward_txt != "":
-		lines.append("")
 		lines.append(_reward_txt)
 	_finish_list.text = "\n".join(lines)
 	_finish_overlay.visible = true
@@ -1589,37 +1588,37 @@ func _build_hud() -> void:
 	fpanel.add_theme_stylebox_override("panel", _make_box(Color(0.08, 0.13, 0.25, 0.96), 26, Color(1.0, 0.80, 0.14), 5))
 	_finish_overlay.add_child(fpanel)
 	var fm := MarginContainer.new()
-	fm.add_theme_constant_override("margin_left", 24)
-	fm.add_theme_constant_override("margin_right", 24)
-	fm.add_theme_constant_override("margin_top", 22)
-	fm.add_theme_constant_override("margin_bottom", 22)
+	fm.add_theme_constant_override("margin_left", 22)
+	fm.add_theme_constant_override("margin_right", 22)
+	fm.add_theme_constant_override("margin_top", 14)
+	fm.add_theme_constant_override("margin_bottom", 14)
 	fpanel.add_child(fm)
 	var fv := VBoxContainer.new()
-	fv.add_theme_constant_override("separation", 14)
+	fv.add_theme_constant_override("separation", 8)
 	fm.add_child(fv)
-	_finish_title = _hud_lbl("JUARA 1!", 34, Color(1.0, 0.82, 0.16))
+	_finish_title = _hud_lbl("JUARA 1!", 28, Color(1.0, 0.82, 0.16))
 	fv.add_child(_finish_title)
-	_finish_list = _hud_lbl("", 18, Color(0.95, 0.97, 1.0))
+	_finish_list = _hud_lbl("", 15, Color(0.95, 0.97, 1.0))
 	fv.add_child(_finish_list)
 
 	var fbtns := HBoxContainer.new()
 	fbtns.alignment = BoxContainer.ALIGNMENT_CENTER
-	fbtns.add_theme_constant_override("separation", 14)
+	fbtns.add_theme_constant_override("separation", 12)
 	fv.add_child(fbtns)
 	var again_btn := Button.new()
 	again_btn.text = "BALAP LAGI ▶"
 	again_btn.focus_mode = Control.FOCUS_NONE
-	again_btn.custom_minimum_size = Vector2(200, 56)
-	again_btn.add_theme_font_size_override("font_size", 20)
-	again_btn.add_theme_stylebox_override("normal", _make_box(Color(0.14, 0.82, 0.44), 20))
+	again_btn.custom_minimum_size = Vector2(190, 46)
+	again_btn.add_theme_font_size_override("font_size", 18)
+	again_btn.add_theme_stylebox_override("normal", _make_box(Color(0.14, 0.82, 0.44), 18))
 	again_btn.pressed.connect(func(): restart_requested.emit())
 	fbtns.add_child(again_btn)
 
 	var lobby_btn := Button.new()
 	lobby_btn.text = "KEMBALI KE LOBI"
 	lobby_btn.focus_mode = Control.FOCUS_NONE
-	lobby_btn.custom_minimum_size = Vector2(200, 56)
-	lobby_btn.add_theme_font_size_override("font_size", 18)
+	lobby_btn.custom_minimum_size = Vector2(190, 46)
+	lobby_btn.add_theme_font_size_override("font_size", 17)
 	lobby_btn.add_theme_stylebox_override("normal", _make_box(Color(0.26, 0.34, 0.48), 20))
 	lobby_btn.pressed.connect(func(): exit_requested.emit())
 	fbtns.add_child(lobby_btn)
