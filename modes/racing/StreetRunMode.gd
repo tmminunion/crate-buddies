@@ -1,4 +1,5 @@
 extends Node3D
+const UiTheme = preload("res://scripts/UiTheme.gd")
 # StreetRunMode.gd — Mode Street Runner (F6 / R8 / S11) untuk Cup Racing.
 # - Jalan 3 jalur tak berujung di-stream per chunk (±60 m: lurus, jembatan neon, terowongan, ramp lompatan)
 #   dan otomatis di-free di belakang pemain agar memori & FPS tetap stabil.
@@ -754,15 +755,11 @@ func _build_hud() -> void:
 	btns.add_theme_constant_override("separation", 14)
 	v.add_child(btns)
 
-	var retry_b := Button.new()
-	retry_b.text = "MAIN LAGI"
-	retry_b.custom_minimum_size = Vector2(150, 46)
+	var retry_b := UiTheme.hex_btn("MAIN LAGI ▶", Color(0.14, 0.72, 0.42), 17, Vector2(180, 50))
 	retry_b.pressed.connect(func(): restart_requested.emit())
 	btns.add_child(retry_b)
 
-	var lobby_b := Button.new()
-	lobby_b.text = "KEMBALI KE LOBI"
-	lobby_b.custom_minimum_size = Vector2(170, 46)
+	var lobby_b := UiTheme.hex_btn("KEMBALI KE LOBI", Color(0.22, 0.36, 0.62), 16, Vector2(206, 50))
 	lobby_b.pressed.connect(func(): exit_requested.emit())
 	btns.add_child(lobby_b)
 

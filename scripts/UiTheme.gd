@@ -432,3 +432,210 @@ static func _load_map_tex(key: String) -> Texture2D:
 						_dlc_map_thumbs[key] = tex
 						return tex
 	return null
+
+
+# ---------------------------------------------------------------- Reusable 3D Futuristic Hexagon-Bullet Button
+class HexBulletButton extends Button:
+	var bg_col: Color = Color(0.14, 0.72, 0.44)
+	var rim_col: Color = Color(0.55, 1.0, 0.76)
+	var selected_glow: bool = true
+	var _lbl: Label = null
+
+	func _init(txt: String = "MAIN ▶", bg: Color = Color(0.14, 0.72, 0.44), fs: int = 18, min_sz: Vector2 = Vector2(180, 50), rim: Color = Color(-1, -1, -1)) -> void:
+		text = txt
+		bg_col = bg
+		rim_col = bg.lightened(0.45) if rim.r < 0.0 else rim
+		focus_mode = Control.FOCUS_NONE
+		custom_minimum_size = min_sz
+		flat = true
+		add_theme_font_size_override("font_size", fs)
+		add_theme_color_override("font_color", Color(0, 0, 0, 0))
+		add_theme_color_override("font_hover_color", Color(0, 0, 0, 0))
+		add_theme_color_override("font_pressed_color", Color(0, 0, 0, 0))
+		add_theme_color_override("font_focus_color", Color(0, 0, 0, 0))
+		add_theme_color_override("font_outline_color", Color(0, 0, 0, 0))
+		add_theme_constant_override("outline_size", 0)
+		var empty_sb := StyleBoxEmpty.new()
+		add_theme_stylebox_override("normal", empty_sb)
+		add_theme_stylebox_override("hover", empty_sb)
+		add_theme_stylebox_override("pressed", empty_sb)
+		add_theme_stylebox_override("focus", empty_sb)
+
+		_lbl = Label.new()
+		_lbl.text = txt
+		_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_lbl.offset_top = -3.0
+		_lbl.offset_bottom = -3.0
+		_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_lbl.add_theme_font_size_override("font_size", fs)
+		_lbl.add_theme_color_override("font_color", Color(1, 1, 1))
+		_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.06, 0.14, 0.96))
+		_lbl.add_theme_constant_override("outline_size", 5)
+		_lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.65))
+		_lbl.add_theme_constant_override("shadow_offset_y", 2)
+		add_child(_lbl)
+
+		mouse_entered.connect(queue_redraw)
+		mouse_exited.connect(queue_redraw)
+		button_down.connect(queue_redraw)
+		button_up.connect(queue_redraw)
+
+	func set_palette(bg: Color, rim: Color = Color(-1, -1, -1), is_sel: bool = true) -> void:
+		bg_col = bg
+		rim_col = bg.lightened(0.45) if rim.r < 0.0 else rim
+		selected_glow = is_sel
+		queue_redraw()
+
+	func _hex_poly(x0: float, y0: float, w: float, h: float, ch_l: float, ch_r: float) -> PackedVector2Array:
+		return PackedVector2Array([
+			Vector2(x0, y0 + h * 0.5),
+			Vector2(x0 + ch_l, y0),
+			Vector2(x0 + w - ch_r, y0),
+			Vector2(x0 + w, y0 + h * 0.5),
+			Vector2(x0 + w - ch_r, y0 + h),
+			Vector2(x0 + ch_l, y0 + h),
+		])
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 24.0 or h < 16.0:
+			return
+		var pressed_now: bool = is_pressed()
+		var hovered_now: bool = is_hovered()
+		if _lbl != null:
+			if _lbl.text != text:
+				_lbl.text = text
+			var ty: float = 0.0 if pressed_now else -3.0
+			_lbl.offset_top = ty
+			_lbl.offset_bottom = ty
+		var depth: float = 2.0 if pressed_now else 5.0
+		var y_off: float = 3.0 if pressed_now else 0.0
+		var body_h: float = maxf(14.0, h - 6.0)
+		var pad_x: float = 3.0
+		var body_w: float = w - pad_x * 2.0
+		var ch_l: float = minf(body_h * 0.40, body_w * 0.18)
+		var ch_r: float = minf(body_h * 0.46, body_w * 0.22)
+
+		if selected_glow or hovered_now:
+			var glow_a: float = 0.26 if hovered_now else 0.18
+			var glow_poly := _hex_poly(pad_x - 2.5, y_off - 1.5, body_w + 5.0, body_h + depth + 3.0, ch_l + 2.0, ch_r + 2.0)
+			draw_colored_polygon(glow_poly, Color(rim_col.r, rim_col.g, rim_col.b, glow_a))
+
+		var base_poly := _hex_poly(pad_x, y_off + depth, body_w, body_h, ch_l, ch_r)
+		draw_colored_polygon(base_poly, bg_col.darkened(0.58))
+		var base_loop := base_poly.duplicate()
+		base_loop.append(base_poly[0])
+		draw_polyline(base_loop, rim_col.darkened(0.38), 1.8, true)
+
+		var face_col: Color = bg_col.lightened(0.14) if hovered_now else (bg_col.darkened(0.10) if pressed_now else bg_col)
+		var face_poly := _hex_poly(pad_x, y_off, body_w, body_h, ch_l, ch_r)
+		draw_colored_polygon(face_poly, face_col)
+
+		var mid_y: float = y_off + body_h * 0.46
+		var top_gloss := PackedVector2Array([
+			Vector2(pad_x + 3.0, mid_y),
+			Vector2(pad_x + ch_l + 1.0, y_off + 2.0),
+			Vector2(pad_x + body_w - ch_r - 1.0, y_off + 2.0),
+			Vector2(pad_x + body_w - 3.0, mid_y),
+		])
+		draw_colored_polygon(top_gloss, Color(1.0, 1.0, 1.0, 0.25 if selected_glow else 0.14))
+
+		var bot_y: float = y_off + body_h * 0.56
+		var bot_shade := PackedVector2Array([
+			Vector2(pad_x + 4.0, bot_y),
+			Vector2(pad_x + body_w - 4.0, bot_y),
+			Vector2(pad_x + body_w - ch_r - 1.0, y_off + body_h - 2.0),
+			Vector2(pad_x + ch_l + 1.0, y_off + body_h - 2.0),
+		])
+		draw_colored_polygon(bot_shade, Color(0.0, 0.02, 0.08, 0.28))
+
+		var inner_poly := _hex_poly(pad_x + 5.0, y_off + 4.0, body_w - 10.0, body_h - 8.0, maxf(4.0, ch_l - 3.0), maxf(4.0, ch_r - 3.0))
+		var inner_loop := inner_poly.duplicate()
+		inner_loop.append(inner_poly[0])
+		draw_polyline(inner_loop, Color(1.0, 1.0, 1.0, 0.24 if selected_glow else 0.12), 1.2, true)
+
+		var cy: float = y_off + body_h * 0.5
+		var chev_col := Color(1.0, 1.0, 1.0, 0.55 if selected_glow else 0.28)
+		draw_polyline(PackedVector2Array([
+			Vector2(pad_x + 11.0, cy - 5.5),
+			Vector2(pad_x + 16.5, cy),
+			Vector2(pad_x + 11.0, cy + 5.5),
+		]), chev_col, 1.8, true)
+		draw_polyline(PackedVector2Array([
+			Vector2(pad_x + body_w - 13.0, cy - 5.5),
+			Vector2(pad_x + body_w - 7.5, cy),
+			Vector2(pad_x + body_w - 13.0, cy + 5.5),
+		]), chev_col, 1.8, true)
+
+		draw_line(
+			Vector2(pad_x + ch_l + 6.0, y_off + 2.5),
+			Vector2(pad_x + body_w - ch_r - 6.0, y_off + 2.5),
+			Color(1.0, 1.0, 1.0, 0.76 if selected_glow else 0.40),
+			2.0,
+			true
+		)
+		var rim_loop := face_poly.duplicate()
+		rim_loop.append(face_poly[0])
+		var rim_w: float = 2.6 if (selected_glow or hovered_now) else 1.8
+		var draw_rim: Color = rim_col.lightened(0.18) if hovered_now else rim_col
+		draw_polyline(rim_loop, draw_rim, rim_w, true)
+
+
+class HexBannerBg extends Control:
+	var bg_col: Color = Color(0.03, 0.07, 0.16, 0.72)
+	var accent_col: Color = Color(1.0, 0.82, 0.22, 0.90)
+
+	func _init(accent: Color = Color(1.0, 0.82, 0.22, 0.90), bg: Color = Color(0.03, 0.07, 0.16, 0.72)) -> void:
+		accent_col = accent
+		bg_col = bg
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	func set_accent(accent: Color) -> void:
+		accent_col = accent
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 30.0 or h < 20.0:
+			return
+		var ch: float = minf(h * 0.44, 34.0)
+		var outer := PackedVector2Array([
+			Vector2(2.0, h * 0.5),
+			Vector2(ch, 2.0),
+			Vector2(w - ch, 2.0),
+			Vector2(w - 2.0, h * 0.5),
+			Vector2(w - ch, h - 2.0),
+			Vector2(ch, h - 2.0),
+		])
+		draw_colored_polygon(outer, bg_col)
+		var top_hi := PackedVector2Array([
+			Vector2(6.0, h * 0.46),
+			Vector2(ch + 1.0, 4.0),
+			Vector2(w - ch - 1.0, 4.0),
+			Vector2(w - 6.0, h * 0.46),
+		])
+		draw_colored_polygon(top_hi, Color(1.0, 1.0, 1.0, 0.08))
+		var loop := outer.duplicate()
+		loop.append(outer[0])
+		draw_polyline(loop, Color(accent_col.r, accent_col.g, accent_col.b, 0.30), 6.0, true)
+		draw_polyline(loop, accent_col, 2.4, true)
+		var inner := PackedVector2Array([
+			Vector2(10.0, h * 0.5),
+			Vector2(ch + 3.0, 7.0),
+			Vector2(w - ch - 3.0, 7.0),
+			Vector2(w - 10.0, h * 0.5),
+			Vector2(w - ch - 3.0, h - 7.0),
+			Vector2(ch + 3.0, h - 7.0),
+		])
+		var iloop := inner.duplicate()
+		iloop.append(inner[0])
+		draw_polyline(iloop, Color(accent_col.r, accent_col.g, accent_col.b, 0.32), 1.4, true)
+
+
+static func hex_btn(txt: String, bg: Color, fs: int = 18, min_sz: Vector2 = Vector2(180, 50), rim: Color = Color(-1, -1, -1)) -> Button:
+	return HexBulletButton.new(txt, bg, fs, min_sz, rim)

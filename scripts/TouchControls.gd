@@ -2,6 +2,7 @@ extends Control
 
 const LauncherScript = preload("res://scripts/LauncherScreen.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
+const UiTheme = preload("res://scripts/UiTheme.gd")
 const Loc = preload("res://scripts/Loc.gd")
 const LobbyScript = preload("res://scripts/LobbyMenu.gd")
 const MenuBackdropScript = preload("res://scripts/MenuBackdrop.gd")
@@ -107,6 +108,7 @@ var _bgm_btn: Button
 var _menu_btn: Button
 var _end_center: Control
 var _end_panel: PanelContainer
+var _end_hex_bg: Control = null
 var _end_title: Label
 var _setup_center: Control
 var _setup_panel: PanelContainer
@@ -360,18 +362,15 @@ func _build_hud() -> void:
 	sp_title.add_theme_color_override("font_color", COL_CYAN)
 	sp_vbox.add_child(sp_title)
 
-	_mute_btn = _make_action_btn("SFX: ON", Color(0.12, 0.44, 0.34, 0.96), 15)
-	_mute_btn.custom_minimum_size = Vector2(0, 42)
+	_mute_btn = UiTheme.hex_btn("SFX: ON", Color(0.12, 0.44, 0.34, 0.96), 15, Vector2(0, 42))
 	_mute_btn.pressed.connect(func(): mute_toggled.emit())
 	sp_vbox.add_child(_mute_btn)
 
-	_bgm_btn = _make_action_btn("BGM: ON", Color(0.16, 0.38, 0.64, 0.96), 15)
-	_bgm_btn.custom_minimum_size = Vector2(0, 42)
+	_bgm_btn = UiTheme.hex_btn("BGM: ON", Color(0.16, 0.38, 0.64, 0.96), 15, Vector2(0, 42))
 	_bgm_btn.pressed.connect(func(): bgm_toggled.emit())
 	sp_vbox.add_child(_bgm_btn)
 
-	_menu_btn = _make_action_btn("KEMBALI KE LOBI", Color(0.72, 0.22, 0.24, 0.96), 14)
-	_menu_btn.custom_minimum_size = Vector2(0, 44)
+	_menu_btn = UiTheme.hex_btn("KEMBALI KE LOBI", Color(0.72, 0.22, 0.24, 0.96), 14, Vector2(0, 44))
 	_menu_btn.pressed.connect(func():
 		_set_settings_open(false)
 		menu_requested.emit()
@@ -412,14 +411,12 @@ func _build_hud() -> void:
 	_end_panel.offset_top = 18
 	_end_panel.offset_bottom = 114
 	_end_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var clear_sb := StyleBoxFlat.new()
-	clear_sb.bg_color = Color(0.03, 0.06, 0.12, 0.42)
-	clear_sb.set_corner_radius_all(20)
-	clear_sb.border_color = Color(1.0, 0.82, 0.22, 0.72)
-	clear_sb.set_border_width_all(2)
-	clear_sb.content_margin_left = 20; clear_sb.content_margin_right = 20
-	clear_sb.content_margin_top = 8; clear_sb.content_margin_bottom = 10
+	var clear_sb := StyleBoxEmpty.new()
+	clear_sb.content_margin_left = 38; clear_sb.content_margin_right = 38
+	clear_sb.content_margin_top = 10; clear_sb.content_margin_bottom = 12
 	_end_panel.add_theme_stylebox_override("panel", clear_sb)
+	_end_hex_bg = UiTheme.HexBannerBg.new(Color(1.0, 0.82, 0.22, 0.92), Color(0.03, 0.07, 0.16, 0.76))
+	_end_panel.add_child(_end_hex_bg)
 	_end_center.add_child(_end_panel)
 
 	var vbox := VBoxContainer.new()
@@ -519,20 +516,17 @@ func _build_hud() -> void:
 	end_btns.add_theme_constant_override("separation", 10)
 	_end_center.add_child(end_btns)
 
-	_spectate_btn = _make_action_btn("Tonton", Color(0.08, 0.64, 0.84), 17)
-	_spectate_btn.custom_minimum_size = Vector2(126, 52)
+	_spectate_btn = UiTheme.hex_btn("Tonton", Color(0.08, 0.64, 0.84), 17, Vector2(142, 52))
 	_spectate_btn.visible = false
 	_spectate_btn.pressed.connect(func(): spectate_pressed.emit())
 	end_btns.add_child(_spectate_btn)
 
-	var restart_btn := _make_action_btn("Main lagi", COL_GREEN, 18)
+	var restart_btn := UiTheme.hex_btn("Main lagi", COL_GREEN, 18, Vector2(168, 52))
 	_restart_btn = restart_btn
-	restart_btn.custom_minimum_size = Vector2(148, 52)
 	restart_btn.pressed.connect(func(): _run_with_loading("Menyiapkan ronde baru", func(): restart_pressed.emit()))
 	end_btns.add_child(restart_btn)
 
-	var back_menu_btn := _make_action_btn("Lobi", Color(0.24, 0.44, 0.92), 18)
-	back_menu_btn.custom_minimum_size = Vector2(126, 52)
+	var back_menu_btn := UiTheme.hex_btn("Lobi", Color(0.24, 0.44, 0.92), 18, Vector2(142, 52))
 	back_menu_btn.pressed.connect(func(): menu_requested.emit())
 	end_btns.add_child(back_menu_btn)
 
@@ -854,7 +848,10 @@ func _style_chunky(btn: Button, col: Color, radius: int = 20) -> void:
 	btn.add_theme_stylebox_override("pressed", prs)
 
 func _recolor_btn(btn: Button, col: Color) -> void:
-	_style_chunky(btn, col)
+	if btn != null and btn.has_method("set_palette"):
+		btn.set_palette(col)
+	else:
+		_style_chunky(btn, col)
 
 # tutup layar dengan loading, jalankan aksi berat di baliknya, lalu buka lagi
 func _run_with_loading(label: String, action: Callable) -> void:
@@ -1780,14 +1777,8 @@ func show_match_result(title: String, can_spectate: bool = false, subtitle: Stri
 	var lost := title.contains("KALAH") or can_spectate
 	var accent := COL_RED if lost else COL_GOLD
 	_end_title.add_theme_color_override("font_color", accent)
-	var esb := StyleBoxFlat.new()
-	esb.bg_color = Color(0.03, 0.06, 0.12, 0.42)
-	esb.set_corner_radius_all(20)
-	esb.border_color = Color(accent.r, accent.g, accent.b, 0.78)
-	esb.set_border_width_all(2)
-	esb.content_margin_left = 20; esb.content_margin_right = 20
-	esb.content_margin_top = 8; esb.content_margin_bottom = 10
-	_end_panel.add_theme_stylebox_override("panel", esb)
+	if _end_hex_bg != null and _end_hex_bg.has_method("set_accent"):
+		_end_hex_bg.set_accent(Color(accent.r, accent.g, accent.b, 0.92))
 	if _spectate_btn != null:
 		_spectate_btn.visible = can_spectate
 	# Bersihkan seluruh HUD pertandingan agar pose kemenangan 3D terang & bersih untuk screenshot!

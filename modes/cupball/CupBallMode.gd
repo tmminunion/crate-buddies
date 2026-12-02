@@ -1,4 +1,5 @@
 extends Node3D
+const UiTheme = preload("res://scripts/UiTheme.gd")
 
 const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
 const BALL_TEX: Texture2D = preload("res://assets/arenas/soccer_ball.png")
@@ -2475,12 +2476,7 @@ func _build_hud() -> void:
 	ebtns.add_theme_constant_override("separation", 12)
 	ev.add_child(ebtns)
 
-	_next_btn = Button.new()
-	_next_btn.text = "LANJUT BABAK ▶"
-	_next_btn.focus_mode = Control.FOCUS_NONE
-	_next_btn.custom_minimum_size = Vector2(180, 54)
-	_next_btn.add_theme_font_size_override("font_size", 17)
-	_next_btn.add_theme_stylebox_override("normal", _make_box(Color(1.0, 0.56, 0.12), 20))
+	_next_btn = UiTheme.hex_btn("LANJUT BABAK ▶", Color(0.92, 0.52, 0.10), 17, Vector2(204, 54))
 	_next_btn.visible = false
 	_next_btn.pressed.connect(func():
 		var main_n: Node = get_tree().current_scene
@@ -2503,20 +2499,10 @@ func _build_hud() -> void:
 	)
 	ebtns.add_child(_next_btn)
 
-	var retry := Button.new()
-	retry.text = "MAIN LAGI ▶"
-	retry.focus_mode = Control.FOCUS_NONE
-	retry.custom_minimum_size = Vector2(160, 54)
-	retry.add_theme_font_size_override("font_size", 17)
-	retry.add_theme_stylebox_override("normal", _make_box(Color(0.14, 0.82, 0.44), 20))
+	var retry := UiTheme.hex_btn("MAIN LAGI ▶", Color(0.14, 0.72, 0.42), 17, Vector2(186, 54))
 	retry.pressed.connect(func(): restart_requested.emit())
 	ebtns.add_child(retry)
 
-	var lob := Button.new()
-	lob.text = "LOBI"
-	lob.focus_mode = Control.FOCUS_NONE
-	lob.custom_minimum_size = Vector2(120, 54)
-	lob.add_theme_font_size_override("font_size", 17)
-	lob.add_theme_stylebox_override("normal", _make_box(Color(0.26, 0.34, 0.48), 20))
+	var lob := UiTheme.hex_btn("LOBI", Color(0.22, 0.36, 0.62), 17, Vector2(142, 54))
 	lob.pressed.connect(func(): exit_requested.emit())
 	ebtns.add_child(lob)

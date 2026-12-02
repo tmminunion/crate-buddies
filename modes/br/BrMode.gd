@@ -1,4 +1,5 @@
 extends Node3D
+const UiTheme = preload("res://scripts/UiTheme.gd")
 # Mode BATTLE ROYALE 2.0 (CODM / PUBG / Fortnite / Free Fire Style):
 #   - Medan 3D berbukit asli dari Terrain.gd (diperluas 1.35x) + 2 pulau terpisah berjembatan!
 #   - 0 Markas / 0 Pad — 32 Pemain (8 Skuad x 4) atau 16 Pemain (4 Skuad x 4), Last Squad Standing
@@ -2541,20 +2542,10 @@ func _build_hud() -> void:
 	ebtns.alignment = BoxContainer.ALIGNMENT_CENTER
 	ebtns.add_theme_constant_override("separation", 14)
 	ev.add_child(ebtns)
-	var retry := Button.new()
-	retry.text = "MAIN LAGI ▶"
-	retry.focus_mode = Control.FOCUS_NONE
-	retry.custom_minimum_size = Vector2(190, 54)
-	retry.add_theme_font_size_override("font_size", 19)
-	retry.add_theme_stylebox_override("normal", _make_box(Color(0.14, 0.82, 0.44), 20))
+	var retry := UiTheme.hex_btn("MAIN LAGI ▶", Color(0.14, 0.72, 0.42), 18, Vector2(204, 54))
 	retry.pressed.connect(func(): restart_requested.emit())
 	ebtns.add_child(retry)
-	var lob := Button.new()
-	lob.text = "KEMBALI KE LOBI"
-	lob.focus_mode = Control.FOCUS_NONE
-	lob.custom_minimum_size = Vector2(190, 54)
-	lob.add_theme_font_size_override("font_size", 18)
-	lob.add_theme_stylebox_override("normal", _make_box(Color(0.26, 0.34, 0.48), 20))
+	var lob := UiTheme.hex_btn("KEMBALI KE LOBI", Color(0.22, 0.36, 0.62), 17, Vector2(212, 54))
 	lob.pressed.connect(func(): exit_requested.emit())
 	ebtns.add_child(lob)
 

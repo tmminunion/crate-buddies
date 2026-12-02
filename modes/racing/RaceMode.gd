@@ -1,4 +1,5 @@
 extends Node3D
+const UiTheme = preload("res://scripts/UiTheme.gd")
 
 const VictoryShowcase = preload("res://scripts/VictoryShowcase.gd")
 # Pengelola Mode CUP RACING (CTR-Style Arcade Kart Racing):
@@ -1684,20 +1685,10 @@ func _build_hud() -> void:
 	fbtns.alignment = BoxContainer.ALIGNMENT_CENTER
 	fbtns.add_theme_constant_override("separation", 12)
 	fv.add_child(fbtns)
-	var again_btn := Button.new()
-	again_btn.text = "BALAP LAGI ▶"
-	again_btn.focus_mode = Control.FOCUS_NONE
-	again_btn.custom_minimum_size = Vector2(190, 46)
-	again_btn.add_theme_font_size_override("font_size", 18)
-	again_btn.add_theme_stylebox_override("normal", _make_box(Color(0.14, 0.82, 0.44), 18))
+	var again_btn := UiTheme.hex_btn("BALAP LAGI ▶", Color(0.14, 0.72, 0.42), 18, Vector2(204, 50))
 	again_btn.pressed.connect(func(): restart_requested.emit())
 	fbtns.add_child(again_btn)
 
-	var lobby_btn := Button.new()
-	lobby_btn.text = "KEMBALI KE LOBI"
-	lobby_btn.focus_mode = Control.FOCUS_NONE
-	lobby_btn.custom_minimum_size = Vector2(190, 46)
-	lobby_btn.add_theme_font_size_override("font_size", 17)
-	lobby_btn.add_theme_stylebox_override("normal", _make_box(Color(0.26, 0.34, 0.48), 20))
+	var lobby_btn := UiTheme.hex_btn("KEMBALI KE LOBI", Color(0.22, 0.36, 0.62), 17, Vector2(212, 50))
 	lobby_btn.pressed.connect(func(): exit_requested.emit())
 	fbtns.add_child(lobby_btn)
