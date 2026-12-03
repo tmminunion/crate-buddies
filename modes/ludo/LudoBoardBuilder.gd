@@ -1493,7 +1493,9 @@ static func create_dice_mesh(dice_def: Dictionary = {}) -> Node3D:
 	var max_e: float = maxf(emit_e, pip_emit if (show_pips and not is_src_atlas) else 0.0)
 	if max_e > 0.0:
 		cmat.emission_enabled = true
-		cmat.emission = Color(1.0, 1.0, 1.0)
+		# Pakai Color(0,0,0) + EMISSION_OP_ADD agar hanya emission_texture yang memancar (tidak memutihkan seluruh kubus di GLES3/Mobile)
+		cmat.emission = Color(0.0, 0.0, 0.0)
+		cmat.emission_operator = BaseMaterial3D.EMISSION_OP_ADD
 		if show_pips and not is_src_atlas and pip_emit > 0.0:
 			cmat.emission_texture = _generate_dice_emission_texture(base_c, pip_c, show_pips, emit_e, pip_emit, max_e)
 			cmat.emission_energy_multiplier = max_e
