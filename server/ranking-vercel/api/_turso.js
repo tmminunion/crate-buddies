@@ -248,7 +248,11 @@ export async function ensureMissionTemplates() {
     // Pastikan 3 misi lama ikut masuk grup rotasi yang tepat bila sebelumnya masih 'general'
     stmts.push(
       { type: "execute", stmt: { sql: "UPDATE mission_templates SET slot_group = 'core' WHERE mission_id = 'win_any' AND slot_group = 'general'", args: [] } },
-      { type: "execute", stmt: { sql: "UPDATE mission_templates SET slot_group = 'combat' WHERE mission_id IN ('destroy_obj', 'elim_rivals') AND slot_group = 'general'", args: [] } }
+      { type: "execute", stmt: { sql: "UPDATE mission_templates SET slot_group = 'combat' WHERE mission_id IN ('destroy_obj', 'elim_rivals') AND slot_group = 'general'", args: [] } },
+      // Sinkronkan mode_filter & slot_group untuk misi Ludo 3D bila ditambahkan via Admin Panel sebelum redeploy
+      { type: "execute", stmt: { sql: "UPDATE mission_templates SET mode_filter = 'ludo', slot_group = 'play_mode' WHERE mission_id = 'play_ludo' AND (mode_filter IS NULL OR mode_filter = '')", args: [] } },
+      { type: "execute", stmt: { sql: "UPDATE mission_templates SET mode_filter = 'ludo', slot_group = 'win_mode' WHERE mission_id = 'win_ludo' AND (mode_filter IS NULL OR mode_filter = '')", args: [] } },
+      { type: "execute", stmt: { sql: "UPDATE mission_templates SET mode_filter = 'ludo', slot_group = 'mode_challenge' WHERE mission_id IN ('ludo_capture_3', 'ludo_finish_4') AND (mode_filter IS NULL OR mode_filter = '')", args: [] } }
     );
     await pipeline(stmts);
     templatesSeeded = true;
