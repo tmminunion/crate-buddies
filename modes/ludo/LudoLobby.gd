@@ -1,8 +1,6 @@
 extends VBoxContainer
-# LudoLobby.gd — Lobi terisolasi untuk mode LUDO 3D · THE CUP TIP (modular JSON + DLC).
-# Membaca daftar papan dari LudoCatalog (res://modes/ludo/boards/*.json + user://dlc/ludo/*.json).
-# Tata letak mengikuti lobi mode lain (BombLobby/TdmLobby): hud_panel kiri = panggung gambar + pilih warna,
-# hud_panel kanan = kartu arena + baris segmen + tombol START heksagon.
+# LudoLobby.gd — Lobi utama geser pilih Map Ludo 3D -> Sub-menu pilihan Warna, Tipe Game, & Dadu.
+# Selaras dengan gaya visual & komponen LobbyKit / UiTheme milik The Cup Tip.
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
@@ -20,6 +18,7 @@ signal state_changed(state: Dictionary)
 signal start_mode_requested(mode_id: String, options: Dictionary)
 
 var _state: Dictionary = {"map": "sky_island", "diff": "normal", "pc": 0, "ec": 1}
+var _view_mode: String = "map_select" # "map_select" (lobi utama geser map) | "sub_menu" (warna, tipe game, dadu)
 var _player_count: int = 4     # 2 (1v1 Diagonal) | 4 (4 Pemain)
 var _pawns_per_player: int = 4 # 4 (Klasik) | 2 (Cepat)
 var _board_id: String = LudoCatalog.DEFAULT_BOARD_ID
@@ -36,7 +35,25 @@ var _flag_row: HBoxContainer = null
 var _flag_btns: Dictionary = {}
 var _diff_btns: Dictionary = {}
 
-# Panggung gambar kiri (berganti sesuai warna pion)
+# Container 2 tahap (lobi utama geser map <-> sub-menu warna, tipe game, dadu)
+var _map_view: Control = null
+var _sub_view: Control = null
+var _map_select_btn: Button = null
+var _sub_back_btn: Button = null
+var _map_drag_id: int = -1
+var _map_drag_start_x: float = 0.0
+var _map_drag_moved: bool = false
+
+# Elemen Lobi Utama Geser Map
+var _main_map_frame: LobbyKit.HexMediaFrame = null
+var _main_map_tex: TextureRect = null
+var _main_map_title: Label = null
+var _main_map_sub: Label = null
+var _main_map_idx: Label = null
+var _main_map_status_pill: Label = null
+var _main_dots_box: HBoxContainer = null
+
+# Panggung gambar kiri di sub-menu (berganti sesuai warna pion)
 var _team_title: Label = null
 var _stage_frame: LobbyKit.HexMediaFrame = null
 var _stage_pic: TextureRect = null
@@ -44,9 +61,7 @@ var _stage_pill: Label = null
 var _stage_pc: int = -1
 var _hero_cache: Dictionary = {}
 
-# Kartu arena kanan
-var _board_frame: LobbyKit.HexMediaFrame = null
-var _preview_tex: TextureRect = null
+# Badge map aktif di sub-menu
 var _board_title_lbl: Label = null
 var _board_sub_lbl: Label = null
 var _board_idx_lbl: Label = null
@@ -130,6 +145,7 @@ func _ready() -> void:
 	_rebuild_board_list()
 	_rebuild_dice_buttons()
 	_rebuild_flag_buttons()
+	_set_view_mode("map_select")
 	sync_state(_state)
 
 func _connect_dlc() -> void:
@@ -143,7 +159,7 @@ func _on_dlc_updated() -> void:
 	_rebuild_flag_buttons()
 	_refresh_option_buttons()
 
-# ---------------------------------------------------------------- UI
+# ---------------------------------------------------------------- UI (LOBI UTAMA GESER MAP + SUB-MENU)
 func _build_ui() -> void:
 	var hdr_right: Array = [
 		LobbyKit.pill("PAPAN 3D · DLC JSON", UiTheme.COL_CYAN, Color(1, 1, 1)),
@@ -152,17 +168,130 @@ func _build_ui() -> void:
 	_mabar_btn = LobbyKit.hex_btn("◈ MABAR", Color(0.10, 0.70, 0.95), 16, Vector2(148, 48))
 	_mabar_btn.pressed.connect(_toggle_mabar)
 	hdr_right.append(_mabar_btn)
-	var head := LobbyKit.sub_header("ludo", "LUDO 3D · CUP TIP", 28, hdr_right, func(): back_requested.emit())
+	var head := LobbyKit.sub_header("ludo", "LUDO 3D · CUP TIP", 28, hdr_right, func():
+		if _view_mode == "sub_menu":
+			_set_view_mode("map_select")
+		else:
+			back_requested.emit()
+	)
 	add_child(head)
 
+	# --- TAHAP 1: LOBI UTAMA LUDO 3D (GESER PILIH MAP LUDO) ---
+	_map_view = _build_map_carousel_view()
+	add_child(_map_view)
+
+	# --- TAHAP 2: SUB-MENU (PILIHAN WARNA, TIPE GAME, & DADU) ---
+	_sub_view = _build_sub_menu_view()
+	_sub_view.visible = false
+	add_child(_sub_view)
+
+func _build_map_carousel_view() -> Control:
+	var wrap := VBoxContainer.new()
+	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	wrap.add_theme_constant_override("separation", 10)
+
+	var panel := LobbyKit.hud_panel("PILIH MAP ARENA LUDO 3D · GESER KIRI / KANAN", GOLD, [
+		LobbyKit.pill("LOBI UTAMA", ACCENT, Color(0.03, 0.08, 0.18)),
+	])
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	wrap.add_child(panel)
+	var col: VBoxContainer = panel.body
+	col.add_theme_constant_override("separation", 8)
+
+	# Baris geser utama: [◀] [Kartu Map Besar Bisa Di-Swipe] [▶]
+	var car_row := HBoxContainer.new()
+	car_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	car_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	car_row.add_theme_constant_override("separation", 10)
+	col.add_child(car_row)
+
+	var prev_b := LobbyKit.nav_btn("◀", Vector2(52, 84))
+	prev_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	prev_b.pressed.connect(func(): _step_board(-1))
+	car_row.add_child(prev_b)
+
+	var swipe_zone := Control.new()
+	swipe_zone.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	swipe_zone.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	swipe_zone.mouse_filter = Control.MOUSE_FILTER_STOP
+	swipe_zone.gui_input.connect(_on_map_swipe_input)
+	car_row.add_child(swipe_zone)
+
+	_main_map_frame = LobbyKit.HexMediaFrame.new(GOLD, 28.0, 3.0, 0.55)
+	_main_map_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_main_map_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	swipe_zone.add_child(_main_map_frame)
+
+	_main_map_tex = TextureRect.new()
+	_main_map_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_main_map_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_main_map_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_main_map_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_main_map_frame.content.add_child(_main_map_tex)
+
+	var next_b := LobbyKit.nav_btn("▶", Vector2(52, 84))
+	next_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	next_b.pressed.connect(func(): _step_board(1))
+	car_row.add_child(next_b)
+
+	# Info map terpilih + indikator titik halaman geser
+	var info_row := HBoxContainer.new()
+	info_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_row.add_theme_constant_override("separation", 10)
+	col.add_child(info_row)
+
+	var info_vb := VBoxContainer.new()
+	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_vb.add_theme_constant_override("separation", 2)
+	info_row.add_child(info_vb)
+
+	var title_line := HBoxContainer.new()
+	title_line.add_theme_constant_override("separation", 8)
+	info_vb.add_child(title_line)
+
+	_main_map_title = UiTheme.label("CYBER SKY ISLAND", 22, Color(1, 1, 1), 6)
+	_main_map_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	title_line.add_child(_main_map_title)
+
+	_main_map_status_pill = LobbyKit.pill("BAWAAN", UiTheme.COL_EMERALD, Color(0.03, 0.14, 0.08))
+	title_line.add_child(_main_map_status_pill)
+
+	_main_map_sub = UiTheme.label("Panggung langit futuristik dengan menara The Cup Tip", 13, Color(0.84, 0.95, 1.0), 3)
+	_main_map_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	info_vb.add_child(_main_map_sub)
+
+	var right_meta := VBoxContainer.new()
+	right_meta.alignment = BoxContainer.ALIGNMENT_CENTER
+	right_meta.add_theme_constant_override("separation", 6)
+	info_row.add_child(right_meta)
+
+	_main_map_idx = UiTheme.label("1 / 3", 13, GOLD, 3)
+	_main_map_idx.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	right_meta.add_child(_main_map_idx)
+
+	_main_dots_box = HBoxContainer.new()
+	_main_dots_box.alignment = BoxContainer.ALIGNMENT_END
+	_main_dots_box.add_theme_constant_override("separation", 6)
+	right_meta.add_child(_main_dots_box)
+
+	# Tombol pilih map -> masuk ke sub-menu warna, tipe game, dan dadu
+	_map_select_btn = LobbyKit.cta("PILIH MAP & ATUR MODE ▶", ACCENT, 74.0, 25)
+	_map_select_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_select_btn.pressed.connect(_on_select_map_pressed)
+	col.add_child(_map_select_btn)
+
+	return wrap
+
+func _build_sub_menu_view() -> Control:
 	var body := HBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 14)
-	add_child(body)
 
 	# --- KOLOM KIRI: panggung gambar pion + pilih warna ---
-	var left := LobbyKit.hud_panel("PION KAMU · LUDO 3D", ACCENT, [LobbyKit.pill("PILIH WARNA", Color(0.92, 0.36, 0.14), Color(1, 1, 1))])
+	var left := LobbyKit.hud_panel("PILIHAN WARNA PION", ACCENT, [LobbyKit.pill("SUB-MENU", Color(0.92, 0.36, 0.14), Color(1, 1, 1))])
 	left.size_flags_stretch_ratio = 1.0
 	body.add_child(left)
 	_team_title = left.title_label
@@ -180,7 +309,7 @@ func _build_ui() -> void:
 	stage_row.add_child(prev_c)
 
 	_stage_frame = LobbyKit.HexMediaFrame.new(Color(0.14, 0.84, 1.0, 0.95), 24.0, 2.8, 0.50)
-	_stage_frame.custom_minimum_size = Vector2(0, 170)
+	_stage_frame.custom_minimum_size = Vector2(0, 165)
 	stage_row.add_child(_stage_frame)
 
 	_stage_pic = TextureRect.new()
@@ -194,7 +323,6 @@ func _build_ui() -> void:
 	next_c.pressed.connect(func(): _pick_color_step(1))
 	stage_row.add_child(next_c)
 
-	# Pill nama pion terpilih (di bawah panggung, sama seperti pill slot di lobi lain)
 	var pill_mc := MarginContainer.new()
 	pill_mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pill_mc.add_theme_constant_override("margin_left", 48)
@@ -205,7 +333,6 @@ func _build_ui() -> void:
 	_stage_pill.clip_text = true
 	pill_mc.add_child(_stage_pill)
 
-	# Panel pemilih warna (identik dengan SquadStage lobi lain)
 	var color_box := PanelContainer.new()
 	color_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	color_box.add_theme_stylebox_override("panel", LobbyKit.neon_box(Color(0.04, 0.10, 0.24, 0.92), 16, Color(0.14, 0.78, 1.0, 0.65), 2, 0.25, 10))
@@ -214,7 +341,7 @@ func _build_ui() -> void:
 	var cv := VBoxContainer.new()
 	cv.add_theme_constant_override("separation", 6)
 	color_box.add_child(cv)
-	var clbl := UiTheme.label("PILIH WARNA PION", 14, Color(0.68, 0.92, 1.0), 4)
+	var clbl := UiTheme.label("WARNA PION KAMU", 14, Color(0.68, 0.92, 1.0), 4)
 	clbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	cv.add_child(clbl)
 
@@ -226,25 +353,24 @@ func _build_ui() -> void:
 		var b := Button.new()
 		b.focus_mode = Control.FOCUS_NONE
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 72)
+		b.custom_minimum_size = Vector2(0, 68)
 		var p_tex: Texture2D = _load_pawn_color_icon(i)
 		if p_tex != null:
 			b.icon = p_tex
 			b.expand_icon = true
 			b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.add_theme_constant_override("icon_max_width", 52)
+			b.add_theme_constant_override("icon_max_width", 48)
 		var cap_i: int = i
 		b.pressed.connect(func(): _pick_color(cap_i))
 		bar.add_child(b)
 		_swatches[i] = b
 
-	# --- KOLOM KANAN: arena + pengaturan + START ---
-	var right := LobbyKit.hud_panel("PILIH ARENA LUDO 3D", GOLD)
-	right.size_flags_stretch_ratio = 1.1
+	# --- KOLOM KANAN: map terpilih + tipe game + dadu + START ---
+	var right := LobbyKit.hud_panel("TIPE GAME & DADU", GOLD)
+	right.size_flags_stretch_ratio = 1.15
 	body.add_child(right)
 	var rcol: VBoxContainer = right.body
 
-	# Bagian pengaturan bisa digulir (layar HP pendek); ringkasan & START selalu terlihat di bawah.
 	var rscroll := ScrollContainer.new()
 	rscroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rscroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -255,43 +381,40 @@ func _build_ui() -> void:
 	rin.add_theme_constant_override("separation", 10)
 	rscroll.add_child(rin)
 
-	# Kartu arena: ◀ [thumbnail papan] ▶ + judul & subjudul
-	var board_row := HBoxContainer.new()
-	board_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	board_row.add_theme_constant_override("separation", 6)
-	rin.add_child(board_row)
+	# Banner map aktif + tombol kembali ganti map
+	var map_bar := HBoxContainer.new()
+	map_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_bar.add_theme_constant_override("separation", 8)
+	rin.add_child(map_bar)
 
-	var b_prev := LobbyKit.nav_btn("◀", Vector2(40, 60))
-	b_prev.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b_prev.pressed.connect(func(): _step_board(-1))
-	board_row.add_child(b_prev)
+	var map_info_box := PanelContainer.new()
+	map_info_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_info_box.add_theme_stylebox_override("panel", LobbyKit.box(Color(0.05, 0.11, 0.24), 14, GOLD, 2, 3, 8))
+	map_bar.add_child(map_info_box)
 
-	_board_frame = LobbyKit.HexMediaFrame.new(Color(1.0, 0.78, 0.20, 0.95), 24.0, 2.8, 0.50)
-	_board_frame.custom_minimum_size = Vector2(0, 150)
-	board_row.add_child(_board_frame)
-	_preview_tex = TextureRect.new()
-	_preview_tex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_preview_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_preview_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_board_frame.content.add_child(_preview_tex)
+	var miv := VBoxContainer.new()
+	miv.add_theme_constant_override("separation", 2)
+	map_info_box.add_child(miv)
 
-	var b_next := LobbyKit.nav_btn("▶", Vector2(40, 60))
-	b_next.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b_next.pressed.connect(func(): _step_board(1))
-	board_row.add_child(b_next)
+	_board_title_lbl = UiTheme.label("CYBER SKY ISLAND", 16, Color(1, 1, 1), 5)
+	_board_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	miv.add_child(_board_title_lbl)
 
-	_board_title_lbl = UiTheme.label("CYBER SKY ISLAND", 18, Color(1, 1, 1), 6)
-	_board_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rin.add_child(_board_title_lbl)
-	_board_sub_lbl = UiTheme.label("Panggung langit futuristik The Cup Tip", 12, Color(0.84, 0.95, 1.0), 3)
-	_board_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_board_sub_lbl = UiTheme.label("Panggung langit futuristik The Cup Tip", 11, Color(0.84, 0.95, 1.0), 2)
+	_board_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_board_sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rin.add_child(_board_sub_lbl)
-	_board_idx_lbl = UiTheme.label("1 / 1", 11, Color(0.60, 0.78, 0.96), 2)
-	_board_idx_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rin.add_child(_board_idx_lbl)
+	miv.add_child(_board_sub_lbl)
 
-	# Baris segmen: PEMAIN · FORMAT · AI LEVEL
+	_board_idx_lbl = UiTheme.label("MAP 1/3", 11, GOLD, 2)
+	_board_idx_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	miv.add_child(_board_idx_lbl)
+
+	_sub_back_btn = LobbyKit.hex_btn("◀ GANTI MAP", GOLD, 13, Vector2(138, 48))
+	_sub_back_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_sub_back_btn.pressed.connect(func(): _set_view_mode("map_select"))
+	map_bar.add_child(_sub_back_btn)
+
+	# Tipe Game: PEMAIN · FORMAT · AI LEVEL
 	var cnt := _seg_row("PEMAIN :", UiTheme.COL_GOLD, false)
 	rin.add_child(cnt[0])
 	for entry in [[2, "2P · 1v1"], [4, "4P · vs 3 AI"]]:
@@ -347,6 +470,71 @@ func _build_ui() -> void:
 	_start_btn.pressed.connect(_on_start_pressed)
 	rcol.add_child(_start_btn)
 
+	return body
+
+func _set_view_mode(mode_name: String) -> void:
+	_view_mode = "sub_menu" if mode_name == "sub_menu" else "map_select"
+	if _map_view != null:
+		_map_view.visible = (_view_mode == "map_select")
+	if _sub_view != null:
+		_sub_view.visible = (_view_mode == "sub_menu")
+	_refresh_option_buttons()
+
+func _on_map_swipe_input(ev: InputEvent) -> void:
+	if ev is InputEventScreenTouch:
+		var st := ev as InputEventScreenTouch
+		if st.pressed and _map_drag_id == -1:
+			_map_drag_id = st.index
+			_map_drag_start_x = st.position.x
+			_map_drag_moved = false
+		elif not st.pressed and st.index == _map_drag_id:
+			var dx: float = st.position.x - _map_drag_start_x
+			var was_moved: bool = _map_drag_moved
+			_map_drag_id = -1
+			_map_drag_moved = false
+			if was_moved and absf(dx) >= 42.0:
+				_step_board(-1 if dx > 0.0 else 1)
+	elif ev is InputEventScreenDrag:
+		var sd := ev as InputEventScreenDrag
+		if sd.index == _map_drag_id and absf(sd.position.x - _map_drag_start_x) >= 24.0:
+			_map_drag_moved = true
+	elif ev is InputEventMouseButton:
+		var mb := ev as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_map_drag_id = 99
+				_map_drag_start_x = mb.position.x
+				_map_drag_moved = false
+			elif _map_drag_id == 99:
+				var dx_m: float = mb.position.x - _map_drag_start_x
+				var was_moved_m: bool = _map_drag_moved
+				_map_drag_id = -1
+				_map_drag_moved = false
+				if was_moved_m and absf(dx_m) >= 42.0:
+					_step_board(-1 if dx_m > 0.0 else 1)
+	elif ev is InputEventMouseMotion and _map_drag_id == 99:
+		var mm := ev as InputEventMouseMotion
+		if absf(mm.position.x - _map_drag_start_x) >= 24.0:
+			_map_drag_moved = true
+
+func _on_select_map_pressed() -> void:
+	var li: Dictionary = LudoCatalog.get_lock_info(_board_id)
+	if not bool(li.get("unlocked", true)):
+		var can_buy: bool = bool(li.get("can_buy", false))
+		var buy_id: String = String(li.get("buy_id", ""))
+		var rc: Node = get_node_or_null("/root/RankingClient")
+		if can_buy and buy_id != "" and rc != null and rc.has_method("buy_cosmetic"):
+			rc.call("buy_cosmetic", buy_id)
+			if _main_map_sub != null:
+				_main_map_sub.text = "Membuka papan DLC %s..." % LudoCatalog.get_board_title(_board_id)
+		else:
+			if _main_map_sub != null:
+				_main_map_sub.text = String(li.get("hint", "Papan DLC ini masih terkunci."))
+		return
+	_state["map"] = _board_id
+	state_changed.emit(_state.duplicate())
+	_set_view_mode("sub_menu")
+
 # Baris "LABEL : [segmen]" ala lobi Bomb. scroll=true -> segmen bisa digeser horizontal (daftar DLC panjang).
 func _seg_row(label_txt: String, label_col: Color, scroll: bool) -> Array:
 	var row := HBoxContainer.new()
@@ -388,6 +576,31 @@ func _rebuild_board_list() -> void:
 	_board_ids = LudoCatalog.list_board_ids()
 	if not _board_ids.has(_board_id) and not _board_ids.is_empty():
 		_board_id = String(_board_ids[0])
+	_rebuild_map_dots()
+
+func _rebuild_map_dots() -> void:
+	if _main_dots_box == null:
+		return
+	for ch in _main_dots_box.get_children():
+		ch.queue_free()
+	for idx in range(_board_ids.size()):
+		var bid: String = String(_board_ids[idx])
+		var active: bool = (bid == _board_id)
+		var dot := Button.new()
+		dot.focus_mode = Control.FOCUS_NONE
+		dot.custom_minimum_size = Vector2(24 if active else 12, 10)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = GOLD if active else Color(0.32, 0.52, 0.78, 0.55)
+		sb.set_corner_radius_all(5)
+		dot.add_theme_stylebox_override("normal", sb)
+		dot.add_theme_stylebox_override("hover", sb)
+		dot.add_theme_stylebox_override("pressed", sb)
+		var cap_id: String = bid
+		dot.pressed.connect(func():
+			_board_id = cap_id
+			_refresh_option_buttons()
+		)
+		_main_dots_box.add_child(dot)
 
 func _step_board(dir: int) -> void:
 	if _board_ids.is_empty():
@@ -643,6 +856,39 @@ func _refresh_option_buttons() -> void:
 		else:
 			_start_btn.text = START_TXT
 		_start_btn.queue_redraw()
+	_rebuild_map_dots()
+	var b_tex: Texture2D = LudoCatalog.get_thumb_texture(_board_id)
+	var b_ttl: String = LudoCatalog.get_board_title(_board_id).to_upper()
+	var b_badge: String = String(li.get("badge", ""))
+	if not unlocked and b_badge != "":
+		b_ttl = "%s (%s)" % [b_ttl, b_badge]
+	elif LudoCatalog.is_dlc_board(_board_id):
+		b_ttl = "★ " + b_ttl
+	var b_sub: String = LudoCatalog.get_board_subtitle(_board_id)
+	var b_idx_str: String = "%d / %d" % [maxi(0, _board_ids.find(_board_id)) + 1, maxi(1, _board_ids.size())]
+	if _main_map_tex != null:
+		_main_map_tex.texture = b_tex
+	if _main_map_title != null:
+		_main_map_title.text = b_ttl
+	if _main_map_sub != null:
+		_main_map_sub.text = b_sub
+	if _main_map_idx != null:
+		_main_map_idx.text = b_idx_str
+	if _main_map_frame != null:
+		_main_map_frame.set_frame_color(GOLD if unlocked else Color(0.62, 0.66, 0.74), 0.55)
+	if _main_map_status_pill != null:
+		if not unlocked:
+			_main_map_status_pill.text = b_badge if b_badge != "" else "TERKUNCI"
+		elif LudoCatalog.is_dlc_board(_board_id):
+			_main_map_status_pill.text = "DLC MAP"
+		else:
+			_main_map_status_pill.text = "BAWAAN"
+	if _map_select_btn != null:
+		if not unlocked:
+			_map_select_btn.text = ("BUKA PAPAN (%d VP)" % int(li.get("cost_vp", 0))) if bool(li.get("can_buy", false)) else ("TERKUNCI (%s)" % b_badge)
+		else:
+			_map_select_btn.text = "PILIH MAP & ATUR MODE ▶"
+		_map_select_btn.queue_redraw()
 	_refresh_mabar_start(unlocked and d_unlocked and f_unlocked)
 	if _summary_lbl != null:
 		if not unlocked:
