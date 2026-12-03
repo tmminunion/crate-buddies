@@ -10,6 +10,7 @@ const DLC_COLUMN_MIGRATIONS = [
   "ALTER TABLE dlc_packages ADD COLUMN starts_at TEXT DEFAULT ''",
   "ALTER TABLE dlc_packages ADD COLUMN ends_at TEXT DEFAULT ''",
   "ALTER TABLE dlc_packages ADD COLUMN unlock_param TEXT DEFAULT ''",
+  "ALTER TABLE dlc_packages ADD COLUMN target_games TEXT DEFAULT ''",
 ];
 
 async function ensureDlcTable() {
@@ -34,6 +35,7 @@ async function ensureDlcTable() {
       starts_at TEXT DEFAULT '',
       ends_at TEXT DEFAULT '',
       unlock_param TEXT DEFAULT '',
+      target_games TEXT DEFAULT '',
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `);
@@ -67,7 +69,8 @@ export default async function handler(req, res) {
     if (req.method === "GET") {
       const includeAll = String(req.query?.all || "") === "1" && isAdminAuthorized(req, {});
       const kind = String(req.query?.kind || "").trim().toLowerCase();
-      let sql = `SELECT id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, downloads, unlock_type, cost_vp, starts_at, ends_at, unlock_param, updated_at FROM dlc_packages`;
+      const gameParam = String(req.query?.game || req.headers?.["x-game-id"] || "").trim().toLowerCase();
+      let sql = `SELECT id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, downloads, unlock_type, cost_vp, starts_at, ends_at, unlock_param, target_games, updated_at FROM dlc_packages`;
       const where = [];
       const args = [];
       if (!includeAll) {
@@ -76,6 +79,10 @@ export default async function handler(req, res) {
       if (kind && VALID_KINDS.includes(kind)) {
         where.push(`kind = ?`);
         args.push(kind);
+      }
+      if (gameParam) {
+        where.push(`(COALESCE(target_games, '') = '' OR instr(',' || replace(lower(target_games), ' ', '') || ',', ',' || ? || ',') > 0)`);
+        args.push(gameParam);
       }
       if (where.length > 0) {
         sql += ` WHERE ${where.join(" AND ")}`;
@@ -135,10 +142,11 @@ export default async function handler(req, res) {
         const startsAt = String(body.starts_at || "").trim().slice(0, 40);
         const endsAt = String(body.ends_at || "").trim().slice(0, 40);
         const unlockParam = String(body.unlock_param || "").trim().slice(0, 64);
+        const targetGames = String(body.target_games || body.games || "").trim().toLowerCase().slice(0, 120);
 
         await queryTurso(
-          `INSERT INTO dlc_packages (id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, unlock_type, cost_vp, starts_at, ends_at, unlock_param, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          `INSERT INTO dlc_packages (id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, unlock_type, cost_vp, starts_at, ends_at, unlock_param, target_games, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
            ON CONFLICT(id) DO UPDATE SET
              title = excluded.title,
              description = excluded.description,
@@ -156,8 +164,9 @@ export default async function handler(req, res) {
              starts_at = excluded.starts_at,
              ends_at = excluded.ends_at,
              unlock_param = excluded.unlock_param,
+             target_games = excluded.target_games,
              updated_at = CURRENT_TIMESTAMP`,
-          [id, title, description, kind, version, url, thumbUrl, sha256, sizeBytes, required, minAppVersion, active, unlockType, costVp, startsAt, endsAt, unlockParam]
+          [id, title, description, kind, version, url, thumbUrl, sha256, sizeBytes, required, minAppVersion, active, unlockType, costVp, startsAt, endsAt, unlockParam, targetGames]
         );
         return res.status(200).json({ ok: true, id, saved: true, unlock_type: unlockType, cost_vp: costVp });
       }
