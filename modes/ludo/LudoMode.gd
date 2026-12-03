@@ -77,6 +77,8 @@ var _movable_pawns: Array = []
 var _match_start_ms: int = 0
 var _winner_team: int = -1
 var _recorded: bool = false
+var _match_ai_teams: Dictionary = {}   # team_idx -> Dictionary akun AI ranked dari RankingClient
+var _last_match_reward: Dictionary = {}
 
 # HUD refs
 var _hud_layer: CanvasLayer = null
@@ -691,14 +693,36 @@ func _setup_dice() -> void:
 func _setup_players_and_pawns() -> void:
 	_players.clear()
 	_pawns.clear()
+	_match_ai_teams.clear()
+	var rc_ai: Node = get_node_or_null("/root/RankingClient")
+	var ai_slots: Array = []
+	for ti in _active_teams:
+		if ti != _human_team:
+			ai_slots.append(ti)
+	if rc_ai != null and rc_ai.has_method("pick_match_ai_opponents") and not ai_slots.is_empty():
+		var opps: Array = rc_ai.call("pick_match_ai_opponents", ai_slots.size()) as Array
+		for i in range(mini(ai_slots.size(), opps.size())):
+			if opps[i] is Dictionary:
+				_match_ai_teams[int(ai_slots[i])] = (opps[i] as Dictionary).duplicate(true)
+
 	var ai_i: int = 0
 	for ti in _active_teams:
 		var is_ai: bool = (ti != _human_team)
-		var pname: String = PlayerProfile.player_name() if not is_ai else String(AI_NAMES[ai_i % AI_NAMES.size()])
+		var pname: String = PlayerProfile.player_name()
+		var av_id: String = PlayerProfile.avatar_id()
+		var ai_pid: String = ""
 		if is_ai:
+			var ai_acc: Dictionary = _match_ai_teams.get(ti, {}) as Dictionary
+			var anick: String = String(ai_acc.get("nickname", "")).strip_edges()
+			pname = anick if anick != "" else String(AI_NAMES[ai_i % AI_NAMES.size()])
+			var aav: String = String(ai_acc.get("avatar_id", "")).strip_edges()
+			av_id = aav if aav != "" else String(AI_AVATARS[ai_i % AI_AVATARS.size()])
+			ai_pid = String(ai_acc.get("player_id", "")).strip_edges()
 			ai_i += 1
 		_players[ti] = {
 			"name": pname,
+			"player_id": ai_pid,
+			"avatar_id": av_id,
 			"is_ai": is_ai,
 			"stars": 0,
 			"finished": 0,
@@ -844,7 +868,8 @@ func _build_hud() -> void:
 
 		var av_tex: Texture2D = null
 		if is_ai:
-			av_tex = AvatarCatalog.load_avatar(String(AI_AVATARS[ai_av_i % AI_AVATARS.size()]))
+			var a_av_id: String = String(pd.get("avatar_id", String(AI_AVATARS[ai_av_i % AI_AVATARS.size()])))
+			av_tex = AvatarCatalog.load_avatar(a_av_id)
 			ai_av_i += 1
 		else:
 			av_tex = AvatarCatalog.load_avatar(PlayerProfile.avatar_id())
@@ -1542,6 +1567,44 @@ func _advance_turn() -> void:
 	_turn_ptr = (_turn_ptr + 1) % _active_teams.size()
 	_begin_turn()
 
+func _team_total_steps(ti: int) -> int:
+	var total: int = 0
+	for pw_v in (_pawns.get(ti, []) as Array):
+		var st: int = int((pw_v as Dictionary).get("steps", -1))
+		if st > 0:
+			total += st
+	return total
+
+func _compute_ludo_placements(winner_t: int) -> Dictionary:
+	var placements: Dictionary = {}
+	placements[winner_t] = 1
+	var rest: Array = []
+	for ti in _active_teams:
+		if int(ti) != winner_t:
+			rest.append(int(ti))
+	rest.sort_custom(func(a: int, b: int) -> bool:
+		var pa: Dictionary = _players.get(a, {}) as Dictionary
+		var pb: Dictionary = _players.get(b, {}) as Dictionary
+		var fa: int = int(pa.get("finished", 0))
+		var fb: int = int(pb.get("finished", 0))
+		if fa != fb:
+			return fa > fb
+		var sa: int = _team_total_steps(a)
+		var sb: int = _team_total_steps(b)
+		if sa != sb:
+			return sa > sb
+		var ca: int = int(pa.get("captures", 0))
+		var cb: int = int(pb.get("captures", 0))
+		if ca != cb:
+			return ca > cb
+		return int(pa.get("stars", 0)) > int(pb.get("stars", 0))
+	)
+	var cur_rank: int = 2
+	for ti in rest:
+		placements[int(ti)] = cur_rank
+		cur_rank += 1
+	return placements
+
 func _finish_game(winner_t: int) -> void:
 	_phase = "game_over"
 	_winner_team = winner_t
@@ -1551,26 +1614,69 @@ func _finish_game(winner_t: int) -> void:
 	var human_won: bool = (winner_t == _human_team)
 	var hpd: Dictionary = _players[_human_team] as Dictionary
 	var wpd: Dictionary = _players[winner_t] as Dictionary
+	var placements_map: Dictionary = _compute_ludo_placements(winner_t)
+	var human_place: int = int(placements_map.get(_human_team, 1 if human_won else _active_teams.size()))
 
 	if not _recorded:
 		_recorded = true
+		_last_match_reward = {}
 		var rc: Node = get_node_or_null("/root/RankingClient")
 		if rc != null and rc.has_method("record_match_result"):
 			var dur_s: int = maxi(1, int((Time.get_ticks_msec() - _match_start_ms) / 1000))
-			rc.call("record_match_result", {
+			var ai_participants: Array = []
+			var rivals_arr: Array = []
+			for ti in _active_teams:
+				if int(ti) == _human_team:
+					continue
+				var apd: Dictionary = _players.get(ti, {}) as Dictionary
+				var ad: Dictionary = _match_ai_teams.get(ti, {}) as Dictionary
+				var ai_pid: String = String(ad.get("player_id", apd.get("player_id", ""))).strip_edges()
+				if ai_pid == "":
+					continue
+				var ai_nick: String = String(ad.get("nickname", apd.get("name", ai_pid)))
+				var ai_place: int = int(placements_map.get(ti, _active_teams.size()))
+				var ai_won: bool = (int(ti) == winner_t) or (ai_place == 1)
+				ai_participants.append({
+					"player_id": ai_pid,
+					"nickname": ai_nick,
+					"team": int(ti),
+					"color_idx": int(ti),
+					"won": ai_won,
+					"placement": ai_place,
+					"kills": int(apd.get("captures", 0)),
+					"bases_destroyed": int(apd.get("finished", 0)),
+				})
+				rivals_arr.append({
+					"opponent_id": ai_pid,
+					"opponent_name": ai_nick,
+					"won": human_won,
+					"kills_on_opp": 0,
+					"deaths_by_opp": 0,
+				})
+			var pid_str: String = String(rc.get("player_id")) if ("player_id" in rc) else "local"
+			var res_v: Variant = rc.call("record_match_result", {
+				"match_id": "%s-ludo-%d" % [pid_str, Time.get_ticks_msec()],
 				"won": human_won,
 				"mode": "ludo",
 				"map_id": _board_id,
 				"difficulty": _difficulty,
 				"kills": int(hpd["captures"]),
 				"bases_destroyed": int(hpd["finished"]),
+				"objectives": int(hpd["finished"]),
+				"placement": human_place,
+				"mvp": human_won,
 				"duration_s": dur_s,
 				"xp_delta": 40 if human_won else 15,
+				"rivals": rivals_arr,
+				"ai_participants": ai_participants,
+				"human_team_color": _human_team,
 			})
+			if res_v is Dictionary:
+				_last_match_reward = res_v as Dictionary
 
-	_show_victory_modal(human_won, String(wpd["name"]), int(hpd["stars"]), int(hpd["captures"]))
+	_show_victory_modal(human_won, String(wpd["name"]), int(hpd["stars"]), int(hpd["captures"]), human_place)
 
-func _show_victory_modal(human_won: bool, winner_name: String, stars: int, caps: int) -> void:
+func _show_victory_modal(human_won: bool, winner_name: String, stars: int, caps: int, placement: int = 1) -> void:
 	if _hud_layer == null:
 		return
 	var dim := ColorRect.new()
@@ -1594,7 +1700,15 @@ func _show_victory_modal(human_won: bool, winner_name: String, stars: int, caps:
 	card.add_child(vb)
 
 	vb.add_child(UiTheme.label("👑 KEMENANGAN LUDO 3D!" if human_won else "PERTANDINGAN SELESAI", 26, GOLD if human_won else NEON, 6))
-	vb.add_child(UiTheme.label("Pemenang: %s  ·  Skor Kamu: ★ %d  ·  Makan Pion: %d" % [winner_name, stars, caps], 14, Color(0.90, 0.96, 1.0), 3))
+	vb.add_child(UiTheme.label("Pemenang: %s  ·  Peringkat #%d  ·  ★ %d  ·  Makan: %d" % [winner_name, placement, stars, caps], 14, Color(0.90, 0.96, 1.0), 3))
+	if not _last_match_reward.is_empty():
+		var rp_d: int = int(_last_match_reward.get("rp_delta", 0))
+		var xp_d: int = int(_last_match_reward.get("xp_delta", 0))
+		var vp_d: int = int(_last_match_reward.get("vp_delta", 0))
+		var tier_s: String = String(_last_match_reward.get("tier", ""))
+		var rp_sign: String = "+" if rp_d >= 0 else ""
+		var rew_txt: String = "Rank: %s%d RP  ·  +%d XP  ·  +%d VP%s" % [rp_sign, rp_d, xp_d, vp_d, ("  ·  " + tier_s) if tier_s != "" else ""]
+		vb.add_child(UiTheme.label(rew_txt, 13, GOLD if rp_d >= 0 else Color(1.0, 0.56, 0.56), 2))
 
 	var btn_row := HBoxContainer.new()
 	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
