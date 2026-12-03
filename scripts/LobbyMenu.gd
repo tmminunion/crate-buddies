@@ -909,6 +909,7 @@ func _ready() -> void:
 	_profile_page.visible = false
 	add_child(_profile_page)
 	_profile_page.back_requested.connect(show_home)
+	_profile_page.settings_requested.connect(_toggle_settings)
 	_profile_page.profile_updated.connect(func():
 		if _prof_name_l != null:
 			_prof_name_l.text = PlayerProfile.player_name()

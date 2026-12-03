@@ -23,6 +23,7 @@ const MAGENTA: Color = Color(0.88, 0.24, 1.0)
 
 signal back_requested
 signal profile_updated
+signal settings_requested
 signal color_selected(color_idx: int)
 
 var _color_idx: int = 0
@@ -51,6 +52,10 @@ var _avatar_grid: GridContainer = null
 var _avatar_tiles: Dictionary = {}
 var _google_lbl: Label = null
 var _google_btn: GoogleSignInBtn = null
+var _google_pill: StatusBadgePill = null
+var _online_pill: StatusBadgePill = null
+var _filter_opt: OptionButton = null
+var _filter_mode: int = 0   # 0 semua, 1 terbuka, 2 terkunci
 
 
 # =========================================================================
@@ -62,7 +67,8 @@ class GoogleSignInBtn extends Button:
 
 	func _init() -> void:
 		focus_mode = Control.FOCUS_NONE
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_horizontal = Control.SIZE_SHRINK_END
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		set_linked_mode(false, false)
@@ -87,9 +93,9 @@ class GoogleSignInBtn extends Button:
 		_busy = busy
 		disabled = busy
 		if linked:
-			custom_minimum_size = Vector2(0, 44)
-			text = "KELUAR AKUN GOOGLE"
-			add_theme_font_size_override("font_size", 14)
+			custom_minimum_size = Vector2(190, 40)
+			text = "KELUAR GOOGLE"
+			add_theme_font_size_override("font_size", 13)
 			add_theme_color_override("font_color", Color(1.0, 0.72, 0.76))
 			add_theme_color_override("font_hover_color", Color(1.0, 0.88, 0.90))
 			add_theme_color_override("font_pressed_color", Color(1.0, 0.94, 0.95))
@@ -101,9 +107,9 @@ class GoogleSignInBtn extends Button:
 			add_theme_stylebox_override("pressed", _make_sb(Color(0.36, 0.10, 0.18, 0.98), Color(1.0, 0.72, 0.76, 1.0), 2, 46, 8))
 			add_theme_stylebox_override("disabled", _make_sb(Color(0.12, 0.05, 0.08, 0.70), Color(0.50, 0.25, 0.30, 0.50), 2, 46, 8))
 		else:
-			custom_minimum_size = Vector2(0, 58)
-			text = "Menghubungkan ke Google..." if busy else "Masuk dengan Google"
-			add_theme_font_size_override("font_size", 18)
+			custom_minimum_size = Vector2(220, 46)
+			text = "Menghubungkan..." if busy else "Masuk dengan Google"
+			add_theme_font_size_override("font_size", 15)
 			add_theme_color_override("font_color", Color(0.12, 0.15, 0.20))
 			add_theme_color_override("font_hover_color", Color(0.08, 0.11, 0.16))
 			add_theme_color_override("font_pressed_color", Color(0.05, 0.08, 0.12))
@@ -120,9 +126,9 @@ class GoogleSignInBtn extends Button:
 		if h <= 4.0:
 			return
 		var cy: float = h * 0.5
-		var cx: float = 28.0 if _linked else 34.0
-		var r: float = 10.0 if _linked else 13.5
-		var w: float = 3.6 if _linked else 4.8
+		var cx: float = 22.0 if _linked else 26.0
+		var r: float = 7.5 if _linked else 10.0
+		var w: float = 3.0 if _linked else 3.8
 
 		# Lingkaran dasar putih lembut saat mode linked agar logo G tetap kontras di tombol gelap
 		if _linked:
@@ -389,6 +395,12 @@ class VectorIcon extends Control:
 			Gfx.draw_pencil(self, c, r, accent)
 		elif kind == "wings":
 			Gfx.draw_wings(self, c, r * 0.96, accent)
+		elif kind == "gear":
+			for gi in range(8):
+				var ga: float = TAU * float(gi) / 8.0
+				draw_line(c + Vector2(cos(ga), sin(ga)) * r * 0.78, c + Vector2(cos(ga), sin(ga)) * r * 1.18, accent, 2.6, true)
+			draw_arc(c, r * 0.78, 0.0, TAU, 24, accent, 2.6, true)
+			draw_circle(c, r * 0.30, accent)
 		elif kind == "wave":
 			Gfx.draw_wave_bolt(self, c, r, accent)
 		elif kind == "dot":
@@ -671,6 +683,37 @@ class HeaderStatusPill extends PanelContainer:
 # =========================================================================
 # BINGKAI HUD CYBER-GLASS CYAN-KE-MAGENTA + ARMOR SUDUT EMAS
 # =========================================================================
+class GearBtn extends Button:
+	func _init() -> void:
+		custom_minimum_size = Vector2(46, 46)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		focus_mode = Control.FOCUS_NONE
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var emp := StyleBoxEmpty.new()
+		for st in ["normal", "hover", "pressed", "focus", "disabled"]:
+			add_theme_stylebox_override(st, emp)
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 12.0 or h < 12.0:
+			return
+		var poly := Gfx.chamfer_poly(w, h, 10.0, 1.5, 0.0)
+		var loop := poly.duplicate()
+		loop.append(poly[0])
+		draw_colored_polygon(poly, Color(0.10, 0.20, 0.44, 0.96) if is_pressed() else Color(0.05, 0.08, 0.22, 0.92))
+		draw_polyline(loop, Color(NEON.r, NEON.g, NEON.b, 0.25), 5.0, true)
+		draw_polyline(loop, NEON, 1.8, true)
+		var c: Vector2 = size * 0.5
+		var r: float = minf(w, h) * 0.26
+		var col: Color = NEON.lightened(0.3)
+		for gi in range(8):
+			var ga: float = TAU * float(gi) / 8.0
+			draw_line(c + Vector2(cos(ga), sin(ga)) * r * 1.0, c + Vector2(cos(ga), sin(ga)) * r * 1.5, col, 3.0, true)
+		draw_arc(c, r, 0.0, TAU, 24, col, 3.0, true)
+		draw_circle(c, r * 0.36, col)
+
+
 class HudFrame extends PanelContainer:
 	func _init(pad_x: int = 14, pad_y: int = 12) -> void:
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1421,6 +1464,10 @@ func _build_ui() -> void:
 	_header_pill = HeaderStatusPill.new()
 	head.add_child(_header_pill)
 
+	var gear := GearBtn.new()
+	gear.pressed.connect(func(): settings_requested.emit())
+	head.add_child(gear)
+
 	# 2. Body 2 Kolom Full-Height
 	var body := HBoxContainer.new()
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1478,10 +1525,12 @@ func _build_ui() -> void:
 	var badge_row := HBoxContainer.new()
 	badge_row.add_theme_constant_override("separation", 7)
 	info_col.add_child(badge_row)
-	_avatar_rarity_pill = StatusBadgePill.new("shield", "COMMON", NEON)
+	_avatar_rarity_pill = StatusBadgePill.new("star", "COMMON", NEON)
 	badge_row.add_child(_avatar_rarity_pill)
-	_unlock_pill = StatusBadgePill.new("dot", "26/50 TERBUKA", EMERALD)
-	badge_row.add_child(_unlock_pill)
+	_google_pill = StatusBadgePill.new("shield", "TAMU", Color(0.70, 0.82, 0.96))
+	badge_row.add_child(_google_pill)
+	_online_pill = StatusBadgePill.new("dot", "OFFLINE", Color(0.62, 0.66, 0.76))
+	badge_row.add_child(_online_pill)
 
 	# Bagian Ubah Nama Pemain
 	lv.add_child(_make_section_divider("UBAH NAMA PEMAIN (MAKS %d KARAKTER)" % PlayerProfile.MAX_NAME))
@@ -1521,13 +1570,13 @@ func _build_ui() -> void:
 	stat_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stat_row.add_theme_constant_override("separation", 7)
 	lv.add_child(stat_row)
-	_coins_tile = StatHudTile.new("hexcoin", "VP", "0", GOLD)
+	_coins_tile = StatHudTile.new("trophy", "K/D RATIO", "0.00", GOLD)
 	stat_row.add_child(_coins_tile)
-	_gems_tile = StatHudTile.new("gem", "RP", "0", NEON)
+	_gems_tile = StatHudTile.new("gem", "SEASON RP", "0", NEON)
 	stat_row.add_child(_gems_tile)
-	_wave_tile = StatHudTile.new("wave", "WAVE", "W0", EMERALD)
+	_wave_tile = StatHudTile.new("crown", "WIN RATE", "0%", EMERALD)
 	stat_row.add_child(_wave_tile)
-	_trophy_tile = StatHudTile.new("trophy", "PIALA", "0", COPPER)
+	_trophy_tile = StatHudTile.new("star", "TOTAL MATCH", "0", COPPER)
 	stat_row.add_child(_trophy_tile)
 
 	# Warna Tim Favorit (4 Pelat Bersayap)
@@ -1619,10 +1668,27 @@ func _build_ui() -> void:
 	LobbyKit.slant(_gallery_hdr_lbl)
 	gal_hdr.add_child(_gallery_hdr_lbl)
 
-	_tab_meta_lbl = UiTheme.label("10 Terbuka Gratis", 11, Color(0.70, 0.88, 1.0), 2)
+	_tab_meta_lbl = UiTheme.label("", 11, Color(0.70, 0.88, 1.0), 2)
 	_tab_meta_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tab_meta_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_tab_meta_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	gal_hdr.add_child(_tab_meta_lbl)
+
+	_filter_opt = OptionButton.new()
+	_filter_opt.focus_mode = Control.FOCUS_NONE
+	_filter_opt.custom_minimum_size = Vector2(138, 34)
+	_filter_opt.add_item("SEMUA", 0)
+	_filter_opt.add_item("TERBUKA", 1)
+	_filter_opt.add_item("TERKUNCI", 2)
+	_filter_opt.add_theme_font_size_override("font_size", 13)
+	_filter_opt.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
+	for fst in ["normal", "hover", "pressed", "focus"]:
+		_filter_opt.add_theme_stylebox_override(fst, _input_box_style(NEON if fst != "hover" else GOLD, 2))
+	_filter_opt.item_selected.connect(func(i: int):
+		_filter_mode = i
+		_rebuild_avatar_grid()
+	)
+	gal_hdr.add_child(_filter_opt)
 
 	# Baris Pilih Bingkai Neon (6 Warna)
 	var frame_hdr := HBoxContainer.new()
@@ -1673,6 +1739,7 @@ func _rebuild_avatar_grid() -> void:
 	var items: Array = AvatarCatalog.get_tab_avatars(_active_tab)
 	var unlocked_in_tab: int = 0
 	var locked_in_tab: int = 0
+	var shown: int = 0
 
 	for av in items:
 		var aid: String = String(av["id"])
@@ -1685,6 +1752,9 @@ func _rebuild_avatar_grid() -> void:
 			unlocked_in_tab += 1
 		else:
 			locked_in_tab += 1
+		if (_filter_mode == 1 and not is_unlocked) or (_filter_mode == 2 and is_unlocked):
+			continue
+		shown += 1
 
 		var tile := AvatarCardTile.new(aid, aname, rar, rcol, is_unlocked, gtag)
 		if is_unlocked:
@@ -1704,6 +1774,10 @@ func _rebuild_avatar_grid() -> void:
 			)
 		_avatar_grid.add_child(tile)
 		_avatar_tiles[aid] = tile
+
+	if shown == 0:
+		var empty_l := UiTheme.label("Tidak ada avatar di filter ini", 13, Color(0.70, 0.84, 0.98), 2)
+		_avatar_grid.add_child(empty_l)
 
 	if _tab_meta_lbl != null:
 		var tlabel: String = String(AvatarCatalog.TABS[clampi(_active_tab, 0, AvatarCatalog.TABS.size() - 1)]["label"])
@@ -1742,7 +1816,7 @@ func _refresh_avatar_preview() -> void:
 		_avatar_preview.set_avatar(AvatarCatalog.load_avatar(_sel_avatar), fcol)
 	var av_info: Dictionary = AvatarCatalog.get_info(_sel_avatar)
 	if _avatar_title_lbl != null:
-		_avatar_title_lbl.text = String(av_info["name"])
+		_avatar_title_lbl.tooltip_text = String(av_info["name"])
 	var rar: String = String(av_info["rarity"])
 	var rcol: Color = AvatarCatalog.rarity_color(rar)
 	if _avatar_rarity_pill != null:
@@ -1845,17 +1919,25 @@ func refresh(color_idx: int) -> void:
 	var vp_val: int = PlayerProfile.vp_total()
 	var rp_val: int = PlayerProfile.rank_points()
 	var vp_str: String = "%s VP" % PlayerWallet.fmt(vp_val)
+	var rc_p: Node = get_node_or_null("/root/RankingClient")
+	var season_id: String = String(rc_p.get("active_season")) if rc_p != null and "active_season" in rc_p else "S1"
 	if _header_pill != null:
-		_header_pill.set_data("LV.%d · %s" % [PlayerProfile.level(), PlayerProfile.rank_title().to_upper()], vp_str)
+		_header_pill.set_data(season_id, vp_str)
+	if _avatar_title_lbl != null:
+		_avatar_title_lbl.text = "LV.%d · %s" % [PlayerProfile.level(), PlayerProfile.rank_title().to_upper()]
+	var t_kills: int = int(rc_p.get("total_kills")) if rc_p != null and "total_kills" in rc_p else 0
+	var t_deaths: int = int(rc_p.get("total_deaths")) if rc_p != null and "total_deaths" in rc_p else 0
+	var t_matches: int = int(rc_p.get("local_matches")) if rc_p != null and "local_matches" in rc_p else 0
+	var t_wins: int = int(rc_p.get("local_wins")) if rc_p != null and "local_wins" in rc_p else 0
 	if _coins_tile != null:
-		_coins_tile.set_value(PlayerWallet.fmt(vp_val))
+		_coins_tile.set_value("%.2f" % (float(t_kills) / maxf(1.0, float(t_deaths))))
 	if _gems_tile != null:
 		_gems_tile.set_value(PlayerWallet.fmt(rp_val))
-	var prog: Dictionary = SurvivalLobby.load_progress()
 	if _wave_tile != null:
-		_wave_tile.set_value("W%d" % int(prog.get("best_wave", 0)))
+		_wave_tile.set_value("%d%%" % (int(round(100.0 * float(t_wins) / float(t_matches))) if t_matches > 0 else 0))
 	if _trophy_tile != null:
-		_trophy_tile.set_value("%d" % int(prog.get("cup_trophies", 0)))
+		_trophy_tile.set_value(PlayerWallet.fmt(t_matches))
+	_refresh_status_pills()
 	if _save_status != null:
 		_save_status.text = "Avatar & nama otomatis tersimpan lokal"
 		_save_status.add_theme_color_override("font_color", Color(0.62, 0.78, 0.94))
@@ -1867,7 +1949,23 @@ func refresh(color_idx: int) -> void:
 	_refresh_google_account()
 
 
+func _refresh_status_pills() -> void:
+	var ga0: Node = get_node_or_null("/root/GoogleAuth")
+	var linked: bool = ga0 != null and ga0.has_method("is_linked") and bool(ga0.call("is_linked"))
+	if _google_pill != null:
+		if linked:
+			_google_pill.set_badge("GOOGLE ✓", EMERALD)
+		else:
+			_google_pill.set_badge("TAMU", Color(0.70, 0.82, 0.96))
+	if _online_pill != null:
+		var rc0: Node = get_node_or_null("/root/RankingClient")
+		var last_sync: int = int(rc0.get("last_server_sync_unix")) if rc0 != null and "last_server_sync_unix" in rc0 else 0
+		var online: bool = last_sync > 0 and (int(Time.get_unix_time_from_system()) - last_sync) < 1800
+		_online_pill.set_badge("ONLINE" if online else "OFFLINE", EMERALD if online else Color(0.62, 0.66, 0.76))
+
+
 func _refresh_google_account() -> void:
+	_refresh_status_pills()
 	if _google_lbl == null or _google_btn == null:
 		return
 	var ga: Node = get_node_or_null("/root/GoogleAuth")
