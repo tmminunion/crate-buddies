@@ -81,6 +81,9 @@ var _movable_pawns: Array = []
 var _match_start_ms: int = 0
 var _winner_team: int = -1
 var _recorded: bool = false
+var _finish_order: Array = []          # urutan tim yang semua pionnya sudah finis (juara 1, 2, 3, ...)
+var _human_done_prompted: bool = false # pemain manusia sudah finis & ditawari nonton / main lagi / lobi
+var _finish_prompt: Control = null
 var _match_ai_teams: Dictionary = {}   # team_idx -> Dictionary akun AI ranked dari RankingClient
 var _last_match_reward: Dictionary = {}
 
@@ -840,7 +843,7 @@ func _build_hud() -> void:
 	exit_b.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	exit_b.offset_left = -68; exit_b.offset_right = -14
 	exit_b.offset_top = 14; exit_b.offset_bottom = 68
-	exit_b.pressed.connect(func(): exit_requested.emit())
+	exit_b.pressed.connect(func(): _request_exit())
 	root.add_child(exit_b)
 
 	# --- KANAN ATAS: Pill Bintang (match) & Koin VP (musim) seperti referensi ---
@@ -1603,7 +1606,7 @@ func _after_move_landed(team_idx: int, _pawn_idx: int, final_st: int, roll: int)
 		bonus_turn = true
 		_set_chat("👑 Pion %s mencapai Mahkota Emas! (+25 ★)" % String(pd["name"]))
 		if int(pd["finished"]) >= _pawns_per_player:
-			_finish_game(team_idx)
+			_on_team_finished(team_idx)
 			return
 
 	_refresh_hud()
@@ -1636,9 +1639,92 @@ func _pulse_tile(team_idx: int, step_idx: int) -> void:
 	ttw.tween_property(tile_n, "position:y", base_y - 0.06, 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	ttw.tween_property(tile_n, "position:y", base_y, 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+func _team_done(t: int) -> bool:
+	var pd: Dictionary = _players.get(t, {}) as Dictionary
+	return int(pd.get("finished", 0)) >= _pawns_per_player
+
 func _advance_turn() -> void:
-	_turn_ptr = (_turn_ptr + 1) % _active_teams.size()
+	# Lewati tim yang semua pionnya sudah finis
+	for _i in range(_active_teams.size()):
+		_turn_ptr = (_turn_ptr + 1) % _active_teams.size()
+		if not _team_done(_current_team()):
+			break
 	_begin_turn()
+
+# Simpan hasil ranking (termasuk peringkat AI) bila belum; aman dipanggil berulang
+func _request_exit() -> void:
+	if _human_done_prompted:
+		_record_ranking_once()
+	exit_requested.emit()
+
+func _request_restart() -> void:
+	if _human_done_prompted:
+		_record_ranking_once()
+	restart_requested.emit()
+
+# Satu tim menyelesaikan semua pionnya: permainan terus berlanjut sampai tinggal satu tim tersisa
+func _on_team_finished(team_idx: int) -> void:
+	if not _finish_order.has(team_idx):
+		_finish_order.append(team_idx)
+	var place: int = _finish_order.size()
+	var pname: String = String((_players[team_idx] as Dictionary)["name"])
+	_set_chat("🏁 %s finis di peringkat #%d!" % [pname, place])
+	var remaining: int = 0
+	for t in _active_teams:
+		if not _team_done(int(t)):
+			remaining += 1
+	if remaining <= 1:
+		_finish_game(int(_finish_order[0]))
+		return
+	_refresh_hud()
+	if team_idx == _human_team and not _human_done_prompted:
+		_human_done_prompted = true
+		_show_human_finished_modal(place)
+		return
+	_advance_turn()
+
+func _show_human_finished_modal(place: int) -> void:
+	if _hud_layer == null:
+		_advance_turn()
+		return
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.01, 0.03, 0.09, 0.66)
+	_hud_layer.add_child(dim)
+	_finish_prompt = dim
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.add_child(cc)
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(470, 240)
+	card.add_theme_stylebox_override("panel", _panel_sb(Color(0.04, 0.10, 0.24, 0.97), GOLD if place == 1 else NEON, 18, 18))
+	cc.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 12)
+	card.add_child(vb)
+	vb.add_child(UiTheme.label("🏁 KAMU FINIS DI PERINGKAT #%d!" % place, 24, GOLD if place == 1 else NEON, 6))
+	vb.add_child(UiTheme.label("Pertandingan berlanjut sampai peringkat lainnya ditentukan. Hasil ranking tetap dihitung untuk semua pemain.", 13, Color(0.90, 0.96, 1.0), 3))
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 10)
+	vb.add_child(btn_row)
+	var watch_b := LobbyKit.cta("NONTON", Color(0.16, 0.62, 0.98), 52.0, 16)
+	watch_b.custom_minimum_size = Vector2(140, 50)
+	watch_b.pressed.connect(func():
+		if _finish_prompt != null and is_instance_valid(_finish_prompt):
+			_finish_prompt.queue_free()
+		_finish_prompt = null
+		_advance_turn()
+	)
+	btn_row.add_child(watch_b)
+	var replay_b := LobbyKit.cta("MAIN LAGI", Color(0.14, 0.86, 0.48), 52.0, 16)
+	replay_b.custom_minimum_size = Vector2(140, 50)
+	replay_b.pressed.connect(func(): _request_restart())
+	btn_row.add_child(replay_b)
+	var home_b := LobbyKit.hex_btn("LOBI", NEON, 15, Vector2(120, 50))
+	home_b.pressed.connect(func(): _request_exit())
+	btn_row.add_child(home_b)
 
 func _team_total_steps(ti: int) -> int:
 	var total: int = 0
@@ -1648,12 +1734,16 @@ func _team_total_steps(ti: int) -> int:
 			total += st
 	return total
 
-func _compute_ludo_placements(winner_t: int) -> Dictionary:
+func _compute_ludo_placements(_winner_t: int = -1) -> Dictionary:
+	# Peringkat: urutan finis lebih dulu, sisanya diurutkan menurut kemajuan (pion selesai, total langkah, makan, bintang)
 	var placements: Dictionary = {}
-	placements[winner_t] = 1
+	var rank: int = 1
+	for ft in _finish_order:
+		placements[int(ft)] = rank
+		rank += 1
 	var rest: Array = []
 	for ti in _active_teams:
-		if int(ti) != winner_t:
+		if not placements.has(int(ti)):
 			rest.append(int(ti))
 	rest.sort_custom(func(a: int, b: int) -> bool:
 		var pa: Dictionary = _players.get(a, {}) as Dictionary
@@ -1672,10 +1762,9 @@ func _compute_ludo_placements(winner_t: int) -> Dictionary:
 			return ca > cb
 		return int(pa.get("stars", 0)) > int(pb.get("stars", 0))
 	)
-	var cur_rank: int = 2
 	for ti in rest:
-		placements[int(ti)] = cur_rank
-		cur_rank += 1
+		placements[int(ti)] = rank
+		rank += 1
 	return placements
 
 func _finish_game(winner_t: int) -> void:
@@ -1688,70 +1777,81 @@ func _finish_game(winner_t: int) -> void:
 	_clear_pawn_highlights()
 	if _pawn_bar != null:
 		_pawn_bar.visible = false
-	var human_won: bool = (winner_t == _human_team)
+	var placements_map: Dictionary = _compute_ludo_placements(winner_t)
+	var human_place: int = int(placements_map.get(_human_team, _active_teams.size()))
+	var human_won: bool = (human_place == 1)
 	var hpd: Dictionary = _players[_human_team] as Dictionary
 	var wpd: Dictionary = _players[winner_t] as Dictionary
-	var placements_map: Dictionary = _compute_ludo_placements(winner_t)
-	var human_place: int = int(placements_map.get(_human_team, 1 if human_won else _active_teams.size()))
+	if _finish_prompt != null and is_instance_valid(_finish_prompt):
+		_finish_prompt.queue_free()
+		_finish_prompt = null
 
-	if not _recorded:
-		_recorded = true
-		_last_match_reward = {}
-		var rc: Node = get_node_or_null("/root/RankingClient")
-		if rc != null and rc.has_method("record_match_result"):
-			var dur_s: int = maxi(1, int((Time.get_ticks_msec() - _match_start_ms) / 1000))
-			var ai_participants: Array = []
-			var rivals_arr: Array = []
-			for ti in _active_teams:
-				if int(ti) == _human_team:
-					continue
-				var apd: Dictionary = _players.get(ti, {}) as Dictionary
-				var ad: Dictionary = _match_ai_teams.get(ti, {}) as Dictionary
-				var ai_pid: String = String(ad.get("player_id", apd.get("player_id", ""))).strip_edges()
-				if ai_pid == "":
-					continue
-				var ai_nick: String = String(ad.get("nickname", apd.get("name", ai_pid)))
-				var ai_place: int = int(placements_map.get(ti, _active_teams.size()))
-				var ai_won: bool = (int(ti) == winner_t) or (ai_place == 1)
-				ai_participants.append({
-					"player_id": ai_pid,
-					"nickname": ai_nick,
-					"team": int(ti),
-					"color_idx": int(ti),
-					"won": ai_won,
-					"placement": ai_place,
-					"kills": int(apd.get("captures", 0)),
-					"bases_destroyed": int(apd.get("finished", 0)),
-				})
-				rivals_arr.append({
-					"opponent_id": ai_pid,
-					"opponent_name": ai_nick,
-					"won": human_won,
-					"kills_on_opp": 0,
-					"deaths_by_opp": 0,
-				})
-			var pid_str: String = String(rc.get("player_id")) if ("player_id" in rc) else "local"
-			var res_v: Variant = rc.call("record_match_result", {
-				"match_id": "%s-ludo-%d" % [pid_str, Time.get_ticks_msec()],
-				"won": human_won,
-				"mode": "ludo",
-				"map_id": _board_id,
-				"difficulty": _difficulty,
-				"kills": int(hpd["captures"]),
-				"bases_destroyed": int(hpd["finished"]),
-				"objectives": int(hpd["finished"]),
-				"placement": human_place,
-				"mvp": human_won,
-				"duration_s": dur_s,
-				"xp_delta": 40 if human_won else 15,
-				"rivals": rivals_arr,
-				"ai_participants": ai_participants,
-				"human_team_color": _human_team,
-			})
-			if res_v is Dictionary:
-				_last_match_reward = res_v as Dictionary
+	_record_ranking_once()
 
 	_show_victory_modal(human_won, String(wpd["name"]), int(hpd["stars"]), int(hpd["captures"]), human_place)
+
+func _record_ranking_once() -> void:
+	if _recorded:
+		return
+	_recorded = true
+	_last_match_reward = {}
+	var placements_map: Dictionary = _compute_ludo_placements()
+	var human_place: int = int(placements_map.get(_human_team, _active_teams.size()))
+	var human_won: bool = (human_place == 1)
+	var hpd: Dictionary = _players[_human_team] as Dictionary
+	var rc: Node = get_node_or_null("/root/RankingClient")
+	if rc != null and rc.has_method("record_match_result"):
+		var dur_s: int = maxi(1, int((Time.get_ticks_msec() - _match_start_ms) / 1000))
+		var ai_participants: Array = []
+		var rivals_arr: Array = []
+		for ti in _active_teams:
+			if int(ti) == _human_team:
+				continue
+			var apd: Dictionary = _players.get(ti, {}) as Dictionary
+			var ad: Dictionary = _match_ai_teams.get(ti, {}) as Dictionary
+			var ai_pid: String = String(ad.get("player_id", apd.get("player_id", ""))).strip_edges()
+			if ai_pid == "":
+				continue
+			var ai_nick: String = String(ad.get("nickname", apd.get("name", ai_pid)))
+			var ai_place: int = int(placements_map.get(ti, _active_teams.size()))
+			var ai_won: bool = (ai_place == 1)
+			ai_participants.append({
+				"player_id": ai_pid,
+				"nickname": ai_nick,
+				"team": int(ti),
+				"color_idx": int(ti),
+				"won": ai_won,
+				"placement": ai_place,
+				"kills": int(apd.get("captures", 0)),
+				"bases_destroyed": int(apd.get("finished", 0)),
+			})
+			rivals_arr.append({
+				"opponent_id": ai_pid,
+				"opponent_name": ai_nick,
+				"won": human_won,
+				"kills_on_opp": 0,
+				"deaths_by_opp": 0,
+			})
+		var pid_str: String = String(rc.get("player_id")) if ("player_id" in rc) else "local"
+		var res_v: Variant = rc.call("record_match_result", {
+			"match_id": "%s-ludo-%d" % [pid_str, Time.get_ticks_msec()],
+			"won": human_won,
+			"mode": "ludo",
+			"map_id": _board_id,
+			"difficulty": _difficulty,
+			"kills": int(hpd["captures"]),
+			"bases_destroyed": int(hpd["finished"]),
+			"objectives": int(hpd["finished"]),
+			"placement": human_place,
+			"mvp": human_won,
+			"duration_s": dur_s,
+			"xp_delta": 40 if human_won else 15,
+			"rivals": rivals_arr,
+			"ai_participants": ai_participants,
+			"human_team_color": _human_team,
+		})
+		if res_v is Dictionary:
+			_last_match_reward = res_v as Dictionary
 
 func _show_victory_modal(human_won: bool, winner_name: String, stars: int, caps: int, placement: int = 1) -> void:
 	if _hud_layer == null:
@@ -1794,11 +1894,11 @@ func _show_victory_modal(human_won: bool, winner_name: String, stars: int, caps:
 
 	var replay_b := LobbyKit.cta("MAIN LAGI", Color(0.14, 0.86, 0.48), 52.0, 17)
 	replay_b.custom_minimum_size = Vector2(174, 50)
-	replay_b.pressed.connect(func(): restart_requested.emit())
+	replay_b.pressed.connect(func(): _request_restart())
 	btn_row.add_child(replay_b)
 
 	var home_b := LobbyKit.hex_btn("LOBI UTAMA", NEON, 16, Vector2(174, 50))
-	home_b.pressed.connect(func(): exit_requested.emit())
+	home_b.pressed.connect(func(): _request_exit())
 	btn_row.add_child(home_b)
 
 func _process(delta: float) -> void:
