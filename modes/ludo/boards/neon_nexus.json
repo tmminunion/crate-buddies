@@ -1,0 +1,77 @@
+{
+  "id": "neon_nexus",
+  "title": "Neon Nexus",
+  "subtitle": "Kota melayang futuristik di malam hari dengan lampu neon magenta & cyan",
+  "version": 1,
+  "environment": {
+    "sky_top": "#0a0d33",
+    "sky_horizon": "#8a3aa8",
+    "ground_bottom": "#1a1650",
+    "ambient_color": "#a89cf5",
+    "ambient_energy": 0.62,
+    "sun_color": "#c8b8ff",
+    "sun_energy": 0.74,
+    "fog_color": "#4a2a8a",
+    "fog_density": 0.0030,
+    "saturation": 1.04,
+    "contrast": 1.04,
+    "lut_preset": "royal_velvet",
+    "fill_color": "#9ad8ff"
+  },
+  "board": {
+    "frame_color": "#1b1650",
+    "trim_color": "#ff4fd8",
+    "tile_color": "#eceaff",
+    "tile_alt_color": "#d6d2f4",
+    "star_color": "#4df3ff",
+    "center_color": "#2a1470",
+    "crown_color": "#ffd84d",
+    "tile_height": 0.26,
+    "glow_intensity": 0.95,
+    "team_colors": [
+      "#ff4a6e",
+      "#3d8bff",
+      "#2fe08a",
+      "#ffc93c"
+    ],
+    "tile_style": "futuristic",
+    "yard_elevation": 0.44,
+    "center_style": "blackhole",
+    "lounge_enabled": true
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "safe_stars": [0, 8, 13, 21, 26, 34, 39, 47]
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [0, -1.6, 0],
+      "scale": [17.8, 2.2, 17.8],
+      "color": "#261c66",
+      "accent": "#ff4fd8"
+    },
+    {
+      "type": "ring",
+      "pos": [0, -0.35, 0],
+      "scale": [10.6, 0.14, 10.6],
+      "color": "#4df3ff",
+      "accent": "#4df3ff"
+    },
+    {
+      "type": "ring",
+      "pos": [0, -1.15, 0],
+      "scale": [12.4, 0.12, 12.4],
+      "color": "#ff4fd8",
+      "accent": "#ff4fd8"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_neon_nexus.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 1.0
+  }
+}

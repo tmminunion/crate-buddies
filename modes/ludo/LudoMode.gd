@@ -504,6 +504,8 @@ func start_mode(cfg: Dictionary) -> void:
 		_board_id = "copper_lab"
 	elif _board_id == "royal":
 		_board_id = "royal_gold"
+	elif _board_id == "neon" or _board_id == "nexus":
+		_board_id = "neon_nexus"
 
 	var pc_idx: int = clampi(int(cfg.get("player_color", 0)), 0, 3)
 	_human_team = int(TEAM_COLOR_TO_LUDO[pc_idx])
