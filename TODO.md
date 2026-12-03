@@ -240,7 +240,7 @@ Masalah: `_record_ranking_match` mengirim kills/markas/boss = 0 dan 5 mode (BR, 
 
 ## Phase 17: Mabar (Online) untuk Mode Ludo (`modes/ludo/LUDO_MABAR_PLAN.md`) — RENCANA, belum ada kode
 - Audit: Ludo belum punya kode jaringan; relay `server/mabar-worker` (maks 4 pemain) + `MabarNet.gd` bisa dipakai ulang. Logika gerak deterministik (acak hanya di angka dadu/visual/AI = host saja) → cukup sinkron KEPUTUSAN (lempar & pilih pion), host sebagai wasit.
-- [ ] LM1 `scripts/LudoNet.gd` pembungkus protokol + antrean paket
+- [x] LM1 `scripts/LudoNet.gd` pembungkus protokol + antrean paket (belum diuji jaringan)
 - [ ] LM2 Lobi Ludo: buat/gabung room `LD*`, daftar pemain & warna, MULAI; saring daftar room TDM/Ludo
 - [ ] LM3 `LudoMode`: peran host/tamu, urutan giliran kanonik dari tim host
 - [ ] LM4 Sinkron lempar dadu + antrean paket

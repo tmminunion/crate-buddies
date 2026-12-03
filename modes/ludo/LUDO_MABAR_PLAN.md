@@ -43,7 +43,7 @@ Aturan penting:
 - `LudoLobby.gd`: tombol MABAR (buat room / gabung kode / daftar room terbuka), daftar pemain & warna (tiap peer warna berbeda), slot kosong diisi AI, host menekan MULAI → `MabarNet.send_start(options)`.
 
 ## 5. Tugas (satu per satu, tiap langkah = 1 commit + `tools/check_gd.py`)
-- [ ] LM1 — `scripts/LudoNet.gd`: pembungkus protokol (bentuk/validasi paket, antrean) di atas `MabarNet`, tanpa mengubah gameplay.
+- [x] LM1 — `scripts/LudoNet.gd`: pembungkus protokol (bentuk/validasi paket, otorisasi pengirim, antrean per fase `pop_for(phase)`, pemetaan peer→tim, kode room `LD*`) di atas `MabarNet`, tanpa mengubah gameplay. RefCounted (bukan autoload); dipasang LudoMode lewat `attach(MabarNet)`. Belum diuji jaringan.
 - [ ] LM2 — Lobi Ludo: buat/gabung room `LD*`, daftar pemain & warna, MULAI; penyaringan daftar room TDM/Ludo.
 - [ ] LM3 — `LudoMode`: peran host/tamu, urutan giliran kanonik, kait `start_mode`.
 - [ ] LM4 — Sinkron lempar dadu (`ludo_roll_req`/`ludo_roll`) + antrean paket.
