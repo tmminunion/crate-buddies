@@ -29,6 +29,7 @@ var _bp_nodes_row: HBoxContainer = null
 var _missions_hdr_lbl: Label = null
 var _missions_reset_pill: ClockPill = null
 var _status_lbl: Label = null
+var _list_scroll: ScrollContainer = null
 var _list_box: VBoxContainer = null
 var _countdown_timer: Timer = null
 var _last_missions: Array = []
@@ -1097,6 +1098,7 @@ class MissionRowFrame extends PanelContainer:
 		highlight_ready = is_ready
 		custom_minimum_size = Vector2(0, 74)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var emp := StyleBoxEmpty.new()
 		emp.content_margin_left = 12
 		emp.content_margin_right = 12
@@ -1134,6 +1136,7 @@ class RewardCoinPill extends PanelContainer:
 	func _init(rxp: int, rrp: int) -> void:
 		custom_minimum_size = Vector2(130, 44)
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var emp := StyleBoxEmpty.new()
 		emp.content_margin_left = 10
 		emp.content_margin_right = 10
@@ -1311,6 +1314,7 @@ func _build_ui() -> void:
 	_bp_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bp_scroll.custom_minimum_size = Vector2(0, 158)
 	_bp_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_bp_scroll.scroll_deadzone = 12
 	_bp_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	bp_hb.add_child(_bp_scroll)
 
@@ -1361,15 +1365,30 @@ func _build_ui() -> void:
 	_status_lbl = UiTheme.label("Selesaikan misi untuk naikkan Level Pass & RP!", 12, Color(0.68, 0.98, 0.86), 3)
 	m_hdr.add_child(_status_lbl)
 
-	var sc := ScrollContainer.new()
-	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	list_vb.add_child(sc)
+	_list_scroll = ScrollContainer.new()
+	_list_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_list_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_list_scroll.scroll_deadzone = 12
+	_list_scroll.follow_focus = false
+	list_vb.add_child(_list_scroll)
 
 	_list_box = VBoxContainer.new()
 	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_box.mouse_filter = Control.MOUSE_FILTER_PASS
 	_list_box.add_theme_constant_override("separation", 9)
-	sc.add_child(_list_box)
+	_list_scroll.add_child(_list_box)
+
+# Pastikan semua elemen di dalam ScrollContainer tidak memblokir gestur geser sentuh (Android)
+func _make_scroll_friendly(node: Node) -> void:
+	if node is BaseButton:
+		var bb := node as BaseButton
+		bb.mouse_filter = Control.MOUSE_FILTER_IGNORE if bb.disabled else Control.MOUSE_FILTER_PASS
+	elif node is Control:
+		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for ch in node.get_children():
+		_make_scroll_friendly(ch)
 
 func _level_progress_from_xp(total_xp: int) -> Dictionary:
 	var lv: int = 1
@@ -1630,3 +1649,10 @@ func _render_list() -> void:
 			var pr_b := CyberActionBtn.new("%d%%" % pct, Color(0.24, 0.44, 0.70), "", Vector2(118, 44), 14, true)
 			pr_b.disabled = true
 			hb.add_child(pr_b)
+		_make_scroll_friendly(card)
+
+	# Ruang bawah agar kartu misi terakhir bisa digeser penuh tanpa terpotong tepi bingkai
+	var bot_sp := Control.new()
+	bot_sp.custom_minimum_size = Vector2(0, 20)
+	bot_sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_list_box.add_child(bot_sp)
