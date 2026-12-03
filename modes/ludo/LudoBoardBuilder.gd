@@ -1180,8 +1180,11 @@ static func create_pawn_mesh(team_col: Color, cosmetics_loadout: Dictionary = {}
 		var pawn_gcol: Color = pawn_tcol.lightened(0.45)
 		_apply_buddy_team_mats(buddy_inst, pawn_tcol, pawn_pcol, pawn_gcol)
 		if not cosmetics_loadout.is_empty():
+			# Warna kulit (finish) SAMA untuk semua pion & semua tim; hanya topi kosmetik yang tetap dipakai
 			var head_n: Node3D = buddy_inst.find_child("Head", true, false) as Node3D
-			BuddyCosmetics.apply_to_buddy(buddy_inst, head_n, cosmetics_loadout)
+			var ld_pawn: Dictionary = BuddyCosmetics.sanitize_loadout(cosmetics_loadout)
+			if head_n != null:
+				BuddyCosmetics.apply_hat(head_n, String(ld_pawn["hat"]))
 		root.add_child(buddy_inst)
 
 	# Collider klik/tap 3D

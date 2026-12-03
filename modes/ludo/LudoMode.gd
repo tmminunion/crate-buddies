@@ -1093,6 +1093,35 @@ func _trigger_dice_impact(pos: Vector3) -> void:
 	_dice_impact_ring.visible = true
 	_dice_impact_t = 0.32
 
+# Angka dadu yang akan membuat pion satu tim mendarat di kotak yang sudah ditempati pion timnya sendiri
+# (dua pion bertumpuk dalam satu kotak). Pion di base (-1) keluar ke langkah 0 hanya dengan angka 6; langkah 56 = selesai (tidak dihitung).
+func _stack_blocked_numbers(team_idx: int) -> Array:
+	var blocked: Array = []
+	var plist: Array = _pawns.get(team_idx, []) as Array
+	for v in range(1, 7):
+		var stacks: bool = false
+		for pi in range(plist.size()):
+			var st: int = int((plist[pi] as Dictionary).get("steps", -1))
+			var nxt: int = 0
+			if st == -1:
+				if v != 6:
+					continue
+			else:
+				if st >= 56 or st + v > 56:
+					continue
+				nxt = st + v
+			if nxt >= 56:
+				continue
+			for qi in range(plist.size()):
+				if qi != pi and int((plist[qi] as Dictionary).get("steps", -1)) == nxt:
+					stacks = true
+					break
+			if stacks:
+				break
+		if stacks:
+			blocked.append(v)
+	return blocked
+
 func _roll_dice_for_team(team_idx: int) -> int:
 	# Pool dasar 1..6 + satu angka 6 tambahan untuk setiap pion tim yang masih diam di home base (steps < 0).
 	# Contoh: 0 di base -> [1..6], 2 di base -> [1..6,6,6], 3 di base -> [1..6,6,6,6], 4 di base -> [1..6,6,6,6,6].
@@ -1101,6 +1130,15 @@ func _roll_dice_for_team(team_idx: int) -> int:
 	for pw_v in plist:
 		if int((pw_v as Dictionary).get("steps", -1)) < 0:
 			pool.append(6)
+	# Algoritma anti-tumpuk: buang angka yang membuat pion kita mendarat di kotak pion kita sendiri
+	var blocked: Array = _stack_blocked_numbers(team_idx)
+	if not blocked.is_empty():
+		var filtered: Array[int] = []
+		for n in pool:
+			if not blocked.has(n):
+				filtered.append(n)
+		if not filtered.is_empty():
+			pool = filtered
 	return pool[randi_range(0, pool.size() - 1)]
 
 func _do_roll() -> void:
