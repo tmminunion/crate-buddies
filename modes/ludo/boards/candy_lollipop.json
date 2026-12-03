@@ -1,0 +1,97 @@
+{
+  "id": "candy_lollipop",
+  "title": "Candy Lollipop",
+  "subtitle": "Dunia permen manis glossy dengan lolipop raksasa berputar di puncak malam berbintang",
+  "version": 1,
+  "environment": {
+    "sky_top": "#0b071c",
+    "sky_horizon": "#23123a",
+    "ground_bottom": "#2c1442",
+    "ambient_color": "#f2d6f8",
+    "ambient_energy": 0.62,
+    "sun_color": "#fff0f8",
+    "sun_energy": 0.84,
+    "fog_color": "#3a1b54",
+    "fog_density": 0.003,
+    "saturation": 1.06,
+    "contrast": 1.03,
+    "lut_preset": "royal_velvet",
+    "fill_color": "#ffd9f2"
+  },
+  "board": {
+    "frame_color": "#582468",
+    "trim_color": "#ff6bb5",
+    "tile_color": "#ffe6f3",
+    "tile_alt_color": "#d9f4ff",
+    "star_color": "#ffd94a",
+    "center_color": "#9b3999",
+    "crown_color": "#5ae6ff",
+    "tile_height": 0.26,
+    "glow_intensity": 0.88,
+    "team_colors": [
+      "#ff4f86",
+      "#42b8ff",
+      "#49d68b",
+      "#ffbe3b"
+    ],
+    "tile_style": "candy",
+    "yard_elevation": 0.44,
+    "home_step_rise": 0.12,
+    "center_style": "lollipop",
+    "yard_deco": "lollipop",
+    "lounge_enabled": true
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ]
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.6,
+        0
+      ],
+      "scale": [
+        18.0,
+        2.2,
+        18.0
+      ],
+      "color": "#4a1e5c",
+      "accent": "#ff78bd"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.35,
+        0
+      ],
+      "scale": [
+        10.6,
+        0.14,
+        10.6
+      ],
+      "color": "#ff78bd",
+      "accent": "#5ae6ff"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_candy_lollipop.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 0.96
+  }
+}

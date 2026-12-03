@@ -4,7 +4,7 @@ extends RefCounted
 
 const BUILTIN_DIR: String = "res://modes/ludo/boards"
 const DLC_DIR: String = "user://dlc/ludo"
-const BUILTIN_ORDER: Array = ["sky_island", "copper_lab", "royal_gold", "neon_nexus"]
+const BUILTIN_ORDER: Array = ["sky_island", "candi_nusantara", "rumah_adat", "candy_lollipop", "copper_lab", "royal_gold", "neon_nexus"]
 const DEFAULT_BOARD_ID: String = "sky_island"
 
 const DLC_DICE_DIR: String = "user://dlc/dice"

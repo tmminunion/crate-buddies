@@ -70,6 +70,8 @@ var _track_tiles: Dictionary = {}
 var _home_tiles: Dictionary = {}
 var _steam_puffs: Array = []
 var _yard_elev: float = 0.42
+var _home_step_rise: float = 0.05
+var _crown_base_y: float = 0.92
 var _center_style: String = "blackhole"
 var _lounge_enabled: bool = true
 var _dice_node: Node3D = null
@@ -586,8 +588,10 @@ func start_mode(cfg: Dictionary) -> void:
 	_steam_puffs = built.get("steam_puffs", []) as Array
 	_tile_h = float(built.get("tile_height", 0.24))
 	_yard_elev = float(built.get("yard_elevation", 0.42))
+	_home_step_rise = float(built.get("home_step_rise", 0.05))
 	_center_style = String(built.get("center_style", "blackhole"))
 	_lounge_enabled = bool(built.get("lounge_enabled", true))
+	_crown_base_y = _crown_node.position.y if _crown_node != null else (_tile_h + 0.68)
 	_team_colors = built.get("team_colors", []) as Array
 	_safe_stars = built.get("safe_stars", [0, 8, 13, 21, 26, 34, 39, 47]) as Array
 
@@ -808,7 +812,7 @@ func _setup_players_and_pawns() -> void:
 		for pi in range(_pawns_per_player):
 			var built_p: Dictionary = LudoBoardBuilder.create_pawn_mesh(tc, player_ld, pi + 1)
 			var pnode: Node3D = built_p["root"] as Node3D
-			var spawn_pos: Vector3 = LudoBoardBuilder.pawn_world_pos(ti, pi, -1, _tile_h, _yard_elev, _lounge_enabled)
+			var spawn_pos: Vector3 = LudoBoardBuilder.pawn_world_pos(ti, pi, -1, _tile_h, _yard_elev, _lounge_enabled, _home_step_rise)
 			pnode.position = spawn_pos
 			pnode.rotation = Vector3(0.0, atan2(-spawn_pos.x, -spawn_pos.z), 0.0)
 			add_child(pnode)
@@ -1651,7 +1655,7 @@ func _execute_move(team_idx: int, pawn_idx: int, roll: int) -> void:
 		var s: int = int(s_v)
 		if s >= 56 and _lounge_enabled:
 			# Masuk ke portal Blackhole tengah, tersedot berputar lalu teleport ke kursi santai ngopi!
-			var portal_p: Vector3 = LudoBoardBuilder.center_portal_pos(_tile_h)
+			var portal_p: Vector3 = LudoBoardBuilder.center_portal_pos(_tile_h, _home_step_rise)
 			var pdx: float = portal_p.x - cur_pos.x
 			var pdz: float = portal_p.z - cur_pos.z
 			var p_yaw: float = cur_yaw + angle_difference(cur_yaw, atan2(pdx, pdz))
@@ -1677,7 +1681,7 @@ func _execute_move(team_idx: int, pawn_idx: int, roll: int) -> void:
 			cur_pos = seat_p
 			cur_yaw = seat_yaw
 			continue
-		var dst: Vector3 = LudoBoardBuilder.pawn_world_pos(team_idx, pawn_idx, s, _tile_h, _yard_elev, _lounge_enabled)
+		var dst: Vector3 = LudoBoardBuilder.pawn_world_pos(team_idx, pawn_idx, s, _tile_h, _yard_elev, _lounge_enabled, _home_step_rise)
 		var dx: float = dst.x - cur_pos.x
 		var dz: float = dst.z - cur_pos.z
 		var step_dist: float = sqrt(dx * dx + dz * dz)
@@ -1725,7 +1729,7 @@ func _after_move_landed(team_idx: int, _pawn_idx: int, final_st: int, roll: int)
 						var og: int = (int(LudoBoardBuilder.START_TRACK_INDEX[int(other_t)]) + ost) % 52
 						if og == g_idx:
 							opw["steps"] = -1
-							var home_p: Vector3 = LudoBoardBuilder.pawn_world_pos(int(other_t), opi, -1, _tile_h, _yard_elev, _lounge_enabled)
+							var home_p: Vector3 = LudoBoardBuilder.pawn_world_pos(int(other_t), opi, -1, _tile_h, _yard_elev, _lounge_enabled, _home_step_rise)
 							var onode: Node3D = opw["node"] as Node3D
 							onode.rotation.x = 0.0
 							onode.rotation.z = 0.0
@@ -2170,7 +2174,7 @@ func _process(delta: float) -> void:
 		_pump_sync_packets()
 	if _crown_node != null:
 		_crown_node.rotate_y(delta * 1.1)
-		_crown_node.position.y = _tile_h + 0.68 + sin(_anim_t * 2.6) * 0.08
+		_crown_node.position.y = _crown_base_y + sin(_anim_t * 2.6) * 0.06
 
 	# Animasi pusaran Blackhole Portal tengah
 	if not _blackhole.is_empty():

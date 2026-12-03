@@ -98,10 +98,10 @@ static func lounge_seat_yaw(team_idx: int) -> float:
 	# Tim 0 & 3 duduk di sisi -X menghadap papan (+X); Tim 1 & 2 di sisi +X menghadap papan (-X)
 	return (PI * 0.5) if (ti == 0 or ti == 3) else (-PI * 0.5)
 
-static func center_portal_pos(tile_h: float = 0.24) -> Vector3:
-	return Vector3(0.0, tile_h + 0.34, 0.0)
+static func center_portal_pos(tile_h: float = 0.24, home_step_rise: float = 0.05) -> Vector3:
+	return Vector3(0.0, tile_h + maxf(0.34, home_step_rise * 5.0 + 0.18), 0.0)
 
-static func pawn_world_pos(team_idx: int, pawn_idx: int, steps: int, tile_h: float = 0.24, yard_elev: float = 0.42, lounge_enabled: bool = true) -> Vector3:
+static func pawn_world_pos(team_idx: int, pawn_idx: int, steps: int, tile_h: float = 0.24, yard_elev: float = 0.42, lounge_enabled: bool = true, home_step_rise: float = 0.05) -> Vector3:
 	var ti: int = clampi(team_idx, 0, 3)
 	var pi: int = clampi(pawn_idx, 0, 3)
 	if steps < 0:
@@ -113,14 +113,14 @@ static func pawn_world_pos(team_idx: int, pawn_idx: int, steps: int, tile_h: flo
 	if steps <= 55:
 		var lane: Array = HOME_LANES[ti] as Array
 		var step_i: int = steps - 51
-		var rise: float = float(step_i + 1) * 0.05
+		var rise: float = float(step_i + 1) * home_step_rise
 		return grid_to_world(lane[step_i], tile_h + 0.03 + rise)
 	# Selesai (steps >= 56): santai ngopi di kursi pinggir (lounge) atau melingkar di panggung tengah
 	if lounge_enabled:
 		return lounge_seat_pos(ti, pi, tile_h)
 	var angle: float = (float(ti) * 90.0 + float(pi) * 20.0 - 30.0) * PI / 180.0
 	var rad: float = 0.85
-	return Vector3(cos(angle) * rad, tile_h + 0.28, sin(angle) * rad)
+	return Vector3(cos(angle) * rad, tile_h + maxf(0.28, home_step_rise * 5.0 + 0.14), sin(angle) * rad)
 
 static func get_team_colors(board_def: Dictionary) -> Array:
 	var b: Dictionary = board_def.get("board", {}) as Dictionary
@@ -251,6 +251,68 @@ static func _generate_tile_texture(style: String, base_col: Color, accent_col: C
 			img.set_pixel(i, sz - 12, acc_soft)
 			img.set_pixel(11, i, acc_soft)
 			img.set_pixel(sz - 12, i, acc_soft)
+	elif style == "stone":
+		# Ubin batu pahat candi andesit dengan garis nat & relief sudut
+		var mortar: Color = base_col.darkened(0.46)
+		var chisel_hi: Color = base_col.lightened(0.18)
+		var chisel_lo: Color = base_col.darkened(0.22)
+		for y in range(sz):
+			for x in range(sz):
+				var h_val: int = (x * 73 + y * 151 + (x * y) * 17) % 100
+				var grain: float = (float(h_val) - 50.0) * 0.0022
+				var c_px: Color = Color(
+					clampf(base_col.r + grain, 0.0, 1.0),
+					clampf(base_col.g + grain, 0.0, 1.0),
+					clampf(base_col.b + grain, 0.0, 1.0)
+				)
+				if x < 3 or y < 3 or x >= sz - 3 or y >= sz - 3:
+					c_px = mortar
+				elif x < 6 or y < 6:
+					c_px = chisel_hi
+				elif x >= sz - 6 or y >= sz - 6:
+					c_px = chisel_lo
+				elif (x == 12 or x == sz - 13) and y >= 12 and y <= sz - 13:
+					c_px = accent_col.lerp(mortar, 0.45)
+				elif (y == 12 or y == sz - 13) and x >= 12 and x <= sz - 13:
+					c_px = accent_col.lerp(mortar, 0.45)
+				elif y == sz / 2 and x > 6 and x < sz - 6:
+					c_px = chisel_lo
+				img.set_pixel(x, y, c_px)
+	elif style == "wood":
+		# Ubin papan kayu jati ukir Nusantara dengan serat halus & bingkai emas
+		var groove: Color = base_col.darkened(0.42)
+		var trim_w: Color = base_col.lerp(accent_col, 0.52)
+		for y in range(sz):
+			for x in range(sz):
+				var wave: float = sin(float(y) * 0.32 + sin(float(x) * 0.08) * 1.4) * 0.05
+				var c_px: Color = base_col.lightened(maxf(0.0, wave)).darkened(maxf(0.0, -wave))
+				if x < 3 or y < 3 or x >= sz - 3 or y >= sz - 3:
+					c_px = groove
+				elif x == 6 or y == 6 or x == sz - 7 or y == sz - 7:
+					c_px = trim_w
+				elif (y == sz / 3 or y == (sz * 2) / 3) and x > 4 and x < sz - 4:
+					c_px = groove
+				else:
+					var dx: int = absi(x - sz / 2)
+					var dy: int = absi(y - sz / 2)
+					if dx + dy == 14 or dx + dy == 15:
+						c_px = trim_w
+				img.set_pixel(x, y, c_px)
+	elif style == "candy":
+		# Ubin permen glossy bergaris diagonal + pinggiran frosting gula putih
+		var frost: Color = Color(1.0, 0.97, 0.99)
+		var stripe: Color = base_col.lerp(accent_col, 0.38)
+		for y in range(sz):
+			for x in range(sz):
+				var band: int = ((x + y) / 14) % 2
+				var c_px: Color = base_col if band == 0 else stripe
+				if x < 5 or y < 5 or x >= sz - 5 or y >= sz - 5:
+					c_px = frost.lerp(base_col, 0.22)
+				elif x < 8 or y < 8:
+					c_px = c_px.lightened(0.24)
+				elif x >= sz - 8 or y >= sz - 8:
+					c_px = c_px.darkened(0.14)
+				img.set_pixel(x, y, c_px)
 
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
@@ -564,6 +626,298 @@ static func _build_yard_flag(team_col: Color, flag_def: Dictionary, yaw_rad: flo
 
 	return {"root": holder, "pivot": pivot}
 
+# ---------------------------------------------------------------- PROPS TEMATIK 3D (STUPA, RUMAH ADAT, LOLLIPOP)
+static func _build_stupa_3d(stone_col: Color, accent_col: Color, scale_f: float = 1.0) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Stupa3D"
+	var stone_m := _mat(stone_col, 0.78, 0.08, 0.03)
+	var dark_m := _mat(stone_col.darkened(0.24), 0.82, 0.08, 0.02)
+	var gold_m := _mat(accent_col, 0.26, 0.72, 0.45)
+
+	# Undakan bawah & teras teratai (2 tingkat kotak batu)
+	var b1 := MeshInstance3D.new()
+	var bm1 := BoxMesh.new()
+	bm1.size = Vector3(1.65, 0.24, 1.65)
+	b1.mesh = bm1
+	b1.position = Vector3(0.0, 0.12, 0.0)
+	b1.material_override = dark_m
+	n.add_child(b1)
+
+	var b2 := MeshInstance3D.new()
+	var bm2 := BoxMesh.new()
+	bm2.size = Vector3(1.32, 0.22, 1.32)
+	b2.mesh = bm2
+	b2.position = Vector3(0.0, 0.35, 0.0)
+	b2.material_override = stone_m
+	n.add_child(b2)
+
+	# Alas bundar padma
+	var padma := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.62
+	pm.bottom_radius = 0.72
+	pm.height = 0.18
+	pm.radial_segments = 16
+	padma.mesh = pm
+	padma.position = Vector3(0.0, 0.55, 0.0)
+	padma.material_override = dark_m
+	n.add_child(padma)
+
+	# Kubah lonceng (anda) stupa
+	var bell := MeshInstance3D.new()
+	var bell_m := CylinderMesh.new()
+	bell_m.top_radius = 0.36
+	bell_m.bottom_radius = 0.58
+	bell_m.height = 0.58
+	bell_m.radial_segments = 16
+	bell.mesh = bell_m
+	bell.position = Vector3(0.0, 0.92, 0.0)
+	bell.material_override = stone_m
+	n.add_child(bell)
+
+	var dome := MeshInstance3D.new()
+	var dm := SphereMesh.new()
+	dm.radius = 0.38
+	dm.height = 0.46
+	dm.radial_segments = 16
+	dome.mesh = dm
+	dome.position = Vector3(0.0, 1.20, 0.0)
+	dome.material_override = stone_m
+	n.add_child(dome)
+
+	# Cincin cahaya emas di leher stupa
+	var ring := MeshInstance3D.new()
+	var rm := TorusMesh.new()
+	rm.inner_radius = 0.34
+	rm.outer_radius = 0.44
+	ring.mesh = rm
+	ring.scale = Vector3(1.0, 0.45, 1.0)
+	ring.position = Vector3(0.0, 1.24, 0.0)
+	ring.material_override = gold_m
+	n.add_child(ring)
+
+	# Harmika (kotak kecil puncak) + Yasti (menara runcing)
+	var harm := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(0.32, 0.20, 0.32)
+	harm.mesh = hm
+	harm.position = Vector3(0.0, 1.46, 0.0)
+	harm.material_override = dark_m
+	n.add_child(harm)
+
+	var spire := MeshInstance3D.new()
+	var spm := CylinderMesh.new()
+	spm.top_radius = 0.04
+	spm.bottom_radius = 0.14
+	spm.height = 0.56
+	spm.radial_segments = 12
+	spire.mesh = spm
+	spire.position = Vector3(0.0, 1.84, 0.0)
+	spire.material_override = stone_m
+	n.add_child(spire)
+
+	var tip := MeshInstance3D.new()
+	var tm := SphereMesh.new()
+	tm.radius = 0.10
+	tm.height = 0.20
+	tip.mesh = tm
+	tip.position = Vector3(0.0, 2.16, 0.0)
+	tip.material_override = gold_m
+	n.add_child(tip)
+
+	n.scale = Vector3.ONE * scale_f
+	return n
+
+static func _build_rumah_adat_3d(wood_col: Color, roof_col: Color, accent_col: Color, scale_f: float = 1.0) -> Node3D:
+	var n := Node3D.new()
+	n.name = "RumahAdat3D"
+	var wood_m := _mat(wood_col, 0.62, 0.10, 0.04)
+	var dark_w := _mat(wood_col.darkened(0.30), 0.68, 0.10, 0.02)
+	var roof_m := _mat(roof_col, 0.56, 0.16, 0.05)
+	var gold_m := _mat(accent_col, 0.25, 0.72, 0.55)
+	var lantern_m := _mat(Color(1.0, 0.82, 0.38), 0.15, 0.10, 1.85)
+
+	# Panggung pendopo panggung kayu
+	var deck := MeshInstance3D.new()
+	var dm := BoxMesh.new()
+	dm.size = Vector3(1.56, 0.22, 1.36)
+	deck.mesh = dm
+	deck.position = Vector3(0.0, 0.11, 0.0)
+	deck.material_override = dark_w
+	n.add_child(deck)
+
+	# 4 Tiang soko guru kayu jati
+	var px_list: Array = [-0.54, 0.54, 0.54, -0.54]
+	var pz_list: Array = [-0.46, -0.46, 0.46, 0.46]
+	for i in range(4):
+		var pil := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.08
+		pm.bottom_radius = 0.10
+		pm.height = 0.76
+		pm.radial_segments = 10
+		pil.mesh = pm
+		pil.position = Vector3(float(px_list[i]), 0.60, float(pz_list[i]))
+		pil.material_override = wood_m
+		n.add_child(pil)
+
+	# Dinding ukir dalam & lentera hangat
+	var wall := MeshInstance3D.new()
+	var wm := BoxMesh.new()
+	wm.size = Vector3(0.86, 0.52, 0.72)
+	wall.mesh = wm
+	wall.position = Vector3(0.0, 0.48, 0.0)
+	wall.material_override = wood_m
+	n.add_child(wall)
+
+	var lamp := MeshInstance3D.new()
+	var lm := SphereMesh.new()
+	lm.radius = 0.16
+	lm.height = 0.24
+	lamp.mesh = lm
+	lamp.position = Vector3(0.0, 0.78, 0.0)
+	lamp.material_override = lantern_m
+	n.add_child(lamp)
+
+	# Atap Joglo / Rumah Gadang bertingkat + gonjong melengkung ke atas
+	var roof1 := MeshInstance3D.new()
+	var r1m := CylinderMesh.new()
+	r1m.top_radius = 0.58
+	r1m.bottom_radius = 1.18
+	r1m.height = 0.44
+	r1m.radial_segments = 4
+	roof1.mesh = r1m
+	roof1.rotation_degrees.y = 45.0
+	roof1.position = Vector3(0.0, 1.14, 0.0)
+	roof1.material_override = roof_m
+	n.add_child(roof1)
+
+	var roof2 := MeshInstance3D.new()
+	var r2m := CylinderMesh.new()
+	r2m.top_radius = 0.06
+	r2m.bottom_radius = 0.64
+	r2m.height = 0.54
+	r2m.radial_segments = 4
+	roof2.mesh = r2m
+	roof2.rotation_degrees.y = 45.0
+	roof2.position = Vector3(0.0, 1.58, 0.0)
+	roof2.material_override = roof_m
+	n.add_child(roof2)
+
+	# Dua ujung atap gonjong mencuat ke kiri & kanan
+	for sgn in [-1.0, 1.0]:
+		var horn := MeshInstance3D.new()
+		var hm := CylinderMesh.new()
+		hm.top_radius = 0.02
+		hm.bottom_radius = 0.22
+		hm.height = 0.72
+		hm.radial_segments = 6
+		horn.mesh = hm
+		horn.position = Vector3(float(sgn) * 0.78, 1.56, 0.0)
+		horn.rotation_degrees.z = float(sgn) * -28.0
+		horn.material_override = roof_m
+		n.add_child(horn)
+
+		var fin := MeshInstance3D.new()
+		var fm := SphereMesh.new()
+		fm.radius = 0.07
+		fm.height = 0.14
+		fin.mesh = fm
+		fin.position = Vector3(float(sgn) * 0.94, 1.88, 0.0)
+		fin.material_override = gold_m
+		n.add_child(fin)
+
+	# Mahkota mustaka emas di puncak atap
+	var top_fin := MeshInstance3D.new()
+	var tfm := SphereMesh.new()
+	tfm.radius = 0.11
+	tfm.height = 0.22
+	top_fin.mesh = tfm
+	top_fin.position = Vector3(0.0, 1.92, 0.0)
+	top_fin.material_override = gold_m
+	n.add_child(top_fin)
+
+	n.scale = Vector3.ONE * scale_f
+	return n
+
+static func _build_lollipop_3d(candy_col: Color, swirl_col: Color, scale_f: float = 1.0) -> Node3D:
+	var n := Node3D.new()
+	n.name = "Lollipop3D"
+	var stick_m := _mat(Color(0.96, 0.95, 0.98), 0.24, 0.05, 0.08)
+	var candy_m := _mat(candy_col, 0.16, 0.12, 0.32)
+	var swirl_m := _mat(swirl_col, 0.14, 0.14, 0.42)
+	var frost_m := _mat(Color(1.0, 0.96, 0.99), 0.18, 0.08, 0.24)
+
+	# Stik permen putih
+	var stick := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.09
+	sm.bottom_radius = 0.09
+	sm.height = 1.05
+	sm.radial_segments = 12
+	stick.mesh = sm
+	stick.position = Vector3(0.0, 0.52, 0.0)
+	stick.material_override = stick_m
+	n.add_child(stick)
+
+	# Pita kerah manis di pangkal permen
+	var collar := MeshInstance3D.new()
+	var cm := TorusMesh.new()
+	cm.inner_radius = 0.09
+	cm.outer_radius = 0.20
+	collar.mesh = cm
+	collar.position = Vector3(0.0, 0.94, 0.0)
+	collar.material_override = swirl_m
+	n.add_child(collar)
+
+	# Cakram permen lolipop bundar glossy
+	var disc := MeshInstance3D.new()
+	var dm := CylinderMesh.new()
+	dm.top_radius = 0.66
+	dm.bottom_radius = 0.66
+	dm.height = 0.24
+	dm.radial_segments = 24
+	disc.mesh = dm
+	disc.rotation_degrees.x = 90.0
+	disc.position = Vector3(0.0, 1.56, 0.0)
+	disc.material_override = candy_m
+	n.add_child(disc)
+
+	# Cincin ulir permen luar & dalam di kedua sisi
+	var outer_r := MeshInstance3D.new()
+	var orm := TorusMesh.new()
+	orm.inner_radius = 0.58
+	orm.outer_radius = 0.72
+	outer_r.mesh = orm
+	outer_r.rotation_degrees.x = 90.0
+	outer_r.position = Vector3(0.0, 1.56, 0.0)
+	outer_r.material_override = frost_m
+	n.add_child(outer_r)
+
+	for side in [-1.0, 1.0]:
+		var r1 := MeshInstance3D.new()
+		var rm1 := TorusMesh.new()
+		rm1.inner_radius = 0.34
+		rm1.outer_radius = 0.46
+		r1.mesh = rm1
+		r1.rotation_degrees.x = 90.0
+		r1.position = Vector3(0.0, 1.56, float(side) * 0.11)
+		r1.material_override = swirl_m
+		n.add_child(r1)
+
+		var r2 := MeshInstance3D.new()
+		var rm2 := TorusMesh.new()
+		rm2.inner_radius = 0.12
+		rm2.outer_radius = 0.22
+		r2.mesh = rm2
+		r2.rotation_degrees.x = 90.0
+		r2.position = Vector3(0.0, 1.56, float(side) * 0.12)
+		r2.material_override = frost_m
+		n.add_child(r2)
+
+	n.scale = Vector3.ONE * scale_f
+	return n
+
 static func build_scene(parent: Node3D, board_def: Dictionary, team_flag_defs: Dictionary = {}) -> Dictionary:
 	var root := Node3D.new()
 	root.name = "LudoBoardRoot"
@@ -586,6 +940,8 @@ static func build_scene(parent: Node3D, board_def: Dictionary, team_flag_defs: D
 	var tile_style: String = String(brd_d.get("tile_style", "futuristic")).strip_edges().to_lower()
 	var yard_elev: float = clampf(float(brd_d.get("yard_elevation", 0.42)), 0.0, 0.85)
 	var center_style: String = String(brd_d.get("center_style", "blackhole")).strip_edges().to_lower()
+	var yard_deco: String = String(brd_d.get("yard_deco", "")).strip_edges().to_lower()
+	var home_step_rise: float = clampf(float(brd_d.get("home_step_rise", 0.05)), 0.02, 0.30)
 	var lounge_enabled: bool = bool(brd_d.get("lounge_enabled", true))
 
 	# 1. Environment (Soft Filmic + Sky IBL + Aesthetic Lifted-Shadow LUT + 360° Studio Lighting)
@@ -732,7 +1088,7 @@ static func build_scene(parent: Node3D, board_def: Dictionary, team_flag_defs: D
 		var l_nodes: Array = []
 		for step_i in range(lane.size()):
 			var cell: Vector2i = lane[step_i]
-			var rise: float = float(step_i + 1) * 0.05
+			var rise: float = float(step_i + 1) * home_step_rise
 			var h_cur: float = tile_h + 0.03 + rise
 			var lmi := MeshInstance3D.new()
 			var lbm := BoxMesh.new()
@@ -839,20 +1195,63 @@ static func build_scene(parent: Node3D, board_def: Dictionary, team_flag_defs: D
 		root.add_child(f_root)
 		yard_flags.append({"pivot": f_built["pivot"], "phase": float(ti) * 1.45})
 
-	# 6. Panggung Tengah + Blackhole Portal / Mahkota Emas (tanpa bendera tengah)
-	var center_h: float = tile_h + 0.30
+		# Dekorasi sudut markas tematik (stupa kecil, rumah adat mini, atau lolipop mini)
+		if yard_deco != "":
+			for ci_d in range(4):
+				if ci_d == ti:
+					continue
+				var dc_off: Vector2 = (flag_corners[ci_d] as Array)[0] as Vector2
+				var deco_node: Node3D = null
+				if yard_deco == "stupa":
+					deco_node = _build_stupa_3d(tile_alt.lerp(tc, 0.16), crown_col, 0.34)
+				elif yard_deco == "rumah_adat":
+					deco_node = _build_rumah_adat_3d(frame_col.lightened(0.18), tc.darkened(0.28), crown_col, 0.32)
+				elif yard_deco == "lollipop":
+					deco_node = _build_lollipop_3d(tc, crown_col, 0.42)
+					deco_node.rotation_degrees.y = float(ci_d) * 45.0
+				if deco_node != null:
+					deco_node.position = Vector3(y_pos.x + dc_off.x * 0.95, yard_h, y_pos.z + dc_off.y * 0.95)
+					root.add_child(deco_node)
+
+	# 6. Panggung Tengah Bertingkat + Ornamen Tengah (Blackhole / Stupa / Rumah Adat / Lollipop / Mahkota)
+	var center_h: float = tile_h + maxf(0.30, home_step_rise * 5.0 + 0.14)
 	var cmi := MeshInstance3D.new()
 	var cbm := BoxMesh.new()
 	cbm.size = Vector3(TILE_STEP * 2.95, center_h, TILE_STEP * 2.95)
 	cmi.mesh = cbm
 	cmi.position = Vector3(0.0, center_h * 0.5, 0.0)
-	cmi.material_override = _mat(center_col, 0.28, 0.44, 0.22)
+	cmi.material_override = _create_tile_mat(tile_style, center_col, trim_col, 0.42 if tile_style == "stone" or tile_style == "wood" else 0.28, 0.14 if tile_style == "stone" or tile_style == "wood" else 0.44, 0.14)
 	root.add_child(cmi)
+
+	# Undakan batu/teras tambahan jika jalur pulang menanjak tinggi (seperti Candi)
+	if home_step_rise >= 0.12:
+		var step_base := MeshInstance3D.new()
+		var sbm := BoxMesh.new()
+		sbm.size = Vector3(TILE_STEP * 3.35, center_h * 0.56, TILE_STEP * 3.35)
+		step_base.mesh = sbm
+		step_base.position = Vector3(0.0, center_h * 0.28, 0.0)
+		step_base.material_override = _create_tile_mat(tile_style, center_col.darkened(0.18), trim_col, 0.52, 0.12, 0.06)
+		root.add_child(step_base)
 
 	var crown_node: Node3D = null
 	var blackhole_info: Dictionary = {}
 
-	if center_style == "blackhole":
+	if center_style == "stupa":
+		var stupa_big := _build_stupa_3d(center_col.lightened(0.24), crown_col, 1.08)
+		stupa_big.name = "CenterStupa"
+		stupa_big.position = Vector3(0.0, center_h, 0.0)
+		root.add_child(stupa_big)
+	elif center_style == "rumah_adat":
+		var rumah_big := _build_rumah_adat_3d(center_col.lightened(0.16), frame_col.lightened(0.08), crown_col, 1.08)
+		rumah_big.name = "CenterRumahAdat"
+		rumah_big.position = Vector3(0.0, center_h, 0.0)
+		root.add_child(rumah_big)
+	elif center_style == "lollipop":
+		crown_node = _build_lollipop_3d(trim_col, crown_col, 1.12)
+		crown_node.name = "CenterLollipop"
+		crown_node.position = Vector3(0.0, center_h + 0.06, 0.0)
+		root.add_child(crown_node)
+	elif center_style == "blackhole":
 		var bh_root := Node3D.new()
 		bh_root.name = "CenterBlackhole"
 		bh_root.position = Vector3(0.0, center_h + 0.08, 0.0)
@@ -1012,6 +1411,7 @@ static func build_scene(parent: Node3D, board_def: Dictionary, team_flag_defs: D
 		"steam_puffs": steam_puffs,
 		"tile_height": tile_h,
 		"yard_elevation": yard_elev,
+		"home_step_rise": home_step_rise,
 		"center_style": center_style,
 		"lounge_enabled": lounge_enabled,
 		"team_colors": team_cols,

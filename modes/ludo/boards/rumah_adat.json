@@ -1,0 +1,97 @@
+{
+  "id": "rumah_adat",
+  "title": "Rumah Adat Nusantara",
+  "subtitle": "Pendopo kayu jati ukir & atap gonjong megah bernuansa malam berbintang",
+  "version": 1,
+  "environment": {
+    "sky_top": "#070a14",
+    "sky_horizon": "#1a1728",
+    "ground_bottom": "#241914",
+    "ambient_color": "#e0cbb2",
+    "ambient_energy": 0.58,
+    "sun_color": "#ffd89e",
+    "sun_energy": 0.84,
+    "fog_color": "#2b1d1c",
+    "fog_density": 0.003,
+    "saturation": 1.02,
+    "contrast": 1.03,
+    "lut_preset": "royal_velvet",
+    "fill_color": "#f0d4b0"
+  },
+  "board": {
+    "frame_color": "#4b2c1a",
+    "trim_color": "#e8b44c",
+    "tile_color": "#b48352",
+    "tile_alt_color": "#94653a",
+    "star_color": "#ffd258",
+    "center_color": "#6b3d22",
+    "crown_color": "#f7c443",
+    "tile_height": 0.26,
+    "glow_intensity": 0.78,
+    "team_colors": [
+      "#d94848",
+      "#3a7fd4",
+      "#2fa866",
+      "#e8b138"
+    ],
+    "tile_style": "wood",
+    "yard_elevation": 0.46,
+    "home_step_rise": 0.14,
+    "center_style": "rumah_adat",
+    "yard_deco": "rumah_adat",
+    "lounge_enabled": true
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ]
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.65,
+        0
+      ],
+      "scale": [
+        18.2,
+        2.2,
+        18.2
+      ],
+      "color": "#3d2316",
+      "accent": "#e8b44c"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.35,
+        0
+      ],
+      "scale": [
+        10.6,
+        0.14,
+        10.6
+      ],
+      "color": "#e8b44c",
+      "accent": "#e8b44c"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_rumah_adat.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 0.96
+  }
+}
