@@ -1082,6 +1082,7 @@ func _do_roll() -> void:
 		_dice_lift_tween = null
 	_phase = "rolling"
 	_dice_val = _roll_dice_for_team(_current_team())
+	_play_sfx("ludo_dice_roll", 0.5)
 	_dice_state = "falling"
 	_dice_bounces = 0
 	_dice_settle_t = 0.0
@@ -1835,6 +1836,7 @@ func _process(delta: float) -> void:
 			if _dice_node.position.y <= _dice_floor_y:
 				_dice_node.position.y = _dice_floor_y
 				_dice_bounces += 1
+				_play_sfx("ludo_dice_bounce", -1.0 - float(_dice_bounces - 1) * 2.5)
 				_trigger_dice_impact(_dice_node.position)
 				if _dice_bounces >= 3 or absf(_dice_vel.y) < 3.2:
 					_dice_state = "settling"

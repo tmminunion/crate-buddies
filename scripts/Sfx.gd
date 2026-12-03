@@ -63,6 +63,8 @@ func _generate_all_sfx() -> void:
 	_streams["defeat"] = _make_arpeggio([392.0, 349.23, 311.13, 261.63], 0.14, 0.6)
 	_streams["ludo_step"] = _make_arpeggio([523.25, 659.25], 0.036, 0.44)
 	_streams["ludo_kill"] = _make_arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.062, 0.68)
+	_streams["ludo_dice_roll"] = _make_dice_rattle()
+	_streams["ludo_dice_bounce"] = _make_dice_tap()
 
 func play(sfx_name: String, volume_offset_db: float = 0.0) -> void:
 	if muted:
@@ -296,4 +298,48 @@ func _make_arpeggio(notes: Array, step_sec: float, gain: float) -> AudioStreamWA
 			var env := (1.0 - lt * 0.55)
 			var sample := (sin(phase) * 0.65 + (0.35 if sin(phase) >= 0.0 else -0.35)) * env * gain
 			buf[idx * step_samples + j] = sample
+	return _make_wav(buf)
+
+func _make_dice_rattle() -> AudioStreamWAV:
+	# 5 ketukan kocokan dadu kayu/akrilik cepat (0.34 dtk)
+	var duration := 0.34
+	var count := int(duration * SAMPLE_RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(count)
+	var hits := [
+		[0.00, 1480.0, 0.62],
+		[0.06, 1820.0, 0.74],
+		[0.125, 1340.0, 0.68],
+		[0.195, 1960.0, 0.80],
+		[0.265, 1620.0, 0.72],
+	]
+	for h in hits:
+		var start_i := int(float(h[0]) * SAMPLE_RATE)
+		var base_f := float(h[1])
+		var g := float(h[2])
+		var hit_len := int(0.048 * SAMPLE_RATE)
+		for j in range(hit_len):
+			var idx := start_i + j
+			if idx >= count:
+				break
+			var t := float(j) / float(max(hit_len - 1, 1))
+			var env := pow(1.0 - t, 3.2)
+			var tone := sin(TAU * base_f * (float(j) / float(SAMPLE_RATE))) * 0.58 + sin(TAU * (base_f * 1.47) * (float(j) / float(SAMPLE_RATE))) * 0.28
+			var click := randf_range(-1.0, 1.0) * pow(1.0 - t, 5.0) * 0.55
+			buf[idx] = clampf(buf[idx] + (tone + click) * env * g, -0.95, 0.95)
+	return _make_wav(buf)
+
+func _make_dice_tap() -> AudioStreamWAV:
+	# Ketukan pantulan dadu di atas papan (0.055 dtk)
+	var duration := 0.055
+	var count := int(duration * SAMPLE_RATE)
+	var buf := PackedFloat32Array()
+	buf.resize(count)
+	for i in range(count):
+		var t := float(i) / float(max(count - 1, 1))
+		var env := pow(1.0 - t, 3.6)
+		var sec := float(i) / float(SAMPLE_RATE)
+		var wood := sin(TAU * 1120.0 * sec) * 0.62 + sin(TAU * 1790.0 * sec) * 0.30
+		var transient := randf_range(-1.0, 1.0) * pow(1.0 - t, 6.0) * 0.50
+		buf[i] = clampf((wood + transient) * env * 0.78, -0.95, 0.95)
 	return _make_wav(buf)
