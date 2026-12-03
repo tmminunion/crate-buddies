@@ -1094,7 +1094,7 @@ func _trigger_dice_impact(pos: Vector3) -> void:
 	_dice_impact_t = 0.32
 
 # Angka dadu yang akan membuat pion satu tim mendarat di kotak yang sudah ditempati pion timnya sendiri
-# (dua pion bertumpuk dalam satu kotak). Pion di base (-1) keluar ke langkah 0 hanya dengan angka 6; langkah 56 = selesai (tidak dihitung).
+# (dua pion bertumpuk dalam satu kotak). Pion di base (-1) dan yang sudah selesai (56) tidak dihitung.
 func _stack_blocked_numbers(team_idx: int) -> Array:
 	var blocked: Array = []
 	var plist: Array = _pawns.get(team_idx, []) as Array
@@ -1102,16 +1102,9 @@ func _stack_blocked_numbers(team_idx: int) -> Array:
 		var stacks: bool = false
 		for pi in range(plist.size()):
 			var st: int = int((plist[pi] as Dictionary).get("steps", -1))
-			var nxt: int = 0
-			if st == -1:
-				if v != 6:
-					continue
-			else:
-				if st >= 56 or st + v > 56:
-					continue
-				nxt = st + v
-			if nxt >= 56:
-				continue
+			if st < 0 or st >= 56 or st + v >= 56:
+				continue   # pion di base & pion yang sudah selesai tidak dihitung
+			var nxt: int = st + v
 			for qi in range(plist.size()):
 				if qi != pi and int((plist[qi] as Dictionary).get("steps", -1)) == nxt:
 					stacks = true
