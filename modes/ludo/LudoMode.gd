@@ -9,6 +9,7 @@ const TeamColors = preload("res://scripts/TeamColors.gd")
 const PlayerProfile = preload("res://scripts/PlayerProfile.gd")
 const LudoCatalog = preload("res://modes/ludo/LudoCatalog.gd")
 const LudoBoardBuilder = preload("res://modes/ludo/LudoBoardBuilder.gd")
+const LudoSyncScript = preload("res://modes/ludo/LudoSync.gd")
 const AvatarCatalog = preload("res://scripts/AvatarCatalog.gd")
 
 signal exit_requested
@@ -39,6 +40,7 @@ var _safe_stars: Array = []
 var _bonus_on_six: bool = true
 var _bonus_on_capture: bool = true
 var _sfx_owner: Node = null
+var _sync = LudoSyncScript.new()   # LM3-LM7: modul sinkronisasi Mabar (pasif 100% saat offline)
 
 var _cam: Camera3D = null
 var _cam_top_mode: bool = false
@@ -514,11 +516,21 @@ func start_mode(cfg: Dictionary) -> void:
 		_board_id = "neon_nexus"
 
 	var pc_idx: int = clampi(int(cfg.get("player_color", 0)), 0, 3)
-	_human_team = int(TEAM_COLOR_TO_LUDO[pc_idx])
-	if _player_count == 2:
-		_active_teams = [_human_team, (_human_team + 2) % 4]
+	var mabar_cfg: Dictionary = opts.get("mabar", {}) as Dictionary
+	var mabar_node: Node = get_node_or_null("/root/MabarNet")
+	if _sync.setup(mabar_cfg, TEAM_COLOR_TO_LUDO, mabar_node):
+		if not _sync.peer_left_team.is_connected(_on_sync_peer_left):
+			_sync.peer_left_team.connect(_on_sync_peer_left)
+		if not _sync.connection_lost.is_connected(_on_sync_connection_lost):
+			_sync.connection_lost.connect(_on_sync_connection_lost)
+		_human_team = _sync.my_team()
+		_active_teams = _sync.canonical_active_teams(_player_count)
 	else:
-		_active_teams = [_human_team, (_human_team + 1) % 4, (_human_team + 2) % 4, (_human_team + 3) % 4]
+		_human_team = int(TEAM_COLOR_TO_LUDO[pc_idx])
+		if _player_count == 2:
+			_active_teams = [_human_team, (_human_team + 2) % 4]
+		else:
+			_active_teams = [_human_team, (_human_team + 1) % 4, (_human_team + 2) % 4, (_human_team + 3) % 4]
 
 	_board_def = LudoCatalog.load_board(_board_id)
 	var rules: Dictionary = _board_def.get("rules", {}) as Dictionary
@@ -581,6 +593,8 @@ func _apply_exclusive_environment(ludo_env: Environment) -> void:
 		add_child(own_we)
 
 func _exit_tree() -> void:
+	if _sync != null:
+		_sync.teardown()
 	for lt in _hidden_parent_lights:
 		if is_instance_valid(lt):
 			(lt as DirectionalLight3D).visible = true
@@ -715,9 +729,11 @@ func _setup_players_and_pawns() -> void:
 	_pawns.clear()
 	_match_ai_teams.clear()
 	var rc_ai: Node = get_node_or_null("/root/RankingClient")
+	var online_mabar: bool = _is_online_mabar()
 	var ai_slots: Array = []
 	for ti in _active_teams:
-		if ti != _human_team:
+		var slot_is_ai: bool = (not _sync.is_team_human(int(ti))) if online_mabar else (int(ti) != _human_team)
+		if slot_is_ai:
 			ai_slots.append(ti)
 	if rc_ai != null and rc_ai.has_method("pick_match_ai_opponents") and not ai_slots.is_empty():
 		var opps: Array = rc_ai.call("pick_match_ai_opponents", ai_slots.size()) as Array
@@ -727,10 +743,11 @@ func _setup_players_and_pawns() -> void:
 
 	var ai_i: int = 0
 	for ti in _active_teams:
-		var is_ai: bool = (ti != _human_team)
+		var is_ai: bool = (not _sync.is_team_human(int(ti))) if online_mabar else (int(ti) != _human_team)
 		var pname: String = PlayerProfile.player_name()
 		var av_id: String = PlayerProfile.avatar_id()
 		var ai_pid: String = ""
+		var owner_peer: int = _sync.team_owner_peer(int(ti)) if online_mabar else 0
 		if is_ai:
 			var ai_acc: Dictionary = _match_ai_teams.get(ti, {}) as Dictionary
 			var anick: String = String(ai_acc.get("nickname", "")).strip_edges()
@@ -739,9 +756,14 @@ func _setup_players_and_pawns() -> void:
 			av_id = aav if aav != "" else String(AI_AVATARS[ai_i % AI_AVATARS.size()])
 			ai_pid = String(ai_acc.get("player_id", "")).strip_edges()
 			ai_i += 1
+		elif online_mabar and int(ti) != _human_team:
+			var remote_nm: String = _sync.team_owner_name(int(ti))
+			pname = remote_nm if remote_nm != "" else ("Pemain %d" % (int(ti) + 1))
+			av_id = String(AI_AVATARS[int(ti) % AI_AVATARS.size()])
 		_players[ti] = {
 			"name": pname,
 			"player_id": ai_pid,
+			"owner_peer": owner_peer,
 			"avatar_id": av_id,
 			"is_ai": is_ai,
 			"stars": 0,
@@ -925,7 +947,7 @@ func _build_hud() -> void:
 		dice_i.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(dice_i)
 
-		_player_cards[ti] = {"panel": pc, "stars_l": sl, "avatar": av, "dice": dice_i, "last_val": 5}
+		_player_cards[ti] = {"panel": pc, "name_l": nl, "stars_l": sl, "avatar": av, "dice": dice_i, "last_val": 5}
 
 	# --- KANAN ATAS: Minimap 2D Live ---
 	var mm_wrap := PanelContainer.new()
@@ -999,6 +1021,14 @@ func _set_chat(msg: String) -> void:
 	if _chat_lbl != null:
 		_chat_lbl.text = msg
 
+func _is_online_mabar() -> bool:
+	return _sync != null and _sync.is_online()
+
+func _is_local_turn(team_idx: int) -> bool:
+	if _is_online_mabar():
+		return _sync.is_team_local_human(team_idx)
+	return not bool((_players.get(team_idx, {}) as Dictionary).get("is_ai", true))
+
 func _current_team() -> int:
 	return int(_active_teams[_turn_ptr % _active_teams.size()])
 
@@ -1011,6 +1041,8 @@ func _refresh_hud() -> void:
 		var is_cur: bool = (int(ti) == cur_t)
 		var tc: Color = _team_colors[int(ti)] as Color
 		(card_d["panel"] as PanelContainer).add_theme_stylebox_override("panel", _card_sb(tc, is_cur))
+		if card_d.has("name_l") and card_d["name_l"] != null:
+			(card_d["name_l"] as Label).text = String(pd["name"])
 		(card_d["stars_l"] as Label).text = "★ %d   %d/%d" % [int(pd["stars"]), int(pd["finished"]), _pawns_per_player]
 		(card_d["avatar"] as LudoAvatarBadge).set_active(is_cur)
 		var is_rolling: bool = is_cur and _phase == "rolling" and _dice_state != "landed"
@@ -1020,7 +1052,7 @@ func _refresh_hud() -> void:
 		if int(ti) == _human_team and _res_star_lbl != null:
 			_res_star_lbl.text = str(int(pd["stars"]))
 
-	var can_human_roll: bool = (_phase == "wait_roll" and not bool(cur_p["is_ai"]))
+	var can_human_roll: bool = (_phase == "wait_roll" and _is_local_turn(cur_t) and not _sync.pending_roll_req)
 	_set_dice_collider_enabled(can_human_roll)
 	if _roll_btn != null:
 		_roll_btn.disabled = not can_human_roll
@@ -1034,6 +1066,7 @@ func _begin_turn() -> void:
 	if _phase == "game_over":
 		return
 	_phase = "wait_roll"
+	_sync.clear_turn_pending()
 	_movable_pawns.clear()
 	_clear_pawn_highlights()
 	if _pawn_bar != null:
@@ -1047,11 +1080,14 @@ func _begin_turn() -> void:
 		if _roll_btn != null:
 			_roll_btn.timer_ratio = -1.0
 			_roll_btn.queue_redraw()
-		get_tree().create_timer(0.65).timeout.connect(func():
-			if is_inside_tree() and _phase == "wait_roll" and _current_team() == cur_t:
-				_do_roll()
-		)
-	else:
+		if _sync.can_run_authority():
+			get_tree().create_timer(0.65).timeout.connect(func():
+				if is_inside_tree() and _phase == "wait_roll" and _current_team() == cur_t:
+					_do_roll()
+			)
+		elif _dice_val_lbl != null:
+			_dice_val_lbl.text = "%s MELEMPAR..." % String(pd["name"]).to_upper()
+	elif _is_local_turn(cur_t):
 		_roll_countdown = ROLL_TURN_TIMEOUT
 		_roll_countdown_active = true
 		if _roll_btn != null:
@@ -1060,14 +1096,35 @@ func _begin_turn() -> void:
 			_roll_btn.queue_redraw()
 		if _dice_val_lbl != null:
 			_dice_val_lbl.text = "GILIRANMU · 10s"
+	else:
+		# Giliran pemain manusia lain (remote peer di Mabar)
+		if _roll_btn != null:
+			_roll_btn.timer_ratio = -1.0
+			_roll_btn.queue_redraw()
+		if _sync.is_host():
+			_roll_countdown = ROLL_TURN_TIMEOUT
+			_roll_countdown_active = true
+		else:
+			_roll_countdown_active = false
+		if _dice_val_lbl != null:
+			_dice_val_lbl.text = "GILIRAN %s..." % String(pd["name"]).to_upper()
 
-func _on_roll_pressed() -> void:
+func _request_local_roll() -> void:
 	if _phase != "wait_roll":
 		return
 	var cur_t: int = _current_team()
-	if bool((_players[cur_t] as Dictionary)["is_ai"]):
+	if not _is_local_turn(cur_t):
+		return
+	if _sync.is_guest():
+		if _sync.send_roll_req(cur_t):
+			_refresh_hud()
+			if _dice_val_lbl != null:
+				_dice_val_lbl.text = "MENUNGGU HOST..."
 		return
 	_do_roll()
+
+func _on_roll_pressed() -> void:
+	_request_local_roll()
 
 func _set_dice_collider_enabled(enabled: bool) -> void:
 	if _dice_node == null:
@@ -1140,16 +1197,20 @@ func _roll_dice_for_team(team_idx: int) -> int:
 			pool = filtered
 	return pool[randi_range(0, pool.size() - 1)]
 
-func _do_roll() -> void:
+func _do_roll(forced_val: int = -1) -> void:
 	if _dice_lift_tween != null and _dice_lift_tween.is_valid():
 		_dice_lift_tween.kill()
 		_dice_lift_tween = null
 	_roll_countdown_active = false
+	_sync.pending_roll_req = false
 	if _roll_btn != null:
 		_roll_btn.timer_ratio = -1.0
 		_roll_btn.queue_redraw()
 	_phase = "rolling"
-	_dice_val = _roll_dice_for_team(_current_team())
+	var cur_t: int = _current_team()
+	_dice_val = forced_val if (forced_val >= 1 and forced_val <= 6) else _roll_dice_for_team(cur_t)
+	if _sync.is_host():
+		_sync.broadcast_roll(cur_t, _dice_val)
 	_play_sfx("ludo_dice_roll", 0.5)
 	_dice_state = "falling"
 	_dice_bounces = 0
@@ -1203,15 +1264,20 @@ func _on_roll_finished() -> void:
 
 	if bool(pd["is_ai"]):
 		_phase = "choose_pawn"
-		var chosen: int = _ai_choose_pawn(cur_t, _movable_pawns, _dice_val)
-		get_tree().create_timer(0.45).timeout.connect(func():
-			if is_inside_tree() and _phase == "choose_pawn":
-				_execute_move(cur_t, chosen, _dice_val)
-		)
+		if _sync.can_run_authority():
+			var chosen: int = _ai_choose_pawn(cur_t, _movable_pawns, _dice_val)
+			get_tree().create_timer(0.45).timeout.connect(func():
+				if is_inside_tree() and _phase == "choose_pawn" and _current_team() == cur_t:
+					if _sync.is_host():
+						_sync.broadcast_pick(cur_t, chosen)
+					_execute_move(cur_t, chosen, _dice_val)
+			)
+		else:
+			_set_chat("%s (AI) sedang memilih pion..." % String(pd["name"]))
 	else:
 		if _movable_pawns.size() == 1:
 			_execute_move(cur_t, int(_movable_pawns[0]), _dice_val)
-		else:
+		elif _is_local_turn(cur_t):
 			_phase = "choose_pawn"
 			_set_chat("Dadu %d! Pilih unit 1-4 atau ketuk langsung di papan (20 dtk)." % _dice_val)
 			_highlight_movable_pawns(cur_t, _movable_pawns)
@@ -1222,6 +1288,17 @@ func _on_roll_finished() -> void:
 				_roll_btn.timer_ratio = 1.0
 				_roll_btn.timer_sec = int(PICK_TURN_TIMEOUT)
 				_roll_btn.queue_redraw()
+		else:
+			# Giliran pemain manusia lain memilih pion
+			_phase = "choose_pawn"
+			_set_chat("Menunggu %s memilih pion..." % String(pd["name"]))
+			if _sync.is_host():
+				_pick_countdown = PICK_TURN_TIMEOUT
+				_pick_countdown_active = true
+			else:
+				_pick_countdown_active = false
+			if _dice_val_lbl != null:
+				_dice_val_lbl.text = "MENUNGGU %s..." % String(pd["name"]).to_upper()
 	_refresh_hud()
 
 func _get_movable_pawns(team_idx: int, roll: int) -> Array:
@@ -1405,16 +1482,34 @@ func _show_pawn_choice_bar(team_idx: int, cands: Array) -> void:
 		var cap_pi: int = pi
 		b.pressed.connect(func():
 			if _phase == "choose_pawn" and _current_team() == team_idx:
-				_execute_move(team_idx, cap_pi, _dice_val)
+				_request_local_pick(team_idx, cap_pi)
 		)
 		_pawn_bar.add_child(b)
 	_pawn_bar.visible = true
+
+func _request_local_pick(team_idx: int, pawn_idx: int) -> void:
+	if _phase != "choose_pawn" or _current_team() != team_idx:
+		return
+	if not _is_local_turn(team_idx) or not _movable_pawns.has(pawn_idx):
+		return
+	if _sync.is_guest():
+		if _sync.send_pick_req(team_idx, pawn_idx):
+			_pick_countdown_active = false
+			_clear_pawn_highlights()
+			if _pawn_bar != null:
+				_pawn_bar.visible = false
+			if _dice_val_lbl != null:
+				_dice_val_lbl.text = "MENUNGGU HOST..."
+		return
+	if _sync.is_host():
+		_sync.broadcast_pick(team_idx, pawn_idx)
+	_execute_move(team_idx, pawn_idx, _dice_val)
 
 func _try_raycast_3d(screen_pos: Vector2) -> bool:
 	if _cam == null:
 		return false
 	var cur_t: int = _current_team()
-	if bool((_players[cur_t] as Dictionary)["is_ai"]):
+	if not _is_local_turn(cur_t):
 		return false
 	var from: Vector3 = _cam.project_ray_origin(screen_pos)
 	var to: Vector3 = from + _cam.project_ray_normal(screen_pos) * 90.0
@@ -1426,12 +1521,12 @@ func _try_raycast_3d(screen_pos: Vector2) -> bool:
 	if col_obj is StaticBody3D:
 		var sb: StaticBody3D = col_obj as StaticBody3D
 		if _phase == "wait_roll" and sb.has_meta("dice"):
-			_do_roll()
+			_request_local_roll()
 			return true
 		if _phase == "choose_pawn" and sb.has_meta("team") and int(sb.get_meta("team")) == cur_t:
 			var pi: int = int(sb.get_meta("pawn"))
 			if _movable_pawns.has(pi):
-				_execute_move(cur_t, pi, _dice_val)
+				_request_local_pick(cur_t, pi)
 				return true
 	return false
 
@@ -1694,6 +1789,8 @@ func _on_team_finished(team_idx: int) -> void:
 	if team_idx == _human_team and not _human_done_prompted:
 		_human_done_prompted = true
 		_show_human_finished_modal(place)
+		if _is_online_mabar():
+			_advance_turn()
 		return
 	_advance_turn()
 
@@ -1729,7 +1826,8 @@ func _show_human_finished_modal(place: int) -> void:
 		if _finish_prompt != null and is_instance_valid(_finish_prompt):
 			_finish_prompt.queue_free()
 		_finish_prompt = null
-		_advance_turn()
+		if not _is_online_mabar():
+			_advance_turn()
 	)
 	btn_row.add_child(watch_b)
 	var replay_b := LobbyKit.cta("MAIN LAGI", Color(0.14, 0.86, 0.48), 52.0, 16)
@@ -1793,6 +1891,14 @@ func _finish_game(winner_t: int) -> void:
 	if _pawn_bar != null:
 		_pawn_bar.visible = false
 	var placements_map: Dictionary = _compute_ludo_placements(winner_t)
+	if _sync.is_host():
+		var ordered_end: Array = []
+		for r in range(1, _active_teams.size() + 1):
+			for ti_k in placements_map.keys():
+				if int(placements_map[ti_k]) == r:
+					ordered_end.append(int(ti_k))
+		if not ordered_end.is_empty():
+			_sync.broadcast_end(ordered_end)
 	var human_place: int = int(placements_map.get(_human_team, _active_teams.size()))
 	var human_won: bool = (human_place == 1)
 	var hpd: Dictionary = _players[_human_team] as Dictionary
@@ -1848,8 +1954,9 @@ func _record_ranking_once() -> void:
 				"deaths_by_opp": 0,
 			})
 		var pid_str: String = String(rc.get("player_id")) if ("player_id" in rc) else "local"
+		var m_id: String = _sync.make_match_id(pid_str) if (_sync != null and _sync.match_token() != "") else ("%s-ludo-%d" % [pid_str, Time.get_ticks_msec()])
 		var res_v: Variant = rc.call("record_match_result", {
-			"match_id": "%s-ludo-%d" % [pid_str, Time.get_ticks_msec()],
+			"match_id": m_id,
 			"won": human_won,
 			"mode": "ludo",
 			"map_id": _board_id,
@@ -1916,8 +2023,115 @@ func _show_victory_modal(human_won: bool, winner_name: String, stars: int, caps:
 	home_b.pressed.connect(func(): _request_exit())
 	btn_row.add_child(home_b)
 
+func _pump_sync_packets() -> void:
+	for _step in range(4):
+		if _phase == "game_over":
+			return
+		var pkt: Dictionary = _sync.pop_packet(_phase)
+		if pkt.is_empty():
+			return
+		var t: String = String(pkt.get("t", ""))
+		match t:
+			"ludo_roll_req":
+				if _sync.is_host() and _phase == "wait_roll":
+					var tm: int = int(pkt.get("team", -1))
+					if tm == _current_team() and not bool((_players.get(tm, {}) as Dictionary).get("is_ai", true)):
+						_do_roll()
+						return
+			"ludo_roll":
+				if _sync.is_guest() and _phase == "wait_roll":
+					var tm: int = int(pkt.get("team", -1))
+					var rv: int = int(pkt.get("val", 0))
+					if tm == _current_team() and rv >= 1 and rv <= 6:
+						_do_roll(rv)
+						return
+			"ludo_pick_req":
+				if _sync.is_host() and _phase == "choose_pawn":
+					var tm: int = int(pkt.get("team", -1))
+					var pw: int = int(pkt.get("pawn", -1))
+					if tm == _current_team() and _movable_pawns.has(pw):
+						_pick_countdown_active = false
+						_sync.broadcast_pick(tm, pw)
+						_execute_move(tm, pw, _dice_val)
+						return
+			"ludo_pick":
+				if _sync.is_guest() and _phase == "choose_pawn":
+					var tm: int = int(pkt.get("team", -1))
+					var pw: int = int(pkt.get("pawn", -1))
+					if tm == _current_team() and _movable_pawns.has(pw):
+						_pick_countdown_active = false
+						_sync.pending_pick_req = false
+						_execute_move(tm, pw, _dice_val)
+						return
+			"ludo_ai":
+				var tm: int = int(pkt.get("team", -1))
+				_apply_team_ai_takeover(tm, false)
+			"ludo_end":
+				var pl = pkt.get("placements", [])
+				if pl is Array and not (pl as Array).is_empty():
+					_sync.remote_end_placements = (pl as Array).duplicate()
+					if _phase != "game_over":
+						_finish_game(int((pl as Array)[0]))
+						return
+
+func _apply_team_ai_takeover(team_idx: int, schedule_if_active: bool) -> void:
+	if not _players.has(team_idx):
+		return
+	_sync.mark_team_ai(team_idx)
+	var pd: Dictionary = _players[team_idx] as Dictionary
+	pd["is_ai"] = true
+	var nm: String = String(pd.get("name", "Pemain"))
+	if not nm.ends_with(" (AI)"):
+		pd["name"] = nm + " (AI)"
+	_set_chat("⚡ %s keluar — diambil alih AI!" % nm)
+	_refresh_hud()
+	if schedule_if_active and _sync.can_run_authority() and _current_team() == team_idx:
+		if _phase == "wait_roll":
+			_roll_countdown_active = false
+			get_tree().create_timer(0.65).timeout.connect(func():
+				if is_inside_tree() and _phase == "wait_roll" and _current_team() == team_idx:
+					_do_roll()
+			)
+		elif _phase == "choose_pawn" and not _movable_pawns.is_empty():
+			_pick_countdown_active = false
+			var chosen: int = _ai_choose_pawn(team_idx, _movable_pawns, _dice_val)
+			get_tree().create_timer(0.45).timeout.connect(func():
+				if is_inside_tree() and _phase == "choose_pawn" and _current_team() == team_idx:
+					if _sync.is_host():
+						_sync.broadcast_pick(team_idx, chosen)
+					_execute_move(team_idx, chosen, _dice_val)
+			)
+
+func _on_sync_peer_left(team_idx: int, _peer_name: String) -> void:
+	_apply_team_ai_takeover(team_idx, true)
+
+func _on_sync_connection_lost() -> void:
+	if _phase == "game_over":
+		return
+	for ti in _active_teams:
+		var t_i: int = int(ti)
+		if t_i != _human_team and _players.has(t_i):
+			(_players[t_i] as Dictionary)["is_ai"] = true
+	_set_chat("⚠ Koneksi Mabar terputus — permainan dilanjutkan lokal bersama AI.")
+	_refresh_hud()
+	var cur_t: int = _current_team()
+	if cur_t != _human_team:
+		if _phase == "wait_roll":
+			get_tree().create_timer(0.65).timeout.connect(func():
+				if is_inside_tree() and _phase == "wait_roll" and _current_team() == cur_t:
+					_do_roll()
+			)
+		elif _phase == "choose_pawn" and not _movable_pawns.is_empty():
+			var chosen: int = _ai_choose_pawn(cur_t, _movable_pawns, _dice_val)
+			get_tree().create_timer(0.45).timeout.connect(func():
+				if is_inside_tree() and _phase == "choose_pawn" and _current_team() == cur_t:
+					_execute_move(cur_t, chosen, _dice_val)
+			)
+
 func _process(delta: float) -> void:
 	_anim_t += delta
+	if _is_online_mabar():
+		_pump_sync_packets()
 	if _crown_node != null:
 		_crown_node.rotate_y(delta * 1.1)
 		_crown_node.position.y = _tile_h + 0.68 + sin(_anim_t * 2.6) * 0.08
@@ -1966,38 +2180,50 @@ func _process(delta: float) -> void:
 					flr_m.emission = tc.darkened(0.06)
 					flr_m.emission_energy_multiplier = 0.04
 
-	# Timer 10 detik pada tombol ROLL saat giliran pemain manual — lewat 10 detik otomatis kocok dadu
+	# Timer 10 detik pada tombol ROLL saat giliran pemain manual — lewat 10 detik otomatis kocok dadu (otoritatif di Host)
 	if _roll_countdown_active and _phase == "wait_roll" and not _players.is_empty():
-		var cur_pd: Dictionary = _players.get(_current_team(), {}) as Dictionary
+		var cur_rt: int = _current_team()
+		var cur_pd: Dictionary = _players.get(cur_rt, {}) as Dictionary
 		if not bool(cur_pd.get("is_ai", true)):
 			_roll_countdown = maxf(0.0, _roll_countdown - delta)
 			var sec_left: int = int(ceilf(_roll_countdown))
-			if _roll_btn != null:
+			var is_local_r: bool = _is_local_turn(cur_rt)
+			if is_local_r and _roll_btn != null:
 				_roll_btn.timer_ratio = _roll_countdown / ROLL_TURN_TIMEOUT
 				_roll_btn.timer_sec = sec_left
 				_roll_btn.queue_redraw()
 			if _dice_val_lbl != null:
-				_dice_val_lbl.text = "GILIRANMU · %ds" % sec_left
+				_dice_val_lbl.text = ("GILIRANMU · %ds" % sec_left) if is_local_r else ("GILIRAN %s · %ds" % [String(cur_pd.get("name", "")).to_upper(), sec_left])
 			if _roll_countdown <= 0.0:
 				_roll_countdown_active = false
-				_set_chat("Waktu habis (10 dtk) — dadu dikocok otomatis!")
-				_do_roll()
+				if _sync.can_run_authority():
+					_set_chat("Waktu habis (10 dtk) — dadu dikocok otomatis!")
+					_do_roll()
+				elif is_local_r:
+					_request_local_roll()
 
-	# Timer 20 detik memilih pion — habis: pion dipilih otomatis (langkah terbaik menurut heuristik AI)
+	# Timer 20 detik memilih pion — habis: pion dipilih otomatis (otoritatif di Host)
 	if _pick_countdown_active and _phase == "choose_pawn" and not _movable_pawns.is_empty():
+		var cur_pick_t: int = _current_team()
+		var is_local_p: bool = _is_local_turn(cur_pick_t)
 		_pick_countdown = maxf(0.0, _pick_countdown - delta)
 		var pick_left: int = int(ceilf(_pick_countdown))
-		if _roll_btn != null:
+		if is_local_p and _roll_btn != null:
 			_roll_btn.timer_ratio = _pick_countdown / PICK_TURN_TIMEOUT
 			_roll_btn.timer_sec = pick_left
 			_roll_btn.queue_redraw()
 		if _dice_val_lbl != null:
-			_dice_val_lbl.text = "PILIH PION · %ds" % pick_left
+			_dice_val_lbl.text = ("PILIH PION · %ds" % pick_left) if is_local_p else ("MENUNGGU %s · %ds" % [String((_players.get(cur_pick_t, {}) as Dictionary).get("name", "")).to_upper(), pick_left])
 		if _pick_countdown <= 0.0:
 			_pick_countdown_active = false
-			var cur_pick_t: int = _current_team()
-			_set_chat("Waktu pilih habis (20 dtk) — pion dipilih otomatis!")
-			_execute_move(cur_pick_t, _ai_choose_pawn(cur_pick_t, _movable_pawns, _dice_val), _dice_val)
+			if _sync.can_run_authority():
+				var auto_pw: int = _ai_choose_pawn(cur_pick_t, _movable_pawns, _dice_val)
+				_set_chat("Waktu pilih habis (20 dtk) — pion dipilih otomatis!")
+				if _sync.is_host():
+					_sync.broadcast_pick(cur_pick_t, auto_pw)
+				_execute_move(cur_pick_t, auto_pw, _dice_val)
+			elif is_local_p:
+				_request_local_pick(cur_pick_t, _ai_choose_pawn(cur_pick_t, _movable_pawns, _dice_val))
 
 	# Animasi uap kopi naik di teras kafe
 	for sp_v in _steam_puffs:
@@ -2049,7 +2275,7 @@ func _process(delta: float) -> void:
 
 	# Animasi cincin siap-ketuk saat giliran pemain
 	if _dice_ready_ring != null:
-		var show_ready: bool = (_phase == "wait_roll" and (_dice_state == "hover" or _dice_state == "lifting") and not bool((_players[_current_team()] as Dictionary)["is_ai"]))
+		var show_ready: bool = (_phase == "wait_roll" and (_dice_state == "hover" or _dice_state == "lifting") and _is_local_turn(_current_team()) and not _sync.pending_roll_req)
 		_dice_ready_ring.visible = show_ready
 		if show_ready:
 			var pulse: float = 1.0 + sin(_anim_t * 5.0) * 0.10

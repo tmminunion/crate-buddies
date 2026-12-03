@@ -524,7 +524,18 @@ func _on_start_pressed() -> void:
 			return
 		var teams: Dictionary = LudoMabarScript.assign_teams(MabarNet.peers, _player_count)
 		var host_team: int = int(teams.get(MabarNet.peer_id, int(_state.get("pc", 0))))
-		opts["mabar"] = {"peers": teams, "host_peer": MabarNet.peer_id, "host_team": host_team}
+		var peer_names: Dictionary = {}
+		for p in MabarNet.peers:
+			if p is Dictionary:
+				peer_names[int(p.get("peerId", 0))] = String(p.get("name", "Player"))
+		var match_token: String = "%s-%d" % [MabarNet.room_code if MabarNet.room_code != "" else "LUDO", Time.get_ticks_msec()]
+		opts["mabar"] = {
+			"peers": teams,
+			"peer_names": peer_names,
+			"host_peer": MabarNet.peer_id,
+			"host_team": host_team,
+			"match_token": match_token,
+		}
 		MabarNet.send_start(opts)
 		return
 	start_mode_requested.emit("ludo", opts)

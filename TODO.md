@@ -238,14 +238,14 @@ Masalah: `_record_ranking_match` mengirim kills/markas/boss = 0 dan 5 mode (BR, 
 - [ ] L3 — Uji APK di HP: cek tata letak kartu/pill di layar sempit, tekstur avatar bulat, animasi dadu kartu.
 - [ ] L4 — (Opsional) Logo wordmark "THE CUPTIP" di kiri atas seperti referensi (butuh aset `assets/sub/logo_ludo.png`).
 
-## Phase 17: Mabar (Online) untuk Mode Ludo (`modes/ludo/LUDO_MABAR_PLAN.md`) — RENCANA, belum ada kode
+## Phase 17: Mabar (Online) untuk Mode Ludo (`modes/ludo/LUDO_MABAR_PLAN.md`) — LM1–LM7 SELESAI, menunggu uji 2–4 HP
 - Audit: Ludo belum punya kode jaringan; relay `server/mabar-worker` (maks 4 pemain) + `MabarNet.gd` bisa dipakai ulang. Logika gerak deterministik (acak hanya di angka dadu/visual/AI = host saja) → cukup sinkron KEPUTUSAN (lempar & pilih pion), host sebagai wasit.
 - [x] LM1 `scripts/LudoNet.gd` pembungkus protokol + antrean paket (belum diuji jaringan)
 - [x] LM2 Lobi Ludo: modal MABAR (room `LD*`, daftar pemain & warna, START host/tamu); saring room TDM/Ludo (belum diuji jaringan; online belum tersinkron sampai LM3–LM5)
-- [ ] LM3 `LudoMode`: peran host/tamu, urutan giliran kanonik dari tim host
-- [ ] LM4 Sinkron lempar dadu + antrean paket
-- [ ] LM5 Sinkron pilih pion + timer host
-- [ ] LM6 Keluar/terputus → AI ambil alih
-- [ ] LM7 Layar hasil & ranking per klien
+- [x] LM3 Modul `modes/ludo/LudoSync.gd` + `LudoMode`: peran host/tamu, urutan giliran kanonik dari tim host
+- [x] LM4 Sinkron lempar dadu (`ludo_roll_req`/`ludo_roll`) + antrean paket
+- [x] LM5 Sinkron pilih pion (`ludo_pick_req`/`ludo_pick`) + timer otoritatif Host
+- [x] LM6 Keluar/terputus → AI ambil alih (`ludo_ai`) + fallback koneksi putus
+- [x] LM7 Layar hasil (`ludo_end`) & ranking per klien (`<token>:<player_id>`)
 - [ ] LM8 Uji 2–4 HP
 

@@ -1,6 +1,6 @@
 # Rencana — Mabar (online) untuk Mode Ludo 3D
 
-Status: **RENCANA (belum ada kode)** — hasil audit kode pada commit `HEAD` saat dokumen ini ditulis.
+Status: **IMPLEMENTASI LM1–LM7 SELESAI (menunggu uji 2–4 HP di LM8)** — hasil audit kode pada commit `HEAD` saat dokumen ini ditulis.
 
 ## 1. Audit: apa yang sudah ada
 - `modes/ludo/*` (LudoMode 2103 baris, LudoLobby, LudoBoardBuilder, LudoCatalog): Ludo 3D offline, 2–4 pemain, AI, dadu fisika, timer 20 dtk pilih pion, ranking. **Tidak ada kode jaringan sama sekali** (tidak ada MabarNet/peer/host di folder ini).
@@ -45,11 +45,11 @@ Aturan penting:
 ## 5. Tugas (satu per satu, tiap langkah = 1 commit + `tools/check_gd.py`)
 - [x] LM1 — `scripts/LudoNet.gd`: pembungkus protokol (bentuk/validasi paket, otorisasi pengirim, antrean per fase `pop_for(phase)`, pemetaan peer→tim, kode room `LD*`) di atas `MabarNet`, tanpa mengubah gameplay. RefCounted (bukan autoload); dipasang LudoMode lewat `attach(MabarNet)`. Belum diuji jaringan.
 - [x] LM2 — Lobi Ludo: tombol ◈ MABAR → modal `LudoMabar.gd` (buat room `LD*`, gabung kode / daftar room terbuka, daftar pemain + warna tim, keluar room); START jadi START MABAR (host) / MENUNGGU HOST (tamu); host mengirim `start` dengan `options.mabar = {peers: {peerId: tim}, host_peer, host_team}`; semua klien menerima lewat `MabarNet.match_started` dan menambah `net_role`/`my_peer` lokal. Lobi TDM menyaring room `LD*` dan mengabaikan `start` room Ludo. **Catatan:** sampai LM3–LM5 selesai, pertandingan online dimulai di semua klien tetapi BELUM tersinkron (masing-masing masih main offline).
-- [ ] LM3 — `LudoMode`: peran host/tamu, urutan giliran kanonik, kait `start_mode`.
-- [ ] LM4 — Sinkron lempar dadu (`ludo_roll_req`/`ludo_roll`) + antrean paket.
-- [ ] LM5 — Sinkron pilih pion (`ludo_pick_req`/`ludo_pick`) + timer host.
-- [ ] LM6 — Keluar/terputus → AI ambil alih (`ludo_ai`); notifikasi.
-- [ ] LM7 — Layar hasil & ranking per klien (`match_id` per pemain seperti TDM: `<token>:<player_id>`).
+- [x] LM3 — Modul `modes/ludo/LudoSync.gd` (pola modular seperti `MabarSync.gd` TDM) + kait `LudoMode.start_mode`: peran host/tamu, urutan giliran kanonik dari tim host, konversi warna `TeamColors`→tim Ludo.
+- [x] LM4 — Sinkron lempar dadu (`ludo_roll_req`/`ludo_roll`), `forced_val` di tamu, antrean paket per fase (`_pump_sync_packets`).
+- [x] LM5 — Sinkron pilih pion (`ludo_pick_req`/`ludo_pick`) + timer auto-roll 10 dtk & auto-pick 20 dtk otoritatif di Host.
+- [x] LM6 — Deteksi keluar/terputus di Host → AI ambil alih + siarkan `ludo_ai` + notifikasi & update kartu; fallback lokal di Tamu bila koneksi putus.
+- [x] LM7 — Siaran `ludo_end` dari Host, giliran tetap berjalan saat pemain finis di Mabar, & pencatatan ranking per klien dengan `match_id = <token>:<player_id>`.
 - [ ] LM8 — Uji: 2–4 HP, menang/kalah/keluar di tengah, dadu 6 berturut-turut, tangkap, finish, timeout.
 
 ## 6. Risiko
