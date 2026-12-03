@@ -67,7 +67,7 @@ class GoogleSignInBtn extends Button:
 
 	func _init() -> void:
 		focus_mode = Control.FOCUS_NONE
-		size_flags_horizontal = Control.SIZE_SHRINK_END
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		alignment = HORIZONTAL_ALIGNMENT_CENTER
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -93,32 +93,32 @@ class GoogleSignInBtn extends Button:
 		_busy = busy
 		disabled = busy
 		if linked:
-			custom_minimum_size = Vector2(190, 40)
+			custom_minimum_size = Vector2(0, 52)
 			text = "KELUAR GOOGLE"
-			add_theme_font_size_override("font_size", 13)
+			add_theme_font_size_override("font_size", 16)
 			add_theme_color_override("font_color", Color(1.0, 0.72, 0.76))
 			add_theme_color_override("font_hover_color", Color(1.0, 0.88, 0.90))
 			add_theme_color_override("font_pressed_color", Color(1.0, 0.94, 0.95))
 			add_theme_color_override("font_disabled_color", Color(0.65, 0.52, 0.55))
 			add_theme_constant_override("outline_size", 2)
 			add_theme_color_override("font_outline_color", Color(0.06, 0.02, 0.04))
-			add_theme_stylebox_override("normal", _make_sb(Color(0.18, 0.05, 0.09, 0.92), Color(0.96, 0.34, 0.44, 0.85), 2, 46, 8))
-			add_theme_stylebox_override("hover", _make_sb(Color(0.28, 0.08, 0.14, 0.96), Color(1.0, 0.50, 0.58, 0.95), 2, 46, 8))
-			add_theme_stylebox_override("pressed", _make_sb(Color(0.36, 0.10, 0.18, 0.98), Color(1.0, 0.72, 0.76, 1.0), 2, 46, 8))
-			add_theme_stylebox_override("disabled", _make_sb(Color(0.12, 0.05, 0.08, 0.70), Color(0.50, 0.25, 0.30, 0.50), 2, 46, 8))
+			add_theme_stylebox_override("normal", _make_sb(Color(0.18, 0.05, 0.09, 0.92), Color(0.96, 0.34, 0.44, 0.85), 2, 58, 10))
+			add_theme_stylebox_override("hover", _make_sb(Color(0.28, 0.08, 0.14, 0.96), Color(1.0, 0.50, 0.58, 0.95), 2, 58, 10))
+			add_theme_stylebox_override("pressed", _make_sb(Color(0.36, 0.10, 0.18, 0.98), Color(1.0, 0.72, 0.76, 1.0), 2, 58, 10))
+			add_theme_stylebox_override("disabled", _make_sb(Color(0.12, 0.05, 0.08, 0.70), Color(0.50, 0.25, 0.30, 0.50), 2, 58, 10))
 		else:
-			custom_minimum_size = Vector2(220, 46)
+			custom_minimum_size = Vector2(0, 64)
 			text = "Menghubungkan..." if busy else "Masuk dengan Google"
-			add_theme_font_size_override("font_size", 15)
+			add_theme_font_size_override("font_size", 20)
 			add_theme_color_override("font_color", Color(0.12, 0.15, 0.20))
 			add_theme_color_override("font_hover_color", Color(0.08, 0.11, 0.16))
 			add_theme_color_override("font_pressed_color", Color(0.05, 0.08, 0.12))
 			add_theme_color_override("font_disabled_color", Color(0.38, 0.44, 0.52))
 			add_theme_constant_override("outline_size", 0)
-			add_theme_stylebox_override("normal", _make_sb(Color(0.99, 0.99, 1.0), Color(0.26, 0.52, 0.96, 0.88), 2, 58, 12))
-			add_theme_stylebox_override("hover", _make_sb(Color(0.93, 0.96, 1.0), Color(0.16, 0.88, 1.0, 0.98), 3, 58, 12))
-			add_theme_stylebox_override("pressed", _make_sb(Color(0.86, 0.91, 0.98), Color(1.0, 0.80, 0.16, 1.0), 3, 58, 12))
-			add_theme_stylebox_override("disabled", _make_sb(Color(0.84, 0.87, 0.92, 0.92), Color(0.48, 0.56, 0.68, 0.65), 2, 58, 12))
+			add_theme_stylebox_override("normal", _make_sb(Color(0.99, 0.99, 1.0), Color(0.26, 0.52, 0.96, 0.88), 2, 72, 14))
+			add_theme_stylebox_override("hover", _make_sb(Color(0.93, 0.96, 1.0), Color(0.16, 0.88, 1.0, 0.98), 3, 72, 14))
+			add_theme_stylebox_override("pressed", _make_sb(Color(0.86, 0.91, 0.98), Color(1.0, 0.80, 0.16, 1.0), 3, 72, 14))
+			add_theme_stylebox_override("disabled", _make_sb(Color(0.84, 0.87, 0.92, 0.92), Color(0.48, 0.56, 0.68, 0.65), 2, 72, 14))
 		queue_redraw()
 
 	func _draw() -> void:
@@ -126,9 +126,9 @@ class GoogleSignInBtn extends Button:
 		if h <= 4.0:
 			return
 		var cy: float = h * 0.5
-		var cx: float = 22.0 if _linked else 26.0
-		var r: float = 7.5 if _linked else 10.0
-		var w: float = 3.0 if _linked else 3.8
+		var cx: float = 30.0 if _linked else 36.0
+		var r: float = 10.5 if _linked else 14.5
+		var w: float = 4.0 if _linked else 5.2
 
 		# Lingkaran dasar putih lembut saat mode linked agar logo G tetap kontras di tombol gelap
 		if _linked:

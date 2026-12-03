@@ -4,8 +4,8 @@
   "subtitle": "Panggung langit futuristik dengan menara The Cup Tip",
   "version": 1,
   "environment": {
-    "sky_top": "#3a86e8",
-    "sky_horizon": "#9ad6ff",
+    "sky_top": "#050914",
+    "sky_horizon": "#0c1b36",
     "ground_bottom": "#4f6d9e",
     "ambient_color": "#c8dff8",
     "ambient_energy": 0.58,

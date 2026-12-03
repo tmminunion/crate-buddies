@@ -4,8 +4,8 @@
   "subtitle": "Meja uji elektroda tembaga dengan pendaran plasma cyan",
   "version": 1,
   "environment": {
-    "sky_top": "#233352",
-    "sky_horizon": "#4c6a96",
+    "sky_top": "#0a0a0e",
+    "sky_horizon": "#1f1916",
     "ground_bottom": "#2a2422",
     "ambient_color": "#e8c8ae",
     "ambient_energy": 0.54,
@@ -13,7 +13,7 @@
     "sun_energy": 0.78,
     "fog_color": "#2f4466",
     "fog_density": 0.004,
-    "saturation": 1.00,
+    "saturation": 1.0,
     "contrast": 1.03,
     "lut_preset": "cyber_copper",
     "fill_color": "#c6e0ff"
@@ -27,7 +27,7 @@
     "center_color": "#543424",
     "crown_color": "#ffb347",
     "tile_height": 0.26,
-    "glow_intensity": 0.80,
+    "glow_intensity": 0.8,
     "team_colors": [
       "#e65054",
       "#3d8ff2",
