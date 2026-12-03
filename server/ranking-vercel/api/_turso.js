@@ -24,6 +24,7 @@ const DEFAULT_DAILY_TEMPLATES = [
   { mission_id: "play_racing",   title: "Mainkan 1x Cup Racing",                    metric: "matches",    mode_filter: "racing",   slot_group: "play_mode", target: 1, reward_xp: 50, reward_rp: 16, is_active: 1 },
   { mission_id: "play_survival", title: "Mainkan 1x Survival Wave",                 metric: "matches",    mode_filter: "survival", slot_group: "play_mode", target: 1, reward_xp: 55, reward_rp: 18, is_active: 1 },
   { mission_id: "play_cupball",  title: "Mainkan 1x Cup Ball",                      metric: "matches",    mode_filter: "cupball",  slot_group: "play_mode", target: 1, reward_xp: 50, reward_rp: 16, is_active: 1 },
+  { mission_id: "play_ludo",     title: "Mainkan 1x Ludo 3D",                       metric: "matches",    mode_filter: "ludo",     slot_group: "play_mode", target: 1, reward_xp: 50, reward_rp: 16, is_active: 1 },
 
   // ---- MENANGKAN MODE (rotasi 1 mode tiap hari, mencakup semua 15 mode) ----
   { mission_id: "win_tdm",       title: "Menangkan 1x Team Deathmatch",             metric: "wins",       mode_filter: "tdm",      slot_group: "win_mode",  target: 1, reward_xp: 75, reward_rp: 25, is_active: 1 },
@@ -39,6 +40,7 @@ const DEFAULT_DAILY_TEMPLATES = [
   { mission_id: "win_racing",    title: "Menangkan 1x Cup Racing (Podium 1)",       metric: "wins",       mode_filter: "racing",   slot_group: "win_mode",  target: 1, reward_xp: 85, reward_rp: 28, is_active: 1 },
   { mission_id: "win_survival",  title: "Menangkan 1x Survival Wave",               metric: "wins",       mode_filter: "survival", slot_group: "win_mode",  target: 1, reward_xp: 90, reward_rp: 30, is_active: 1 },
   { mission_id: "win_cupball",   title: "Menangkan 1x Cup Ball",                    metric: "wins",       mode_filter: "cupball",  slot_group: "win_mode",  target: 1, reward_xp: 85, reward_rp: 28, is_active: 1 },
+  { mission_id: "win_ludo",      title: "Menangkan 1x Ludo 3D",                     metric: "wins",       mode_filter: "ludo",     slot_group: "win_mode",  target: 1, reward_xp: 85, reward_rp: 28, is_active: 1 },
 
   // ---- TANTANGAN SPESIFIK GAMEPLAY (rotasi 2 per hari: cetak gol, podium balap, rebut bendera, hancurkan tank, dll) ----
   { mission_id: "cupball_goals_3",  title: "Cup Ball: Cetak 3 Gol",                         metric: "objectives",  mode_filter: "cupball",  slot_group: "mode_challenge", target: 3, reward_xp: 80,  reward_rp: 26, is_active: 1 },
@@ -57,6 +59,8 @@ const DEFAULT_DAILY_TEMPLATES = [
   { mission_id: "kill_elim_5",      title: "Kill Mode: Cetak 5 Eliminasi",                  metric: "kills",       mode_filter: "kill",     slot_group: "mode_challenge", target: 5, reward_xp: 80,  reward_rp: 26, is_active: 1 },
   { mission_id: "tdm_bases_2",      title: "Team Deathmatch: Hancurkan 2 Markas Lawan",     metric: "bases",       mode_filter: "tdm",      slot_group: "mode_challenge", target: 2, reward_xp: 85,  reward_rp: 28, is_active: 1 },
   { mission_id: "zombie_kills_5",   title: "Zombie Survival: Kalahkan 5 Zombie / Lawan",    metric: "kills",       mode_filter: "zombie",   slot_group: "mode_challenge", target: 5, reward_xp: 80,  reward_rp: 26, is_active: 1 },
+  { mission_id: "ludo_capture_3",   title: "Ludo 3D: Makan 3 Pion Lawan",                   metric: "kills",       mode_filter: "ludo",     slot_group: "mode_challenge", target: 3, reward_xp: 80,  reward_rp: 26, is_active: 1 },
+  { mission_id: "ludo_finish_4",    title: "Ludo 3D: Bawa 4 Pion Finish",                   metric: "objectives",  mode_filter: "ludo",     slot_group: "mode_challenge", target: 4, reward_xp: 85,  reward_rp: 28, is_active: 1 },
 ];
 
 export function getDayKeyWib(date = new Date()) {
