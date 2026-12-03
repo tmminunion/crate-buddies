@@ -55,6 +55,7 @@ var _summary_lbl: Label = null
 var _start_btn: Button = null
 var _mabar_btn: Button = null          # LM2: tombol MABAR di header
 var _mabar_modal: Control = null       # LM2: modal room online (LudoMabar.gd)
+var _mabar_peer_colors: Dictionary = {} # peerId -> indeks warna TeamColors (0..3) live di lobi
 
 # Ikon bulat kecil di tombol warna (urutan = TeamColors: 0 Biru, 1 Merah, 2 Kuning, 3 Hijau)
 const PAWN_COLOR_ICONS: Dictionary = {
@@ -124,6 +125,7 @@ func _ready() -> void:
 	MabarNet.status_changed.connect(_on_mabar_changed)
 	MabarNet.roster_updated.connect(_on_mabar_roster)
 	MabarNet.match_started.connect(_on_mabar_match_started)
+	MabarNet.packet_received.connect(_on_mabar_packet)
 	_connect_dlc()
 	_rebuild_board_list()
 	_rebuild_dice_buttons()
@@ -174,7 +176,7 @@ func _build_ui() -> void:
 
 	var prev_c := LobbyKit.nav_btn("◀", Vector2(40, 60))
 	prev_c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	prev_c.pressed.connect(func(): _pick_color((int(_state.get("pc", 0)) - 1 + TeamColors.NAMES.size()) % TeamColors.NAMES.size()))
+	prev_c.pressed.connect(func(): _pick_color_step(-1))
 	stage_row.add_child(prev_c)
 
 	_stage_frame = LobbyKit.HexMediaFrame.new(Color(0.14, 0.84, 1.0, 0.95), 24.0, 2.8, 0.50)
@@ -189,7 +191,7 @@ func _build_ui() -> void:
 
 	var next_c := LobbyKit.nav_btn("▶", Vector2(40, 60))
 	next_c.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	next_c.pressed.connect(func(): _pick_color((int(_state.get("pc", 0)) + 1) % TeamColors.NAMES.size()))
+	next_c.pressed.connect(func(): _pick_color_step(1))
 	stage_row.add_child(next_c)
 
 	# Pill nama pion terpilih (di bawah panggung, sama seperti pill slot di lobi lain)
@@ -459,9 +461,28 @@ func _rebuild_flag_buttons() -> void:
 		_flag_btns[fid] = b
 
 # ---------------------------------------------------------------- AKSI
+func _pick_color_step(dir: int) -> void:
+	var n: int = TeamColors.NAMES.size()
+	var cur: int = int(_state.get("pc", 0))
+	for step in range(1, n + 1):
+		var cand: int = (cur + dir * step + n * 4) % n
+		if not _net_active() or _mabar_color_owner(cand).is_empty():
+			_pick_color(cand)
+			return
+
 func _pick_color(idx: int) -> void:
+	if _net_active():
+		var owner: Dictionary = _mabar_color_owner(idx)
+		if not owner.is_empty():
+			if _summary_lbl != null:
+				_summary_lbl.text = "Warna %s sudah dipakai %s — pilih warna lain!" % [TeamColors.color_name(idx).to_upper(), String(owner.get("name", "Pemain"))]
+			return
 	_state["pc"] = idx
 	_state["ec"] = TeamColors.enemy_for(idx)
+	if _net_active() and MabarNet.peer_id > 0:
+		_mabar_peer_colors[MabarNet.peer_id] = idx
+		_sync_peer_color_in_roster(MabarNet.peer_id, idx)
+		MabarNet.send_packet({"t": "ludo_color", "color": idx})
 	state_changed.emit(_state.duplicate())
 	sync_state(_state)
 
@@ -569,11 +590,7 @@ func sync_state(st: Dictionary) -> void:
 			hp.fg_col = Color(1, 1, 1)
 			hp.queue_redraw()
 
-	for k in _swatches.keys():
-		var idx: int = int(k)
-		var b: Button = _swatches[k] as Button
-		var ip: Dictionary = TeamColors.palette(idx)
-		LobbyKit.style_swatch(b, ip["main"], idx == pc, TeamColors.short_name(idx).to_upper())
+	_refresh_color_swatches()
 	_refresh_option_buttons()
 
 func _style_opt(b: Button, active: bool, col: Color) -> void:
@@ -671,11 +688,117 @@ func _refresh_mabar_start(all_unlocked: bool) -> void:
 		_start_btn.disabled = false
 	_start_btn.queue_redraw()
 
-func _on_mabar_changed(_txt: String, _connected: bool) -> void:
+func _sync_peer_color_in_roster(pid: int, col: int) -> void:
+	for p in MabarNet.peers:
+		if p is Dictionary and int(p.get("peerId", 0)) == pid:
+			p["color"] = col
+
+func _mabar_color_owner(color_idx: int) -> Dictionary:
+	if not _net_active():
+		return {}
+	for p in MabarNet.peers:
+		if not (p is Dictionary):
+			continue
+		var pid: int = int(p.get("peerId", 0))
+		if pid <= 0 or pid == MabarNet.peer_id:
+			continue
+		var pcol: int = int(_mabar_peer_colors.get(pid, int(p.get("color", 0))))
+		if pcol == color_idx:
+			return {"peer_id": pid, "name": String(p.get("name", "Pemain"))}
+	return {}
+
+func _first_available_mabar_color() -> int:
+	for c in range(TeamColors.NAMES.size()):
+		if _mabar_color_owner(c).is_empty():
+			return c
+	return int(_state.get("pc", 0))
+
+func _refresh_color_swatches() -> void:
+	var pc: int = clampi(int(_state.get("pc", 0)), 0, TeamColors.NAMES.size() - 1)
+	var online: bool = _net_active()
+	for k in _swatches.keys():
+		var idx: int = int(k)
+		var b: Button = _swatches[k] as Button
+		var ip: Dictionary = TeamColors.palette(idx)
+		var base_lbl: String = TeamColors.short_name(idx).to_upper()
+		if online:
+			var owner: Dictionary = _mabar_color_owner(idx)
+			if not owner.is_empty():
+				var oname: String = String(owner.get("name", "Pemain")).substr(0, 9)
+				b.disabled = true
+				b.modulate = Color(0.58, 0.60, 0.68, 0.78)
+				LobbyKit.style_swatch(b, ip["main"], false, "%s\n🔒 %s" % [base_lbl, oname])
+			else:
+				b.disabled = false
+				b.modulate = Color(1, 1, 1, 1)
+				LobbyKit.style_swatch(b, ip["main"], idx == pc, ("%s ★" % base_lbl) if idx == pc else base_lbl)
+		else:
+			b.disabled = false
+			b.modulate = Color(1, 1, 1, 1)
+			LobbyKit.style_swatch(b, ip["main"], idx == pc, base_lbl)
+
+func _on_mabar_changed(_txt: String, connected: bool) -> void:
+	if not connected:
+		_mabar_peer_colors.clear()
+	_refresh_color_swatches()
 	_refresh_option_buttons()
 
-func _on_mabar_roster(_peers: Array, _specs: int) -> void:
-	_refresh_option_buttons()
+func _on_mabar_roster(peers: Array, _specs: int) -> void:
+	if not _net_active():
+		_mabar_peer_colors.clear()
+		_refresh_color_swatches()
+		_refresh_option_buttons()
+		return
+	var alive: Dictionary = {}
+	for p in peers:
+		if not (p is Dictionary):
+			continue
+		var pid: int = int(p.get("peerId", 0))
+		if pid <= 0:
+			continue
+		alive[pid] = true
+		if not _mabar_peer_colors.has(pid):
+			_mabar_peer_colors[pid] = clampi(int(p.get("color", 0)), 0, 3)
+		else:
+			p["color"] = int(_mabar_peer_colors[pid])
+	for old_pid in _mabar_peer_colors.keys():
+		if not alive.has(int(old_pid)):
+			_mabar_peer_colors.erase(old_pid)
+
+	# Pastikan warna lokal tidak bentrok dengan pemain yang sudah di room
+	var my_pc: int = clampi(int(_state.get("pc", 0)), 0, 3)
+	var conflict: Dictionary = _mabar_color_owner(my_pc)
+	if not conflict.is_empty():
+		var avail: int = _first_available_mabar_color()
+		if avail != my_pc:
+			_state["pc"] = avail
+			_state["ec"] = TeamColors.enemy_for(avail)
+			my_pc = avail
+			state_changed.emit(_state.duplicate())
+	if MabarNet.peer_id > 0:
+		_mabar_peer_colors[MabarNet.peer_id] = my_pc
+		_sync_peer_color_in_roster(MabarNet.peer_id, my_pc)
+		MabarNet.send_packet({"t": "ludo_color", "color": my_pc})
+	sync_state(_state)
+
+func _on_mabar_packet(pkt: Dictionary) -> void:
+	if not _net_active():
+		return
+	if String(pkt.get("t", "")) != "ludo_color":
+		return
+	var from_pid: int = int(pkt.get("from", 0))
+	var col: int = clampi(int(pkt.get("color", 0)), 0, 3)
+	if from_pid <= 0:
+		return
+	_mabar_peer_colors[from_pid] = col
+	_sync_peer_color_in_roster(from_pid, col)
+	# Bila terjadi race dua pemain memilih warna sama, peerId lebih besar otomatis bergeser ke warna tersedia
+	if from_pid != MabarNet.peer_id and col == int(_state.get("pc", 0)) and MabarNet.peer_id > from_pid:
+		var avail: int = _first_available_mabar_color()
+		if avail != col:
+			_pick_color(avail)
+			return
+	_refresh_color_swatches()
 
 # `start` dari host (diterima semua peserta termasuk host): tambahkan info peran lokal lalu mulai
 func _on_mabar_match_started(opts: Dictionary) -> void:

@@ -30,6 +30,7 @@ func _ready() -> void:
 	MabarNet.status_changed.connect(_on_status)
 	MabarNet.roster_updated.connect(_on_roster)
 	MabarNet.open_rooms_loaded.connect(_on_rooms)
+	MabarNet.packet_received.connect(_on_packet)
 
 func open(pc: int, board: String, count: int) -> void:
 	color_idx = pc
@@ -272,3 +273,7 @@ func _on_rooms(rooms: Array) -> void:
 			hb.add_child(jb)
 	if shown == 0:
 		_rooms_box.add_child(UiTheme.label("Belum ada room Ludo terbuka. Klik '+ BUAT ROOM LUDO' untuk memulai!", 15, UiTheme.COL_MUTED, 3))
+
+func _on_packet(pkt: Dictionary) -> void:
+	if visible and String(pkt.get("t", "")) == "ludo_color":
+		_on_roster(MabarNet.peers, MabarNet.spectator_count)
