@@ -1066,12 +1066,22 @@ func _trigger_dice_impact(pos: Vector3) -> void:
 	_dice_impact_ring.visible = true
 	_dice_impact_t = 0.32
 
+func _roll_dice_for_team(team_idx: int) -> int:
+	# Pool dasar 1..6 + satu angka 6 tambahan untuk setiap pion tim yang masih diam di home base (steps < 0).
+	# Contoh: 0 di base -> [1..6], 2 di base -> [1..6,6,6], 3 di base -> [1..6,6,6,6], 4 di base -> [1..6,6,6,6,6].
+	var pool: Array[int] = [1, 2, 3, 4, 5, 6]
+	var plist: Array = _pawns.get(team_idx, []) as Array
+	for pw_v in plist:
+		if int((pw_v as Dictionary).get("steps", -1)) < 0:
+			pool.append(6)
+	return pool[randi_range(0, pool.size() - 1)]
+
 func _do_roll() -> void:
 	if _dice_lift_tween != null and _dice_lift_tween.is_valid():
 		_dice_lift_tween.kill()
 		_dice_lift_tween = null
 	_phase = "rolling"
-	_dice_val = randi_range(1, 6)
+	_dice_val = _roll_dice_for_team(_current_team())
 	_dice_state = "falling"
 	_dice_bounces = 0
 	_dice_settle_t = 0.0
