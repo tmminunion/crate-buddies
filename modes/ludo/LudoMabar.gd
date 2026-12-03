@@ -1,6 +1,6 @@
 extends Control
 # LudoMabar.gd — modal MABAR (online) untuk lobi Ludo 3D (LM2 di LUDO_MABAR_PLAN.md).
-# Room Ludo memakai kode berawalan "LD" (lihat LudoNet.gd) supaya tidak tercampur dengan room TDM.
+# Kode room = 6 angka (sama dengan TDM). Room Ludo dibedakan dari TDM oleh server lewat parameter `mode=ludo`.
 # Modal ini hanya mengurus koneksi room (buat / gabung / keluar / daftar room terbuka / daftar pemain).
 # Tombol MULAI tetap tombol START di LudoLobby (hanya host); lobi yang memanggil MabarNet.send_start().
 
@@ -159,8 +159,10 @@ func _build() -> void:
 	bot.add_theme_constant_override("separation", 8)
 	vb.add_child(bot)
 	_code_in = LineEdit.new()
-	_code_in.placeholder_text = "Kode Room (mis. LDX7K2)"
-	_code_in.max_length = 10
+	_code_in.placeholder_text = "Kode Room (6 angka, mis. 482915)"
+	_code_in.max_length = 6
+	_code_in.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	_code_in.text_changed.connect(_on_code_changed)
 	_code_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_code_in.custom_minimum_size = Vector2(0, 44)
 	_code_in.add_theme_font_size_override("font_size", 16)
@@ -169,9 +171,9 @@ func _build() -> void:
 
 	var join_b := LobbyKit.btn("GABUNG", Color(0.12, 0.56, 0.92), 15, Vector2(130, 44))
 	join_b.pressed.connect(func():
-		var code: String = _code_in.text.strip_edges().to_upper()
-		if not LudoNetScript.is_ludo_room(code):
-			_status.text = "Status: kode room Ludo diawali LD (mis. LDX7K2)"
+		var code: String = _code_in.text.strip_edges()
+		if not LudoNetScript.is_valid_code(code):
+			_status.text = "Status: kode room harus 6 angka (mis. 482915)"
 			return
 		_connect(code)
 	)
@@ -200,7 +202,14 @@ func _build() -> void:
 
 func _connect(code: String) -> void:
 	# metadata room: papan terpilih sebagai "map"; peran "coop" (Ludo tidak memakai peran, tiap peer punya tim sendiri)
-	MabarNet.connect_room(code, _name_in.text, color_idx, false, board_id, "normal", "coop")
+	MabarNet.connect_room(code, _name_in.text, color_idx, false, board_id, "normal", "coop", "ludo")
+
+# kolom kode room hanya menerima angka (tempel teks campur pun otomatis dibersihkan)
+func _on_code_changed(t: String) -> void:
+	var clean: String = MabarNet.digits_only(t)
+	if clean != t and _code_in != null:
+		_code_in.text = clean
+		_code_in.caret_column = clean.length()
 
 # ---------------------------------------------------------------- umpan balik MabarNet
 func _on_status(txt: String, _connected: bool) -> void:
@@ -240,8 +249,8 @@ func _on_rooms(rooms: Array) -> void:
 		if not (r is Dictionary):
 			continue
 		var code: String = String(r.get("code", ""))
-		if not LudoNetScript.is_ludo_room(code):
-			continue
+		if String(r.get("mode", "tdm")) != "ludo":
+			continue   # hanya room Ludo (room TDM punya lobinya sendiri)
 		shown += 1
 		var host_nm: String = String(r.get("hostName", "Host"))
 		var cnt: int = int(r.get("players", 1))

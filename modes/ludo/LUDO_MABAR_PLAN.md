@@ -39,7 +39,7 @@ Aturan penting:
 - Antrean paket + pemroses di `_process`.
 
 ## 4. Lobi & room
-- Tanpa perubahan server: **konvensi kode room Ludo diawali `LD`** (mis. `LDX7K2`). Lobi TDM menyaring kode berawalan `LD`; lobi Ludo hanya menampilkan `LD*`.
+- **Kode room = 6 angka** (mis. `482915`) untuk Ludo maupun TDM. Mode dibedakan server lewat parameter `?mode=ludo|tdm` (disimpan di meta room & registry `/rooms`), BUKAN awalan kode; klien membaca `MabarNet.room_mode`. Lobi TDM hanya menampilkan `mode=tdm`, lobi Ludo hanya `mode=ludo`; kode yang sudah dipakai mode lain ditolak server (409). Ludo menolak pemain baru bila match sudah berjalan (penonton boleh).
 - `LudoLobby.gd`: tombol MABAR (buat room / gabung kode / daftar room terbuka), daftar pemain & warna (tiap peer warna berbeda), slot kosong diisi AI, host menekan MULAI → `MabarNet.send_start(options)`.
 
 ## 5. Tugas (satu per satu, tiap langkah = 1 commit + `tools/check_gd.py`)

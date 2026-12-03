@@ -657,7 +657,7 @@ func _refresh_option_buttons() -> void:
 
 # ---------------------------------------------------------------- LM2: MABAR (online)
 func _net_active() -> bool:
-	return MabarNet.is_online() and LudoNetScript.is_ludo_room(MabarNet.room_code) and not MabarNet.is_spectator
+	return MabarNet.is_online() and MabarNet.room_mode == "ludo" and not MabarNet.is_spectator
 
 func _toggle_mabar() -> void:
 	if _mabar_modal == null:
@@ -802,7 +802,7 @@ func _on_mabar_packet(pkt: Dictionary) -> void:
 
 # `start` dari host (diterima semua peserta termasuk host): tambahkan info peran lokal lalu mulai
 func _on_mabar_match_started(opts: Dictionary) -> void:
-	if not LudoNetScript.is_ludo_room(MabarNet.room_code) or MabarNet.is_spectator:
+	if MabarNet.room_mode != "ludo" or MabarNet.is_spectator:
 		return
 	var o: Dictionary = opts.duplicate(true)
 	var mb: Dictionary = {}

@@ -23,7 +23,7 @@ extends RefCounted
 
 signal ludo_packet(pkt: Dictionary)
 
-const ROOM_PREFIX: String = "LD"
+const ROOM_CODE_LEN: int = 6   # kode room = 6 angka (sama dengan TDM); room Ludo dibedakan server lewat `mode=ludo`
 const T_ROLL_REQ: String = "ludo_roll_req"
 const T_ROLL: String = "ludo_roll"
 const T_PICK_REQ: String = "ludo_pick_req"
@@ -73,14 +73,18 @@ func host_peer() -> int:
 
 # ---------------------------------------------------------------- kode room
 static func make_room_code() -> String:
-	var chars: String = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	var code: String = ROOM_PREFIX
-	for _i in range(4):
-		code += chars[randi() % chars.length()]
-	return code
+	return str(randi_range(100000, 999999))
 
-static func is_ludo_room(code: String) -> bool:
-	return code.strip_edges().to_upper().begins_with(ROOM_PREFIX)
+# true bila `code` berbentuk 6 angka. (Mode room Ludo/TDM TIDAK bisa dibaca dari kode — pakai MabarNet.room_mode.)
+static func is_valid_code(code: String) -> bool:
+	var c: String = code.strip_edges()
+	if c.length() != ROOM_CODE_LEN:
+		return false
+	for i in range(c.length()):
+		var u: int = c.unicode_at(i)
+		if u < 48 or u > 57:
+			return false
+	return true
 
 # ---------------------------------------------------------------- pemetaan peer -> tim
 func set_assignment(peer_to_team: Dictionary) -> void:

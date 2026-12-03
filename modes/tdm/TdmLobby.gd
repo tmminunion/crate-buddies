@@ -239,8 +239,10 @@ func _toggle_mabar_modal() -> void:
 	bot.add_theme_constant_override("separation", 8)
 	vb.add_child(bot)
 	_mabar_code_in = LineEdit.new()
-	_mabar_code_in.placeholder_text = "Kode Room (mis. C482A)"
-	_mabar_code_in.max_length = 10
+	_mabar_code_in.placeholder_text = "Kode Room (6 angka, mis. 482915)"
+	_mabar_code_in.max_length = 6
+	_mabar_code_in.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	_mabar_code_in.text_changed.connect(_on_mabar_code_changed)
 	_mabar_code_in.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mabar_code_in.custom_minimum_size = Vector2(0, 44)
 	_mabar_code_in.add_theme_font_size_override("font_size", 16)
@@ -304,7 +306,7 @@ func _on_open_rooms_loaded(rooms: Array) -> void:
 		if not (r is Dictionary):
 			continue
 		var code: String = String(r.get("code", "ROOM"))
-		if code.begins_with("LD"):
+		if String(r.get("mode", "tdm")) != "tdm":
 			continue   # room Ludo (LudoMabar) tidak ditampilkan di lobi TDM
 		var host_nm: String = String(r.get("hostName", "Host"))
 		var map_nm: String = String(r.get("map", "island")).to_upper()
@@ -435,8 +437,15 @@ func _on_mabar_roster(peers: Array, specs: int) -> void:
 	if _mabar_modal != null and _mabar_modal.visible:
 		MabarNet.fetch_open_rooms()
 
+# kolom kode room hanya menerima angka (tempel teks campur pun otomatis dibersihkan)
+func _on_mabar_code_changed(t: String) -> void:
+	var clean: String = MabarNet.digits_only(t)
+	if clean != t and _mabar_code_in != null:
+		_mabar_code_in.text = clean
+		_mabar_code_in.caret_column = clean.length()
+
 func _on_mabar_match_started(opts: Dictionary) -> void:
-	if MabarNet.room_code.begins_with("LD"):
+	if MabarNet.room_mode == "ludo":
 		return   # `start` milik room Ludo — ditangani LudoLobby
 	if _mabar_modal != null:
 		_mabar_modal.visible = false

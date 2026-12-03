@@ -59,7 +59,17 @@ export class GameRoom extends DurableObject {
       });
     }
 
+    // Kode room = 6 angka (dicek di router). Mode (tdm/ludo) dikirim klien lewat ?mode=, bukan awalan kode.
+    const reqMode = url.searchParams.get("mode") === "ludo" ? "ludo" : "tdm";
+    const stored = await this.ctx.storage.get("meta");
+    if (stored && (stored.mode || "tdm") !== reqMode) {
+      return new Response(`Kode room ini dipakai mode ${(stored.mode || "tdm").toUpperCase()}, bukan ${reqMode.toUpperCase()}`, { status: 409 });
+    }
     const isSpectator = url.searchParams.get("spectator") === "1";
+    // Ludo: tidak boleh bergabung di tengah pertandingan (tamu baru tidak punya peta peer->tim); penonton tetap boleh
+    if (reqMode === "ludo" && stored && stored.inMatch && !isSpectator) {
+      return new Response("Pertandingan Ludo di room ini sudah berjalan", { status: 409 });
+    }
     const name = (url.searchParams.get("name") || "Cup Buddy").slice(0, 18);
     const color = Math.max(0, Math.min(3, parseInt(url.searchParams.get("color") || "0", 10) || 0));
     const reqMap = (url.searchParams.get("map") || "island").slice(0, 16);
@@ -88,9 +98,9 @@ export class GameRoom extends DurableObject {
     }
 
     // Simpan metadata room (map, diff, warna, inMatch)
-    let roomMeta = (await this.ctx.storage.get("meta")) || {
+    let roomMeta = stored || {
       code,
-      mode: "tdm",
+      mode: reqMode,
       map: reqMap,
       diff: reqDiff,
       pc: color,
@@ -98,6 +108,7 @@ export class GameRoom extends DurableObject {
       hostName: name,
     };
     if (isHost) {
+      roomMeta.mode = reqMode;
       roomMeta.hostName = name;
       roomMeta.map = reqMap;
       roomMeta.diff = reqDiff;
@@ -196,7 +207,8 @@ export class GameRoom extends DurableObject {
       return;
     }
 
-    if (data.t === "match_result" && meta.isHost) {
+    // `ludo_end` = akhir match Ludo; tanpa ini room Ludo tersangkut status "SEDANG MAIN". Paket tetap diteruskan ke peserta lain.
+    if ((data.t === "match_result" || data.t === "ludo_end") && meta.isHost) {
       const roomMeta = (await this.ctx.storage.get("meta")) || { code: meta.code || "ROOM" };
       roomMeta.inMatch = false;
       await this.ctx.storage.put("meta", roomMeta);
@@ -436,8 +448,11 @@ export default {
       const id = env.CHANNEL_HUB.idFromName(key);
       return env.CHANNEL_HUB.get(id).fetch(request);
     }
-    const match = url.pathname.match(/^\/room\/([A-Z0-9-]{4,12})$/i);
-    if (!match) return new Response("Not Found", { status: 404 });
+    const match = url.pathname.match(/^\/room\/(\d{6})$/);
+    if (!match) {
+      const isRoomPath = /^\/room\//i.test(url.pathname);
+      return new Response(isRoomPath ? "Kode room harus 6 angka" : "Not Found", { status: isRoomPath ? 400 : 404 });
+    }
     const code = match[1].toUpperCase();
     const id = env.GAME_ROOM.idFromName(code);
     return env.GAME_ROOM.get(id).fetch(request);

@@ -12,10 +12,12 @@ signal match_started(options: Dictionary)
 signal packet_received(packet: Dictionary)
 
 const DEFAULT_SERVER_URL: String = "wss://mabar.nufat.id"
+const ROOM_CODE_LEN: int = 6   # kode room = 6 angka murni (TDM & Ludo); mode dibedakan server lewat parameter `mode`
 
 var server_url: String = DEFAULT_SERVER_URL
 var player_name: String = "Cup Buddy"
 var room_code: String = ""
+var room_mode: String = ""   # "tdm" | "ludo" (kosong saat offline) — pengganti pembeda awalan kode "LD"
 var peer_id: int = 0
 var is_host: bool = false
 var is_spectator: bool = false
@@ -62,25 +64,35 @@ func _on_rooms_http_done(_result: int, code: int, _headers: PackedStringArray, b
 	else:
 		open_rooms_loaded.emit([])
 
+# Kode room baru: 6 angka (100000–999999, tanpa angka 0 di depan supaya aman dibaca/disalin).
 func generate_room_code() -> String:
-	var chars: String = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-	var code: String = "C"
-	for _i in range(4):
-		code += chars[randi() % chars.length()]
-	return code
+	return str(randi_range(100000, 999999))
+
+# Buang semua karakter non-angka, potong maksimal 6 digit (dipakai kolom input kode room).
+func digits_only(raw: String) -> String:
+	var out: String = ""
+	for i in range(raw.length()):
+		var u: int = raw.unicode_at(i)
+		if u >= 48 and u <= 57:
+			out += raw[i]
+	return out.substr(0, ROOM_CODE_LEN)
+
+func is_valid_room_code(code: String) -> bool:
+	return code.length() == ROOM_CODE_LEN and digits_only(code) == code
 
 func is_online() -> bool:
 	return _ws != null and _ws.get_ready_state() == WebSocketPeer.STATE_OPEN
 
-func connect_room(code: String, pname: String = "", color_idx: int = 0, as_spectator: bool = false, map_id: String = "island", diff_id: String = "normal", role_mode: String = "coop") -> void:
+func connect_room(code: String, pname: String = "", color_idx: int = 0, as_spectator: bool = false, map_id: String = "island", diff_id: String = "normal", role_mode: String = "coop", game_mode: String = "tdm") -> void:
 	disconnect_room()
-	var clean_code: String = code.strip_edges().to_upper()
-	if clean_code.length() < 4:
-		status_changed.emit("Kode room minimal 4 karakter", false)
+	var clean_code: String = code.strip_edges()
+	if not is_valid_room_code(clean_code):
+		status_changed.emit("Kode room harus 6 angka (mis. 482915)", false)
 		return
 	if pname.strip_edges() != "":
 		player_name = pname.strip_edges().substr(0, 18)
 	room_code = clean_code
+	room_mode = "ludo" if game_mode == "ludo" else "tdm"
 	peer_id = 0
 	is_host = false
 	is_spectator = as_spectator
@@ -99,8 +111,8 @@ func connect_room(code: String, pname: String = "", color_idx: int = 0, as_spect
 	var spec_q: String = "1" if as_spectator else "0"
 	var rc: Node = get_node_or_null("/root/RankingClient")
 	var uid_s: String = String(rc.get("player_id")) if (rc != null and rc.get("player_id") != null) else ""
-	var full_url: String = "%s/room/%s?name=%s&color=%d&spectator=%s&map=%s&diff=%s&role=%s&uid=%s" % [
-		server_url.trim_suffix("/"), clean_code, q_name, color_idx, spec_q, map_id.uri_encode(), diff_id.uri_encode(), mabar_role.uri_encode(), uid_s.uri_encode()
+	var full_url: String = "%s/room/%s?name=%s&color=%d&spectator=%s&map=%s&diff=%s&role=%s&uid=%s&mode=%s" % [
+		server_url.trim_suffix("/"), clean_code, q_name, color_idx, spec_q, map_id.uri_encode(), diff_id.uri_encode(), mabar_role.uri_encode(), uid_s.uri_encode(), room_mode
 	]
 	var err: int = _ws.connect_to_url(full_url)
 	if err != OK:
@@ -121,6 +133,7 @@ func disconnect_room() -> void:
 	last_world_rx_ms = 0
 	_ping_acc = 0.0
 	room_code = ""
+	room_mode = ""
 	peer_id = 0
 	is_host = false
 	is_spectator = false
@@ -184,7 +197,7 @@ func _process(delta: float) -> void:
 		peers.clear()
 		spectator_count = 0
 		roster_updated.emit([], 0)
-		status_changed.emit("Terputus dari Room" if was_c else "Room penuh / gagal terhubung", false)
+		status_changed.emit("Terputus dari Room" if was_c else "Room penuh / beda mode / gagal terhubung", false)
 
 func _handle_packet(pkt: Dictionary) -> void:
 	last_rx_ms = Time.get_ticks_msec()
@@ -204,6 +217,9 @@ func _handle_packet(pkt: Dictionary) -> void:
 		status_changed.emit("Room %s · %s" % [room_code, role_txt], true)
 		var meta: Variant = pkt.get("meta", {})
 		if meta is Dictionary and not (meta as Dictionary).is_empty():
+			var srv_mode: String = String((meta as Dictionary).get("mode", ""))
+			if srv_mode != "":
+				room_mode = srv_mode
 			room_config_updated.emit(meta as Dictionary)
 	elif t == "roster":
 		var arr: Variant = pkt.get("peers", [])
