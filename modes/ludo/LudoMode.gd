@@ -392,6 +392,7 @@ class LudoDiceIcon extends Control:
 	var value: int = 5
 	var active: bool = false
 	var rolling: bool = false
+	var finish_rank: int = 0   # >0 bila tim sudah finis semua pion: tampilkan lencana angka juara (1, 2, 3, 4)
 	var _t: float = 0.0
 	var _sb_face: StyleBoxFlat = null
 	var _sb_side: StyleBoxFlat = null
@@ -410,14 +411,21 @@ class LudoDiceIcon extends Control:
 		_sb_side.bg_color = c.darkened(0.45)
 		_sb_side.set_corner_radius_all(7)
 
-	func set_state(v: int, is_active: bool, is_rolling: bool) -> void:
-		if not is_rolling:
-			value = clampi(v, 1, 6)
-		active = is_active
-		rolling = is_rolling
+	func set_state(v: int, is_active: bool, is_rolling: bool, rank: int = 0) -> void:
+		finish_rank = maxi(0, rank)
+		if finish_rank > 0:
+			active = false
+			rolling = false
+		else:
+			if not is_rolling:
+				value = clampi(v, 1, 6)
+			active = is_active
+			rolling = is_rolling
 		queue_redraw()
 
 	func _process(delta: float) -> void:
+		if finish_rank > 0:
+			return
 		if rolling or active:
 			_t += delta
 			if rolling:
@@ -426,6 +434,29 @@ class LudoDiceIcon extends Control:
 
 	func _draw() -> void:
 		var s: float = minf(size.x, size.y) - 6.0
+		if finish_rank > 0:
+			var c: Vector2 = size * 0.5
+			var r: float = s * 0.54
+			var bg_c: Color = Color(0.98, 0.78, 0.14) if finish_rank == 1 else (
+				Color(0.78, 0.86, 0.96) if finish_rank == 2 else (
+					Color(0.84, 0.52, 0.22) if finish_rank == 3 else Color(0.42, 0.50, 0.64)
+				)
+			)
+			if finish_rank == 1:
+				draw_circle(c, r + 4.5, Color(1.0, 0.84, 0.18, 0.28))
+			draw_circle(c + Vector2(0.0, 2.2), r, bg_c.darkened(0.55))
+			draw_circle(c, r, bg_c)
+			draw_arc(c, r - 1.0, 0.0, TAU, 28, bg_c.lightened(0.45), 2.0, true)
+			draw_circle(c, r * 0.76, bg_c.darkened(0.18))
+			var font: Font = ThemeDB.fallback_font
+			if font != null:
+				var txt: String = str(finish_rank)
+				var fsz: int = 20
+				var ts: Vector2 = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_CENTER, -1, fsz)
+				var pos := Vector2(c.x - ts.x * 0.5, c.y + font.get_ascent(fsz) * 0.38)
+				draw_string_outline(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, 4, Color(0.06, 0.04, 0.02, 0.92))
+				draw_string(font, pos, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(1.0, 1.0, 1.0, 1.0))
+			return
 		var off := Vector2.ZERO
 		var ang: float = 0.0
 		if rolling:
@@ -1045,10 +1076,14 @@ func _refresh_hud() -> void:
 			(card_d["name_l"] as Label).text = String(pd["name"])
 		(card_d["stars_l"] as Label).text = "★ %d   %d/%d" % [int(pd["stars"]), int(pd["finished"]), _pawns_per_player]
 		(card_d["avatar"] as LudoAvatarBadge).set_active(is_cur)
-		var is_rolling: bool = is_cur and _phase == "rolling" and _dice_state != "landed"
-		if is_cur and not is_rolling and _phase != "wait_roll":
+		var fin_idx: int = _finish_order.find(int(ti))
+		var fin_rank: int = (fin_idx + 1) if fin_idx >= 0 else 0
+		if fin_rank == 0 and _phase == "game_over":
+			fin_rank = int(_compute_ludo_placements(_winner_team).get(int(ti), 0))
+		var is_rolling: bool = is_cur and _phase == "rolling" and _dice_state != "landed" and fin_rank == 0
+		if is_cur and not is_rolling and _phase != "wait_roll" and fin_rank == 0:
 			card_d["last_val"] = _dice_val
-		(card_d["dice"] as LudoDiceIcon).set_state(int(card_d["last_val"]), is_cur, is_rolling)
+		(card_d["dice"] as LudoDiceIcon).set_state(int(card_d["last_val"]), is_cur and fin_rank == 0, is_rolling, fin_rank)
 		if int(ti) == _human_team and _res_star_lbl != null:
 			_res_star_lbl.text = str(int(pd["stars"]))
 
@@ -1907,6 +1942,7 @@ func _finish_game(winner_t: int) -> void:
 		_finish_prompt.queue_free()
 		_finish_prompt = null
 
+	_refresh_hud()
 	_record_ranking_once()
 
 	_show_victory_modal(human_won, String(wpd["name"]), int(hpd["stars"]), int(hpd["captures"]), human_place)
