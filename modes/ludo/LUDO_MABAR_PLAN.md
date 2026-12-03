@@ -1,0 +1,58 @@
+# Rencana — Mabar (online) untuk Mode Ludo 3D
+
+Status: **RENCANA (belum ada kode)** — hasil audit kode pada commit `HEAD` saat dokumen ini ditulis.
+
+## 1. Audit: apa yang sudah ada
+- `modes/ludo/*` (LudoMode 2103 baris, LudoLobby, LudoBoardBuilder, LudoCatalog): Ludo 3D offline, 2–4 pemain, AI, dadu fisika, timer 20 dtk pilih pion, ranking. **Tidak ada kode jaringan sama sekali** (tidak ada MabarNet/peer/host di folder ini).
+- Infrastruktur Mabar (dibuat untuk TDM) yang bisa dipakai ulang:
+  - `server/mabar-worker/src/index.js` — relay WebSocket Cloudflare Durable Object, `MAX_PLAYERS = 4` (= 4 warna Ludo), host-authoritative, paket dengan `t` selain `room_config/start/match_result/ping/...` diteruskan ke semua peserta dengan field `from = peerId`.
+  - `scripts/MabarNet.gd` — klien generik: `connect_room()`, `send_packet()`, sinyal `room_joined`, `roster_updated`, `match_started`, `packet_received`, `fetch_open_rooms()`.
+- `MabarSync.gd` khusus TDM (sinkronisasi dunia real-time) — **tidak dipakai**: Ludo berbasis giliran sehingga cukup sinkron keputusan.
+
+## 2. Desain: lockstep keputusan, host sebagai wasit
+Ludo deterministik: dengan state sama + urutan (angka dadu, pion yang dipilih) yang sama, `_execute_move`, tangkap, bonus, `_advance_turn` memberi hasil sama di semua klien. Karena itu yang dikirim hanya **keputusan**:
+
+| Paket (`t`) | Arah | Isi | Catatan |
+|---|---|---|---|
+| `ludo_roll_req` | tamu → host | `team` | tamu menekan ROLL saat gilirannya; host validasi |
+| `ludo_roll` | host → semua | `team`, `val` | host menentukan angka (`_roll_dice_for_team`), semua memutar animasi dadu menuju `val` |
+| `ludo_pick_req` | tamu → host | `team`, `pawn` | validasi: pawn ∈ `_movable_pawns` |
+| `ludo_pick` | host → semua | `team`, `pawn` | juga dipakai untuk pilihan AI & auto-pick timeout |
+| `ludo_ai` | host → semua | `team` | pemain keluar → timnya diambil alih AI |
+| `ludo_end` | host → semua | `placements` | opsional (hasil sebenarnya juga deterministik) |
+
+Aturan penting:
+1. **Hanya host** menjalankan AI, timer auto-roll (10 dtk) dan timer auto-pick (20 dtk); tamu menunggu paket.
+2. Urutan giliran harus sama di semua klien: `_active_teams` dihitung dari **tim host** (bukan dari `_human_team` lokal). `_human_team` tetap per-klien (untuk kamera/HUD).
+3. Paket yang datang saat animasi lokal belum selesai (`_phase == "rolling"`) **diantrekan** dan diproses ketika `_phase` sesuai (`wait_roll` / `choose_pawn`).
+4. Pion tunggal yang bisa jalan tetap auto-move lokal (deterministik, tanpa paket).
+5. Bergabung hanya sebelum mulai (tanpa join di tengah main pada tahap awal). Penonton: tahap lanjut.
+6. Pemain keluar/terputus → host menandai tim `is_ai = true` dan menyiarkan `ludo_ai`.
+
+## 3. Titik kait di `LudoMode.gd`
+- `start_mode(cfg)` — baca `cfg.options.mabar` (peta peer→tim, `turn_start_team`, `net_role`); bentuk `_players[t].owner_peer`.
+- `_begin_turn()` — tamu: jangan jadwalkan AI/timer; host: jadwalkan seperti sekarang.
+- `_on_roll_pressed()` — tamu: kirim `ludo_roll_req`, jangan `_do_roll()` langsung.
+- `_do_roll(forced_val := -1)` — pakai `forced_val` bila ada; host menyiarkan `ludo_roll`.
+- `_on_roll_finished()` — pemilihan pion: AI (host) → siarkan `ludo_pick`; manusia lokal → input → (tamu) `ludo_pick_req`; manusia remote → tunggu `ludo_pick`.
+- `_execute_move(team, pawn, roll)` — tetap lokal & deterministik.
+- Antrean paket + pemroses di `_process`.
+
+## 4. Lobi & room
+- Tanpa perubahan server: **konvensi kode room Ludo diawali `LD`** (mis. `LDX7K2`). Lobi TDM menyaring kode berawalan `LD`; lobi Ludo hanya menampilkan `LD*`.
+- `LudoLobby.gd`: tombol MABAR (buat room / gabung kode / daftar room terbuka), daftar pemain & warna (tiap peer warna berbeda), slot kosong diisi AI, host menekan MULAI → `MabarNet.send_start(options)`.
+
+## 5. Tugas (satu per satu, tiap langkah = 1 commit + `tools/check_gd.py`)
+- [ ] LM1 — `scripts/LudoNet.gd`: pembungkus protokol (bentuk/validasi paket, antrean) di atas `MabarNet`, tanpa mengubah gameplay.
+- [ ] LM2 — Lobi Ludo: buat/gabung room `LD*`, daftar pemain & warna, MULAI; penyaringan daftar room TDM/Ludo.
+- [ ] LM3 — `LudoMode`: peran host/tamu, urutan giliran kanonik, kait `start_mode`.
+- [ ] LM4 — Sinkron lempar dadu (`ludo_roll_req`/`ludo_roll`) + antrean paket.
+- [ ] LM5 — Sinkron pilih pion (`ludo_pick_req`/`ludo_pick`) + timer host.
+- [ ] LM6 — Keluar/terputus → AI ambil alih (`ludo_ai`); notifikasi.
+- [ ] LM7 — Layar hasil & ranking per klien (`match_id` per pemain seperti TDM: `<token>:<player_id>`).
+- [ ] LM8 — Uji: 2–4 HP, menang/kalah/keluar di tengah, dadu 6 berturut-turut, tangkap, finish, timeout.
+
+## 6. Risiko
+- Tidak bisa diuji jaringan dari Termux; semua uji nyata di HP (≥2 perangkat).
+- ~~Divergensi state oleh sumber acak lokal~~ — **AUDIT SELESAI**: `randf/randi` hanya ada di `_roll_dice_for_team` (angka dadu, host saja; tamu memakai `forced_val`), `_do_roll` (arah lempar fisika, visual), dan `_ai_choose_pawn` (noise pilihan AI, host saja). Jalur logika `_execute_move` / `_after_move_landed` / `_advance_turn` **deterministik** → lockstep keputusan valid.
+- Waktu animasi dadu berbeda antar klien → antrean paket (aturan 3).

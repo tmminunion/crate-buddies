@@ -238,3 +238,14 @@ Masalah: `_record_ranking_match` mengirim kills/markas/boss = 0 dan 5 mode (BR, 
 - [ ] L3 — Uji APK di HP: cek tata letak kartu/pill di layar sempit, tekstur avatar bulat, animasi dadu kartu.
 - [ ] L4 — (Opsional) Logo wordmark "THE CUPTIP" di kiri atas seperti referensi (butuh aset `assets/sub/logo_ludo.png`).
 
+## Phase 17: Mabar (Online) untuk Mode Ludo (`modes/ludo/LUDO_MABAR_PLAN.md`) — RENCANA, belum ada kode
+- Audit: Ludo belum punya kode jaringan; relay `server/mabar-worker` (maks 4 pemain) + `MabarNet.gd` bisa dipakai ulang. Logika gerak deterministik (acak hanya di angka dadu/visual/AI = host saja) → cukup sinkron KEPUTUSAN (lempar & pilih pion), host sebagai wasit.
+- [ ] LM1 `scripts/LudoNet.gd` pembungkus protokol + antrean paket
+- [ ] LM2 Lobi Ludo: buat/gabung room `LD*`, daftar pemain & warna, MULAI; saring daftar room TDM/Ludo
+- [ ] LM3 `LudoMode`: peran host/tamu, urutan giliran kanonik dari tim host
+- [ ] LM4 Sinkron lempar dadu + antrean paket
+- [ ] LM5 Sinkron pilih pion + timer host
+- [ ] LM6 Keluar/terputus → AI ambil alih
+- [ ] LM7 Layar hasil & ranking per klien
+- [ ] LM8 Uji 2–4 HP
+
