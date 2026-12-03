@@ -1792,6 +1792,7 @@ func _team_done(t: int) -> bool:
 	return int(pd.get("finished", 0)) >= _pawns_per_player
 
 func _advance_turn() -> void:
+	_consec_six = 0   # hitungan 6 beruntun milik satu pemain — jangan terbawa ke tim berikutnya (mis. 6 tapi tak bisa jalan / finis)
 	# Lewati tim yang semua pionnya sudah finis
 	for _i in range(_active_teams.size()):
 		_turn_ptr = (_turn_ptr + 1) % _active_teams.size()
