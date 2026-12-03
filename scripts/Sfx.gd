@@ -9,6 +9,9 @@ var _bgm_player: AudioStreamPlayer
 var _bgm_stream: AudioStreamWAV
 var _lobby_player: AudioStreamPlayer
 var _lobby_stream: AudioStream
+var _ludo_player: AudioStreamPlayer
+var _ludo_stream: AudioStream
+var _ludo_bgm_wanted: bool = false
 var _next_idx: int = 0
 
 const SAMPLE_RATE: int = 22050
@@ -36,6 +39,14 @@ func _ready() -> void:
 	_lobby_stream = _load_lobby_music()
 	if _lobby_stream != null:
 		_lobby_player.stream = _lobby_stream
+
+	_ludo_player = AudioStreamPlayer.new()
+	_ludo_player.volume_db = -12.0 # ~50% kebisingan agar tetap nyaman di bawah SFX langkah & kill
+	_ludo_player.finished.connect(_on_ludo_finished)
+	add_child(_ludo_player)
+	_ludo_stream = _load_ludo_music()
+	if _ludo_stream != null:
+		_ludo_player.stream = _ludo_stream
 
 func _generate_all_sfx() -> void:
 	_streams["pistol"] = _make_sweep(0.11, 780.0, 220.0, 0.25, 0.55)
@@ -80,13 +91,54 @@ func _load_lobby_music() -> AudioStream:
 				return st
 	return null
 
+func _load_ludo_music() -> AudioStream:
+	var paths: Array = [
+		"res://assets/audio/ludo_theme.mp3",
+		"res://assets/audio/ludo_theme.ogg",
+	]
+	for p in paths:
+		if ResourceLoader.exists(p):
+			var res: Resource = load(p)
+			if res is AudioStream:
+				var st: AudioStream = res as AudioStream
+				if st is AudioStreamMP3:
+					(st as AudioStreamMP3).loop = true
+				return st
+	return null
+
 func _on_lobby_finished() -> void:
 	if not bgm_muted and _lobby_player != null and _lobby_player.stream != null:
 		_lobby_player.play()
 
+func _on_ludo_finished() -> void:
+	if not bgm_muted and _ludo_bgm_wanted and _ludo_player != null and _ludo_player.stream != null:
+		_ludo_player.play()
+
+func set_ludo_bgm_active(active: bool) -> void:
+	_ludo_bgm_wanted = active
+	if _ludo_player == null:
+		return
+	if active:
+		set_lobby_bgm_active(false)
+		set_bgm_active(false)
+		if _ludo_stream == null:
+			_ludo_stream = _load_ludo_music()
+			if _ludo_stream != null:
+				_ludo_player.stream = _ludo_stream
+	if active and not bgm_muted and _ludo_player.stream != null:
+		if not _ludo_player.playing:
+			_ludo_player.play()
+	else:
+		if _ludo_player.playing:
+			_ludo_player.stop()
+
 func set_lobby_bgm_active(active: bool) -> void:
 	if _lobby_player == null:
 		return
+	if active:
+		_ludo_bgm_wanted = false
+		if _ludo_player != null and _ludo_player.playing:
+			_ludo_player.stop()
 	if _lobby_stream == null:
 		_lobby_stream = _load_lobby_music()
 		if _lobby_stream != null:
@@ -103,6 +155,9 @@ func set_bgm_active(active: bool) -> void:
 		return
 	if active:
 		set_lobby_bgm_active(false)
+		_ludo_bgm_wanted = false
+		if _ludo_player != null and _ludo_player.playing:
+			_ludo_player.stop()
 	if active and not bgm_muted:
 		if not _bgm_player.playing:
 			_bgm_player.play()
@@ -112,8 +167,11 @@ func set_bgm_active(active: bool) -> void:
 
 func toggle_bgm_mute(match_active: bool) -> bool:
 	bgm_muted = not bgm_muted
-	set_bgm_active(match_active)
-	set_lobby_bgm_active(not match_active)
+	if match_active and _ludo_bgm_wanted:
+		set_ludo_bgm_active(true)
+	else:
+		set_bgm_active(match_active)
+		set_lobby_bgm_active(not match_active)
 	return bgm_muted
 
 func _make_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:

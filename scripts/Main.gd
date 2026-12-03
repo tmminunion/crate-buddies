@@ -862,8 +862,11 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 				"options": match_options.duplicate(),
 				"sfx_owner": self,
 			})
-			if _sfx != null and _sfx.has_method("set_bgm_active"):
-				_sfx.set_bgm_active(match_mode != "ludo")
+			if _sfx != null:
+				if match_mode == "ludo" and _sfx.has_method("set_ludo_bgm_active"):
+					_sfx.set_ludo_bgm_active(true)
+				elif _sfx.has_method("set_bgm_active"):
+					_sfx.set_bgm_active(match_mode != "ludo")
 			return
 	match_over = false
 	match_started = true
