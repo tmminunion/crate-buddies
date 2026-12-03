@@ -58,6 +58,9 @@ var _blackhole: Dictionary = {}
 var _yard_flags: Array = []
 var _yard_neons: Dictionary = {}
 const ROLL_TURN_TIMEOUT: float = 10.0
+const PICK_TURN_TIMEOUT: float = 20.0   # batas waktu memilih pion setelah dadu keluar
+var _pick_countdown: float = 0.0
+var _pick_countdown_active: bool = false
 var _roll_countdown: float = 0.0
 var _roll_countdown_active: bool = false
 var _cam_fill_light: DirectionalLight3D = null
@@ -1210,9 +1213,15 @@ func _on_roll_finished() -> void:
 			_execute_move(cur_t, int(_movable_pawns[0]), _dice_val)
 		else:
 			_phase = "choose_pawn"
-			_set_chat("Dadu %d! Pilih unit 1-4 atau ketuk langsung di papan." % _dice_val)
+			_set_chat("Dadu %d! Pilih unit 1-4 atau ketuk langsung di papan (20 dtk)." % _dice_val)
 			_highlight_movable_pawns(cur_t, _movable_pawns)
 			_show_pawn_choice_bar(cur_t, _movable_pawns)
+			_pick_countdown = PICK_TURN_TIMEOUT
+			_pick_countdown_active = true
+			if _roll_btn != null:
+				_roll_btn.timer_ratio = 1.0
+				_roll_btn.timer_sec = int(PICK_TURN_TIMEOUT)
+				_roll_btn.queue_redraw()
 	_refresh_hud()
 
 func _get_movable_pawns(team_idx: int, roll: int) -> Array:
@@ -1483,6 +1492,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _execute_move(team_idx: int, pawn_idx: int, roll: int) -> void:
 	_phase = "moving"
+	if _pick_countdown_active:
+		_pick_countdown_active = false
+		if _roll_btn != null:
+			_roll_btn.timer_ratio = -1.0
+			_roll_btn.queue_redraw()
 	_clear_pawn_highlights()
 	if _pawn_bar != null:
 		_pawn_bar.visible = false
@@ -1769,6 +1783,7 @@ func _compute_ludo_placements(_winner_t: int = -1) -> Dictionary:
 
 func _finish_game(winner_t: int) -> void:
 	_roll_countdown_active = false
+	_pick_countdown_active = false
 	if _roll_btn != null:
 		_roll_btn.timer_ratio = -1.0
 		_roll_btn.queue_redraw()
@@ -1967,6 +1982,22 @@ func _process(delta: float) -> void:
 				_roll_countdown_active = false
 				_set_chat("Waktu habis (10 dtk) — dadu dikocok otomatis!")
 				_do_roll()
+
+	# Timer 20 detik memilih pion — habis: pion dipilih otomatis (langkah terbaik menurut heuristik AI)
+	if _pick_countdown_active and _phase == "choose_pawn" and not _movable_pawns.is_empty():
+		_pick_countdown = maxf(0.0, _pick_countdown - delta)
+		var pick_left: int = int(ceilf(_pick_countdown))
+		if _roll_btn != null:
+			_roll_btn.timer_ratio = _pick_countdown / PICK_TURN_TIMEOUT
+			_roll_btn.timer_sec = pick_left
+			_roll_btn.queue_redraw()
+		if _dice_val_lbl != null:
+			_dice_val_lbl.text = "PILIH PION · %ds" % pick_left
+		if _pick_countdown <= 0.0:
+			_pick_countdown_active = false
+			var cur_pick_t: int = _current_team()
+			_set_chat("Waktu pilih habis (20 dtk) — pion dipilih otomatis!")
+			_execute_move(cur_pick_t, _ai_choose_pawn(cur_pick_t, _movable_pawns, _dice_val), _dice_val)
 
 	# Animasi uap kopi naik di teras kafe
 	for sp_v in _steam_puffs:
