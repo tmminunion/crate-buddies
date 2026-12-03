@@ -304,6 +304,8 @@ func _on_open_rooms_loaded(rooms: Array) -> void:
 		if not (r is Dictionary):
 			continue
 		var code: String = String(r.get("code", "ROOM"))
+		if code.begins_with("LD"):
+			continue   # room Ludo (LudoMabar) tidak ditampilkan di lobi TDM
 		var host_nm: String = String(r.get("hostName", "Host"))
 		var map_nm: String = String(r.get("map", "island")).to_upper()
 		var cnt: int = int(r.get("players", 1))
@@ -434,6 +436,8 @@ func _on_mabar_roster(peers: Array, specs: int) -> void:
 		MabarNet.fetch_open_rooms()
 
 func _on_mabar_match_started(opts: Dictionary) -> void:
+	if MabarNet.room_code.begins_with("LD"):
+		return   # `start` milik room Ludo — ditangani LudoLobby
 	if _mabar_modal != null:
 		_mabar_modal.visible = false
 	if opts.has("map"):

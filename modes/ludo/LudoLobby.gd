@@ -8,6 +8,8 @@ const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
 const TeamColors = preload("res://scripts/TeamColors.gd")
 const LudoCatalog = preload("res://modes/ludo/LudoCatalog.gd")
+const LudoMabarScript = preload("res://modes/ludo/LudoMabar.gd")
+const LudoNetScript = preload("res://scripts/LudoNet.gd")
 
 const ACCENT: Color = Color(0.24, 0.88, 1.0)
 const GOLD: Color = Color(1.0, 0.84, 0.20)
@@ -51,6 +53,8 @@ var _board_idx_lbl: Label = null
 
 var _summary_lbl: Label = null
 var _start_btn: Button = null
+var _mabar_btn: Button = null          # LM2: tombol MABAR di header
+var _mabar_modal: Control = null       # LM2: modal room online (LudoMabar.gd)
 
 # Ikon bulat kecil di tombol warna (urutan = TeamColors: 0 Biru, 1 Merah, 2 Kuning, 3 Hijau)
 const PAWN_COLOR_ICONS: Dictionary = {
@@ -117,6 +121,9 @@ func _ready() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 12)
 	_build_ui()
+	MabarNet.status_changed.connect(_on_mabar_changed)
+	MabarNet.roster_updated.connect(_on_mabar_roster)
+	MabarNet.match_started.connect(_on_mabar_match_started)
 	_connect_dlc()
 	_rebuild_board_list()
 	_rebuild_dice_buttons()
@@ -140,6 +147,9 @@ func _build_ui() -> void:
 		LobbyKit.pill("PAPAN 3D · DLC JSON", UiTheme.COL_CYAN, Color(1, 1, 1)),
 		LobbyKit.pill("DADU & STRATEGI", GOLD, Color(0.10, 0.08, 0.02)),
 	]
+	_mabar_btn = LobbyKit.hex_btn("◈ MABAR", Color(0.10, 0.70, 0.95), 16, Vector2(148, 48))
+	_mabar_btn.pressed.connect(_toggle_mabar)
+	hdr_right.append(_mabar_btn)
 	var head := LobbyKit.sub_header("ludo", "LUDO 3D · CUP TIP", 28, hdr_right, func(): back_requested.emit())
 	add_child(head)
 
@@ -495,13 +505,29 @@ func _on_start_pressed() -> void:
 			if _summary_lbl != null:
 				_summary_lbl.text = String(fli.get("hint", "Bendera markas ini masih terkunci."))
 		return
-	start_mode_requested.emit("ludo", {
+	var opts: Dictionary = {
 		"player_count": _player_count,
 		"pawns_per_player": _pawns_per_player,
 		"board_id": _board_id,
 		"dice_id": _dice_id,
 		"flag_id": _flag_id,
-	})
+	}
+	if _net_active():
+		# LM2: online — hanya host yang memulai; semua peserta menerima `start` lewat MabarNet.match_started
+		if not MabarNet.is_host:
+			if _summary_lbl != null:
+				_summary_lbl.text = "Menunggu host memulai pertandingan..."
+			return
+		if LudoMabarScript.too_many(MabarNet.peers, _player_count):
+			if _summary_lbl != null:
+				_summary_lbl.text = "Pemain di room melebihi format ini — pilih 4 PEMAIN."
+			return
+		var teams: Dictionary = LudoMabarScript.assign_teams(MabarNet.peers, _player_count)
+		var host_team: int = int(teams.get(MabarNet.peer_id, int(_state.get("pc", 0))))
+		opts["mabar"] = {"peers": teams, "host_peer": MabarNet.peer_id, "host_team": host_team}
+		MabarNet.send_start(opts)
+		return
+	start_mode_requested.emit("ludo", opts)
 
 # ---------------------------------------------------------------- SINKRON TAMPILAN
 func sync_state(st: Dictionary) -> void:
@@ -589,6 +615,7 @@ func _refresh_option_buttons() -> void:
 		else:
 			_start_btn.text = START_TXT
 		_start_btn.queue_redraw()
+	_refresh_mabar_start(unlocked and d_unlocked and f_unlocked)
 	if _summary_lbl != null:
 		if not unlocked:
 			_summary_lbl.text = String(li.get("hint", "Papan DLC terkunci"))
@@ -598,3 +625,59 @@ func _refresh_option_buttons() -> void:
 			_summary_lbl.text = String(fli.get("hint", "Bendera markas terkunci (DLC / Battle Pass)"))
 		else:
 			_summary_lbl.text = "%dP · %d Pion · %s · Dadu %s · Bendera %s" % [_player_count, _pawns_per_player, LudoCatalog.get_board_title(_board_id), LudoCatalog.get_dice_title(_dice_id), LudoCatalog.get_flag_title(_flag_id)]
+
+
+# ---------------------------------------------------------------- LM2: MABAR (online)
+func _net_active() -> bool:
+	return MabarNet.is_online() and LudoNetScript.is_ludo_room(MabarNet.room_code) and not MabarNet.is_spectator
+
+func _toggle_mabar() -> void:
+	if _mabar_modal == null:
+		_mabar_modal = LudoMabarScript.new()
+		add_child(_mabar_modal)
+	if _mabar_modal.visible:
+		_mabar_modal.close()
+		return
+	_mabar_modal.open(int(_state.get("pc", 0)), _board_id, _player_count)
+
+# tombol START mengikuti peran di room (host: START MABAR n/4, tamu: menunggu host)
+func _refresh_mabar_start(all_unlocked: bool) -> void:
+	if _mabar_btn != null:
+		if _net_active():
+			_mabar_btn.text = "● %s" % MabarNet.room_code
+		else:
+			_mabar_btn.text = "◈ MABAR"
+	if _start_btn == null or not all_unlocked:
+		return
+	if _net_active():
+		if MabarNet.is_host:
+			_start_btn.text = "START MABAR (%d) »" % maxi(1, MabarNet.peers.size())
+			_start_btn.disabled = false
+		else:
+			_start_btn.text = "MENUNGGU HOST MULAI..."
+			_start_btn.disabled = true
+	else:
+		_start_btn.disabled = false
+	_start_btn.queue_redraw()
+
+func _on_mabar_changed(_txt: String, _connected: bool) -> void:
+	_refresh_option_buttons()
+
+func _on_mabar_roster(_peers: Array, _specs: int) -> void:
+	_refresh_option_buttons()
+
+# `start` dari host (diterima semua peserta termasuk host): tambahkan info peran lokal lalu mulai
+func _on_mabar_match_started(opts: Dictionary) -> void:
+	if not LudoNetScript.is_ludo_room(MabarNet.room_code) or MabarNet.is_spectator:
+		return
+	var o: Dictionary = opts.duplicate(true)
+	var mb: Dictionary = {}
+	if o.get("mabar") is Dictionary:
+		mb = o["mabar"]
+	mb["net_role"] = "host" if MabarNet.is_host else "guest"
+	mb["my_peer"] = MabarNet.peer_id
+	o["mabar"] = mb
+	if _mabar_modal != null:
+		_mabar_modal.visible = false
+	start_mode_requested.emit("ludo", o)
+
