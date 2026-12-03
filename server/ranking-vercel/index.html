@@ -115,6 +115,36 @@
                 <option value="kills">Kalahkan Unit (kills)</option>
                 <option value="bases">Hancurkan Markas (bases)</option>
                 <option value="bosses">Kalahkan Boss (bosses)</option>
+                <option value="podium_top3">Podium Top 3 (podium_top3)</option>
+              </select>
+            </label>
+            <label>Filter Mode
+              <select id="mModeFilter">
+                <option value="">Semua Mode (Umum)</option>
+                <option value="ludo">Ludo 3D (ludo)</option>
+                <option value="tdm">Team Deathmatch (tdm)</option>
+                <option value="kill">Kill Mode (kill)</option>
+                <option value="koth">King of the Hill (koth)</option>
+                <option value="flags">Flags Battle (flags)</option>
+                <option value="bomb">Bomb Mode (bomb)</option>
+                <option value="cupball">Cup Ball 5v5 (cupball)</option>
+                <option value="racing">Cup Racing (racing)</option>
+                <option value="br">Battle Royale (br)</option>
+                <option value="tank">Tank War (tank)</option>
+                <option value="fortress">Fortress Siege (fortress)</option>
+                <option value="survival">Survival Wave (survival)</option>
+                <option value="zombie">Zombie Survival (zombie)</option>
+                <option value="bossraid">Boss Raid (bossraid)</option>
+              </select>
+            </label>
+            <label>Grup Rotasi
+              <select id="mSlotGroup">
+                <option value="pinned">Pinned (Tampil Tiap Hari)</option>
+                <option value="play_mode">Rotasi Mainkan Mode (play_mode)</option>
+                <option value="win_mode">Rotasi Menangkan Mode (win_mode)</option>
+                <option value="mode_challenge">Rotasi Tantangan Mode (mode_challenge)</option>
+                <option value="core">Core Harian (core)</option>
+                <option value="combat">Aksi/Objektif Umum (combat)</option>
               </select>
             </label>
             <label>Jumlah Target
@@ -528,12 +558,12 @@
         : ms.map((m) => `
             <tr>
               <td><code>${escapeHtml(m.mission_id)}</code></td>
-              <td>${escapeHtml(m.title)} <span style="color:#7da0cc;font-size:11px;">(${escapeHtml(m.metric)})</span></td>
+              <td>${escapeHtml(m.title)} <span style="color:#7da0cc;font-size:11px;">(${escapeHtml(m.metric)}${m.mode_filter ? " · mode:" + escapeHtml(m.mode_filter) : ""} · ${escapeHtml(m.slot_group || "pinned")})</span></td>
               <td>${m.target}</td>
               <td>+${m.reward_xp} XP · +${m.reward_rp} RP</td>
               <td><span class="badge ${m.is_active ? "live" : "off"}">${m.is_active ? "AKTIF" : "OFF"}</span></td>
               <td>
-                <button class="sec" onclick="fillMissionForm(${JSON.stringify(String(m.mission_id))}, ${JSON.stringify(String(m.title))}, ${JSON.stringify(String(m.metric))}, ${Number(m.target)}, ${Number(m.reward_xp)}, ${Number(m.reward_rp)}, ${Number(m.is_active)})">Edit</button>
+                <button class="sec" onclick="fillMissionForm(${JSON.stringify(String(m.mission_id))}, ${JSON.stringify(String(m.title))}, ${JSON.stringify(String(m.metric))}, ${Number(m.target)}, ${Number(m.reward_xp)}, ${Number(m.reward_rp)}, ${Number(m.is_active)}, ${JSON.stringify(String(m.mode_filter || ""))}, ${JSON.stringify(String(m.slot_group || "pinned"))})">Edit</button>
                 <button class="warn" onclick="deleteMission(${JSON.stringify(String(m.mission_id))})">Hapus</button>
               </td>
             </tr>
@@ -561,10 +591,12 @@
       loadAdminPlayers();
     }
 
-    function fillMissionForm(id, title, metric, target, xp, rp, active) {
+    function fillMissionForm(id, title, metric, target, xp, rp, active, modeFilter = "", slotGroup = "pinned") {
       document.getElementById("mId").value = id;
       document.getElementById("mTitle").value = title;
       document.getElementById("mMetric").value = metric || "wins";
+      document.getElementById("mModeFilter").value = modeFilter || "";
+      document.getElementById("mSlotGroup").value = slotGroup || "pinned";
       document.getElementById("mTarget").value = target;
       document.getElementById("mXp").value = xp;
       document.getElementById("mRp").value = rp;
@@ -578,6 +610,8 @@
         mission_id: document.getElementById("mId").value.trim(),
         title: document.getElementById("mTitle").value.trim(),
         metric: document.getElementById("mMetric").value,
+        mode_filter: document.getElementById("mModeFilter").value,
+        slot_group: document.getElementById("mSlotGroup").value,
         target: Number(document.getElementById("mTarget").value || 1),
         reward_xp: Number(document.getElementById("mXp").value || 0),
         reward_rp: Number(document.getElementById("mRp").value || 0),
