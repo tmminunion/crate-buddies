@@ -746,6 +746,7 @@ static func build_scene(parent: Node3D, board_def: Dictionary, team_flag_defs: D
 
 	# 5. 4 Markas Yard Tim Bertingkat (+yard_elev) + Tangga Kecil + Bendera Kustom Tiap Markas
 	var yard_flags: Array = []
+	var yard_neons: Dictionary = {}
 	var flag_corners: Array = [
 		[Vector2(-2.52, -2.52), deg_to_rad(-35.0)],
 		[Vector2(2.52, -2.52), deg_to_rad(-145.0)],
@@ -766,23 +767,26 @@ static func build_scene(parent: Node3D, board_def: Dictionary, team_flag_defs: D
 		ymi.material_override = _create_tile_mat(tile_style, tc, tc.lightened(0.32), 0.36, 0.12)
 		root.add_child(ymi)
 
-		# Bingkai putih bersih di puncak podium markas (gaya referensi The Cup Tip)
+		# Bingkai putih bersih di puncak podium markas (menyala neon saat giliran tim)
+		var rim_mat := _mat(Color(0.95, 0.97, 1.0), 0.24, 0.05, 0.08)
 		var rim_mi := MeshInstance3D.new()
 		var rim_bm := BoxMesh.new()
 		rim_bm.size = Vector3(TILE_STEP * 4.92, 0.05, TILE_STEP * 4.92)
 		rim_mi.mesh = rim_bm
 		rim_mi.position = Vector3(y_pos.x, yard_h + 0.015, y_pos.z)
-		rim_mi.material_override = _mat(Color(0.95, 0.97, 1.0), 0.28, 0.05, 0.08)
+		rim_mi.material_override = rim_mat
 		root.add_child(rim_mi)
 
-		# Panel dalam podium warna pekat glossy-satin agar pion mencolok tajam
+		# Panel dalam podium glossy-satin (berpendar neon lembut saat giliran tim)
+		var floor_mat := _mat(tc.darkened(0.06), 0.26, 0.06, 0.04)
 		var imi := MeshInstance3D.new()
 		var ibm := BoxMesh.new()
 		ibm.size = Vector3(TILE_STEP * 4.56, 0.06, TILE_STEP * 4.56)
 		imi.mesh = ibm
 		imi.position = Vector3(y_pos.x, yard_h + 0.025, y_pos.z)
-		imi.material_override = _mat(tc.darkened(0.06), 0.26, 0.06, 0.04)
+		imi.material_override = floor_mat
 		root.add_child(imi)
+		yard_neons[ti] = {"rim_mat": rim_mat, "floor_mat": floor_mat, "color": tc}
 
 		# 4 soket pion cekung di puncak podium
 		for scell in (YARD_SLOTS[ti] as Array):
@@ -1001,6 +1005,7 @@ static func build_scene(parent: Node3D, board_def: Dictionary, team_flag_defs: D
 		"crown": crown_node,
 		"blackhole": blackhole_info,
 		"yard_flags": yard_flags,
+		"yard_neons": yard_neons,
 		"cam_fill_light": cam_fill,
 		"track_tiles": track_tiles,
 		"home_tiles": home_tiles,

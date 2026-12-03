@@ -56,6 +56,10 @@ var _hidden_parent_lights: Array = []
 var _crown_node: Node3D = null
 var _blackhole: Dictionary = {}
 var _yard_flags: Array = []
+var _yard_neons: Dictionary = {}
+const ROLL_TURN_TIMEOUT: float = 10.0
+var _roll_countdown: float = 0.0
+var _roll_countdown_active: bool = false
 var _cam_fill_light: DirectionalLight3D = null
 var _track_tiles: Dictionary = {}
 var _home_tiles: Dictionary = {}
@@ -184,6 +188,8 @@ class GlassCircleBtn extends Control:
 	var sub_text: String = ""
 	var disabled: bool = false
 	var pulse_glow: bool = false
+	var timer_ratio: float = -1.0
+	var timer_sec: int = 0
 	var _down: bool = false
 	var _t: float = 0.0
 
@@ -275,8 +281,13 @@ class GlassCircleBtn extends Control:
 			var font: Font = get_theme_font("font")
 			var l_sz: int = int(maxf(12.0, r * 0.28))
 			var ly: float = fc.y + r * 0.58
-			draw_string(font, Vector2(0.0, ly + 1.5), "ROLL", HORIZONTAL_ALIGNMENT_CENTER, size.x, l_sz, sh)
-			draw_string(font, Vector2(0.0, ly), "ROLL", HORIZONTAL_ALIGNMENT_CENTER, size.x, l_sz, fg)
+			var roll_txt: String = ("ROLL %ds" % timer_sec) if (timer_ratio >= 0.0 and not disabled) else "ROLL"
+			var roll_fg: Color = Color(1.0, 0.42, 0.36, a_mul) if (timer_ratio >= 0.0 and not disabled and timer_sec <= 3) else fg
+			draw_string(font, Vector2(0.0, ly + 1.5), roll_txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, l_sz, sh)
+			draw_string(font, Vector2(0.0, ly), roll_txt, HORIZONTAL_ALIGNMENT_CENTER, size.x, l_sz, roll_fg)
+			if timer_ratio >= 0.0 and not disabled:
+				var t_col: Color = Color(1.0, 0.34, 0.30, 0.96) if timer_sec <= 3 else Color(0.22, 0.96, 1.0, 0.95)
+				draw_arc(fc, r + 9.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(timer_ratio, 0.0, 1.0), 40, t_col, 4.5, true)
 		elif icon_kind == "number":
 			var font: Font = get_theme_font("font")
 			var fsz: int = int(maxf(20.0, r * 0.88))
@@ -517,6 +528,7 @@ func start_mode(cfg: Dictionary) -> void:
 	_crown_node = built.get("crown", null) as Node3D
 	_blackhole = built.get("blackhole", {}) as Dictionary
 	_yard_flags = built.get("yard_flags", []) as Array
+	_yard_neons = built.get("yard_neons", {}) as Dictionary
 	_cam_fill_light = built.get("cam_fill_light", null) as DirectionalLight3D
 	_track_tiles = built.get("track_tiles", {}) as Dictionary
 	_home_tiles = built.get("home_tiles", {}) as Dictionary
@@ -1023,10 +1035,23 @@ func _begin_turn() -> void:
 	_lift_dice_to_ready()
 	_refresh_hud()
 	if bool(pd["is_ai"]):
+		_roll_countdown_active = false
+		if _roll_btn != null:
+			_roll_btn.timer_ratio = -1.0
+			_roll_btn.queue_redraw()
 		get_tree().create_timer(0.65).timeout.connect(func():
 			if is_inside_tree() and _phase == "wait_roll" and _current_team() == cur_t:
 				_do_roll()
 		)
+	else:
+		_roll_countdown = ROLL_TURN_TIMEOUT
+		_roll_countdown_active = true
+		if _roll_btn != null:
+			_roll_btn.timer_ratio = 1.0
+			_roll_btn.timer_sec = int(ROLL_TURN_TIMEOUT)
+			_roll_btn.queue_redraw()
+		if _dice_val_lbl != null:
+			_dice_val_lbl.text = "GILIRANMU · 10s"
 
 func _on_roll_pressed() -> void:
 	if _phase != "wait_roll":
@@ -1080,6 +1105,10 @@ func _do_roll() -> void:
 	if _dice_lift_tween != null and _dice_lift_tween.is_valid():
 		_dice_lift_tween.kill()
 		_dice_lift_tween = null
+	_roll_countdown_active = false
+	if _roll_btn != null:
+		_roll_btn.timer_ratio = -1.0
+		_roll_btn.queue_redraw()
 	_phase = "rolling"
 	_dice_val = _roll_dice_for_team(_current_team())
 	_play_sfx("ludo_dice_roll", 0.5)
@@ -1617,6 +1646,10 @@ func _compute_ludo_placements(winner_t: int) -> Dictionary:
 	return placements
 
 func _finish_game(winner_t: int) -> void:
+	_roll_countdown_active = false
+	if _roll_btn != null:
+		_roll_btn.timer_ratio = -1.0
+		_roll_btn.queue_redraw()
 	_phase = "game_over"
 	_winner_team = winner_t
 	_clear_pawn_highlights()
@@ -1759,6 +1792,48 @@ func _process(delta: float) -> void:
 		var piv: Node3D = yf.get("pivot", null) as Node3D
 		if piv != null:
 			piv.rotation.y = sin(_anim_t * 3.6 + float(yf.get("phase", 0.0))) * 0.18
+
+	# Lampu neon lantai & bingkai homebase menyala berdenyut saat giliran tim aktif
+	if not _yard_neons.is_empty():
+		var active_t: int = _current_team() if _phase != "game_over" else -1
+		var neon_pulse: float = 0.5 + 0.5 * sin(_anim_t * 5.8)
+		for ti_k in _yard_neons.keys():
+			var yn: Dictionary = _yard_neons[ti_k] as Dictionary
+			var rim_m: StandardMaterial3D = yn.get("rim_mat", null) as StandardMaterial3D
+			var flr_m: StandardMaterial3D = yn.get("floor_mat", null) as StandardMaterial3D
+			var tc: Color = yn.get("color", NEON) as Color
+			var is_turn_yard: bool = (int(ti_k) == active_t)
+			if rim_m != null:
+				if is_turn_yard:
+					rim_m.emission = tc.lightened(0.48)
+					rim_m.emission_energy_multiplier = lerpf(1.35, 2.75, neon_pulse)
+				else:
+					rim_m.emission = Color(0.95, 0.97, 1.0)
+					rim_m.emission_energy_multiplier = 0.08
+			if flr_m != null:
+				if is_turn_yard:
+					flr_m.emission = tc.lightened(0.25)
+					flr_m.emission_energy_multiplier = lerpf(0.30, 0.76, neon_pulse)
+				else:
+					flr_m.emission = tc.darkened(0.06)
+					flr_m.emission_energy_multiplier = 0.04
+
+	# Timer 10 detik pada tombol ROLL saat giliran pemain manual — lewat 10 detik otomatis kocok dadu
+	if _roll_countdown_active and _phase == "wait_roll" and not _players.is_empty():
+		var cur_pd: Dictionary = _players.get(_current_team(), {}) as Dictionary
+		if not bool(cur_pd.get("is_ai", true)):
+			_roll_countdown = maxf(0.0, _roll_countdown - delta)
+			var sec_left: int = int(ceilf(_roll_countdown))
+			if _roll_btn != null:
+				_roll_btn.timer_ratio = _roll_countdown / ROLL_TURN_TIMEOUT
+				_roll_btn.timer_sec = sec_left
+				_roll_btn.queue_redraw()
+			if _dice_val_lbl != null:
+				_dice_val_lbl.text = "GILIRANMU · %ds" % sec_left
+			if _roll_countdown <= 0.0:
+				_roll_countdown_active = false
+				_set_chat("Waktu habis (10 dtk) — dadu dikocok otomatis!")
+				_do_roll()
 
 	# Animasi uap kopi naik di teras kafe
 	for sp_v in _steam_puffs:
