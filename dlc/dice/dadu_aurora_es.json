@@ -1,0 +1,11 @@
+{
+  "id": "dadu_aurora_es",
+  "title": "Dadu Aurora Es",
+  "desc": "Dadu kristal es biru kutub dengan cahaya aurora cyan-ungu.",
+  "body_color": "#11334a",
+  "pip_color": "#7cf0ff",
+  "glow_color": "#80deea",
+  "metallic": 0.28,
+  "roughness": 0.16,
+  "emission_energy": 1.4
+}

@@ -1,0 +1,11 @@
+{
+  "id": "dadu_lava_emas",
+  "title": "Dadu Lava Emas",
+  "desc": "Dadu obsidian vulkanik dengan mata dadu emas membara.",
+  "body_color": "#261218",
+  "pip_color": "#ffca28",
+  "glow_color": "#ff5722",
+  "metallic": 0.42,
+  "roughness": 0.24,
+  "emission_energy": 1.3
+}

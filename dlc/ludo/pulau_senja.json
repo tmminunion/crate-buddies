@@ -1,0 +1,96 @@
+{
+  "id": "pulau_senja",
+  "title": "Pulau Senja",
+  "subtitle": "Pulau tropis matahari terbenam emas-oranye, ubin pasir hangat & pusat karang berkilau",
+  "version": 1,
+  "environment": {
+    "sky_top": "#1c1038",
+    "sky_horizon": "#ff7a45",
+    "ground_bottom": "#1a2838",
+    "ambient_color": "#ffd2a6",
+    "ambient_energy": 0.72,
+    "sun_color": "#ffbd69",
+    "sun_energy": 0.92,
+    "fog_color": "#45233d",
+    "fog_density": 0.003,
+    "saturation": 1.12,
+    "contrast": 1.06,
+    "lut_preset": "golden_sunset",
+    "fill_color": "#ff9f68"
+  },
+  "board": {
+    "frame_color": "#3a1e2e",
+    "trim_color": "#ffb74d",
+    "tile_color": "#e8c49a",
+    "tile_alt_color": "#d4a978",
+    "star_color": "#ff6e40",
+    "center_color": "#2d1a34",
+    "crown_color": "#ffd54f",
+    "tile_height": 0.26,
+    "glow_intensity": 0.85,
+    "team_colors": [
+      "#ff5252",
+      "#40c4ff",
+      "#69f0ae",
+      "#ffd740"
+    ],
+    "tile_style": "marble",
+    "yard_elevation": 0.44,
+    "center_style": "crown",
+    "lounge_enabled": true,
+    "yard_deco": ""
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ]
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.65,
+        0
+      ],
+      "scale": [
+        18.5,
+        2.3,
+        18.5
+      ],
+      "color": "#4a2c2a",
+      "accent": "#ffb74d"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.35,
+        0
+      ],
+      "scale": [
+        10.8,
+        0.14,
+        10.8
+      ],
+      "color": "#ff8a65",
+      "accent": "#ffd54f"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_sky_island.jpg",
+    "url": "",
+    "tint": "#ffcc99",
+    "brightness": 0.92
+  }
+}
