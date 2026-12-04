@@ -58,3 +58,5 @@ Detail ada di `PLAN.md`.
 - [ ] Uji: `ludo3d`, `cuptip`, dan tanpa ID
 - [ ] Uji: edit DLC dan misi tidak menghapus field lain
 - [ ] Deploy Vercel dan cek endpoint live
+
+> Catatan deploy: Vercel melewati build bila commit terakhir dalam satu push tidak menyentuh server. Push perubahan server sebagai commit terakhir.
