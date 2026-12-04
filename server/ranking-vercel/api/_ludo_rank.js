@@ -23,12 +23,12 @@ export function missionsForGame(missions, gameId) {
 }
 
 export function ludoTier(rp) {
-  if (rp >= 2400) return "Raja Ludo";
-  if (rp >= 1900) return "Berlian";
-  if (rp >= 1400) return "Emas";
-  if (rp >= 1000) return "Perak";
-  if (rp >= 700) return "Perunggu";
-  return "Pemula";
+  if (rp >= 2400) return "Raja";
+  if (rp >= 1900) return "Patih";
+  if (rp >= 1400) return "Adipati";
+  if (rp >= 1000) return "Tumenggung";
+  if (rp >= 700) return "Ksatria";
+  return "Prajurit";
 }
 
 export function ludoDelta(prevRp, humans, index, captures, quit) {
