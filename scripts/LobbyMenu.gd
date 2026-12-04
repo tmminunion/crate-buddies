@@ -953,7 +953,7 @@ func _refresh_profile_header() -> void:
 	if _coin_lbl != null:
 		_coin_lbl.text = "VP %s" % PlayerWallet.fmt(PlayerProfile.vp_total())
 	if _rp_lbl != null:
-		_rp_lbl.text = "RP %s" % PlayerWallet.fmt(PlayerProfile.rank_points())
+		_rp_lbl.text = "LP %s" % PlayerWallet.fmt(PlayerProfile.rank_points())
 	if _prof_xp_fill != null:
 		var rc_x: Node = get_node_or_null("/root/RankingClient")
 		var xp_v: int = int(rc_x.get("local_xp")) if (rc_x != null and "local_xp" in rc_x) else 0
@@ -1062,7 +1062,7 @@ func _currency_pill(kind: String, amount: int) -> Control:
 	var ico := CurrencyIcon.new(kind)
 	ico.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(ico)
-	var prefix_txt: String = "VP " if kind == "coin" else "RP "
+	var prefix_txt: String = "VP " if kind == "coin" else "LP "
 	var lbl := UiTheme.label(prefix_txt + PlayerWallet.fmt(amount), 15, Color(1, 1, 1), 4)
 	lbl.custom_minimum_size = Vector2(72, 0)
 	lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER

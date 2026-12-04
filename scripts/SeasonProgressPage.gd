@@ -408,7 +408,7 @@ class RankLadderTile extends Control:
 			draw_polyline(loop, Color(tier_col.r, tier_col.g, tier_col.b, b_a), 1.6, true)
 
 
-# Pita status heksagonal di bagian bawah setiap Stage Card (★ Kurang : ~20 RP / POSISI SAAT INI / TERCAPAI)
+# Pita status heksagonal di bagian bawah setiap Stage Card (★ Kurang : ~20 LP / POSISI SAAT INI / TERCAPAI)
 class HexStatusRibbon extends Control:
 	var accent: Color = NEON
 	var text_str: String = ""
@@ -706,7 +706,7 @@ func _build_ui() -> void:
 	LobbyKit.slant(_hero_tier_lbl)
 	hero_vb.add_child(_hero_tier_lbl)
 
-	_hero_rp_lbl = UiTheme.label("100 RP  |  Lv. 1", 12, Color(0.84, 0.92, 1.0), 2)
+	_hero_rp_lbl = UiTheme.label("100 LP  |  Lv. 1", 12, Color(0.84, 0.92, 1.0), 2)
 	hero_vb.add_child(_hero_rp_lbl)
 
 	_hero_bar = CyberPageKit.cyber_bar(13.0, AMBER)
@@ -856,7 +856,7 @@ func _render_state(reset_selection: bool) -> void:
 	if _hero_tier_lbl != null:
 		_hero_tier_lbl.text = tier_s.to_upper()
 	if _hero_rp_lbl != null:
-		_hero_rp_lbl.text = "%d RP  |  Lv. %d" % [rp, lv_n]
+		_hero_rp_lbl.text = "%d LP  |  Lv. %d" % [rp, lv_n]
 
 	var ratio_val: float = 1.0
 	var next_txt: String = "Puncak Legendary 7★ Tercapai!"
@@ -865,7 +865,7 @@ func _render_state(reset_selection: bool) -> void:
 		ratio_val = float(nti.get("ratio", 0.0))
 		if not bool(nti.get("is_max", false)):
 			var rem: int = int(nti.get("remaining_rp", 0))
-			next_txt = "Pencapaian Berikutnya → +%d RP" % rem
+			next_txt = "Pencapaian Berikutnya → +%d LP" % rem
 
 	if _hero_bar != null:
 		_hero_bar.value = clampf(ratio_val * 100.0, 0.0, 100.0)
@@ -966,8 +966,8 @@ func _render_ladder_and_subs() -> void:
 			LobbyKit.slant(d_name)
 			cvb.add_child(d_name)
 
-			# Syarat RP
-			cvb.add_child(UiTheme.label("Syarat : %d RP" % req_rp, 12, Color(0.76, 0.88, 1.0), 2))
+			# Syarat LP
+			cvb.add_child(UiTheme.label("Syarat : %d LP" % req_rp, 12, Color(0.76, 0.88, 1.0), 2))
 
 			# Spacer fleksibel supaya pita hex rapi di bawah
 			var sp := Control.new()
@@ -975,6 +975,6 @@ func _render_ladder_and_subs() -> void:
 			cvb.add_child(sp)
 
 			# Pita status heksagonal bawah
-			var rib_txt: String = "POSISI SAAT INI" if is_exact else ("TERCAPAI" if done_sub else "Kurang : ~%d RP" % maxi(0, req_rp - rp))
+			var rib_txt: String = "POSISI SAAT INI" if is_exact else ("TERCAPAI" if done_sub else "Kurang : ~%d LP" % maxi(0, req_rp - rp))
 			var rib_col: Color = GOLD if is_exact else (Color(0.24, 0.94, 0.66) if done_sub else NEON)
 			cvb.add_child(HexStatusRibbon.new(rib_txt, rib_col))

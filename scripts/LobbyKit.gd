@@ -1068,7 +1068,7 @@ class ProfileHud extends PanelContainer:
 		_name_l.text = PlayerProfile.player_name()
 		_lv_l.text = "★ LV.%d" % PlayerProfile.level()
 		_coin_l.text = "%s VP" % PlayerWallet.fmt(PlayerProfile.vp_total())
-		_gem_l.text = "%s RP" % PlayerWallet.fmt(PlayerProfile.rank_points())
+		_gem_l.text = "%s LP" % PlayerWallet.fmt(PlayerProfile.rank_points())
 		if _vp_l != null:
 			_vp_l.text = PlayerProfile.rank_title().to_upper()
 

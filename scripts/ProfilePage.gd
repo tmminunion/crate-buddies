@@ -1572,7 +1572,7 @@ func _build_ui() -> void:
 	lv.add_child(stat_row)
 	_coins_tile = StatHudTile.new("trophy", "K/D RATIO", "0.00", GOLD)
 	stat_row.add_child(_coins_tile)
-	_gems_tile = StatHudTile.new("gem", "SEASON RP", "0", NEON)
+	_gems_tile = StatHudTile.new("gem", "SEASON LP", "0", NEON)
 	stat_row.add_child(_gems_tile)
 	_wave_tile = StatHudTile.new("crown", "WIN RATE", "0%", EMERALD)
 	stat_row.add_child(_wave_tile)

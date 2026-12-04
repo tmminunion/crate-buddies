@@ -737,7 +737,7 @@ class CyberRowFrame extends PanelContainer:
 
 
 # =========================================================================
-# PIL STAT CHAMFERED KANAN (RP · W/M · XP)
+# PIL STAT CHAMFERED KANAN (LP · W/M · XP)
 # =========================================================================
 class StatCapsule extends PanelContainer:
 	var accent: Color = GOLD
@@ -845,7 +845,7 @@ func _build_ui() -> void:
 	r2.add_theme_constant_override("separation", 10)
 	info_vb.add_child(r2)
 
-	_me_lbl = UiTheme.label("Tier: Rookie C · 100 RP · XP: 0", 14, Color(0.98, 0.99, 1.0), 3)
+	_me_lbl = UiTheme.label("Tier: Rookie C · 100 LP · XP: 0", 14, Color(0.98, 0.99, 1.0), 3)
 	_me_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_me_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r2.add_child(_me_lbl)
@@ -948,7 +948,7 @@ func _on_missions_loaded(ok: bool, missions: Array, day_key: String) -> void:
 
 func _on_mission_claimed(ok: bool, mission_id: String, rxp: int, rrp: int) -> void:
 	if _status_lbl != null:
-		_status_lbl.text = ("Hadiah misi %s diklaim (+%d XP, +%d RP)!" % [mission_id, rxp, rrp]) if ok else "Gagal mengklaim hadiah misi"
+		_status_lbl.text = ("Hadiah misi %s diklaim (+%d XP, +%d LP)!" % [mission_id, rxp, rrp]) if ok else "Gagal mengklaim hadiah misi"
 	_update_me_label()
 	_render_active_tab()
 
@@ -966,7 +966,7 @@ func _update_me_label() -> void:
 	if rc != null and _me_lbl != null:
 		var q_cnt: int = rc.pending_queue.size() if ("pending_queue" in rc and rc.pending_queue is Array) else 0
 		var lv_n: int = int(rc.get_player_level()) if rc.has_method("get_player_level") else 1
-		_me_lbl.text = "%s · Lv.%d · %s (%d RP) · XP: %d · Antrean: %d" % [
+		_me_lbl.text = "%s · Lv.%d · %s (%d LP) · XP: %d · Antrean: %d" % [
 			String(rc.nickname), lv_n, rc.format_tier_badge(String(rc.tier)), int(rc.rank_points), int(rc.local_xp), q_cnt
 		]
 		if rc.has_method("next_tier_info"):
@@ -975,12 +975,12 @@ func _update_me_label() -> void:
 				_tier_prog_bar.set_progress(float(nti.get("ratio", 0.0)), 1.0)
 			if _next_tier_lbl != null:
 				if bool(nti.get("is_max", false)):
-					_next_tier_lbl.text = "Puncak Rank Tercapai: LEGENDARY (%d RP)" % int(rc.rank_points)
+					_next_tier_lbl.text = "Puncak Rank Tercapai: LEGENDARY (%d LP)" % int(rc.rank_points)
 				else:
 					var next_t: String = String(nti.get("next_tier", ""))
 					var rem_rp: int = int(nti.get("remaining_rp", 0))
 					var next_b: String = str(rc.tier_badge(next_t)) + " " if rc.has_method("tier_badge") else ""
-					_next_tier_lbl.text = "Target berikutnya: %s%s (+%d RP lagi)" % [next_b, next_t, rem_rp]
+					_next_tier_lbl.text = "Target berikutnya: %s%s (+%d LP lagi)" % [next_b, next_t, rem_rp]
 
 func _render_active_tab() -> void:
 	if _tab_lb_btn != null:
@@ -1096,7 +1096,7 @@ func _render_leaderboard() -> void:
 		sv.add_theme_constant_override("separation", 0)
 		cap.add_child(sv)
 
-		var rp_l := UiTheme.label("%d RP" % rp, 14, GOLD, 3)
+		var rp_l := UiTheme.label("%d LP" % rp, 14, GOLD, 3)
 		LobbyKit.slant(rp_l)
 		sv.add_child(rp_l)
 		var rchg: int = int(d.get("rank_change", 0))
@@ -1158,7 +1158,7 @@ func _render_missions() -> void:
 		rtv.add_theme_constant_override("separation", -1)
 		rhb.add_child(rtv)
 		rtv.add_child(UiTheme.label("+%d XP" % rxp, 12, Color(1.0, 1.0, 1.0), 2))
-		rtv.add_child(UiTheme.label("+%d RP" % rrp, 10, Color(0.58, 0.94, 1.0), 2))
+		rtv.add_child(UiTheme.label("+%d LP" % rrp, 10, Color(0.58, 0.94, 1.0), 2))
 
 		if claimed:
 			var cl_b := CyberActionBtn.new("DIKLAIM", Color(0.24, 0.44, 0.70), "check", Vector2(114, 42), 13, true)
@@ -1262,7 +1262,7 @@ func _render_history() -> void:
 
 		var cap := StatCapsule.new(GOLD if won else CRIMSON, 12)
 		hb.add_child(cap)
-		var delta_s: String = "+%d XP · %s%d RP · +%d VP" % [xp_d, "+" if rp_d >= 0 else "", rp_d, vp_d]
+		var delta_s: String = "+%d XP · %s%d LP · +%d VP" % [xp_d, "+" if rp_d >= 0 else "", rp_d, vp_d]
 		cap.add_child(UiTheme.label(delta_s, 12, GOLD, 2))
 
 func open_missions_tab() -> void:

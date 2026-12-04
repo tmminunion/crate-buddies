@@ -442,7 +442,7 @@ func _build_hud() -> void:
 	_end_title.add_theme_constant_override("outline_size", 10)
 	vbox.add_child(_end_title)
 
-	# Baris hadiah: +XP · +RP · +VP · streak · naik tier (diisi set_match_rewards)
+	# Baris hadiah: +XP · +LP · +VP · streak · naik tier (diisi set_match_rewards)
 	_end_reward = Label.new()
 	_end_reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1663,14 +1663,14 @@ func show_banner(msg: String) -> void:
 	tw.tween_interval(2.0)
 	tw.tween_callback(func(): _banner_label.visible = false)
 
-# Tampilkan ringkasan hadiah pertandingan (+XP / RP / VP, streak, naik tier) di layar hasil
+# Tampilkan ringkasan hadiah pertandingan (+XP / LP / VP, streak, naik tier) di layar hasil
 func set_match_rewards(info: Dictionary) -> void:
 	if _end_reward == null:
 		return
 	var parts: Array = []
 	parts.append("+%d XP" % int(info.get("xp_delta", 0)))
 	var rp: int = int(info.get("rp_delta", 0))
-	parts.append(("+%d RP" if rp >= 0 else "%d RP") % rp)
+	parts.append(("+%d LP" if rp >= 0 else "%d LP") % rp)
 	parts.append("+%d VP" % int(info.get("vp_delta", 0)))
 	var txt: String = "   ·   ".join(parts)
 	if int(info.get("streak", 0)) >= 2:
@@ -1737,7 +1737,7 @@ func set_match_rewards(info: Dictionary) -> void:
 				var d_str: String = ("+%d" % rpd) if rpd >= 0 else ("%d" % rpd)
 				var up_str: String = " ⬆" if tup else ""
 				var rl := Label.new()
-				rl.text = "#%d %s %-12s · K%d B%d · %d RP (%s)%s" % [pos, tag, rnick, rk, rb, rpa, d_str, up_str]
+				rl.text = "#%d %s %-12s · K%d B%d · %d LP (%s)%s" % [pos, tag, rnick, rk, rb, rpa, d_str, up_str]
 				rl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				rl.add_theme_font_size_override("font_size", 13)
 				var row_col: Color = COL_GOLD if is_h else (Color(0.62, 0.98, 0.72) if rpd > 0 else (Color(1.0, 0.62, 0.62) if rpd < 0 else Color(0.84, 0.90, 0.98)))

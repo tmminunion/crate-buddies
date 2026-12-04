@@ -2,7 +2,7 @@ extends VBoxContainer
 # MissionsPage.gd — Halaman Battle Pass & Misi Harian AAA Cyber-Esports:
 # - Header: tombol KEMBALI cyan ber-chevron, banner trapezoid BATTLE PASS & MISI bermahkota emas, pil Reset Timer, KLAIM SEMUA & REFRESH
 # - Atas: Track horizontal SEASON BATTLE PASS berbingkai cyan-ke-magenta, panah < >, kartu hero Level emas + bar XP neon + 8 kartu tier chamfered dengan lencana oktagon & pil status vektor
-# - Bawah: Panel MISI HARIAN AKTIF berbingkai HUD cyan-ke-magenta dengan tab sudut atas, baris misi berikon neon, progress bar aqua bercahaya, chip koin bintang 3D emas (+XP/+RP), & tombol KLAIM
+# - Bawah: Panel MISI HARIAN AKTIF berbingkai HUD cyan-ke-magenta dengan tab sudut atas, baris misi berikon neon, progress bar aqua bercahaya, chip koin bintang 3D emas (+XP/+LP), & tombol KLAIM
 
 const UiTheme = preload("res://scripts/UiTheme.gd")
 const LobbyKit = preload("res://scripts/LobbyKit.gd")
@@ -1130,7 +1130,7 @@ class MissionRowFrame extends PanelContainer:
 
 
 # =========================================================================
-# CHIP HADIAH KOIN BINTANG EMAS (+XP / +RP)
+# CHIP HADIAH KOIN BINTANG EMAS (+XP / +LP)
 # =========================================================================
 class RewardCoinPill extends PanelContainer:
 	func _init(rxp: int, rrp: int) -> void:
@@ -1160,7 +1160,7 @@ class RewardCoinPill extends PanelContainer:
 		xp_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tv.add_child(xp_l)
 		if rrp > 0:
-			var rp_l := UiTheme.label("+%d RP" % rrp, 10, Color(0.56, 0.94, 1.0), 2)
+			var rp_l := UiTheme.label("+%d LP" % rrp, 10, Color(0.56, 0.94, 1.0), 2)
 			rp_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			tv.add_child(rp_l)
 
@@ -1362,7 +1362,7 @@ func _build_ui() -> void:
 	sp_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	m_hdr.add_child(sp_hdr)
 
-	_status_lbl = UiTheme.label("Selesaikan misi untuk naikkan Level Pass & RP!", 12, Color(0.68, 0.98, 0.86), 3)
+	_status_lbl = UiTheme.label("Selesaikan misi untuk naikkan Level Pass & LP!", 12, Color(0.68, 0.98, 0.86), 3)
 	m_hdr.add_child(_status_lbl)
 
 	_list_scroll = ScrollContainer.new()
@@ -1531,7 +1531,7 @@ func _on_mission_claimed(ok: bool, mission_id: String, rxp: int, rrp: int) -> vo
 		_last_missions = rc.daily_missions
 	var xp: int = int(rc.local_xp) if (rc != null and "local_xp" in rc) else 0
 	if _status_lbl != null:
-		_status_lbl.text = ("Hadiah diklaim (+%d XP, +%d RP)!" % [rxp, rrp]) if ok else ("Gagal klaim misi %s" % mission_id)
+		_status_lbl.text = ("Hadiah diklaim (+%d XP, +%d LP)!" % [rxp, rrp]) if ok else ("Gagal klaim misi %s" % mission_id)
 	_refresh_bp_track(xp)
 	_render_list()
 	if ok and _claiming_all:
@@ -1628,7 +1628,7 @@ func _render_list() -> void:
 			LobbyKit.slant(pl)
 			st_hb.add_child(pl)
 
-		# Chip Hadiah Koin Bintang Emas 3D (+XP / +RP)
+		# Chip Hadiah Koin Bintang Emas 3D (+XP / +LP)
 		hb.add_child(RewardCoinPill.new(rxp, rrp))
 
 		# Kanan: Tombol Pelat KLAIM Cyber

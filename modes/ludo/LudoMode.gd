@@ -2047,7 +2047,7 @@ func _show_victory_modal(human_won: bool, winner_name: String, stars: int, caps:
 		var vp_d: int = int(_last_match_reward.get("vp_delta", 0))
 		var tier_s: String = String(_last_match_reward.get("tier", ""))
 		var rp_sign: String = "+" if rp_d >= 0 else ""
-		var rew_txt: String = "Rank: %s%d RP  ·  +%d XP  ·  +%d VP%s" % [rp_sign, rp_d, xp_d, vp_d, ("  ·  " + tier_s) if tier_s != "" else ""]
+		var rew_txt: String = "Rank: %s%d LP  ·  +%d XP  ·  +%d VP%s" % [rp_sign, rp_d, xp_d, vp_d, ("  ·  " + tier_s) if tier_s != "" else ""]
 		vb.add_child(UiTheme.label(rew_txt, 13, GOLD if rp_d >= 0 else Color(1.0, 0.56, 0.56), 2))
 
 	var btn_row := HBoxContainer.new()

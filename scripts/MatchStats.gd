@@ -1,5 +1,5 @@
 extends RefCounted
-# MatchStats.gd — pengumpul statistik satu pertandingan (dasar untuk RP / VP / misi harian di server).
+# MatchStats.gd — pengumpul statistik satu pertandingan (dasar untuk LP / VP / misi harian di server).
 # Hanya MENCATAT; tidak mengubah logika gameplay. Dimiliki Main (`Main.stats`), direset tiap pertandingan baru.
 # Lihat modes/RANKING_STATS_PLAN.md (M1..M9).
 
@@ -81,7 +81,7 @@ static func format_reward(info: Dictionary) -> String:
 	if info.is_empty():
 		return ""
 	var rp: int = int(info.get("rp_delta", 0))
-	var parts: Array = ["+%d XP" % int(info.get("xp_delta", 0)), ("+%d RP" if rp >= 0 else "%d RP") % rp, "+%d VP" % int(info.get("vp_delta", 0))]
+	var parts: Array = ["+%d XP" % int(info.get("xp_delta", 0)), ("+%d LP" if rp >= 0 else "%d LP") % rp, "+%d VP" % int(info.get("vp_delta", 0))]
 	var txt: String = "  ·  ".join(parts)
 	if int(info.get("streak", 0)) >= 2:
 		txt += "  ·  🔥 x%d" % int(info.get("streak", 0))
