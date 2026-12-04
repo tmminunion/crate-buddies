@@ -54,7 +54,11 @@ export class GameRoom extends DurableObject {
 
     if (request.headers.get("Upgrade") !== "websocket") {
       const counts = this._countSockets();
-      return new Response(JSON.stringify({ ok: true, code, ...counts }), {
+      // ?token=<match_token>: siapa yang keluar saat match Ludo berjalan (dipakai server rank untuk verifikasi)
+      const token = url.searchParams.get("token");
+      const last = token ? await this.ctx.storage.get("lastMatch") : null;
+      const extra = last && last.token === token ? { token, players_at_start: last.players, left: last.left } : {};
+      return new Response(JSON.stringify({ ok: true, code, ...counts, ...extra }), {
         headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
       });
     }
@@ -202,6 +206,14 @@ export class GameRoom extends DurableObject {
       if (opts.pc !== undefined) roomMeta.pc = parseInt(opts.pc, 10) || 0;
       roomMeta.inMatch = true;
       await this.ctx.storage.put("meta", roomMeta);
+      const token = String(opts.mabar?.match_token || "").slice(0, 80);
+      if (token) {
+        const players = this.ctx.getWebSockets()
+          .map((s) => s.deserializeAttachment() || {})
+          .filter((m) => !m.isSpectator && m.uid)
+          .map((m) => m.uid);
+        await this.ctx.storage.put("lastMatch", { token, players, left: [] });
+      }
       this._broadcast({ t: "start", from: meta.peerId, options: opts }, null);
       await this._syncRegistry(meta.code, roomMeta);
       return;
@@ -225,6 +237,15 @@ export class GameRoom extends DurableObject {
   async webSocketClose(ws) {
     const meta = ws.deserializeAttachment() || {};
     try { ws.close(); } catch {}
+    // Catat yang keluar di tengah match, sebelum roster baru disiarkan
+    const running = await this.ctx.storage.get("meta");
+    if (running?.inMatch && !meta.isSpectator && meta.uid) {
+      const last = await this.ctx.storage.get("lastMatch");
+      if (last && last.players.includes(meta.uid) && !last.left.includes(meta.uid)) {
+        last.left.push(meta.uid);
+        await this.ctx.storage.put("lastMatch", last);
+      }
+    }
     const remaining = this.ctx.getWebSockets().filter((s) => s !== ws);
     const remainingPlayers = remaining.filter((s) => !(s.deserializeAttachment() || {}).isSpectator);
 

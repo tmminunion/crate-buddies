@@ -6,8 +6,9 @@ Detail ada di `PLAN.md`.
 - [x] Rank user terpisah per game
 - [ ] Setujui pembagian: akun/level/VP bersama; misi/shop/event/DLC per game
 - [x] Tentukan sistem rank 3D Ludo: rumus RP, tier, RP awal, season
-- [ ] Rank: penalti keluar pada duel 2 pemain (verifikasi lewat server Mabar)
-- [ ] Rank: rematch lewat MAIN LAGI di room yang sama perlu ID match baru
+- [x] Rank: penalti keluar pada duel 2 pemain (kode)
+- [ ] Deploy Mabar worker (ikut membawa aturan kode room 6 angka dari `d1ae7b9`)
+- [x] Rank: rematch lewat MAIN LAGI di room yang sama perlu ID match baru
 - [ ] Uji Mabar nyata di perangkat
 - [ ] Rank: wajibkan token akun untuk laporan room
 - [ ] Putuskan perilaku untuk klien yang tidak mengirim ID game

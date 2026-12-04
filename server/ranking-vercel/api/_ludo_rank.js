@@ -65,12 +65,30 @@ async function startingRank(seasonId, playerId) {
   return { rank_points: rp, tier: ludoTier(rp), wins: 0, matches_played: 0 };
 }
 
+// Duel yang ditinggal lawan hanya punya satu pelapor: tanyakan server Mabar siapa yang benar-benar keluar
+async function mabarConfirmsQuit(roomMatchId, quitterId, reporterId) {
+  const code = roomMatchId.split("-")[0];
+  if (!/^\d{6}$/.test(code)) return false;
+  const base = process.env.MABAR_HTTP_URL || "https://mabar.nufat.id";
+  try {
+    const r = await fetch(`${base}/room/${code}?token=${encodeURIComponent(roomMatchId)}`, { signal: AbortSignal.timeout(4000) });
+    const d = await r.json();
+    return Array.isArray(d.left) && d.left.includes(quitterId) && !d.left.includes(reporterId) &&
+      d.players_at_start.includes(reporterId);
+  } catch {
+    return false;
+  }
+}
+
 // Rank baru berubah bila minimal 2 pemain (dan mayoritas yang tidak keluar) melaporkan hasil yang sama.
-export async function submitLudoReport(seasonId, reporterId, raw, nowIso) {
+export async function submitLudoReport(seasonId, reporterId, raw, nowIso, isShort = false) {
   const room = parseRoom(raw);
   if (!room) return { ranked: false, reason: "butuh_minimal_2_manusia" };
   const stayed = room.results.filter((r) => !r.quit).map((r) => r.player_id);
   if (!stayed.includes(reporterId)) return { ranked: false, reason: "pelapor_tidak_sah" };
+  const [first, second] = room.results;
+  const forfeit = room.results.length === 2 && !first.quit && second.quit && first.player_id === reporterId;
+  if (isShort && !forfeit) return { ranked: false, reason: "match_terlalu_singkat" };
   const key = `${LUDO_GAME_ID}:${room.roomMatchId}`;
   const report = JSON.stringify(room.results);
   await queryTurso(
@@ -79,7 +97,13 @@ export async function submitLudoReport(seasonId, reporterId, raw, nowIso) {
   );
   const reports = await queryTurso("SELECT player_id FROM ludo_room_reports WHERE room_key = ? AND report = ?", [key, report]);
   const agree = reports.filter((r) => stayed.includes(String(r.player_id))).length;
-  if (agree < Math.max(2, Math.floor(stayed.length / 2) + 1)) return { ranked: false, reason: "menunggu_laporan_lain" };
+  if (forfeit) {
+    if (!(await mabarConfirmsQuit(room.roomMatchId, second.player_id, reporterId))) {
+      return { ranked: false, reason: "keluar_belum_terverifikasi" };
+    }
+  } else if (agree < Math.max(2, Math.floor(stayed.length / 2) + 1)) {
+    return { ranked: false, reason: "menunggu_laporan_lain" };
+  }
   const claimed = await queryTurso(
     "INSERT OR IGNORE INTO ludo_room_applied (room_key, applied_at) VALUES (?, ?) RETURNING room_key",
     [key, nowIso]
@@ -90,7 +114,9 @@ export async function submitLudoReport(seasonId, reporterId, raw, nowIso) {
   for (const [i, r] of room.results.entries()) {
     const prev = await startingRank(seasonId, r.player_id);
     const prevRp = Number(prev.rank_points);
-    const nextRp = Math.max(0, prevRp + ludoDelta(prevRp, room.results.length, i, r.captures, r.quit));
+    let delta = ludoDelta(prevRp, room.results.length, i, r.captures, r.quit);
+    if (isShort && !r.quit) delta = 0; // keluar cepat tetap dihukum, tetapi tidak memberi poin (cegah farming)
+    const nextRp = Math.max(0, prevRp + delta);
     await queryTurso(
       `INSERT INTO game_ranks (game_id, season_id, player_id, rank_points, tier, wins, matches_played, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -98,7 +124,7 @@ export async function submitLudoReport(seasonId, reporterId, raw, nowIso) {
          rank_points = excluded.rank_points, tier = excluded.tier, wins = excluded.wins,
          matches_played = excluded.matches_played, updated_at = excluded.updated_at`,
       [LUDO_GAME_ID, seasonId, r.player_id, nextRp, ludoTier(nextRp),
-        Number(prev.wins) + (i === 0 && !r.quit ? 1 : 0), Number(prev.matches_played) + 1, nowIso]
+        Number(prev.wins) + (i === 0 && !r.quit && !isShort ? 1 : 0), Number(prev.matches_played) + 1, nowIso]
     );
     changes.push({ player_id: r.player_id, rp_before: prevRp, rp_after: nextRp, rp_delta: nextRp - prevRp, tier: ludoTier(nextRp) });
   }

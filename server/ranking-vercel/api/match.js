@@ -379,9 +379,7 @@ export default async function handler(req, res) {
     // Rank 3D Ludo: hanya dari laporan Mabar yang cocok; match solo/AI tidak mengubah rank
     let ludoRank = {};
     if (isLudo) {
-      const outcome = isShortMatch
-        ? { ranked: false, reason: "match_terlalu_singkat" }
-        : await submitLudoReport(season.season_id, playerId, body.ludo_room, nowIso);
+      const outcome = await submitLudoReport(season.season_id, playerId, body.ludo_room, nowIso, isShortMatch);
       const mine = await getLudoRank(season.season_id, playerId);
       const change = outcome.changes?.find((c) => c.player_id === playerId);
       ludoRank = {

@@ -50,7 +50,8 @@ Satu backend (`thecuptip.nufat.id`, Vercel + Turso) melayani dua game, dengan ko
   - Tier: Pemula 0, Perunggu 300, Perak 700, Emas 1000, Berlian 1400, Raja Ludo 1900.
   - Season sama dengan The Cup Tip. Season baru: di atas 500 jadi 500 + separuh kelebihan, selain itu 500.
 - Implementasi: `api/_ludo_rank.js`. Klien mengirim `game_id` dan `ludo_room {room_match_id, results:[{player_id, captures, quit}]}` ke `/api/match`.
-- Keterbatasan: duel 2 pemain yang salah satunya keluar tidak mencapai 2 laporan, jadi belum ada penalti. Identitas pelapor belum diverifikasi token.
+- Duel yang ditinggal lawan: pemain bertahan langsung menang; server memverifikasi lewat Mabar worker (`/room/<kode>?token=`). Perlu worker versi baru di-deploy. Keluar di bawah 60 detik: yang keluar dihukum, pemenang tidak dapat poin.
+- Keterbatasan: bila aplikasi lawan mati tanpa menutup koneksi, penalti menunggu server Mabar mendeteksinya. Identitas pelapor belum diverifikasi token.
 - Data lama: RP yang sudah ada tetap di The Cup Tip. Perlu dicek apakah ada match dari 3D Ludo yang sudah tercampur.
 
 ## Urutan
