@@ -192,6 +192,14 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
       return { id: s.player_id, placement: place, before, delta: aiDeltaFor(s.player_id, before, n, place - 1), win: place === 1 };
     });
     await applyAiDeltas(seasonId, entries, nowIso);
+    // Lepas lease bot segera setelah match selesai agar langsung tersedia di pool
+    const finishedIds = entries.map((e) => e.id);
+    if (finishedIds.length > 0) {
+      await queryTurso(
+        `DELETE FROM ludo_ai_leases WHERE player_id IN (${finishedIds.map(() => "?").join(",")})`,
+        finishedIds
+      ).catch(() => {});
+    }
     return entries.map((e) => ({
       player_id: e.id, placement: e.placement, rp_before: e.before, rp_after: e.before + e.delta, rp_delta: e.delta, tier: ludoTier(e.before + e.delta),
     }));
