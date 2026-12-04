@@ -22,7 +22,17 @@ export default async function handler(req, res) {
       const playerId = String(req.query?.player_id || "").trim();
       if (!playerId) return res.status(400).json({ ok: false, error: "player_id wajib diisi" });
       const season = await ensureActiveSeason();
-      const missions = await ensureDailyMissions(playerId, dayKey);
+      const isLudo = readGameId(req) === LUDO_GAME_ID;
+      let missions = await ensureDailyMissions(playerId, dayKey);
+      if (isLudo) {
+        missions = missions.filter((m) => {
+          const mf = String(m.mode_filter || "").trim().toLowerCase();
+          const met = String(m.metric || "").trim().toLowerCase();
+          if (mf && mf !== "ludo") return false;
+          if (!mf && (met === "bases" || met === "bosses")) return false;
+          return true;
+        });
+      }
       return res.status(200).json({ ok: true, day_key: dayKey, season, active_event: activeEvent, missions });
     }
 
