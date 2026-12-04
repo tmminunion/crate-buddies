@@ -42,7 +42,7 @@ def _cone(r, h, cx=0.0, cy=0.0, cz=0.0, rx=0.0, ry=0.0, rz=0.0):
 
 def _wing(sx, cx, cy, cz):
     """Sayap kelelawar mungil: kipas segitiga (3 jari) di bidang lokal XY, disapukan ke belakang."""
-    outline = np.array([[0.00, 0.00], [0.18, 0.30], [0.30, 0.20], [0.40, 0.24], [0.36, 0.06],
+    outline = 0.68 * np.array([[0.00, 0.00], [0.18, 0.30], [0.30, 0.20], [0.40, 0.24], [0.36, 0.06],
                         [0.28, -0.08], [0.17, -0.20], [0.06, -0.14]])
     root = np.array([0.0, 0.0])
     verts = [np.append(root, 0.0)] + [np.append(o, 0.0) for o in outline]
@@ -105,13 +105,13 @@ def build_naga():
         p.append((_capsule(0.04, 0.16, s * 0.27, 0.66, -0.25, rx=-12, rz=s * 40), "TeamPrimary"))
         p.append((_wing(s, s * 0.30, 0.70, -0.27), "TeamAccent"))
     # ekor melengkung + api
-    tail = [(0.0, 0.20, -0.34, 0.15), (0.09, 0.17, -0.50, 0.125), (0.22, 0.18, -0.60, 0.105),
-            (0.36, 0.25, -0.66, 0.085), (0.45, 0.36, -0.66, 0.07)]
+    tail = [(0.0, 0.20, -0.33, 0.15), (0.08, 0.17, -0.45, 0.125), (0.19, 0.18, -0.52, 0.105),
+            (0.30, 0.26, -0.54, 0.085), (0.37, 0.37, -0.52, 0.07)]
     for x, y, z, r in tail:
         p.append((_sphere(r, r, r, x, y, z, sub=2), "TeamPrimary"))
-    p.append((_sphere(0.075, 0.08, 0.075, 0.46, 0.49, -0.66, sub=2), "Flame"))
-    p.append((_cone(0.075, 0.26, 0.46, 0.50, -0.66, rz=-6), "Flame"))
-    p.append((_cone(0.04, 0.17, 0.46, 0.52, -0.66, rz=-6), "TeamGlow"))
+    p.append((_sphere(0.075, 0.08, 0.075, 0.38, 0.48, -0.52, sub=2), "Flame"))
+    p.append((_cone(0.075, 0.26, 0.38, 0.49, -0.52, rz=-6), "Flame"))
+    p.append((_cone(0.04, 0.17, 0.38, 0.51, -0.52, rz=-6), "TeamGlow"))
     return p
 
 
@@ -156,7 +156,7 @@ def render_preview(parts, path, view_deg=-38, pitch_deg=14, size=512):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    parts = normalize_parts(build_naga(), target_h=1.35, max_fp=1.08)
+    parts = normalize_parts(build_naga(), target_h=1.38, max_fp=1.0)
     data = build_glb(parts)
     out = OUT / "naga_mungil.glb"
     out.write_bytes(data)
