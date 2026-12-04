@@ -28,11 +28,11 @@ Detail ada di `PLAN.md`.
 - [ ] Restart MCP Termux setelah perubahan `adminpanel-tools.mjs`
 
 ## 2. Server
-- [ ] `api/_turso.js`: migrasi kolom `target_games` di `mission_templates`, `shop_items`, `live_events`
-- [ ] Helper bersama untuk membaca ID game dan memfilter
-- [ ] `api/missions.js` + `api/_turso.js`: pool misi harian per game
-- [ ] `api/match.js`: progres misi dan pengali event sesuai game
-- [ ] `api/shop.js` + `api/_shop.js`: filter daftar dan validasi pembelian
+- [x] `api/_turso.js`: migrasi kolom `target_games` di `mission_templates`, `shop_items`, `live_events`
+- [x] Helper bersama untuk membaca ID game dan memfilter (`api/_game.js`)
+- [x] `api/missions.js` + `api/_turso.js`: pool misi harian per game
+- [x] `api/match.js`: progres misi dan pengali event sesuai game
+- [x] `api/shop.js` + `api/_shop.js`: filter daftar dan validasi pembelian
 - [ ] `api/bootstrap.js`: teruskan ID game
 - [ ] `schema.sql` dan `README.md` diperbarui
 

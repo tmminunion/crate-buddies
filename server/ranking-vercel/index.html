@@ -118,6 +118,14 @@
                 <option value="podium_top3">Podium Top 3 (podium_top3)</option>
               </select>
             </label>
+            <label>Game
+              <select id="mGames">
+                <option value="">Semua game</option>
+                <option value="cuptip">The Cup Tip saja</option>
+                <option value="ludo3d">3D Ludo saja</option>
+                <option value="cuptip,ludo3d">The Cup Tip + 3D Ludo</option>
+              </select>
+            </label>
             <label>Filter Mode
               <select id="mModeFilter">
                 <option value="">Semua Mode (Umum)</option>
@@ -187,6 +195,14 @@
             </label>
             <label>Bonus RP Menang
               <input id="eBonusRp" type="number" min="0" max="200" value="10" />
+            </label>
+            <label>Game
+              <select id="eGames">
+                <option value="">Semua game</option>
+                <option value="cuptip">The Cup Tip saja</option>
+                <option value="ludo3d">3D Ludo saja</option>
+                <option value="cuptip,ludo3d">The Cup Tip + 3D Ludo</option>
+              </select>
             </label>
             <label>Aktifkan Event?
               <select id="eActive">
@@ -567,12 +583,12 @@
         : ms.map((m) => `
             <tr>
               <td><code>${escapeHtml(m.mission_id)}</code></td>
-              <td>${escapeHtml(m.title)} <span style="color:#7da0cc;font-size:11px;">(${escapeHtml(m.metric)}${m.mode_filter ? " · mode:" + escapeHtml(m.mode_filter) : ""} · ${escapeHtml(m.slot_group || "pinned")})</span></td>
+              <td>${escapeHtml(m.title)} <span style="color:#7da0cc;font-size:11px;">(${escapeHtml(m.metric)}${m.mode_filter ? " · mode:" + escapeHtml(m.mode_filter) : ""} · game:${escapeHtml(m.target_games || "semua")} · ${escapeHtml(m.slot_group || "pinned")})</span></td>
               <td>${m.target}</td>
               <td>+${m.reward_xp} XP · +${m.reward_rp} RP</td>
               <td><span class="badge ${m.is_active ? "live" : "off"}">${m.is_active ? "AKTIF" : "OFF"}</span></td>
               <td>
-                <button class="sec" onclick="fillMissionForm(${JSON.stringify(String(m.mission_id))}, ${JSON.stringify(String(m.title))}, ${JSON.stringify(String(m.metric))}, ${Number(m.target)}, ${Number(m.reward_xp)}, ${Number(m.reward_rp)}, ${Number(m.is_active)}, ${JSON.stringify(String(m.mode_filter || ""))}, ${JSON.stringify(String(m.slot_group || "pinned"))})">Edit</button>
+                <button class="sec" onclick="fillMissionForm(${JSON.stringify(String(m.mission_id))}, ${JSON.stringify(String(m.title))}, ${JSON.stringify(String(m.metric))}, ${Number(m.target)}, ${Number(m.reward_xp)}, ${Number(m.reward_rp)}, ${Number(m.is_active)}, ${JSON.stringify(String(m.mode_filter || ""))}, ${JSON.stringify(String(m.slot_group || "pinned"))}, ${JSON.stringify(String(m.target_games || ""))})">Edit</button>
                 <button class="warn" onclick="deleteMission(${JSON.stringify(String(m.mission_id))})">Hapus</button>
               </td>
             </tr>
@@ -585,7 +601,7 @@
         : evs.map((e) => `
             <tr>
               <td><code>${escapeHtml(e.event_id)}</code></td>
-              <td><strong>${escapeHtml(e.title)}</strong><div style="color:#8ea5c8;font-size:11px;">${escapeHtml(e.description || "")}</div></td>
+              <td><strong>${escapeHtml(e.title)}</strong><div style="color:#8ea5c8;font-size:11px;">${escapeHtml(e.description || "")} · game:${escapeHtml(e.target_games || "semua")}</div></td>
               <td>XP x${e.xp_mult} · RP x${e.rp_mult}</td>
               <td>+${e.bonus_xp} XP · +${e.bonus_rp} RP</td>
               <td><span class="badge ${e.is_active ? "live" : "off"}">${e.is_active ? "AKTIF" : "OFF"}</span></td>
@@ -600,7 +616,8 @@
       loadAdminPlayers();
     }
 
-    function fillMissionForm(id, title, metric, target, xp, rp, active, modeFilter = "", slotGroup = "pinned") {
+    function fillMissionForm(id, title, metric, target, xp, rp, active, modeFilter = "", slotGroup = "pinned", games = "") {
+      document.getElementById("mGames").value = games || "";
       document.getElementById("mId").value = id;
       document.getElementById("mTitle").value = title;
       document.getElementById("mMetric").value = metric || "wins";
@@ -619,6 +636,7 @@
         mission_id: document.getElementById("mId").value.trim(),
         title: document.getElementById("mTitle").value.trim(),
         metric: document.getElementById("mMetric").value,
+        target_games: document.getElementById("mGames").value,
         mode_filter: document.getElementById("mModeFilter").value,
         slot_group: document.getElementById("mSlotGroup").value,
         target: Number(document.getElementById("mTarget").value || 1),
@@ -655,6 +673,7 @@
         bonus_xp: Number(document.getElementById("eBonusXp").value || 0),
         bonus_rp: Number(document.getElementById("eBonusRp").value || 0),
         is_active: Number(document.getElementById("eActive").value) === 1,
+        target_games: document.getElementById("eGames").value,
       };
       const res = await fetch("/api/admin", { method: "POST", headers: adminHeaders(), body: JSON.stringify(payload) });
       const data = await res.json();
