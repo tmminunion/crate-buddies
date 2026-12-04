@@ -8,7 +8,7 @@ import {
   setCors,
 } from "./_turso.js";
 
-import { LUDO_GAME_ID, readGameId } from "./_ludo_rank.js";
+import { LUDO_GAME_ID, missionsForGame, readGameId } from "./_ludo_rank.js";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -22,17 +22,7 @@ export default async function handler(req, res) {
       const playerId = String(req.query?.player_id || "").trim();
       if (!playerId) return res.status(400).json({ ok: false, error: "player_id wajib diisi" });
       const season = await ensureActiveSeason();
-      const isLudo = readGameId(req) === LUDO_GAME_ID;
-      let missions = await ensureDailyMissions(playerId, dayKey);
-      if (isLudo) {
-        missions = missions.filter((m) => {
-          const mf = String(m.mode_filter || "").trim().toLowerCase();
-          const met = String(m.metric || "").trim().toLowerCase();
-          if (mf && mf !== "ludo") return false;
-          if (!mf && (met === "bases" || met === "bosses")) return false;
-          return true;
-        });
-      }
+      const missions = missionsForGame(await ensureDailyMissions(playerId, dayKey), readGameId(req));
       return res.status(200).json({ ok: true, day_key: dayKey, season, active_event: activeEvent, missions });
     }
 
@@ -128,7 +118,7 @@ export default async function handler(req, res) {
         // Abaikan bila tabel dlc_packages belum dimigrasi
       }
 
-      const missions = await ensureDailyMissions(playerId, dayKey);
+      const missions = missionsForGame(await ensureDailyMissions(playerId, dayKey), isLudo ? LUDO_GAME_ID : "");
       return res.status(200).json({
         ok: true,
         claimed_mission: missionId,

@@ -7,7 +7,7 @@ Detail ada di `PLAN.md`.
 - [ ] Setujui pembagian: akun/level/VP bersama; misi/shop/event/DLC per game
 - [x] Tentukan sistem rank 3D Ludo: rumus RP, tier, RP awal, season
 - [x] Rank: penalti keluar pada duel 2 pemain (kode)
-- [ ] Deploy Mabar worker (ikut membawa aturan kode room 6 angka dari `d1ae7b9`)
+- [x] Deploy Mabar worker (2026-12-04, kode room wajib 6 angka)
 - [x] Rank: rematch lewat MAIN LAGI di room yang sama perlu ID match baru
 - [ ] Uji Mabar nyata di perangkat
 - [ ] Rank: wajibkan token akun untuk laporan room
@@ -23,7 +23,9 @@ Detail ada di `PLAN.md`.
 - [ ] Commit perubahan DLC yang masih lokal di `mcp-coding-server`
 
 - [ ] `api/dlc.js` + `api/admin.js`: commit, push, deploy, lalu restart MCP (perbaikan sudah ada secara lokal)
-- [ ] Cek pola timpa data yang sama pada event dan season
+- [x] Cek pola timpa data yang sama pada event dan season
+- [x] Misi 3D Ludo disaring di GET misi, klaim, dan hasil match
+- [ ] Restart MCP Termux setelah perubahan `adminpanel-tools.mjs`
 
 ## 2. Server
 - [ ] `api/_turso.js`: migrasi kolom `target_games` di `mission_templates`, `shop_items`, `live_events`

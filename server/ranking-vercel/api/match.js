@@ -27,7 +27,7 @@ import {
   simulateBackgroundAiMatches,
 } from "./_ai_accounts.js";
 
-import { LUDO_GAME_ID, START_RP, getLudoRank, ludoTier, readGameId, submitLudoReport } from "./_ludo_rank.js";
+import { LUDO_GAME_ID, START_RP, missionsForGame, getLudoRank, ludoTier, readGameId, submitLudoReport } from "./_ludo_rank.js";
 
 function clampInt(val, min, max, fallback = 0) {
   const n = Number(val);
@@ -409,7 +409,7 @@ export default async function handler(req, res) {
       tier: nextTier,
       ai_updates: aiUpdates,
       ai_bg_updates: aiBgUpdates,
-      missions,
+      missions: missionsForGame(missions, isLudo ? LUDO_GAME_ID : ""),
       ...ludoRank,
     });
   } catch (err) {

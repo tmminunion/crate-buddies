@@ -122,6 +122,13 @@ export default async function handler(req, res) {
           .trim()
           .replace(/[^A-Za-z0-9_-]+/g, "_")
           .slice(0, 40);
+        // Update parsial: field yang tidak dikirim mempertahankan nilai lama
+        const [old] = await queryTurso(`SELECT * FROM live_events WHERE event_id = ?`, [eventId]);
+        if (old) {
+          for (const [k, v] of Object.entries(old)) {
+            if (k !== "event_id" && body[k] === undefined) body[k] = v;
+          }
+        }
         const title = String(body.title || "").trim().slice(0, 100);
         const description = String(body.description || "").trim().slice(0, 240);
         const xpMult = clampNum(body.xp_mult, 0.5, 5.0, 1.5);
@@ -188,6 +195,12 @@ export default async function handler(req, res) {
 
       if (action === "upsert_season") {
         const seasonId = String(body.season_id || "").trim().slice(0, 32);
+        const [old] = await queryTurso(`SELECT * FROM seasons WHERE season_id = ?`, [seasonId]);
+        if (old) {
+          for (const [k, v] of Object.entries(old)) {
+            if (k !== "season_id" && body[k] === undefined) body[k] = v;
+          }
+        }
         const title = String(body.title || "").trim().slice(0, 100);
         const startsAt = String(body.starts_at || nowIso).slice(0, 40);
         const endsAt = String(body.ends_at || "").slice(0, 40);

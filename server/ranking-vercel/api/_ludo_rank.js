@@ -11,6 +11,17 @@ export function readGameId(req, body = {}) {
   return String(body.game_id || req.query?.game || req.headers?.["x-game-id"] || "").trim().toLowerCase().slice(0, 24);
 }
 
+// Misi yang relevan untuk 3D Ludo: mode ludo atau umum, tanpa metrik khas Cup Tip. Dipakai di semua respons.
+export function missionsForGame(missions, gameId) {
+  if (gameId !== LUDO_GAME_ID) return missions;
+  return missions.filter((m) => {
+    const mode = String(m.mode_filter || "").trim().toLowerCase();
+    const metric = String(m.metric || "").trim().toLowerCase();
+    if (mode) return mode === "ludo";
+    return metric !== "bases" && metric !== "bosses";
+  });
+}
+
 export function ludoTier(rp) {
   if (rp >= 1900) return "Raja Ludo";
   if (rp >= 1400) return "Berlian";
