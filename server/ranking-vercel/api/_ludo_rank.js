@@ -23,17 +23,17 @@ export function missionsForGame(missions, gameId) {
 }
 
 export function ludoTier(rp) {
-  if (rp >= 1900) return "Raja Ludo";
-  if (rp >= 1400) return "Berlian";
-  if (rp >= 1000) return "Emas";
-  if (rp >= 700) return "Perak";
-  if (rp >= 300) return "Perunggu";
+  if (rp >= 2400) return "Raja Ludo";
+  if (rp >= 1900) return "Berlian";
+  if (rp >= 1400) return "Emas";
+  if (rp >= 1000) return "Perak";
+  if (rp >= 700) return "Perunggu";
   return "Pemula";
 }
 
 export function ludoDelta(prevRp, humans, index, captures, quit) {
   let delta = quit ? QUIT_RP : PLACE_RP[humans][index] + Math.min(4, Math.max(0, captures));
-  if (delta < 0 && prevRp < 300) delta = Math.ceil(delta / 2);
+  if (delta < 0 && prevRp < 700) delta = Math.ceil(delta / 2);
   return delta;
 }
 
@@ -62,7 +62,8 @@ export async function getLudoRank(seasonId, playerId) {
     "SELECT rank_points, tier, wins, matches_played FROM game_ranks WHERE game_id = ? AND season_id = ? AND player_id = ? LIMIT 1",
     [LUDO_GAME_ID, seasonId, playerId]
   );
-  return rows[0] || null;
+  if (!rows[0]) return null;
+  return { ...rows[0], tier: ludoTier(Number(rows[0].rank_points)) };
 }
 
 export async function startingRank(seasonId, playerId) {
@@ -153,7 +154,7 @@ export async function getLudoBoard(seasonId, playerId, limit) {
     WHERE g.game_id = ? AND g.season_id = ?
     ORDER BY g.rank_points DESC, g.wins DESC LIMIT ?`;
   const rows = await queryTurso(sql, [LUDO_GAME_ID, seasonId, limit]);
-  const leaderboard = rows.map((r, i) => ({ rank: i + 1, is_ai: isAiPlayerId(r.player_id), ...r }));
+  const leaderboard = rows.map((r, i) => ({ rank: i + 1, is_ai: isAiPlayerId(r.player_id), ...r, tier: ludoTier(Number(r.rank_points)) }));
   const mine = playerId ? await getLudoRank(seasonId, playerId) : null;
   const rivals = playerId
     ? await queryTurso(
