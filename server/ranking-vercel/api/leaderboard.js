@@ -2,7 +2,7 @@ import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
 import { getVpSummary } from "./_vp.js";
 import { ensureAiAccounts, isAiPlayerId, maybeTickDynamicAiRanks } from "./_ai_accounts.js";
 
-import { maybeTickLudoAi } from "./_ludo_ai.js";
+import { ensureLudoAi, maybeTickLudoAi } from "./_ludo_ai.js";
 import { LUDO_GAME_ID, START_RP, getLudoBoard, ludoTier, readGameId } from "./_ludo_rank.js";
 
 export default async function handler(req, res) {
@@ -12,14 +12,23 @@ export default async function handler(req, res) {
 
   try {
     const season = await ensureActiveSeason();
-    await ensureAiAccounts(season.season_id);
-    await maybeTickDynamicAiRanks(season.season_id);
+    const isLudo = readGameId(req) === LUDO_GAME_ID;
+    if (!isLudo) {
+      // AI The Cup Tip hanya relevan untuk game ini; permintaan Ludo tidak boleh menunggunya
+      await ensureAiAccounts(season.season_id);
+      await maybeTickDynamicAiRanks(season.season_id);
+    }
     const limit = Math.max(1, Math.min(100, parseInt(req.query?.limit || "25", 10) || 25));
     const playerId = String(req.query?.player_id || "").trim();
 
-    if (readGameId(req) === LUDO_GAME_ID) {
-      await maybeTickLudoAi(season.season_id);
-      const { leaderboard, mine, rivals } = await getLudoBoard(season.season_id, playerId, limit);
+    if (isLudo) {
+      await ensureLudoAi(season.season_id); // 0 query pada instance yang sudah hangat
+      // simulasi AI jalan PARALEL dengan pembacaan papan (bukan sebelum/sesudahnya); gagal simulasi tidak menggagalkan respons
+      const [board] = await Promise.all([
+        getLudoBoard(season.season_id, playerId, limit),
+        maybeTickLudoAi(season.season_id).catch(() => {}),
+      ]);
+      const { leaderboard, mine, rivals } = board;
       let player = null;
       if (playerId) {
         const p = (await queryTurso(

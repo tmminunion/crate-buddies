@@ -166,12 +166,13 @@ const MATCH_HISTORY_MIGRATIONS = [
 let migrationsApplied = false;
 async function ensureMatchHistoryColumns() {
   if (migrationsApplied) return;
-  for (const sql of MATCH_HISTORY_MIGRATIONS) {
-    try {
-      await pipeline([{ type: "execute", stmt: { sql, args: [] } }]);
-    } catch {
-      // Kolom sudah ada; abaikan error duplicate column
-    }
+  try {
+    // Satu permintaan untuk semua ALTER (dulu 10 permintaan berurutan = ±1-3 dtk tiap cold start).
+    // Galat "duplicate column" dikembalikan per pernyataan di hasil pipeline, jadi aman diabaikan.
+    await pipeline(MATCH_HISTORY_MIGRATIONS.map((sql) => ({ type: "execute", stmt: { sql, args: [] } })));
+  } catch {
+    // gagal jaringan: coba lagi pada permintaan berikutnya
+    return;
   }
   migrationsApplied = true;
 }
@@ -204,6 +205,31 @@ export async function queryTurso(sql, args = [], retried = false) {
   const cols = execRes?.response?.result?.cols || [];
   const rows = execRes?.response?.result?.rows || [];
   return rows.map((r) => decodeRow(cols, r));
+}
+
+// Banyak pernyataan dalam SATU permintaan HTTP (hasil: array of rows per pernyataan, urutan sama dengan input).
+export async function queryTursoBatch(statements, retried = false) {
+  if (!statements.length) return [];
+  if (!migrationsApplied && statements.some((s) => /\b(match_history|players|mission_templates)\b/i.test(s.sql))) {
+    await ensureMatchHistoryColumns();
+  }
+  const results = await pipeline(statements.map((s) => ({ type: "execute", stmt: { sql: s.sql, args: (s.args || []).map(encodeArg) } })));
+  const out = [];
+  for (let i = 0; i < statements.length; i++) {
+    const r = results[i];
+    if (r?.type === "error") {
+      const msg = r.error?.message || "unknown";
+      if (!retried && /no such (table|column)/i.test(msg)) {
+        await ensureSchema();
+        return queryTursoBatch(statements, true);
+      }
+      throw new Error(`Turso SQL error: ${msg}`);
+    }
+    const cols = r?.response?.result?.cols || [];
+    const rows = r?.response?.result?.rows || [];
+    out.push(rows.map((row) => decodeRow(cols, row)));
+  }
+  return out;
 }
 
 export async function ensureActiveSeason() {
