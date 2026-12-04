@@ -50,6 +50,12 @@ Detail ada di `PLAN.md`.
 - [x] 2. Matchmaking 3 AI acak sesuai LP pemain
 - [x] 3. LP pemain dan AI berubah di akhir match (pengali level AI)
 - [x] 4. Simulasi AI di belakang layar
+  - **Temuan pemeriksaan langkah 4 (04/12) — bereskan SEBELUM langkah 5.** Ukuran live: `GET /api/leaderboard?game=ludo3d&limit=100` permintaan pertama **9,7 dtk** (batas klien 8 dtk), berikutnya 1,1 dtk.
+  - [ ] 4a. Latensi: jalankan tick/simulasi SETELAH respons terkirim (`waitUntil` dari `@vercel/functions`) atau lewat Vercel Cron; jangan `await` di jalur GET leaderboard maupun POST `/api/match`. Penyebab dari kode: (1) GET leaderboard menjalankan `ensureAiAccounts` + `maybeTickDynamicAiRanks` (TDM) lalu `maybeTickLudoAi` berurutan walau `game=ludo3d`; (2) cold start `ensureLudoAi` ±12 query berurutan; (3) `simulateLudoAi` 1 SELECT + 1 UPSERT per pemain, berurutan (±16 query per 2 match); (4) `applyLudoSolo` menunggu `simulateLudoAi` di dalam POST `/api/match`.
+  - [ ] 4b. Gabungkan query: satu `SELECT ... IN (...)` untuk seluruh pool + satu batch UPSERT.
+  - [ ] 4c. Pembatas global: simpan `last_tick` di DB (`UPDATE ... WHERE last_tick < ?`, cek baris terpengaruh). `lastTick` di memori hanya per instance, sehingga tiap cold start menjalankan simulasi lagi; baca-ubah-tulis tanpa transaksi juga bisa menimpa LP AI yang sama dari dua instance.
+  - [ ] 4d. **LP AI membengkak (paling penting).** `PLACE_RP[4] = [30, 12, -8, -18]` berjumlah +16/match + bonus tangkap (+3 rata-rata di simulasi) = +4,75 LP/pemain/match; `perf = rp*0.15 + rand*300` membuat yang kaya makin menang; lantai di 0. Simulasi `tools/sim_ludo_ai.mjs` (960 match/hari = batas atas): hari 7 rata-rata 1.974, maks 17.663 (46 Raja Ludo, 58 Pemula); hari 30 maks 71.174 (68 Raja, 71 Pemula, tier tengah kosong). Perbaikan: delta AI-vs-AI berjumlah nol (tanpa bonus tangkap), batas atas LP (mis. 2.400), tarikan lemah ke `initial_rp`, bobot LP di `perf` lebih kecil. Uji ulang dengan skrip sampai sebaran tier stabil.
+  - [ ] 4e. Ukur latensi `POST /api/match` memakai pemain uji `zz_smoketest` (belum diukur).
 - [ ] 5. Game: tampilkan AI Ludo dan perubahan LP
 - [ ] 6. Mabar: host memilih AI pengisi slot
 
