@@ -1,0 +1,11 @@
+{
+  "id": "dadu_zamrud_rimba",
+  "title": "Dadu Zamrud Rimba",
+  "desc": "Dadu batu zamrud hutan hujan dengan mata dadu emas berpendar lembut.",
+  "body_color": "#0e4a2f",
+  "pip_color": "#ffe27a",
+  "glow_color": "#4cf29a",
+  "metallic": 0.35,
+  "roughness": 0.2,
+  "emission_energy": 1.2
+}
