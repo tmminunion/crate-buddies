@@ -113,8 +113,9 @@ export async function pickLudoOpponents(seasonId, playerId, count = 3) {
      WHERE g.game_id = ? AND g.season_id = ? AND g.player_id LIKE 'ai-bot-l%'`,
     [LUDO_GAME_ID, seasonId]
   );
+  // Utamakan AI berpoin rendah dengan acak ringan (0..180) agar tetap variatif tiap match
   return rows
-    .map((row) => ({ row, score: Math.abs(Number(row.rank_points) - target) + Math.random() * 300 }))
+    .map((row) => ({ row, score: Number(row.rank_points ?? 0) + Math.random() * 180 }))
     .sort((a, b) => a.score - b.score)
     .slice(0, count)
     .map(({ row }) => ({ ...row, is_ai: true }));
