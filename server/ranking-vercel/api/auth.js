@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { queryTurso, setCors } from "./_turso.js";
 import {
   authConfigured,
+  getWebClientId,
   maskEmail,
   readBearer,
   signSessionToken,
@@ -43,12 +44,13 @@ function newPlayerId() {
 export default async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(200).end();
-  if (!authConfigured()) {
+  const queryGame = String(req.query?.game || req.headers?.["x-game-id"] || "").trim().toLowerCase();
+  if (!authConfigured(queryGame)) {
     return res.status(503).json({ ok: false, error: "auth_not_configured" });
   }
-  // GET: konfigurasi publik untuk klien (Web Client ID bukan rahasia)
+  // GET: konfigurasi publik untuk klien (Web Client ID per game, bukan rahasia)
   if (req.method === "GET") {
-    return res.status(200).json({ ok: true, web_client_id: process.env.GOOGLE_WEB_CLIENT_ID });
+    return res.status(200).json({ ok: true, game_id: queryGame || "cuptip", web_client_id: getWebClientId(queryGame) });
   }
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
 
@@ -80,7 +82,8 @@ export default async function handler(req, res) {
       if (idToken.length < 20 || idToken.length > 4096) {
         return res.status(400).json({ ok: false, error: "id_token_missing" });
       }
-      const g = await verifyGoogleIdToken(idToken);
+      const postGame = String(body.game_id || queryGame || "").trim().toLowerCase();
+      const g = await verifyGoogleIdToken(idToken, postGame);
       if (!g) return res.status(401).json({ ok: false, error: "invalid_google_token" });
 
       const nowIso = new Date().toISOString();

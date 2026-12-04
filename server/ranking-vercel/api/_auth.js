@@ -8,8 +8,16 @@ function b64url(buf) {
   return Buffer.from(buf).toString("base64url");
 }
 
-export function authConfigured() {
-  return Boolean(process.env.AUTH_SECRET) && Boolean(process.env.GOOGLE_WEB_CLIENT_ID);
+export function getWebClientId(gameId = "") {
+  const g = String(gameId || "").trim().toLowerCase();
+  if (g === "ludo3d" && process.env.GOOGLE_WEB_CLIENT_ID_LUDO3D) {
+    return String(process.env.GOOGLE_WEB_CLIENT_ID_LUDO3D).trim();
+  }
+  return String(process.env.GOOGLE_WEB_CLIENT_ID || "").trim();
+}
+
+export function authConfigured(gameId = "") {
+  return Boolean(process.env.AUTH_SECRET) && Boolean(getWebClientId(gameId));
 }
 
 export function signSessionToken(playerId, googleSub) {
@@ -56,14 +64,15 @@ export function resolvePlayer(req, claimedPlayerId) {
 }
 
 // Verifikasi ID token Google lewat endpoint resmi tokeninfo; memastikan audience = Web Client ID kita.
-export async function verifyGoogleIdToken(idToken) {
-  const clientId = process.env.GOOGLE_WEB_CLIENT_ID;
+export async function verifyGoogleIdToken(idToken, gameId = "") {
+  const clientId = getWebClientId(gameId);
   if (!clientId) throw new Error("GOOGLE_WEB_CLIENT_ID belum dikonfigurasi");
   const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
   if (!res.ok) return null;
   const info = await res.json();
   const issOk = info.iss === "https://accounts.google.com" || info.iss === "accounts.google.com";
-  const audOk = info.aud === clientId;
+  const allowedAuds = [clientId, String(process.env.GOOGLE_WEB_CLIENT_ID || "").trim(), String(process.env.GOOGLE_WEB_CLIENT_ID_LUDO3D || "").trim()].filter(Boolean);
+  const audOk = allowedAuds.includes(String(info.aud || ""));
   const notExpired = Number(info.exp) > Math.floor(Date.now() / 1000);
   const emailOk = String(info.email_verified) === "true";
   if (!issOk || !audOk || !notExpired || !emailOk || !info.sub) return null;
