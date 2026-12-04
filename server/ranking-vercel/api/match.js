@@ -27,6 +27,8 @@ import {
   simulateBackgroundAiMatches,
 } from "./_ai_accounts.js";
 
+import { LUDO_GAME_ID, START_RP, getLudoRank, ludoTier, readGameId, submitLudoReport } from "./_ludo_rank.js";
+
 function clampInt(val, min, max, fallback = 0) {
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
@@ -105,6 +107,7 @@ export default async function handler(req, res) {
     const rawXpDelta = clampInt(body.xp_delta, -250, 1000, won ? 60 : 15);
     const matchId = String(body.match_id || `${playerId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 80);
 
+    const isLudo = readGameId(req, body) === LUDO_GAME_ID;
     const season = await ensureActiveSeason();
     await ensureAiAccounts(season.season_id);
     const activeEvent = await getActiveEvent();
@@ -128,6 +131,13 @@ export default async function handler(req, res) {
         [season.season_id, playerId]
       );
       const vpSum = await getVpSummary(queryTurso, season.season_id, playerId);
+      if (isLudo) {
+        const mine = await getLudoRank(season.season_id, playerId);
+        return res.status(200).json({
+          ok: true, duplicate: true, match_id: matchId, season: season.season_id, ...vpSum,
+          rank_points: mine?.rank_points ?? START_RP, tier: mine?.tier || ludoTier(START_RP), unranked: !mine, vp_delta: 0,
+        });
+      }
       return res.status(200).json({
         ok: true, duplicate: true, match_id: matchId, season: season.season_id,
         rank_points: sr[0]?.rank_points ?? 100, tier: sr[0]?.tier || "Bronze", vp_delta: 0, ...vpSum,
@@ -174,7 +184,7 @@ export default async function handler(req, res) {
     const nextWins = (existingSeason.length > 0 ? Number(existingSeason[0].wins) : 0) + won;
     const nextMatches = (existingSeason.length > 0 ? Number(existingSeason[0].matches_played) : 0) + 1;
 
-    await queryTurso(
+    if (!isLudo) await queryTurso(
       `INSERT INTO season_ranks (season_id, player_id, rank_points, tier, wins, matches_played, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(season_id, player_id) DO UPDATE SET
@@ -189,9 +199,9 @@ export default async function handler(req, res) {
     // 3. Simpan riwayat pertandingan (idempotent via match_id, termasuk kolom statistik tambahan)
     await queryTurso(
       `INSERT OR IGNORE INTO match_history
-       (match_id, player_id, season_id, mode, map_id, won, xp_delta, rp_delta, kills, bases_destroyed, deaths, duration_s, difficulty, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [matchId, playerId, season.season_id, mode, mapId, won, finalXpDelta, rpGain, kills, basesDestroyed, deaths, durationS, difficulty, nowIso]
+       (match_id, player_id, season_id, mode, map_id, won, xp_delta, rp_delta, kills, bases_destroyed, deaths, duration_s, difficulty, created_at, game_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [matchId, playerId, season.season_id, mode, mapId, won, finalXpDelta, isLudo ? 0 : rpGain, kills, basesDestroyed, deaths, durationS, difficulty, nowIso, isLudo ? LUDO_GAME_ID : ""]
     );
 
     // 4. Update rekam jejak Head-to-Head terhadap rival player lain (jika ada)
@@ -206,18 +216,19 @@ export default async function handler(req, res) {
       const kOnOpp = clampInt(rv.kills_on_opp, 0, 50, 0);
       const dByOpp = clampInt(rv.deaths_by_opp, 0, 50, 0);
 
+      const table = isLudo ? "game_rivals" : "player_rivals";
       await queryTurso(
-        `INSERT INTO player_rivals
-         (player_id, opponent_id, opponent_name, wins, losses, kills_on_opp, deaths_by_opp, last_match_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(player_id, opponent_id) DO UPDATE SET
+        `INSERT INTO ${table}
+         (${isLudo ? "game_id, " : ""}player_id, opponent_id, opponent_name, wins, losses, kills_on_opp, deaths_by_opp, last_match_at)
+         VALUES (${isLudo ? "?, " : ""}?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(${isLudo ? "game_id, " : ""}player_id, opponent_id) DO UPDATE SET
            opponent_name = excluded.opponent_name,
-           wins = player_rivals.wins + excluded.wins,
-           losses = player_rivals.losses + excluded.losses,
-           kills_on_opp = player_rivals.kills_on_opp + excluded.kills_on_opp,
-           deaths_by_opp = player_rivals.deaths_by_opp + excluded.deaths_by_opp,
+           wins = ${table}.wins + excluded.wins,
+           losses = ${table}.losses + excluded.losses,
+           kills_on_opp = ${table}.kills_on_opp + excluded.kills_on_opp,
+           deaths_by_opp = ${table}.deaths_by_opp + excluded.deaths_by_opp,
            last_match_at = excluded.last_match_at`,
-        [playerId, oppId, oppName, rWin, rLoss, kOnOpp, dByOpp, nowIso]
+        [...(isLudo ? [LUDO_GAME_ID] : []), playerId, oppId, oppName, rWin, rLoss, kOnOpp, dByOpp, nowIso]
       );
     }
 
@@ -273,7 +284,7 @@ export default async function handler(req, res) {
 
     // 6. Update RP/XP akun AI yang ikut bertanding pada match 4-tim (1 Human + 3 AI)
     const aiUpdates = [];
-    const rawAiList = Array.isArray(body.ai_participants) ? body.ai_participants.slice(0, 6) : [];
+    const rawAiList = !isLudo && Array.isArray(body.ai_participants) ? body.ai_participants.slice(0, 6) : [];
     const seenAiIds = new Set();
     for (const aiItem of rawAiList) {
       if (!aiItem || typeof aiItem !== "object") continue;
@@ -361,9 +372,27 @@ export default async function handler(req, res) {
     }
 
     // 7. Simulasikan 3 match AI-vs-AI di background (12 akun AI lain) agar progres rank Top 100 dinamis
-    const aiBgUpdates = isShortMatch
+    const aiBgUpdates = isShortMatch || isLudo
       ? []
       : await simulateBackgroundAiMatches(season.season_id, Array.from(seenAiIds), 3);
+
+    // Rank 3D Ludo: hanya dari laporan Mabar yang cocok; match solo/AI tidak mengubah rank
+    let ludoRank = {};
+    if (isLudo) {
+      const outcome = isShortMatch
+        ? { ranked: false, reason: "match_terlalu_singkat" }
+        : await submitLudoReport(season.season_id, playerId, body.ludo_room, nowIso);
+      const mine = await getLudoRank(season.season_id, playerId);
+      const change = outcome.changes?.find((c) => c.player_id === playerId);
+      ludoRank = {
+        game_id: LUDO_GAME_ID,
+        rank_points: mine?.rank_points ?? START_RP,
+        tier: mine?.tier || ludoTier(START_RP),
+        unranked: !mine,
+        rp_delta: change?.rp_delta ?? 0,
+        ludo_rank: outcome,
+      };
+    }
 
     const missions = await ensureDailyMissions(playerId, dayKey);
     return res.status(200).json({
@@ -383,6 +412,7 @@ export default async function handler(req, res) {
       ai_updates: aiUpdates,
       ai_bg_updates: aiBgUpdates,
       missions,
+      ...ludoRank,
     });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });

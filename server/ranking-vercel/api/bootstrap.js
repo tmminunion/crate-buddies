@@ -1,6 +1,8 @@
 import { faker } from "@faker-js/faker/locale/en";
 import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
 
+import { LUDO_GAME_ID, readGameId } from "./_ludo_rank.js";
+
 const MAX_NAME_LEN = 14;
 const VALID_AVATARS = new Set(
   Array.from({ length: 50 }, (_, i) => `av_${String(i + 1).padStart(2, "0")}`)
@@ -133,6 +135,7 @@ export default async function handler(req, res) {
     const nowIso = new Date().toISOString();
 
     const season = await ensureActiveSeason();
+    const isLudo = readGameId(req, body) === LUDO_GAME_ID; // pemain 3D Ludo tidak masuk rank Cup Tip
     const existing = await queryTurso(
       `SELECT nickname, avatar_color, COALESCE(avatar_id, 'av_01') AS avatar_id, COALESCE(frame_id, 'cyan') AS frame_id
        FROM players WHERE player_id = ? LIMIT 1`,
@@ -140,7 +143,7 @@ export default async function handler(req, res) {
     );
 
     if (existing.length > 0 && !reroll) {
-      await queryTurso(
+      if (!isLudo) await queryTurso(
         `INSERT OR IGNORE INTO season_ranks (season_id, player_id, rank_points, tier, wins, matches_played, updated_at)
          VALUES (?, ?, 100, 'Rookie C', 0, 0, ?)`,
         [season.season_id, playerId, nowIso]
@@ -176,7 +179,7 @@ export default async function handler(req, res) {
       [playerId, nickname, avatarColor, avatarId, frameId, nowIso]
     );
 
-    await queryTurso(
+    if (!isLudo) await queryTurso(
       `INSERT OR IGNORE INTO season_ranks (season_id, player_id, rank_points, tier, wins, matches_played, updated_at)
        VALUES (?, ?, 100, 'Rookie C', 0, 0, ?)`,
       [season.season_id, playerId, nowIso]

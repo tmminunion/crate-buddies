@@ -5,7 +5,11 @@ Detail ada di `PLAN.md`.
 ## 0. Persiapan
 - [x] Rank user terpisah per game
 - [ ] Setujui pembagian: akun/level/VP bersama; misi/shop/event/DLC per game
-- [ ] Tentukan sistem rank 3D Ludo: rumus RP, tier, RP awal, season
+- [x] Tentukan sistem rank 3D Ludo: rumus RP, tier, RP awal, season
+- [ ] Rank: penalti keluar pada duel 2 pemain (verifikasi lewat server Mabar)
+- [ ] Rank: rematch lewat MAIN LAGI di room yang sama perlu ID match baru
+- [ ] Uji Mabar nyata di perangkat
+- [ ] Rank: wajibkan token akun untuk laporan room
 - [ ] Putuskan perilaku untuk klien yang tidak mengirim ID game
 - [x] `git pull` (tertinggal commit `e29a6be` saat dicek 2026-12-04)
 - [ ] Bereskan file belum di-commit: `dlc/` (aurora, Tokyo Neon), `tools/validate_ludo_boards.py`
@@ -30,11 +34,11 @@ Detail ada di `PLAN.md`.
 - [ ] `schema.sql` dan `README.md` diperbarui
 
 ## 2b. Rank per game
-- [ ] `api/_turso.js`: tabel `game_ranks`, penanda game di `match_history` dan `player_rivals`
+- [x] `api/_turso.js`: tabel `game_ranks`, penanda game di `match_history` dan `player_rivals`
 - [ ] `api/_tier.js`: aturan tier per game
-- [ ] `api/match.js`: hitung RP sesuai game
-- [ ] `api/leaderboard.js`, `api/profile.js`, `api/bootstrap.js`: tampilkan rank sesuai game
-- [ ] `3d-ludo`: tampilan rank dan tier mengikuti sistem baru
+- [x] `api/match.js`: hitung RP sesuai game
+- [x] `api/leaderboard.js`, `api/profile.js`, `api/bootstrap.js`: tampilkan rank sesuai game
+- [x] `3d-ludo`: tampilan rank dan tier mengikuti sistem baru
 - [ ] Cek data lama yang mungkin tercampur
 - [ ] Uji: match di satu game tidak mengubah rank game lain
 
@@ -43,7 +47,7 @@ Detail ada di `PLAN.md`.
 - [ ] MCP: parameter `target_games` untuk misi dan event
 
 ## 4. Klien
-- [ ] `3d-ludo`: kirim `ludo3d` di `DlcManager.gd`, `RankingClient.gd`, `WorkshopPage.gd`
+- [x] `3d-ludo`: kirim `ludo3d` di `DlcManager.gd`, `RankingClient.gd`, `WorkshopPage.gd`
 - [ ] `crate-buddies`: kirim `cuptip`
 
 ## 5. Data & uji

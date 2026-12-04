@@ -1,0 +1,125 @@
+// Rank 3D Ludo standalone (game_id "ludo3d"). Hanya Mabar; terpisah dari season_ranks The Cup Tip.
+import { queryTurso } from "./_turso.js";
+import { isAiPlayerId } from "./_ai_accounts.js";
+
+export const LUDO_GAME_ID = "ludo3d";
+export const START_RP = 500;
+const QUIT_RP = -25;
+const PLACE_RP = { 2: [20, -14], 3: [24, 4, -16], 4: [30, 12, -8, -18] };
+
+export function readGameId(req, body = {}) {
+  return String(body.game_id || req.query?.game || req.headers?.["x-game-id"] || "").trim().toLowerCase().slice(0, 24);
+}
+
+export function ludoTier(rp) {
+  if (rp >= 1900) return "Raja Ludo";
+  if (rp >= 1400) return "Berlian";
+  if (rp >= 1000) return "Emas";
+  if (rp >= 700) return "Perak";
+  if (rp >= 300) return "Perunggu";
+  return "Pemula";
+}
+
+export function ludoDelta(prevRp, humans, index, captures, quit) {
+  let delta = quit ? QUIT_RP : PLACE_RP[humans][index] + Math.min(4, Math.max(0, captures));
+  if (delta < 0 && prevRp < 300) delta = Math.ceil(delta / 2);
+  return delta;
+}
+
+export function seasonStartRp(lastRp) {
+  return lastRp > START_RP ? START_RP + Math.floor((lastRp - START_RP) / 2) : START_RP;
+}
+
+// results: urut dari juara 1; AI dibuang; pemain yang keluar ditaruh paling bawah oleh klien
+export function parseRoom(raw) {
+  const roomMatchId = String(raw?.room_match_id || "").trim().slice(0, 80);
+  if (!roomMatchId || !Array.isArray(raw.results)) return null;
+  const seen = new Set();
+  const results = [];
+  for (const r of raw.results.slice(0, 4)) {
+    const id = String(r?.player_id || "").trim().slice(0, 64);
+    if (!id || isAiPlayerId(id)) continue;
+    if (seen.has(id)) return null;
+    seen.add(id);
+    results.push({ player_id: id, captures: Math.min(16, Math.max(0, Math.round(Number(r.captures) || 0))), quit: !!r.quit });
+  }
+  return results.length >= 2 ? { roomMatchId, results } : null;
+}
+
+export async function getLudoRank(seasonId, playerId) {
+  const rows = await queryTurso(
+    "SELECT rank_points, tier, wins, matches_played FROM game_ranks WHERE game_id = ? AND season_id = ? AND player_id = ? LIMIT 1",
+    [LUDO_GAME_ID, seasonId, playerId]
+  );
+  return rows[0] || null;
+}
+
+async function startingRank(seasonId, playerId) {
+  const current = await getLudoRank(seasonId, playerId);
+  if (current) return current;
+  const last = await queryTurso(
+    "SELECT rank_points FROM game_ranks WHERE game_id = ? AND player_id = ? ORDER BY updated_at DESC LIMIT 1",
+    [LUDO_GAME_ID, playerId]
+  );
+  const rp = last.length ? seasonStartRp(Number(last[0].rank_points)) : START_RP;
+  return { rank_points: rp, tier: ludoTier(rp), wins: 0, matches_played: 0 };
+}
+
+// Rank baru berubah bila minimal 2 pemain (dan mayoritas yang tidak keluar) melaporkan hasil yang sama.
+export async function submitLudoReport(seasonId, reporterId, raw, nowIso) {
+  const room = parseRoom(raw);
+  if (!room) return { ranked: false, reason: "butuh_minimal_2_manusia" };
+  const stayed = room.results.filter((r) => !r.quit).map((r) => r.player_id);
+  if (!stayed.includes(reporterId)) return { ranked: false, reason: "pelapor_tidak_sah" };
+  const key = `${LUDO_GAME_ID}:${room.roomMatchId}`;
+  const report = JSON.stringify(room.results);
+  await queryTurso(
+    "INSERT OR IGNORE INTO ludo_room_reports (room_key, player_id, report, created_at) VALUES (?, ?, ?, ?)",
+    [key, reporterId, report, nowIso]
+  );
+  const reports = await queryTurso("SELECT player_id FROM ludo_room_reports WHERE room_key = ? AND report = ?", [key, report]);
+  const agree = reports.filter((r) => stayed.includes(String(r.player_id))).length;
+  if (agree < Math.max(2, Math.floor(stayed.length / 2) + 1)) return { ranked: false, reason: "menunggu_laporan_lain" };
+  const claimed = await queryTurso(
+    "INSERT OR IGNORE INTO ludo_room_applied (room_key, applied_at) VALUES (?, ?) RETURNING room_key",
+    [key, nowIso]
+  );
+  if (!claimed.length) return { ranked: false, reason: "sudah_dihitung" };
+
+  const changes = [];
+  for (const [i, r] of room.results.entries()) {
+    const prev = await startingRank(seasonId, r.player_id);
+    const prevRp = Number(prev.rank_points);
+    const nextRp = Math.max(0, prevRp + ludoDelta(prevRp, room.results.length, i, r.captures, r.quit));
+    await queryTurso(
+      `INSERT INTO game_ranks (game_id, season_id, player_id, rank_points, tier, wins, matches_played, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(game_id, season_id, player_id) DO UPDATE SET
+         rank_points = excluded.rank_points, tier = excluded.tier, wins = excluded.wins,
+         matches_played = excluded.matches_played, updated_at = excluded.updated_at`,
+      [LUDO_GAME_ID, seasonId, r.player_id, nextRp, ludoTier(nextRp),
+        Number(prev.wins) + (i === 0 && !r.quit ? 1 : 0), Number(prev.matches_played) + 1, nowIso]
+    );
+    changes.push({ player_id: r.player_id, rp_before: prevRp, rp_after: nextRp, rp_delta: nextRp - prevRp, tier: ludoTier(nextRp) });
+  }
+  return { ranked: true, changes };
+}
+
+export async function getLudoBoard(seasonId, playerId, limit) {
+  const sql = `SELECT g.player_id, COALESCE(p.nickname, g.player_id) AS nickname, COALESCE(p.avatar_color, 0) AS avatar_color,
+      COALESCE(p.avatar_id, 'av_01') AS avatar_id, COALESCE(p.frame_id, 'cyan') AS frame_id,
+      g.rank_points, g.tier, g.wins, g.matches_played, COALESCE(p.total_xp, 0) AS total_xp
+    FROM game_ranks g LEFT JOIN players p ON p.player_id = g.player_id
+    WHERE g.game_id = ? AND g.season_id = ?
+    ORDER BY g.rank_points DESC, g.wins DESC LIMIT ?`;
+  const rows = await queryTurso(sql, [LUDO_GAME_ID, seasonId, limit]);
+  const leaderboard = rows.map((r, i) => ({ rank: i + 1, is_ai: false, ...r }));
+  const mine = playerId ? await getLudoRank(seasonId, playerId) : null;
+  const rivals = playerId
+    ? await queryTurso(
+      `SELECT opponent_id, opponent_name, wins, losses, kills_on_opp, deaths_by_opp, last_match_at
+       FROM game_rivals WHERE game_id = ? AND player_id = ? ORDER BY (wins + losses) DESC, last_match_at DESC LIMIT 15`,
+      [LUDO_GAME_ID, playerId])
+    : [];
+  return { leaderboard, mine, rivals };
+}

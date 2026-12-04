@@ -44,7 +44,13 @@ Satu backend (`thecuptip.nufat.id`, Vercel + Turso) melayani dua game, dengan ko
 - Aturan RP dan tier dipilih berdasarkan ID game, bukan mode. Match `ludo` dari The Cup Tip tetap masuk rank The Cup Tip.
 - `api/match.js`, `api/leaderboard.js`, `api/profile.js`, dan `api/bootstrap.js` membaca rank sesuai game.
 - `match_history` dan `player_rivals` perlu penanda game agar riwayat dan rivalitas tidak tercampur.
-- Belum ditentukan: rumus RP, nama tier, RP awal, dan jadwal season rank 3D Ludo.
+- Sistem 3D Ludo (disetujui 2026-12-04): rank hanya dari Mabar, AI tidak dihitung, minimal 2 manusia.
+  - RP per juara: 4 pemain +30/+12/-8/-18; 3 pemain +24/+4/-16; 2 pemain +20/-14. Makan pion +1 (maks +4). Keluar -25.
+  - RP awal 500, minimal 0. Di bawah 300 pengurangan hanya separuh.
+  - Tier: Pemula 0, Perunggu 300, Perak 700, Emas 1000, Berlian 1400, Raja Ludo 1900.
+  - Season sama dengan The Cup Tip. Season baru: di atas 500 jadi 500 + separuh kelebihan, selain itu 500.
+- Implementasi: `api/_ludo_rank.js`. Klien mengirim `game_id` dan `ludo_room {room_match_id, results:[{player_id, captures, quit}]}` ke `/api/match`.
+- Keterbatasan: duel 2 pemain yang salah satunya keluar tidak mencapai 2 laporan, jadi belum ada penalti. Identitas pelapor belum diverifikasi token.
 - Data lama: RP yang sudah ada tetap di The Cup Tip. Perlu dicek apakah ada match dari 3D Ludo yang sudah tercampur.
 
 ## Urutan

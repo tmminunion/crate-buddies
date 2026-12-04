@@ -1,4 +1,5 @@
 import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
+import { LUDO_GAME_ID, START_RP, getLudoRank, ludoTier, readGameId } from "./_ludo_rank.js";
 import { getVpSummary, VP_DAILY_CAP } from "./_vp.js";
 import { ensureShopCatalog, getPlayerShopState } from "./_shop.js";
 
@@ -60,16 +61,23 @@ export default async function handler(req, res) {
        FROM players WHERE player_id = ? LIMIT 1`,
       [playerId]
     );
-    const s = await queryTurso(
+    const isLudo = readGameId(req) === LUDO_GAME_ID;
+    const ludo = isLudo ? await getLudoRank(season.season_id, playerId) : null;
+    const s = isLudo ? (ludo ? [ludo] : []) : await queryTurso(
       `SELECT rank_points, tier, wins, matches_played FROM season_ranks WHERE season_id = ? AND player_id = ? LIMIT 1`,
       [season.season_id, playerId]
     );
     let rank = null;
     if (s[0]) {
-      const r = await queryTurso(
-        `SELECT COUNT(*) AS higher FROM season_ranks WHERE season_id = ? AND rank_points > ?`,
-        [season.season_id, Number(s[0].rank_points)]
-      );
+      const r = isLudo
+        ? await queryTurso(
+          `SELECT COUNT(*) AS higher FROM game_ranks WHERE game_id = ? AND season_id = ? AND rank_points > ?`,
+          [LUDO_GAME_ID, season.season_id, Number(s[0].rank_points)]
+        )
+        : await queryTurso(
+          `SELECT COUNT(*) AS higher FROM season_ranks WHERE season_id = ? AND rank_points > ?`,
+          [season.season_id, Number(s[0].rank_points)]
+        );
       rank = Number(r[0]?.higher || 0) + 1;
     }
     const vp = await getVpSummary(queryTurso, season.season_id, playerId);
@@ -88,8 +96,9 @@ export default async function handler(req, res) {
         total_xp: p[0]?.total_xp ?? 0,
         lifetime_wins: p[0]?.lifetime_wins ?? 0,
         lifetime_matches: p[0]?.lifetime_matches ?? 0,
-        rank_points: s[0]?.rank_points ?? 100,
-        tier: s[0]?.tier || "Bronze",
+        rank_points: s[0]?.rank_points ?? (isLudo ? START_RP : 100),
+        tier: s[0]?.tier || (isLudo ? ludoTier(START_RP) : "Bronze"),
+        ...(isLudo ? { unranked: !ludo } : {}),
         season_wins: s[0]?.wins ?? 0,
         season_matches: s[0]?.matches_played ?? 0,
         season_rank: rank,

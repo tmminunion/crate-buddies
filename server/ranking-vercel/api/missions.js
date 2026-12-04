@@ -8,6 +8,8 @@ import {
   setCors,
 } from "./_turso.js";
 
+import { LUDO_GAME_ID, readGameId } from "./_ludo_rank.js";
+
 export default async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(200).end();
@@ -58,7 +60,8 @@ export default async function handler(req, res) {
       );
 
       const rewardXp = Number(m.reward_xp) || 50;
-      const rewardRp = Number(m.reward_rp) || 15;
+      const isLudo = readGameId(req, req.body && typeof req.body === "object" ? req.body : JSON.parse(req.body || "{}")) === LUDO_GAME_ID;
+      const rewardRp = isLudo ? 0 : Number(m.reward_rp) || 15; // rank Ludo hanya dari Mabar
       const season = await ensureActiveSeason();
 
       await queryTurso(
@@ -77,7 +80,7 @@ export default async function handler(req, res) {
       );
       const nextRp = (sRows.length > 0 ? Number(sRows[0].rank_points) : 100) + rewardRp;
       const nextTier = computeTier(nextRp);
-      await queryTurso(
+      if (!isLudo) await queryTurso(
         `INSERT INTO season_ranks (season_id, player_id, rank_points, tier, wins, matches_played, updated_at)
          VALUES (?, ?, ?, ?, 0, 0, ?)
          ON CONFLICT(season_id, player_id) DO UPDATE SET
@@ -121,8 +124,7 @@ export default async function handler(req, res) {
         claimed_mission: missionId,
         reward_xp: rewardXp,
         reward_rp: rewardRp,
-        rank_points: nextRp,
-        tier: nextTier,
+        ...(isLudo ? {} : { rank_points: nextRp, tier: nextTier }),
         gifted_dlcs: giftedDlcs,
         season,
         active_event: activeEvent,

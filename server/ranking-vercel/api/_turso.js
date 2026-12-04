@@ -121,6 +121,10 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS player_vp (season_id TEXT NOT NULL, player_id TEXT NOT NULL, vp INTEGER NOT NULL DEFAULT 0, vp_spent INTEGER NOT NULL DEFAULT 0, vp_today INTEGER NOT NULL DEFAULT 0, vp_day TEXT NOT NULL DEFAULT '', streak INTEGER NOT NULL DEFAULT 0, best_streak INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (season_id, player_id))`,
   `CREATE TABLE IF NOT EXISTS shop_items (item_id TEXT PRIMARY KEY, slot TEXT NOT NULL, title TEXT NOT NULL, subtitle TEXT NOT NULL DEFAULT '', cost_vp INTEGER NOT NULL DEFAULT 0, sort_order INTEGER NOT NULL DEFAULT 0, is_active INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS player_inventory (player_id TEXT NOT NULL, item_id TEXT NOT NULL, cost_paid INTEGER NOT NULL DEFAULT 0, purchased_at TEXT NOT NULL, PRIMARY KEY (player_id, item_id))`,
+  `CREATE TABLE IF NOT EXISTS game_ranks (game_id TEXT NOT NULL, season_id TEXT NOT NULL, player_id TEXT NOT NULL, rank_points INTEGER NOT NULL DEFAULT 500, tier TEXT NOT NULL DEFAULT 'Perunggu', wins INTEGER NOT NULL DEFAULT 0, matches_played INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (game_id, season_id, player_id))`,
+  `CREATE TABLE IF NOT EXISTS game_rivals (game_id TEXT NOT NULL, player_id TEXT NOT NULL, opponent_id TEXT NOT NULL, opponent_name TEXT NOT NULL DEFAULT 'Rival', wins INTEGER NOT NULL DEFAULT 0, losses INTEGER NOT NULL DEFAULT 0, kills_on_opp INTEGER NOT NULL DEFAULT 0, deaths_by_opp INTEGER NOT NULL DEFAULT 0, last_match_at TEXT NOT NULL, PRIMARY KEY (game_id, player_id, opponent_id))`,
+  `CREATE TABLE IF NOT EXISTS ludo_room_reports (room_key TEXT NOT NULL, player_id TEXT NOT NULL, report TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY (room_key, player_id))`,
+  `CREATE TABLE IF NOT EXISTS ludo_room_applied (room_key TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS player_loadout (player_id TEXT PRIMARY KEY, finish_id TEXT NOT NULL DEFAULT 'finish_copper', hat_id TEXT NOT NULL DEFAULT 'hat_none', trail_id TEXT NOT NULL DEFAULT 'trail_none', celeb_id TEXT NOT NULL DEFAULT 'celeb_classic', updated_at TEXT NOT NULL)`,
   `INSERT OR IGNORE INTO seasons (season_id, title, starts_at, ends_at, is_active) VALUES ('S1-2026', 'Season 1: Cup Tip Awakening', '2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z', 1)`,
 ];
@@ -156,6 +160,7 @@ const MATCH_HISTORY_MIGRATIONS = [
   "ALTER TABLE players ADD COLUMN frame_id TEXT NOT NULL DEFAULT 'cyan'",
   "ALTER TABLE mission_templates ADD COLUMN mode_filter TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE mission_templates ADD COLUMN slot_group TEXT NOT NULL DEFAULT 'general'",
+  "ALTER TABLE match_history ADD COLUMN game_id TEXT NOT NULL DEFAULT ''",
 ];
 
 let migrationsApplied = false;

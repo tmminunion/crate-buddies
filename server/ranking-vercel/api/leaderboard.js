@@ -2,6 +2,8 @@ import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
 import { getVpSummary } from "./_vp.js";
 import { ensureAiAccounts, isAiPlayerId, maybeTickDynamicAiRanks } from "./_ai_accounts.js";
 
+import { LUDO_GAME_ID, START_RP, getLudoBoard, ludoTier, readGameId } from "./_ludo_rank.js";
+
 export default async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(200).end();
@@ -13,6 +15,26 @@ export default async function handler(req, res) {
     await maybeTickDynamicAiRanks(season.season_id);
     const limit = Math.max(1, Math.min(100, parseInt(req.query?.limit || "25", 10) || 25));
     const playerId = String(req.query?.player_id || "").trim();
+
+    if (readGameId(req) === LUDO_GAME_ID) {
+      const { leaderboard, mine, rivals } = await getLudoBoard(season.season_id, playerId, limit);
+      let player = null;
+      if (playerId) {
+        const p = (await queryTurso(
+          `SELECT player_id, nickname, avatar_color, avatar_id, frame_id, total_xp, lifetime_wins, lifetime_matches
+           FROM players WHERE player_id = ? LIMIT 1`, [playerId]))[0];
+        player = {
+          ...(p || { player_id: playerId, nickname: playerId }),
+          rank_points: mine?.rank_points ?? START_RP,
+          tier: mine?.tier || ludoTier(START_RP),
+          unranked: !mine,
+          season_wins: mine?.wins ?? 0,
+          season_matches: mine?.matches_played ?? 0,
+          ...(await getVpSummary(queryTurso, season.season_id, playerId)),
+        };
+      }
+      return res.status(200).json({ ok: true, season, game_id: LUDO_GAME_ID, leaderboard, player, rivals });
+    }
 
     const rows = await queryTurso(
       `SELECT
