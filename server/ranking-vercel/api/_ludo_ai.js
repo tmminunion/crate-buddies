@@ -1,6 +1,6 @@
 // 144 akun AI khusus 3D Ludo (12 x 12 nama). Disimpan di game_ranks, terpisah dari AI The Cup Tip.
 import { queryTurso } from "./_turso.js";
-import { LUDO_GAME_ID, START_RP, getLudoRank, ludoTier } from "./_ludo_rank.js";
+import { LUDO_GAME_ID, START_RP, getLudoRank, ludoDelta, ludoTier, saveRank, startingRank } from "./_ludo_rank.js";
 
 const A = ["Raja", "Ratu", "Naga", "Elang", "Macan", "Singa", "Panda", "Rubah", "Kobra", "Garuda", "Ninja", "Bintang"];
 const B = ["Dadu", "Emas", "Neon", "Turbo", "Petir", "Badai", "Api", "Salju", "Sakti", "Jagoan", "Kilat", "Hoki"];
@@ -60,4 +60,33 @@ export async function pickLudoOpponents(seasonId, playerId, count = 3) {
     .sort((a, b) => a.score - b.score)
     .slice(0, count)
     .map(({ row }) => ({ ...row, is_ai: true }));
+}
+
+const LEVEL_MULT = { easy: 0.5, mudah: 0.5, hard: 1.25, sulit: 1.25 };
+
+// Match lawan AI: LP pemain dan AI berubah dari urutan finis. Pengali level hanya untuk poin tambah.
+export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
+  if (!(Number(body.duration_s) >= 60)) return { ranked: false, reason: "match_terlalu_singkat" };
+  const list = Array.isArray(body.ai_participants) ? body.ai_participants.slice(0, 3) : [];
+  const seats = [{ player_id: playerId, placement: body.placement, captures: body.kills },
+    ...list.map((a) => ({ player_id: String(a?.player_id || ""), placement: a?.placement, captures: a?.kills }))];
+  const known = new Set(LUDO_AI.map((a) => a.player_id));
+  const places = seats.map((s) => Number(s.placement)).sort((a, b) => a - b);
+  if (seats.length < 2 || !seats.slice(1).every((s) => known.has(s.player_id)) ||
+      new Set(seats.map((s) => s.player_id)).size !== seats.length || !places.every((p, i) => p === i + 1)) {
+    return { ranked: false, reason: "data_lawan_tidak_sah" };
+  }
+  await ensureLudoAi(seasonId);
+  const mult = LEVEL_MULT[String(body.difficulty || "").toLowerCase()] || 1;
+  const changes = [];
+  for (const s of seats) {
+    const prev = await startingRank(seasonId, s.player_id);
+    const before = Number(prev.rank_points);
+    let delta = ludoDelta(before, seats.length, Number(s.placement) - 1, Math.round(Number(s.captures) || 0), false);
+    if (delta > 0) delta = Math.round(delta * mult);
+    const after = Math.max(0, before + delta);
+    await saveRank(seasonId, s.player_id, after, Number(prev.wins) + (Number(s.placement) === 1 ? 1 : 0), Number(prev.matches_played) + 1, nowIso);
+    changes.push({ player_id: s.player_id, placement: Number(s.placement), rp_before: before, rp_after: after, rp_delta: after - before, tier: ludoTier(after) });
+  }
+  return { ranked: true, changes };
 }

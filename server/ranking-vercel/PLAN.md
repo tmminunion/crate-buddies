@@ -45,6 +45,7 @@ Satu backend (`thecuptip.nufat.id`, Vercel + Turso) melayani dua game, dengan ko
 - `api/match.js`, `api/leaderboard.js`, `api/profile.js`, dan `api/bootstrap.js` membaca rank sesuai game.
 - `match_history` dan `player_rivals` perlu penanda game agar riwayat dan rivalitas tidak tercampur.
 - Sistem 3D Ludo (disetujui 2026-12-04): rank hanya dari Mabar, AI tidak dihitung, minimal 2 manusia.
+  - Diubah 2026-12-04 sore: match lawan AI juga dihitung (144 AI Ludo). Poin tambah: Mudah x0,5, Normal x1, Sulit x1,25; minimal 60 detik.
   - RP per juara: 4 pemain +30/+12/-8/-18; 3 pemain +24/+4/-16; 2 pemain +20/-14. Makan pion +1 (maks +4). Keluar -25.
   - RP awal 500, minimal 0. Di bawah 300 pengurangan hanya separuh.
   - Tier: Pemula 0, Perunggu 300, Perak 700, Emas 1000, Berlian 1400, Raja Ludo 1900.

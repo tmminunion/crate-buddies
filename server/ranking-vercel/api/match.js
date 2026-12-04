@@ -27,7 +27,7 @@ import {
   simulateBackgroundAiMatches,
 } from "./_ai_accounts.js";
 
-import { pickLudoOpponents } from "./_ludo_ai.js";
+import { applyLudoSolo, pickLudoOpponents } from "./_ludo_ai.js";
 import { LUDO_GAME_ID, START_RP, missionsForGame, getLudoRank, ludoTier, readGameId, submitLudoReport } from "./_ludo_rank.js";
 
 function clampInt(val, min, max, fallback = 0) {
@@ -384,7 +384,9 @@ export default async function handler(req, res) {
     // Rank 3D Ludo: hanya dari laporan Mabar yang cocok; match solo/AI tidak mengubah rank
     let ludoRank = {};
     if (isLudo) {
-      const outcome = await submitLudoReport(season.season_id, playerId, body.ludo_room, nowIso, isShortMatch);
+      const outcome = body.ludo_room
+        ? await submitLudoReport(season.season_id, playerId, body.ludo_room, nowIso, isShortMatch)
+        : await applyLudoSolo(season.season_id, playerId, body, nowIso);
       const mine = await getLudoRank(season.season_id, playerId);
       const change = outcome.changes?.find((c) => c.player_id === playerId);
       ludoRank = {
@@ -394,6 +396,7 @@ export default async function handler(req, res) {
         unranked: !mine,
         rp_delta: change?.rp_delta ?? 0,
         ludo_rank: outcome,
+        ai_updates: outcome.changes?.filter((c) => c.player_id !== playerId) || [],
       };
     }
 

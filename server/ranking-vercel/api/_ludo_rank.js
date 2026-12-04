@@ -65,7 +65,7 @@ export async function getLudoRank(seasonId, playerId) {
   return rows[0] || null;
 }
 
-async function startingRank(seasonId, playerId) {
+export async function startingRank(seasonId, playerId) {
   const current = await getLudoRank(seasonId, playerId);
   if (current) return current;
   const last = await queryTurso(
@@ -74,6 +74,17 @@ async function startingRank(seasonId, playerId) {
   );
   const rp = last.length ? seasonStartRp(Number(last[0].rank_points)) : START_RP;
   return { rank_points: rp, tier: ludoTier(rp), wins: 0, matches_played: 0 };
+}
+
+export async function saveRank(seasonId, playerId, rp, wins, matches, nowIso) {
+  await queryTurso(
+    `INSERT INTO game_ranks (game_id, season_id, player_id, rank_points, tier, wins, matches_played, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(game_id, season_id, player_id) DO UPDATE SET
+       rank_points = excluded.rank_points, tier = excluded.tier, wins = excluded.wins,
+       matches_played = excluded.matches_played, updated_at = excluded.updated_at`,
+    [LUDO_GAME_ID, seasonId, playerId, rp, ludoTier(rp), wins, matches, nowIso]
+  );
 }
 
 // Duel yang ditinggal lawan hanya punya satu pelapor: tanyakan server Mabar siapa yang benar-benar keluar
@@ -128,15 +139,7 @@ export async function submitLudoReport(seasonId, reporterId, raw, nowIso, isShor
     let delta = ludoDelta(prevRp, room.results.length, i, r.captures, r.quit);
     if (isShort && !r.quit) delta = 0; // keluar cepat tetap dihukum, tetapi tidak memberi poin (cegah farming)
     const nextRp = Math.max(0, prevRp + delta);
-    await queryTurso(
-      `INSERT INTO game_ranks (game_id, season_id, player_id, rank_points, tier, wins, matches_played, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(game_id, season_id, player_id) DO UPDATE SET
-         rank_points = excluded.rank_points, tier = excluded.tier, wins = excluded.wins,
-         matches_played = excluded.matches_played, updated_at = excluded.updated_at`,
-      [LUDO_GAME_ID, seasonId, r.player_id, nextRp, ludoTier(nextRp),
-        Number(prev.wins) + (i === 0 && !r.quit && !isShort ? 1 : 0), Number(prev.matches_played) + 1, nowIso]
-    );
+    await saveRank(seasonId, r.player_id, nextRp, Number(prev.wins) + (i === 0 && !r.quit && !isShort ? 1 : 0), Number(prev.matches_played) + 1, nowIso);
     changes.push({ player_id: r.player_id, rp_before: prevRp, rp_after: nextRp, rp_delta: nextRp - prevRp, tier: ludoTier(nextRp) });
   }
   return { ranked: true, changes };

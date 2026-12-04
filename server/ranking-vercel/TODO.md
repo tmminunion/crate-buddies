@@ -48,7 +48,7 @@ Detail ada di `PLAN.md`.
 ## AI 3D Ludo
 - [x] 1. 144 akun AI khusus Ludo + tampil di leaderboard server
 - [x] 2. Matchmaking 3 AI acak sesuai LP pemain
-- [ ] 3. LP pemain dan AI berubah di akhir match (pengali level AI)
+- [x] 3. LP pemain dan AI berubah di akhir match (pengali level AI)
 - [ ] 4. Simulasi AI di belakang layar
 - [ ] 5. Game: tampilkan AI Ludo dan perubahan LP
 - [ ] 6. Mabar: host memilih AI pengisi slot
