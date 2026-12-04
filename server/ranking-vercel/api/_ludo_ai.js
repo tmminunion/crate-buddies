@@ -102,23 +102,56 @@ export async function ensureLudoAi(seasonId) {
   seeded.add(seasonId);
 }
 
-// Lawan acak, condong ke AI yang LP-nya dekat dengan pemain
+const AI_LEASE_SECONDS = 360; // 6 menit cooldown agar user bersamaan tidak kebagian bot yang sama
+let leaseTableReady = false;
+
+async function ensureLeaseTable() {
+  if (leaseTableReady) return;
+  await queryTurso(
+    `CREATE TABLE IF NOT EXISTS ludo_ai_leases (
+       player_id TEXT PRIMARY KEY,
+       leased_until INTEGER NOT NULL
+     )`
+  );
+  leaseTableReady = true;
+}
+
+// Lawan acak: utamakan AI berpoin rendah yang sedang tidak dipakai user lain (cooldown 6 menit)
 export async function pickLudoOpponents(seasonId, playerId, count = 3) {
-  await ensureLudoAi(seasonId);
-  const mine = playerId ? await getLudoRank(seasonId, playerId) : null;
-  const target = Number(mine?.rank_points ?? START_RP);
+  await Promise.all([ensureLudoAi(seasonId), ensureLeaseTable()]);
+  const nowSec = Math.floor(Date.now() / 1000);
   const rows = await queryTurso(
-    `SELECT g.player_id, p.nickname, p.avatar_color, p.avatar_id, p.frame_id, g.rank_points, g.tier, g.wins, g.matches_played, p.total_xp
-     FROM game_ranks g JOIN players p ON p.player_id = g.player_id
+    `SELECT g.player_id, p.nickname, p.avatar_color, p.avatar_id, p.frame_id, g.rank_points, g.tier, g.wins, g.matches_played, p.total_xp,
+            COALESCE(l.leased_until, 0) AS leased_until
+     FROM game_ranks g
+     JOIN players p ON p.player_id = g.player_id
+     LEFT JOIN ludo_ai_leases l ON l.player_id = g.player_id
      WHERE g.game_id = ? AND g.season_id = ? AND g.player_id LIKE 'ai-bot-l%'`,
     [LUDO_GAME_ID, seasonId]
   );
-  // Utamakan AI berpoin rendah dengan acak ringan (0..180) agar tetap variatif tiap match
-  return rows
-    .map((row) => ({ row, score: Number(row.rank_points ?? 0) + Math.random() * 180 }))
+  const picked = rows
+    .map((row) => {
+      const busyPenalty = Number(row.leased_until || 0) > nowSec ? 100000 : 0;
+      return { row, score: busyPenalty + Number(row.rank_points ?? 0) + Math.random() * 180 };
+    })
     .sort((a, b) => a.score - b.score)
     .slice(0, count)
-    .map(({ row }) => ({ ...row, is_ai: true }));
+    .map(({ row }) => {
+      const { leased_until, ...clean } = row;
+      return { ...clean, is_ai: true };
+    });
+
+  if (picked.length > 0) {
+    const until = nowSec + AI_LEASE_SECONDS;
+    const placeholders = picked.map(() => "(?, ?)").join(", ");
+    const args = picked.flatMap((o) => [o.player_id, until]);
+    await queryTurso(
+      `INSERT INTO ludo_ai_leases (player_id, leased_until) VALUES ${placeholders}
+       ON CONFLICT(player_id) DO UPDATE SET leased_until = excluded.leased_until`,
+      args
+    ).catch(() => {});
+  }
+  return picked;
 }
 
 const LEVEL_MULT = { easy: 0.5, mudah: 0.5, hard: 1.25, sulit: 1.25 };
