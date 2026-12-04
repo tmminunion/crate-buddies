@@ -146,21 +146,47 @@ export async function submitLudoReport(seasonId, reporterId, raw, nowIso, isShor
   return { ranked: true, changes };
 }
 
+// Auto-shrink AI di Leaderboard: selalu utamakan pemain asli, lalu isi sisa kuota (limit - jumlah pemain asli)
+// dengan bot AI. Saat pemain asli >= limit (mis. 100+), Top 100 otomatis 100% pemain asli tanpa bot.
 export async function getLudoBoard(seasonId, playerId, limit) {
-  const sql = `SELECT g.player_id, COALESCE(p.nickname, g.player_id) AS nickname, COALESCE(p.avatar_color, 0) AS avatar_color,
+  const baseSelect = `SELECT g.player_id, COALESCE(p.nickname, g.player_id) AS nickname, COALESCE(p.avatar_color, 0) AS avatar_color,
       COALESCE(p.avatar_id, 'av_01') AS avatar_id, COALESCE(p.frame_id, 'cyan') AS frame_id,
       g.rank_points, g.tier, g.wins, g.matches_played, COALESCE(p.total_xp, 0) AS total_xp
-    FROM game_ranks g LEFT JOIN players p ON p.player_id = g.player_id
-    WHERE g.game_id = ? AND g.season_id = ?
-    ORDER BY g.rank_points DESC, g.wins DESC LIMIT ?`;
-  const rows = await queryTurso(sql, [LUDO_GAME_ID, seasonId, limit]);
-  const leaderboard = rows.map((r, i) => ({ rank: i + 1, is_ai: isAiPlayerId(r.player_id), ...r, tier: ludoTier(Number(r.rank_points)) }));
-  const mine = playerId ? await getLudoRank(seasonId, playerId) : null;
-  const rivals = playerId
+    FROM game_ranks g LEFT JOIN players p ON p.player_id = g.player_id`;
+  const [humanRows, mine, rivals] = await Promise.all([
+    queryTurso(
+      `${baseSelect} WHERE g.game_id = ? AND g.season_id = ? AND g.player_id NOT LIKE 'ai-bot-%'
+       ORDER BY g.rank_points DESC, g.wins DESC, total_xp DESC LIMIT ?`,
+      [LUDO_GAME_ID, seasonId, limit]
+    ),
+    playerId ? getLudoRank(seasonId, playerId) : Promise.resolve(null),
+    playerId
+      ? queryTurso(
+        `SELECT opponent_id, opponent_name, wins, losses, kills_on_opp, deaths_by_opp, last_match_at
+         FROM game_rivals WHERE game_id = ? AND player_id = ? ORDER BY (wins + losses) DESC, last_match_at DESC LIMIT 15`,
+        [LUDO_GAME_ID, playerId])
+      : Promise.resolve([]),
+  ]);
+  const aiQuota = Math.max(0, limit - humanRows.length);
+  const aiRows = aiQuota > 0
     ? await queryTurso(
-      `SELECT opponent_id, opponent_name, wins, losses, kills_on_opp, deaths_by_opp, last_match_at
-       FROM game_rivals WHERE game_id = ? AND player_id = ? ORDER BY (wins + losses) DESC, last_match_at DESC LIMIT 15`,
-      [LUDO_GAME_ID, playerId])
+      `${baseSelect} WHERE g.game_id = ? AND g.season_id = ? AND g.player_id LIKE 'ai-bot-%'
+       ORDER BY g.rank_points DESC, g.wins DESC, total_xp DESC LIMIT ?`,
+      [LUDO_GAME_ID, seasonId, aiQuota]
+    )
     : [];
+  const combined = [...humanRows, ...aiRows].sort((a, b) => {
+    const dp = Number(b.rank_points ?? 0) - Number(a.rank_points ?? 0);
+    if (dp !== 0) return dp;
+    const dw = Number(b.wins ?? 0) - Number(a.wins ?? 0);
+    if (dw !== 0) return dw;
+    return Number(b.total_xp ?? 0) - Number(a.total_xp ?? 0);
+  }).slice(0, limit);
+  const leaderboard = combined.map((r, i) => ({
+    rank: i + 1,
+    is_ai: isAiPlayerId(r.player_id),
+    ...r,
+    tier: ludoTier(Number(r.rank_points)),
+  }));
   return { leaderboard, mine, rivals };
 }
