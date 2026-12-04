@@ -8,10 +8,13 @@ function b64url(buf) {
   return Buffer.from(buf).toString("base64url");
 }
 
+// Public OAuth Web Client ID khusus proyek Google Cloud d-ludo-516710 (bukan rahasia; tetap bisa dioverride via env GOOGLE_WEB_CLIENT_ID_LUDO3D)
+const DEFAULT_LUDO3D_WEB_CLIENT_ID = "1093497964575-3nqfb02hsgr5nta390ialgndo5vr02gg.apps.googleusercontent.com";
+
 export function getWebClientId(gameId = "") {
   const g = String(gameId || "").trim().toLowerCase();
-  if (g === "ludo3d" && process.env.GOOGLE_WEB_CLIENT_ID_LUDO3D) {
-    return String(process.env.GOOGLE_WEB_CLIENT_ID_LUDO3D).trim();
+  if (g === "ludo3d") {
+    return String(process.env.GOOGLE_WEB_CLIENT_ID_LUDO3D || DEFAULT_LUDO3D_WEB_CLIENT_ID).trim();
   }
   return String(process.env.GOOGLE_WEB_CLIENT_ID || "").trim();
 }
@@ -71,7 +74,7 @@ export async function verifyGoogleIdToken(idToken, gameId = "") {
   if (!res.ok) return null;
   const info = await res.json();
   const issOk = info.iss === "https://accounts.google.com" || info.iss === "accounts.google.com";
-  const allowedAuds = [clientId, String(process.env.GOOGLE_WEB_CLIENT_ID || "").trim(), String(process.env.GOOGLE_WEB_CLIENT_ID_LUDO3D || "").trim()].filter(Boolean);
+  const allowedAuds = [clientId, String(process.env.GOOGLE_WEB_CLIENT_ID || "").trim(), String(process.env.GOOGLE_WEB_CLIENT_ID_LUDO3D || DEFAULT_LUDO3D_WEB_CLIENT_ID).trim()].filter(Boolean);
   const audOk = allowedAuds.includes(String(info.aud || ""));
   const notExpired = Number(info.exp) > Math.floor(Date.now() / 1000);
   const emailOk = String(info.email_verified) === "true";
