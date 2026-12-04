@@ -1,0 +1,96 @@
+{
+ "id": "taman_aurora",
+ "title": "Taman Aurora",
+ "subtitle": "Taman malam bercahaya aurora hijau-ungu, ubin marmer toska & pusat lubang hitam",
+ "version": 1,
+ "environment": {
+  "sky_top": "#050b1f",
+  "sky_horizon": "#0f3b4a",
+  "ground_bottom": "#07121a",
+  "ambient_color": "#9fe8e0",
+  "ambient_energy": 0.62,
+  "sun_color": "#b8f5ff",
+  "sun_energy": 0.78,
+  "fog_color": "#0b2a33",
+  "fog_density": 0.004,
+  "saturation": 1.08,
+  "contrast": 1.05,
+  "lut_preset": "royal_velvet",
+  "fill_color": "#c8a8ff"
+ },
+ "board": {
+  "frame_color": "#102a33",
+  "trim_color": "#7cf0d0",
+  "tile_color": "#2b6f78",
+  "tile_alt_color": "#235a63",
+  "star_color": "#c9a6ff",
+  "center_color": "#183b46",
+  "crown_color": "#9affd8",
+  "tile_height": 0.26,
+  "glow_intensity": 0.9,
+  "team_colors": [
+   "#ff6b8a",
+   "#4aa8ff",
+   "#5be38a",
+   "#ffd24a"
+  ],
+  "tile_style": "marble",
+  "yard_elevation": 0.44,
+  "center_style": "blackhole",
+  "lounge_enabled": true,
+  "yard_deco": ""
+ },
+ "rules": {
+  "bonus_on_six": true,
+  "bonus_on_capture": true,
+  "safe_stars": [
+   0,
+   8,
+   13,
+   21,
+   26,
+   34,
+   39,
+   47
+  ]
+ },
+ "props": [
+  {
+   "type": "island",
+   "pos": [
+    0,
+    -1.65,
+    0
+   ],
+   "scale": [
+    18.5,
+    2.3,
+    18.5
+   ],
+   "color": "#0f2f38",
+   "accent": "#7cf0d0"
+  },
+  {
+   "type": "ring",
+   "pos": [
+    0,
+    -0.35,
+    0
+   ],
+   "scale": [
+    10.8,
+    0.14,
+    10.8
+   ],
+   "color": "#7cf0d0",
+   "accent": "#c9a6ff"
+  }
+ ],
+ "backdrop": {
+  "mode": "quad",
+  "texture": "res://assets/ludo/bg_neon_nexus.jpg",
+  "url": "",
+  "tint": "#9fe8ff",
+  "brightness": 0.85
+ }
+}
