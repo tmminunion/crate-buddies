@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { TARGET_GAMES_MIGRATIONS, gameExplicit, gameWhere, matchesGame } from "./_game.js";
 
 const DEFAULT_DAILY_TEMPLATES = [
   // ---- CORE (selalu ada setiap hari) ----
@@ -161,6 +162,7 @@ const MATCH_HISTORY_MIGRATIONS = [
   "ALTER TABLE mission_templates ADD COLUMN mode_filter TEXT NOT NULL DEFAULT ''",
   "ALTER TABLE mission_templates ADD COLUMN slot_group TEXT NOT NULL DEFAULT 'general'",
   "ALTER TABLE match_history ADD COLUMN game_id TEXT NOT NULL DEFAULT ''",
+  ...TARGET_GAMES_MIGRATIONS,
 ];
 
 let migrationsApplied = false;
@@ -188,7 +190,7 @@ async function ensureSchema() {
 }
 
 export async function queryTurso(sql, args = [], retried = false) {
-  if (/\b(match_history|players|mission_templates)\b/i.test(sql) && !migrationsApplied) {
+  if (/\b(match_history|players|mission_templates|live_events)\b/i.test(sql) && !migrationsApplied) {
     await ensureMatchHistoryColumns();
   }
   const results = await pipeline([{ type: "execute", stmt: { sql, args: args.map(encodeArg) } }]);
@@ -210,7 +212,7 @@ export async function queryTurso(sql, args = [], retried = false) {
 // Banyak pernyataan dalam SATU permintaan HTTP (hasil: array of rows per pernyataan, urutan sama dengan input).
 export async function queryTursoBatch(statements, retried = false) {
   if (!statements.length) return [];
-  if (!migrationsApplied && statements.some((s) => /\b(match_history|players|mission_templates)\b/i.test(s.sql))) {
+  if (!migrationsApplied && statements.some((s) => /\b(match_history|players|mission_templates|live_events)\b/i.test(s.sql))) {
     await ensureMatchHistoryColumns();
   }
   const results = await pipeline(statements.map((s) => ({ type: "execute", stmt: { sql: s.sql, args: (s.args || []).map(encodeArg) } })));
@@ -285,11 +287,16 @@ export async function ensureMissionTemplates() {
       { type: "execute", stmt: { sql: "UPDATE mission_templates SET mode_filter = 'ludo', slot_group = 'win_mode' WHERE mission_id = 'win_ludo' AND (mode_filter IS NULL OR mode_filter = '')", args: [] } },
       { type: "execute", stmt: { sql: "UPDATE mission_templates SET mode_filter = 'ludo', slot_group = 'mode_challenge' WHERE mission_id IN ('ludo_capture_3', 'ludo_finish_4') AND (mode_filter IS NULL OR mode_filter = '')", args: [] } }
     );
+    // Pemisahan per game: isi target_games hanya untuk baris yang belum pernah diatur (NULL), meniru aturan lama
+    stmts.push(
+      { type: "execute", stmt: { sql: "UPDATE mission_templates SET target_games = 'cuptip,ludo3d' WHERE target_games IS NULL AND mode_filter = 'ludo'", args: [] } },
+      { type: "execute", stmt: { sql: "UPDATE mission_templates SET target_games = 'cuptip' WHERE target_games IS NULL AND ((mode_filter != '' AND mode_filter != 'ludo') OR metric IN ('bases', 'bosses') OR mission_id IN ('destroy_obj', 'elim_rivals', 'elim_pro'))", args: [] } }
+    );
     await pipeline(stmts);
     templatesSeeded = true;
   }
   return queryTurso(
-    "SELECT mission_id, title, metric, mode_filter, slot_group, target, reward_xp, reward_rp, is_active, updated_at FROM mission_templates ORDER BY slot_group ASC, mission_id ASC"
+    "SELECT mission_id, title, metric, mode_filter, slot_group, COALESCE(target_games, '') AS target_games, target, reward_xp, reward_rp, is_active, updated_at FROM mission_templates ORDER BY slot_group ASC, mission_id ASC"
   );
 }
 
@@ -357,38 +364,39 @@ function pickDailyTemplates(activeTemplates, dayKey) {
   return picked.length > 0 ? picked : activeTemplates.slice(0, 6);
 }
 
-export async function ensureDailyMissions(playerId, dayKey = getDayKeyWib()) {
+export async function ensureDailyMissions(playerId, dayKey = getDayKeyWib(), game = "") {
   const nowIso = new Date().toISOString();
   const templates = await ensureMissionTemplates();
-  const activeTemplates = templates.filter((t) => Number(t.is_active) === 1);
+  const activeTemplates = templates.filter((t) => Number(t.is_active) === 1 && matchesGame(t.target_games, game));
   const dailySelection = pickDailyTemplates(activeTemplates, dayKey);
+  const gw = gameWhere("mt.target_games", game);
 
-  for (const tpl of dailySelection) {
-    await queryTurso(
-      `INSERT OR IGNORE INTO player_daily_missions
-       (day_key, player_id, mission_id, title, target, progress, reward_xp, reward_rp, claimed, updated_at)
-       VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?)`,
-      [
-        dayKey,
-        playerId,
-        String(tpl.mission_id),
-        String(tpl.title),
-        Number(tpl.target) || 1,
-        Number(tpl.reward_xp) || 50,
-        Number(tpl.reward_rp) || 15,
-        nowIso,
-      ]
-    );
-  }
-  return queryTurso(
-    `SELECT pdm.day_key, pdm.player_id, pdm.mission_id, pdm.title, pdm.target, pdm.progress,
+  // Semua INSERT + SELECT dalam SATU permintaan HTTP (dulu 1 permintaan per misi, berurutan)
+  const statements = dailySelection.map((tpl) => ({
+    sql: `INSERT OR IGNORE INTO player_daily_missions
+          (day_key, player_id, mission_id, title, target, progress, reward_xp, reward_rp, claimed, updated_at)
+          VALUES (?, ?, ?, ?, ?, 0, ?, ?, 0, ?)`,
+    args: [
+      dayKey,
+      playerId,
+      String(tpl.mission_id),
+      String(tpl.title),
+      Number(tpl.target) || 1,
+      Number(tpl.reward_xp) || 50,
+      Number(tpl.reward_rp) || 15,
+      nowIso,
+    ],
+  }));
+  statements.push({
+    sql: `SELECT pdm.day_key, pdm.player_id, pdm.mission_id, pdm.title, pdm.target, pdm.progress,
             pdm.reward_xp, pdm.reward_rp, pdm.claimed, pdm.updated_at,
             COALESCE(mt.metric, 'wins') AS metric,
             COALESCE(mt.mode_filter, '') AS mode_filter,
-            COALESCE(mt.slot_group, 'general') AS slot_group
+            COALESCE(mt.slot_group, 'general') AS slot_group,
+            COALESCE(mt.target_games, '') AS target_games
      FROM player_daily_missions pdm
      LEFT JOIN mission_templates mt ON mt.mission_id = pdm.mission_id
-     WHERE pdm.day_key = ? AND pdm.player_id = ?
+     WHERE pdm.day_key = ? AND pdm.player_id = ? AND ${gw.sql}
      ORDER BY CASE COALESCE(mt.slot_group, 'general')
        WHEN 'pinned' THEN 0
        WHEN 'core' THEN 1
@@ -398,28 +406,37 @@ export async function ensureDailyMissions(playerId, dayKey = getDayKeyWib()) {
        WHEN 'combat' THEN 5
        ELSE 5
      END, pdm.mission_id ASC`,
-    [dayKey, playerId]
-  );
+    args: [dayKey, playerId, ...gw.args],
+  });
+  const results = await queryTursoBatch(statements);
+  return results[results.length - 1];
 }
 
-export async function getActiveEvent() {
+const EVENT_COLS =
+  "event_id, title, description, xp_mult, rp_mult, bonus_xp, bonus_rp, is_active, starts_at, ends_at, COALESCE(target_games, '') AS target_games, updated_at";
+
+// Event aktif untuk `game` (kosong = apa saja). Event yang menyebut game secara eksplisit didahulukan dari event "semua game".
+export async function getActiveEvent(game = "") {
+  const gw = gameWhere("target_games", game);
+  const ex = gameExplicit("target_games", game);
   const rows = await queryTurso(
-    `SELECT event_id, title, description, xp_mult, rp_mult, bonus_xp, bonus_rp, is_active, starts_at, ends_at, updated_at
-     FROM live_events
-     WHERE is_active = 1
-     ORDER BY updated_at DESC
-     LIMIT 1`
+    `SELECT ${EVENT_COLS} FROM live_events
+     WHERE is_active = 1 AND ${gw.sql}
+     ORDER BY ${ex.sql} DESC, updated_at DESC
+     LIMIT 1`,
+    [...gw.args, ...ex.args]
   );
   return rows[0] || null;
 }
 
-export async function listEvents(limit = 20) {
+export async function listEvents(limit = 20, game = "") {
+  const gw = gameWhere("target_games", game);
   return queryTurso(
-    `SELECT event_id, title, description, xp_mult, rp_mult, bonus_xp, bonus_rp, is_active, starts_at, ends_at, updated_at
-     FROM live_events
+    `SELECT ${EVENT_COLS} FROM live_events
+     WHERE ${gw.sql}
      ORDER BY is_active DESC, updated_at DESC
      LIMIT ?`,
-    [Math.max(1, Math.min(50, Number(limit) || 20))]
+    [...gw.args, Math.max(1, Math.min(50, Number(limit) || 20))]
   );
 }
 

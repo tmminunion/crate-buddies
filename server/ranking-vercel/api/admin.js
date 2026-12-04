@@ -7,6 +7,8 @@ import {
   queryTurso,
   setCors,
 } from "./_turso.js";
+import { ensureShopCatalog } from "./_shop.js";
+import { KNOWN_GAMES, matchesGame, normalizeGame, normalizeTargetGames } from "./_game.js";
 
 function clampNum(val, min, max, fallback) {
   const n = Number(val);
@@ -35,14 +37,22 @@ export default async function handler(req, res) {
   try {
     if (req.method === "GET") {
       const season = await ensureActiveSeason();
-      const missions = await ensureMissionTemplates();
-      const events = await listEvents(20);
+      const game = normalizeGame(req.query?.game || "");
+      const allMissions = await ensureMissionTemplates();
+      const missions = game ? allMissions.filter((m) => matchesGame(m.target_games, game)) : allMissions;
+      const events = await listEvents(20, game);
+      await ensureShopCatalog(queryTurso);
+      const shop_items = await queryTurso(
+        "SELECT item_id, slot, title, subtitle, cost_vp, sort_order, is_active, COALESCE(target_games, '') AS target_games FROM shop_items ORDER BY sort_order ASC, item_id ASC"
+      ).catch(() => []);
       return res.status(200).json({
         ok: true,
         day_key_wib: getDayKeyWib(new Date()),
         season,
+        games: KNOWN_GAMES,
         missions,
         events,
+        shop_items,
       });
     }
 
@@ -72,14 +82,15 @@ export default async function handler(req, res) {
         const rewardRp = clampInt(body.reward_rp, 0, 2000, 20);
         const isActive = body.is_active === false || Number(body.is_active) === 0 ? 0 : 1;
         const syncToday = body.sync_today !== false;
+        const targetGames = normalizeTargetGames(body.target_games ?? body.games ?? "");
 
         if (!missionId || !title) {
           return res.status(400).json({ ok: false, error: "mission_id dan title wajib diisi." });
         }
 
         await queryTurso(
-          `INSERT INTO mission_templates (mission_id, title, metric, mode_filter, slot_group, target, reward_xp, reward_rp, is_active, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO mission_templates (mission_id, title, metric, mode_filter, slot_group, target, reward_xp, reward_rp, is_active, updated_at, target_games)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(mission_id) DO UPDATE SET
              title = excluded.title,
              metric = excluded.metric,
@@ -89,8 +100,9 @@ export default async function handler(req, res) {
              reward_xp = excluded.reward_xp,
              reward_rp = excluded.reward_rp,
              is_active = excluded.is_active,
-             updated_at = excluded.updated_at`,
-          [missionId, title, metric, modeFilter, slotGroup, target, rewardXp, rewardRp, isActive, nowIso]
+             updated_at = excluded.updated_at,
+             target_games = excluded.target_games`,
+          [missionId, title, metric, modeFilter, slotGroup, target, rewardXp, rewardRp, isActive, nowIso, targetGames]
         );
 
         if (syncToday) {
@@ -138,19 +150,24 @@ export default async function handler(req, res) {
         const isActive = body.is_active === true || Number(body.is_active) === 1 ? 1 : 0;
         const startsAt = String(body.starts_at || nowIso).slice(0, 40);
         const endsAt = String(body.ends_at || "").slice(0, 40);
+        const targetGames = normalizeTargetGames(body.target_games ?? body.games ?? "");
 
         if (!title) {
           return res.status(400).json({ ok: false, error: "Judul event wajib diisi." });
         }
 
+        // Hanya satu event aktif PER cakupan game: menyalakan event Ludo tidak mematikan event The Cup Tip
         if (isActive === 1) {
-          await queryTurso("UPDATE live_events SET is_active = 0, updated_at = ?", [nowIso]);
+          await queryTurso(
+            "UPDATE live_events SET is_active = 0, updated_at = ? WHERE COALESCE(target_games, '') = ? AND event_id != ?",
+            [nowIso, targetGames, eventId]
+          );
         }
 
         await queryTurso(
           `INSERT INTO live_events
-           (event_id, title, description, xp_mult, rp_mult, bonus_xp, bonus_rp, is_active, starts_at, ends_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (event_id, title, description, xp_mult, rp_mult, bonus_xp, bonus_rp, is_active, starts_at, ends_at, updated_at, target_games)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(event_id) DO UPDATE SET
              title = excluded.title,
              description = excluded.description,
@@ -161,8 +178,9 @@ export default async function handler(req, res) {
              is_active = excluded.is_active,
              starts_at = excluded.starts_at,
              ends_at = excluded.ends_at,
-             updated_at = excluded.updated_at`,
-          [eventId, title, description, xpMult, rpMult, bonusXp, bonusRp, isActive, startsAt, endsAt, nowIso]
+             updated_at = excluded.updated_at,
+             target_games = excluded.target_games`,
+          [eventId, title, description, xpMult, rpMult, bonusXp, bonusRp, isActive, startsAt, endsAt, nowIso, targetGames]
         );
 
         const events = await listEvents(20);
@@ -176,7 +194,11 @@ export default async function handler(req, res) {
           return res.status(400).json({ ok: false, error: "event_id wajib diisi." });
         }
         if (activate === 1) {
-          await queryTurso("UPDATE live_events SET is_active = 0, updated_at = ?", [nowIso]);
+          const [ev] = await queryTurso("SELECT COALESCE(target_games, '') AS tg FROM live_events WHERE event_id = ?", [eventId]);
+          await queryTurso(
+            "UPDATE live_events SET is_active = 0, updated_at = ? WHERE COALESCE(target_games, '') = ? AND event_id != ?",
+            [nowIso, ev?.tg || "", eventId]
+          );
         }
         await queryTurso("UPDATE live_events SET is_active = ?, updated_at = ? WHERE event_id = ?", [activate, nowIso, eventId]);
         const events = await listEvents(20);
@@ -191,6 +213,45 @@ export default async function handler(req, res) {
         await queryTurso("DELETE FROM live_events WHERE event_id = ?", [eventId]);
         const events = await listEvents(20);
         return res.status(200).json({ ok: true, message: "Event dihapus.", events });
+      }
+
+      if (action === "upsert_shop_item") {
+        await ensureShopCatalog(queryTurso);
+        const itemId = String(body.item_id || "").trim().replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 64);
+        const [old] = await queryTurso("SELECT * FROM shop_items WHERE item_id = ?", [itemId]);
+        if (old) {
+          for (const [k, v] of Object.entries(old)) {
+            if (k !== "item_id" && body[k] === undefined) body[k] = v;
+          }
+        }
+        const slot = String(body.slot || "").trim().toLowerCase();
+        const title = String(body.title || "").trim().slice(0, 80);
+        if (!itemId || !title || !["finish", "hat", "trail", "celeb"].includes(slot)) {
+          return res.status(400).json({ ok: false, error: "item_id, title, dan slot (finish|hat|trail|celeb) wajib diisi." });
+        }
+        await queryTurso(
+          `INSERT INTO shop_items (item_id, slot, title, subtitle, cost_vp, sort_order, is_active, updated_at, target_games)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(item_id) DO UPDATE SET
+             slot = excluded.slot, title = excluded.title, subtitle = excluded.subtitle, cost_vp = excluded.cost_vp,
+             sort_order = excluded.sort_order, is_active = excluded.is_active, updated_at = excluded.updated_at,
+             target_games = excluded.target_games`,
+          [
+            itemId, slot, title, String(body.subtitle || "").trim().slice(0, 120),
+            clampInt(body.cost_vp, 0, 100000, 0), clampInt(body.sort_order, 0, 9999, 500),
+            body.is_active === false || Number(body.is_active) === 0 ? 0 : 1, nowIso,
+            normalizeTargetGames(body.target_games ?? body.games ?? ""),
+          ]
+        );
+        return res.status(200).json({ ok: true, message: "Item shop tersimpan." });
+      }
+
+      if (action === "delete_shop_item") {
+        await ensureShopCatalog(queryTurso);
+        const itemId = String(body.item_id || "").trim();
+        if (!itemId) return res.status(400).json({ ok: false, error: "item_id wajib diisi." });
+        await queryTurso("UPDATE shop_items SET is_active = 0, updated_at = ? WHERE item_id = ?", [nowIso, itemId]);
+        return res.status(200).json({ ok: true, message: "Item shop dinonaktifkan." });
       }
 
       if (action === "upsert_season") {

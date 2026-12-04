@@ -4,6 +4,7 @@ import {
   setCors,
   verifyOptionalSignature,
 } from "./_turso.js";
+import { contentGame, gameWhere } from "./_game.js";
 import {
   VALID_SLOTS,
   ensureShopCatalog,
@@ -24,7 +25,7 @@ export default async function handler(req, res) {
 
     if (req.method === "GET") {
       const playerId = String(req.query?.player_id || "").trim().slice(0, 64);
-      const catalog = await listActiveCatalog(queryTurso);
+      const catalog = await listActiveCatalog(queryTurso, contentGame(req));
       const state = await getPlayerShopState(queryTurso, season.season_id, playerId);
       return res.status(200).json({
         ok: true,
@@ -55,9 +56,10 @@ export default async function handler(req, res) {
           return res.status(400).json({ ok: false, error: "item_id wajib diisi" });
         }
 
+        const buyGw = gameWhere("target_games", contentGame(req, body));
         let itemRows = await queryTurso(
-          `SELECT item_id, slot, title, cost_vp FROM shop_items WHERE item_id = ? AND is_active = 1 LIMIT 1`,
-          [itemId]
+          `SELECT item_id, slot, title, cost_vp FROM shop_items WHERE item_id = ? AND is_active = 1 AND ${buyGw.sql} LIMIT 1`,
+          [itemId, ...buyGw.args]
         );
         if (itemRows.length === 0 && itemId.startsWith("dlc_")) {
           const dlcId = itemId.slice(4);
@@ -171,9 +173,10 @@ export default async function handler(req, res) {
           return res.status(400).json({ ok: false, error: "slot dan item_id valid wajib diisi" });
         }
 
+        const eqGw = gameWhere("target_games", contentGame(req, body));
         const itemRows = await queryTurso(
-          `SELECT item_id, slot, cost_vp FROM shop_items WHERE item_id = ? AND slot = ? AND is_active = 1 LIMIT 1`,
-          [itemId, slot]
+          `SELECT item_id, slot, cost_vp FROM shop_items WHERE item_id = ? AND slot = ? AND is_active = 1 AND ${eqGw.sql} LIMIT 1`,
+          [itemId, slot, ...eqGw.args]
         );
         if (itemRows.length === 0) {
           return res.status(404).json({ ok: false, error: "Item tidak cocok dengan slot tersebut" });

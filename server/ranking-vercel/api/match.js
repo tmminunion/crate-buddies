@@ -28,6 +28,7 @@ import {
 } from "./_ai_accounts.js";
 
 import { applyLudoSolo, pickLudoOpponents } from "./_ludo_ai.js";
+import { contentGame } from "./_game.js";
 import { LUDO_GAME_ID, START_RP, missionsForGame, getLudoRank, ludoTier, readGameId, submitLudoReport } from "./_ludo_rank.js";
 
 function clampInt(val, min, max, fallback = 0) {
@@ -115,7 +116,8 @@ export default async function handler(req, res) {
     const isLudo = readGameId(req, body) === LUDO_GAME_ID;
     const season = await ensureActiveSeason();
     await ensureAiAccounts(season.season_id);
-    const activeEvent = await getActiveEvent();
+    const game = contentGame(req, body);
+    const activeEvent = await getActiveEvent(game);
     const xpMult = activeEvent ? Math.max(0.5, Math.min(5.0, Number(activeEvent.xp_mult) || 1.0)) : 1.0;
     const rpMult = activeEvent ? Math.max(0.5, Math.min(5.0, Number(activeEvent.rp_mult) || 1.0)) : 1.0;
     const bonusXp = activeEvent ? clampInt(activeEvent.bonus_xp, 0, 500, 0) : 0;
@@ -238,7 +240,7 @@ export default async function handler(req, res) {
     }
 
     // 5. Update progres misi harian berdasarkan template aktif (cek mode_filter agar misi per-mode akurat)
-    const missionsList = await ensureDailyMissions(playerId, dayKey);
+    const missionsList = await ensureDailyMissions(playerId, dayKey, game);
     const validForMission = durationS === 0 || durationS >= 15;
     if (validForMission) {
       const objDelta = effectiveObj;
@@ -400,7 +402,7 @@ export default async function handler(req, res) {
       };
     }
 
-    const missions = await ensureDailyMissions(playerId, dayKey);
+    const missions = await ensureDailyMissions(playerId, dayKey, game);
     return res.status(200).json({
       ...vpRes,
       ok: true,

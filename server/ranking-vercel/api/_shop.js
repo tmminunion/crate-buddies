@@ -1,5 +1,6 @@
 import { getVpSummary } from "./_vp.js";
 
+import { gameWhere } from "./_game.js";
 export const VALID_SLOTS = ["finish", "hat", "trail", "celeb"];
 
 export const SLOT_COLUMN = {
@@ -190,6 +191,12 @@ export async function ensureShopCatalog(queryTurso) {
     )`
   );
 
+  try {
+    await queryTurso("ALTER TABLE shop_items ADD COLUMN target_games TEXT");
+  } catch {
+    // kolom sudah ada
+  }
+
   const nowIso = new Date().toISOString();
   for (const it of DEFAULT_SHOP_ITEMS) {
     await queryTurso(
@@ -201,12 +208,14 @@ export async function ensureShopCatalog(queryTurso) {
   shopBootstrapped = true;
 }
 
-export async function listActiveCatalog(queryTurso) {
+export async function listActiveCatalog(queryTurso, game = "") {
+  const gw = gameWhere("target_games", game);
   return queryTurso(
-    `SELECT item_id, slot, title, subtitle, cost_vp, sort_order
+    `SELECT item_id, slot, title, subtitle, cost_vp, sort_order, COALESCE(target_games, '') AS target_games
      FROM shop_items
-     WHERE is_active = 1
-     ORDER BY sort_order ASC, item_id ASC`
+     WHERE is_active = 1 AND ${gw.sql}
+     ORDER BY sort_order ASC, item_id ASC`,
+    gw.args
   );
 }
 

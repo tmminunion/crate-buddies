@@ -8,6 +8,7 @@ import {
   setCors,
 } from "./_turso.js";
 
+import { contentGame } from "./_game.js";
 import { LUDO_GAME_ID, missionsForGame, readGameId } from "./_ludo_rank.js";
 
 export default async function handler(req, res) {
@@ -16,13 +17,18 @@ export default async function handler(req, res) {
 
   try {
     const dayKey = getDayKeyWib(new Date());
-    const activeEvent = await getActiveEvent();
+    let earlyBody = {};
+    if (req.method === "POST") {
+      try { earlyBody = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {}); } catch { earlyBody = {}; }
+    }
+    const game = contentGame(req, earlyBody);
+    const activeEvent = await getActiveEvent(game);
 
     if (req.method === "GET") {
       const playerId = String(req.query?.player_id || "").trim();
       if (!playerId) return res.status(400).json({ ok: false, error: "player_id wajib diisi" });
       const season = await ensureActiveSeason();
-      const missions = missionsForGame(await ensureDailyMissions(playerId, dayKey), readGameId(req));
+      const missions = missionsForGame(await ensureDailyMissions(playerId, dayKey, game), readGameId(req));
       return res.status(200).json({ ok: true, day_key: dayKey, season, active_event: activeEvent, missions });
     }
 
@@ -34,7 +40,7 @@ export default async function handler(req, res) {
         return res.status(400).json({ ok: false, error: "player_id dan mission_id wajib diisi" });
       }
 
-      await ensureDailyMissions(playerId, dayKey);
+      await ensureDailyMissions(playerId, dayKey, game);
       const rows = await queryTurso(
         `SELECT mission_id, target, progress, reward_xp, reward_rp, claimed
          FROM player_daily_missions
@@ -118,7 +124,7 @@ export default async function handler(req, res) {
         // Abaikan bila tabel dlc_packages belum dimigrasi
       }
 
-      const missions = missionsForGame(await ensureDailyMissions(playerId, dayKey), isLudo ? LUDO_GAME_ID : "");
+      const missions = missionsForGame(await ensureDailyMissions(playerId, dayKey, game), isLudo ? LUDO_GAME_ID : "");
       return res.status(200).json({
         ok: true,
         claimed_mission: missionId,
