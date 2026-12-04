@@ -1,0 +1,54 @@
+{
+  "id": "kutub_kristal",
+  "title": "Kutub Kristal",
+  "subtitle": "Dataran es kutub malam hari dengan ubin kristal biru, aurora, dan pusat kristal berkilau",
+  "version": 1,
+  "environment": {
+    "sky_top": "#050b24",
+    "sky_horizon": "#2a7fb8",
+    "ground_bottom": "#0d1e36",
+    "ambient_color": "#b8e4ff",
+    "ambient_energy": 0.7,
+    "sun_color": "#d8f0ff",
+    "sun_energy": 0.8,
+    "fog_color": "#1d4a78",
+    "fog_density": 0.003,
+    "saturation": 1.08,
+    "contrast": 1.05,
+    "lut_preset": "royal_velvet",
+    "fill_color": "#7fe0ff"
+  },
+  "board": {
+    "frame_color": "#12304f",
+    "trim_color": "#7fe9ff",
+    "tile_color": "#e6f6ff",
+    "tile_alt_color": "#bfe1f5",
+    "star_color": "#a98bff",
+    "center_color": "#0f2a52",
+    "crown_color": "#d8f6ff",
+    "tile_height": 0.26,
+    "glow_intensity": 0.9,
+    "team_colors": ["#ff5c7a", "#4aa3ff", "#4ff0a8", "#ffd84d"],
+    "tile_style": "marble",
+    "yard_elevation": 0.44,
+    "center_style": "crown",
+    "lounge_enabled": true,
+    "yard_deco": ""
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "safe_stars": [0, 8, 13, 21, 26, 34, 39, 47]
+  },
+  "props": [
+    {"type": "island", "pos": [0, -1.65, 0], "scale": [18.5, 2.3, 18.5], "color": "#1f3f5e", "accent": "#7fe9ff"},
+    {"type": "ring", "pos": [0, -0.35, 0], "scale": [10.8, 0.14, 10.8], "color": "#5cc8ff", "accent": "#d8f6ff"}
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_neon_nexus.jpg",
+    "url": "",
+    "tint": "#9fd8ff",
+    "brightness": 0.85
+  }
+}
