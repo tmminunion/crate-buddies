@@ -88,5 +88,36 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
     await saveRank(seasonId, s.player_id, after, Number(prev.wins) + (Number(s.placement) === 1 ? 1 : 0), Number(prev.matches_played) + 1, nowIso);
     changes.push({ player_id: s.player_id, placement: Number(s.placement), rp_before: before, rp_after: after, rp_delta: after - before, tier: ludoTier(after) });
   }
+  await simulateLudoAi(seasonId, 2, seats.map((s) => s.player_id));
   return { ranked: true, changes };
+}
+
+// Match 4 pemain antar AI. LP sedikit memengaruhi hasil; unsur acak kuat agar terjadi salip-menyalip.
+export async function simulateLudoAi(seasonId, matches = 2, excludeIds = []) {
+  await ensureLudoAi(seasonId);
+  const skip = new Set(excludeIds);
+  const pool = LUDO_AI.map((a) => a.player_id).filter((id) => !skip.has(id)).sort(() => Math.random() - 0.5);
+  const now = new Date().toISOString();
+  for (let m = 0; m < matches; m++) {
+    const group = [];
+    for (const id of pool.slice(m * 4, m * 4 + 4)) {
+      const prev = await startingRank(seasonId, id);
+      group.push({ id, prev, perf: Number(prev.rank_points) * 0.15 + Math.random() * 300 });
+    }
+    group.sort((a, b) => b.perf - a.perf);
+    for (const [i, g] of group.entries()) {
+      const before = Number(g.prev.rank_points);
+      const captures = Math.floor(Math.random() * (4 - i));
+      const after = Math.max(0, before + ludoDelta(before, group.length, i, captures, false));
+      await saveRank(seasonId, g.id, after, Number(g.prev.wins) + (i === 0 ? 1 : 0), Number(g.prev.matches_played) + 1, now);
+    }
+  }
+}
+
+// Dipicu saat leaderboard dibuka, paling sering sekali per 3 menit per instance server
+let lastTick = 0;
+export async function maybeTickLudoAi(seasonId) {
+  if (Date.now() - lastTick < 180000) return;
+  lastTick = Date.now();
+  await simulateLudoAi(seasonId, 2);
 }
