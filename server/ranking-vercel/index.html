@@ -334,10 +334,18 @@
           <label>Tipe DLC
             <select id="dlcKind">
               <option value="map">map (Arena JSON)</option>
+              <option value="track">track (Sirkuit Cup Racing)</option>
+              <option value="stadium">stadium (Stadion Cup Ball)</option>
+              <option value="ludo">ludo (Papan Ludo 3D)</option>
+              <option value="dice">dice (Dadu)</option>
+              <option value="flag">flag (Bendera)</option>
               <option value="cosmetic">cosmetic (Skin/Aset)</option>
               <option value="pck">pck (Godot Pack)</option>
               <option value="config">config (Event/Balancing)</option>
             </select>
+          </label>
+          <label>Target Game (kosong = semua)
+            <input id="dlcTargetGames" placeholder="mis. ludo3d atau cuptip,ludo3d" />
           </label>
           <label>Versi (angka)
             <input id="dlcVersion" type="number" min="1" value="1" />
@@ -844,6 +852,7 @@
       document.getElementById("dlcId").value = "";
       document.getElementById("dlcTitle").value = "";
       document.getElementById("dlcKind").value = "map";
+      document.getElementById("dlcTargetGames").value = "";
       document.getElementById("dlcVersion").value = "1";
       document.getElementById("dlcUrl").value = "";
       document.getElementById("dlcThumbUrl").value = "";
@@ -890,6 +899,7 @@
       document.getElementById("dlcId").value = p.id || "";
       document.getElementById("dlcTitle").value = p.title || "";
       document.getElementById("dlcKind").value = p.kind || "map";
+      document.getElementById("dlcTargetGames").value = p.target_games || "";
       document.getElementById("dlcVersion").value = String(p.version ?? 1);
       document.getElementById("dlcUrl").value = p.url || "";
       document.getElementById("dlcThumbUrl").value = p.thumb_url || "";
@@ -906,6 +916,7 @@
         id: document.getElementById("dlcId").value.trim(),
         title: document.getElementById("dlcTitle").value.trim(),
         kind: document.getElementById("dlcKind").value,
+        target_games: document.getElementById("dlcTargetGames").value.trim(),
         version: Number(document.getElementById("dlcVersion").value || 1),
         url: normalizeDriveUrl(document.getElementById("dlcUrl").value),
         thumb_url: normalizeDriveUrl(document.getElementById("dlcThumbUrl").value),

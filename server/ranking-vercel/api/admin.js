@@ -56,6 +56,13 @@ export default async function handler(req, res) {
           .toLowerCase()
           .replace(/[^a-z0-9_-]+/g, "_")
           .slice(0, 40);
+        // Update parsial: field yang tidak dikirim mempertahankan nilai lama
+        const [old] = await queryTurso(`SELECT * FROM mission_templates WHERE mission_id = ?`, [missionId]);
+        if (old) {
+          for (const [k, v] of Object.entries(old)) {
+            if (k !== "mission_id" && body[k] === undefined) body[k] = v;
+          }
+        }
         const title = String(body.title || "").trim().slice(0, 120);
         const metric = String(body.metric || "wins").trim().slice(0, 24);
         const modeFilter = String(body.mode_filter || "").trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "").slice(0, 20);

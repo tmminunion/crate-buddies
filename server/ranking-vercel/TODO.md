@@ -1,0 +1,53 @@
+# TODO: Pemisahan per Game
+
+Detail ada di `PLAN.md`.
+
+## 0. Persiapan
+- [x] Rank user terpisah per game
+- [ ] Setujui pembagian: akun/level/VP bersama; misi/shop/event/DLC per game
+- [ ] Tentukan sistem rank 3D Ludo: rumus RP, tier, RP awal, season
+- [ ] Putuskan perilaku untuk klien yang tidak mengirim ID game
+- [x] `git pull` (tertinggal commit `e29a6be` saat dicek 2026-12-04)
+- [ ] Bereskan file belum di-commit: `dlc/` (aurora, Tokyo Neon), `tools/validate_ludo_boards.py`
+
+## 1. Tutup risiko timpa data
+- [x] `index.html`: lengkapi pilihan tipe DLC (`track`, `stadium`, `ludo`, `dice`, `flag`)
+- [x] `index.html`: tambah input `target_games` di form DLC dan kirim saat simpan
+- [x] `mcp-coding-server/adminpanel-tools.mjs`: tambah `mode_filter` dan `slot_group` di `adminpanel_upsert_mission`
+- [x] `api/admin.js`: pertahankan nilai lama bila field tidak dikirim
+- [ ] Commit perubahan DLC yang masih lokal di `mcp-coding-server`
+
+- [ ] `api/dlc.js` + `api/admin.js`: commit, push, deploy, lalu restart MCP (perbaikan sudah ada secara lokal)
+- [ ] Cek pola timpa data yang sama pada event dan season
+
+## 2. Server
+- [ ] `api/_turso.js`: migrasi kolom `target_games` di `mission_templates`, `shop_items`, `live_events`
+- [ ] Helper bersama untuk membaca ID game dan memfilter
+- [ ] `api/missions.js` + `api/_turso.js`: pool misi harian per game
+- [ ] `api/match.js`: progres misi dan pengali event sesuai game
+- [ ] `api/shop.js` + `api/_shop.js`: filter daftar dan validasi pembelian
+- [ ] `api/bootstrap.js`: teruskan ID game
+- [ ] `schema.sql` dan `README.md` diperbarui
+
+## 2b. Rank per game
+- [ ] `api/_turso.js`: tabel `game_ranks`, penanda game di `match_history` dan `player_rivals`
+- [ ] `api/_tier.js`: aturan tier per game
+- [ ] `api/match.js`: hitung RP sesuai game
+- [ ] `api/leaderboard.js`, `api/profile.js`, `api/bootstrap.js`: tampilkan rank sesuai game
+- [ ] `3d-ludo`: tampilan rank dan tier mengikuti sistem baru
+- [ ] Cek data lama yang mungkin tercampur
+- [ ] Uji: match di satu game tidak mengubah rank game lain
+
+## 3. Admin
+- [ ] UI: pilihan game di form misi dan event, serta pengelolaan target item shop
+- [ ] MCP: parameter `target_games` untuk misi dan event
+
+## 4. Klien
+- [ ] `3d-ludo`: kirim `ludo3d` di `DlcManager.gd`, `RankingClient.gd`, `WorkshopPage.gd`
+- [ ] `crate-buddies`: kirim `cuptip`
+
+## 5. Data & uji
+- [ ] Tandai DLC dan konten khusus per game
+- [ ] Uji: `ludo3d`, `cuptip`, dan tanpa ID
+- [ ] Uji: edit DLC dan misi tidak menghapus field lain
+- [ ] Deploy Vercel dan cek endpoint live

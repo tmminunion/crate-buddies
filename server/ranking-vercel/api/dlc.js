@@ -125,6 +125,16 @@ export default async function handler(req, res) {
         if (!/^https?:\/\//i.test(url)) {
           return res.status(400).json({ ok: false, error: "url DLC wajib diawali http:// atau https://" });
         }
+        // Update parsial: field yang tidak dikirim mempertahankan nilai lama
+        const [old] = await queryTurso(`SELECT * FROM dlc_packages WHERE id = ?`, [id]);
+        if (old) {
+          if (body.target_games === undefined && body.games !== undefined) body.target_games = body.games;
+          // File berganti: hash & ukuran lama tidak berlaku lagi
+          const keep = String(body.url || "").trim() === old.url ? old : { ...old, sha256: "", size_bytes: 0 };
+          for (const [k, v] of Object.entries(keep)) {
+            if (body[k] === undefined) body[k] = v;
+          }
+        }
         const title = String(body.title || id).trim().slice(0, 80) || id;
         const description = String(body.description || "").trim().slice(0, 240);
         const kindRaw = String(body.kind || "map").trim().toLowerCase();
