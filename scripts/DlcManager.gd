@@ -11,6 +11,7 @@ signal package_installed(pkg_id: String, kind: String)
 signal dlc_updated()
 
 const DEFAULT_API_BASE: String = "https://thecuptip.nufat.id"
+const GAME_ID: String = "cuptip"  # filter manifest: hanya paket untuk game ini (target_games kosong/memuat id)
 const DLC_ROOT: String = "user://dlc"
 const MANIFEST_PATH: String = "user://dlc/manifest.json"
 const MapLoader = preload("res://scripts/MapLoader.gd")
@@ -78,7 +79,7 @@ func _bind_ranking_signals() -> void:
 
 
 func _ensure_dirs() -> void:
-	for d in [DLC_ROOT, DLC_ROOT + "/maps", DLC_ROOT + "/tracks", DLC_ROOT + "/stadiums", DLC_ROOT + "/ludo", DLC_ROOT + "/dice", DLC_ROOT + "/flags", DLC_ROOT + "/cosmetics", DLC_ROOT + "/pcks", DLC_ROOT + "/config"]:
+	for d in [DLC_ROOT, DLC_ROOT + "/maps", DLC_ROOT + "/tracks", DLC_ROOT + "/stadiums", DLC_ROOT + "/ludo", DLC_ROOT + "/dice", DLC_ROOT + "/flags", DLC_ROOT + "/bgm", DLC_ROOT + "/pawns", DLC_ROOT + "/cosmetics", DLC_ROOT + "/pcks", DLC_ROOT + "/config"]:
 		DirAccess.make_dir_recursive_absolute(d)
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(d))
 
@@ -114,6 +115,11 @@ func _dest_path_for(pkg_id: String, kind: String, url: String) -> String:
 		if f_url.ends_with(".json"):
 			return "%s/flags/%s.json" % [DLC_ROOT, sid]
 		return "%s/flags/%s.img" % [DLC_ROOT, sid]
+	if kind == "bgm":
+		var b_url: String = url.split("?")[0].to_lower()
+		return "%s/bgm/%s.%s" % [DLC_ROOT, sid, "ogg" if b_url.ends_with(".ogg") else "mp3"]
+	if kind == "pawn":
+		return "%s/pawns/%s.glb" % [DLC_ROOT, sid]
 	if kind == "pck":
 		return "%s/pcks/%s.pck" % [DLC_ROOT, sid]
 	if kind == "config":
@@ -216,7 +222,7 @@ func _request_manifest() -> void:
 		_sync_done = 1
 		return
 	_http_manifest.cancel_request()
-	var url: String = "%s/api/dlc" % api_base.rstrip("/")
+	var url: String = "%s/api/dlc?game=%s" % [api_base.rstrip("/"), GAME_ID]
 	var err: int = _http_manifest.request(url)
 	if err != OK:
 		_manifest_done = true
@@ -579,6 +585,19 @@ func get_lock_info(pkg_id: String) -> Dictionary:
 			"unlock_type": "battlepass",
 			"badge": "🔒 Lv.%d" % req_lv,
 			"hint": "Capai Battle Pass Lv.%d untuk membuka (sekarang Lv.%d)" % [req_lv, cur_lv],
+			"cost_vp": 0,
+			"can_buy": false,
+		}
+	if utype == "rank":
+		var req_rp: int = maxi(1, int(pkg.get("unlock_param", "100")))
+		var cur_rp: int = int(rc.get("rank_points")) if (rc != null and "rank_points" in rc) else 0
+		if cur_rp >= req_rp:
+			return {"unlocked": true, "unlock_type": "rank", "badge": "", "hint": "", "cost_vp": 0, "can_buy": false}
+		return {
+			"unlocked": false,
+			"unlock_type": "rank",
+			"badge": "🔒 %d PTS" % req_rp,
+			"hint": "Capai %d PTS di Rank untuk membuka DLC ini (sekarang %d PTS)" % [req_rp, cur_rp],
 			"cost_vp": 0,
 			"can_buy": false,
 		}
