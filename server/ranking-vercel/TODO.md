@@ -56,7 +56,7 @@ Detail ada di `PLAN.md`.
   - [x] 4c. Pembatas global: simpan `last_tick` di DB (`UPDATE ... WHERE last_tick < ?`, cek baris terpengaruh). `lastTick` di memori hanya per instance, sehingga tiap cold start menjalankan simulasi lagi; baca-ubah-tulis tanpa transaksi juga bisa menimpa LP AI yang sama dari dua instance.
   - [x] 4d. **LP AI membengkak (paling penting).** `PLACE_RP[4] = [30, 12, -8, -18]` berjumlah +16/match + bonus tangkap (+3 rata-rata di simulasi) = +4,75 LP/pemain/match; `perf = rp*0.15 + rand*300` membuat yang kaya makin menang; lantai di 0. Simulasi `tools/sim_ludo_ai.mjs` (960 match/hari = batas atas): hari 7 rata-rata 1.974, maks 17.663 (46 Raja Ludo, 58 Pemula); hari 30 maks 71.174 (68 Raja, 71 Pemula, tier tengah kosong). Perbaikan: delta AI-vs-AI berjumlah nol (tanpa bonus tangkap), batas atas LP (mis. 2.400), tarikan lemah ke `initial_rp`, bobot LP di `perf` lebih kecil. Uji ulang dengan skrip sampai sebaran tier stabil.
   - [x] 4e. Ukur latensi `POST /api/match` memakai pemain uji `zz_smoketest` (belum diukur).
-- [ ] 5. Game: tampilkan AI Ludo dan perubahan LP
+- [x] 5. Game: tampilkan AI Ludo dan perubahan LP
 - [ ] 6. Mabar: host memilih AI pengisi slot
 
 ## 3. Admin
