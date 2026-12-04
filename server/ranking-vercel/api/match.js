@@ -27,6 +27,7 @@ import {
   simulateBackgroundAiMatches,
 } from "./_ai_accounts.js";
 
+import { pickLudoOpponents } from "./_ludo_ai.js";
 import { LUDO_GAME_ID, START_RP, missionsForGame, getLudoRank, ludoTier, readGameId, submitLudoReport } from "./_ludo_rank.js";
 
 function clampInt(val, min, max, fallback = 0) {
@@ -45,6 +46,10 @@ export default async function handler(req, res) {
       const season = await ensureActiveSeason();
       const playerId = String(req.query?.player_id || "").trim().slice(0, 64);
       const count = clampInt(req.query?.count, 1, 6, 3);
+      if (readGameId(req) === LUDO_GAME_ID) {
+        const opponents = await pickLudoOpponents(season.season_id, playerId, count);
+        return res.status(200).json({ ok: true, season: season.season_id, game_id: LUDO_GAME_ID, opponents });
+      }
       let playerRp = 100;
       if (playerId) {
         const sr = await queryTurso(
