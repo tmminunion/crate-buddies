@@ -2,6 +2,7 @@ import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
 import { getVpSummary } from "./_vp.js";
 import { ensureAiAccounts, isAiPlayerId, maybeTickDynamicAiRanks } from "./_ai_accounts.js";
 
+import { ensureLudoAi } from "./_ludo_ai.js";
 import { LUDO_GAME_ID, START_RP, getLudoBoard, ludoTier, readGameId } from "./_ludo_rank.js";
 
 export default async function handler(req, res) {
@@ -17,6 +18,7 @@ export default async function handler(req, res) {
     const playerId = String(req.query?.player_id || "").trim();
 
     if (readGameId(req) === LUDO_GAME_ID) {
+      await ensureLudoAi(season.season_id);
       const { leaderboard, mine, rivals } = await getLudoBoard(season.season_id, playerId, limit);
       let player = null;
       if (playerId) {

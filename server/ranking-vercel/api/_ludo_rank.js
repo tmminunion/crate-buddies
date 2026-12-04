@@ -150,7 +150,7 @@ export async function getLudoBoard(seasonId, playerId, limit) {
     WHERE g.game_id = ? AND g.season_id = ?
     ORDER BY g.rank_points DESC, g.wins DESC LIMIT ?`;
   const rows = await queryTurso(sql, [LUDO_GAME_ID, seasonId, limit]);
-  const leaderboard = rows.map((r, i) => ({ rank: i + 1, is_ai: false, ...r }));
+  const leaderboard = rows.map((r, i) => ({ rank: i + 1, is_ai: isAiPlayerId(r.player_id), ...r }));
   const mine = playerId ? await getLudoRank(seasonId, playerId) : null;
   const rivals = playerId
     ? await queryTurso(

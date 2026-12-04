@@ -45,6 +45,14 @@ Detail ada di `PLAN.md`.
 - [ ] Cek data lama yang mungkin tercampur
 - [ ] Uji: match di satu game tidak mengubah rank game lain
 
+## AI 3D Ludo
+- [x] 1. 144 akun AI khusus Ludo + tampil di leaderboard server
+- [ ] 2. Matchmaking 3 AI acak sesuai LP pemain
+- [ ] 3. LP pemain dan AI berubah di akhir match (pengali level AI)
+- [ ] 4. Simulasi AI di belakang layar
+- [ ] 5. Game: tampilkan AI Ludo dan perubahan LP
+- [ ] 6. Mabar: host memilih AI pengisi slot
+
 ## 3. Admin
 - [ ] UI: pilihan game di form misi dan event, serta pengelolaan target item shop
 - [ ] MCP: parameter `target_games` untuk misi dan event
