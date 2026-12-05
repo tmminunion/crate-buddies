@@ -1508,7 +1508,8 @@ func refresh() -> void:
 			_last_missions = rc.daily_missions
 		if "local_xp" in rc:
 			xp = int(rc.local_xp)
-		if rc.has_method("fetch_missions"):
+		var is_fresh: bool = rc.has_method("is_data_fresh") and bool(rc.call("is_data_fresh", 45))
+		if not is_fresh and rc.has_method("fetch_missions"):
 			rc.fetch_missions()
 	_refresh_bp_track(xp)
 	_render_list()

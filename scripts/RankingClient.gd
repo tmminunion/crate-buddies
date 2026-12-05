@@ -122,6 +122,12 @@ func is_startup_sync_done() -> bool:
 		return true
 	return _sync_lb_done and _sync_missions_done and _sync_shop_done
 
+func is_data_fresh(max_age_sec: int = 45) -> bool:
+	if last_server_sync_unix <= 0:
+		return false
+	var age: int = int(Time.get_unix_time_from_system()) - last_server_sync_unix
+	return age >= 0 and age <= max_age_sec
+
 func get_startup_sync_counts() -> Vector2i:
 	var done: int = (1 if _sync_lb_done else 0) + (1 if _sync_missions_done else 0) + (1 if _sync_shop_done else 0)
 	return Vector2i(done, 3)
@@ -204,8 +210,7 @@ func on_account_linked(new_player_id: String, _restored: bool) -> void:
 		owned_cosmetics = []
 		_ensure_default_owned()
 		_save_local()
-	fetch_shop()
-	fetch_missions()
+	begin_startup_sync()
 	bootstrap_profile(false)
 
 func _ensure_player_id() -> void:

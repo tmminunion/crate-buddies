@@ -900,7 +900,11 @@ func refresh_all() -> void:
 	var rc: Node = get_node_or_null("/root/RankingClient")
 	if rc != null:
 		if "active_season" in rc and _season_lbl != null:
-			_season_lbl.text = "Season Aktif: %s" % String(rc.active_season)
+			var st: String = String(rc.active_season_title).strip_edges() if ("active_season_title" in rc) else ""
+			if st != "":
+				_season_lbl.text = "Season: %s (%s)" % [st, String(rc.active_season)]
+			else:
+				_season_lbl.text = "Season Aktif: %s" % String(rc.active_season)
 		_update_me_label()
 		if rc.has_method("get_merged_leaderboard"):
 			_last_lb_rows = rc.call("get_merged_leaderboard") as Array
@@ -916,10 +920,15 @@ func refresh_all() -> void:
 			_last_rivals = arr
 		if "match_history_local" in rc and rc.match_history_local is Array:
 			_last_history = rc.match_history_local
-		if rc.has_method("fetch_leaderboard"):
-			rc.fetch_leaderboard(100)
-		if rc.has_method("fetch_missions"):
-			rc.fetch_missions()
+		var is_fresh: bool = rc.has_method("is_data_fresh") and bool(rc.call("is_data_fresh", 45))
+		if is_fresh:
+			if _status_lbl != null:
+				_status_lbl.text = "Data siap (tersinkron saat startup)"
+		else:
+			if rc.has_method("fetch_leaderboard"):
+				rc.fetch_leaderboard(100)
+			if rc.has_method("fetch_missions"):
+				rc.fetch_missions()
 	_render_active_tab()
 
 func _on_lb_loaded(ok: bool, data: Dictionary) -> void:
