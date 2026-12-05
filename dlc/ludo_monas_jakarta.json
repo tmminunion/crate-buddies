@@ -1,0 +1,756 @@
+{
+ "id": "monas_jakarta",
+ "title": "Monas Jakarta",
+ "subtitle": "Plaza Merdeka senja: tugu putih berlidah api emas, kolam, taman, dan cakrawala Jakarta",
+ "version": 1,
+ "environment": {
+  "sky_top": "#2a2060",
+  "sky_horizon": "#ff9a52",
+  "ground_bottom": "#3a2a30",
+  "ambient_color": "#ffe0c0",
+  "ambient_energy": 0.62,
+  "sun_color": "#ffd3a0",
+  "sun_energy": 0.86,
+  "fog_color": "#d6785a",
+  "fog_density": 0.0026,
+  "saturation": 1.06,
+  "contrast": 1.04,
+  "lut_preset": "warm_sunset",
+  "fill_color": "#ffb27a"
+ },
+ "board": {
+  "frame_color": "#7a1f2a",
+  "trim_color": "#ffc83d",
+  "tile_color": "#f2ecdc",
+  "tile_alt_color": "#ddd3bb",
+  "star_color": "#e63946",
+  "center_color": "#f4efe2",
+  "crown_color": "#ffc83d",
+  "tile_height": 0.26,
+  "glow_intensity": 0.8,
+  "team_colors": [
+   "#e63946",
+   "#3a86ff",
+   "#2dc46a",
+   "#ffc83d"
+  ],
+  "tile_style": "marble",
+  "yard_elevation": 0.42,
+  "center_style": "sky_tower",
+  "lounge_enabled": true,
+  "yard_deco": ""
+ },
+ "rules": {
+  "bonus_on_six": true,
+  "bonus_on_capture": true,
+  "safe_stars": [
+   0,
+   8,
+   13,
+   21,
+   26,
+   34,
+   39,
+   47
+  ]
+ },
+ "props": [
+  {
+   "type": "island",
+   "pos": [
+    0,
+    -1.9,
+    0
+   ],
+   "scale": [
+    24.0,
+    2.6,
+    24.0
+   ],
+   "color": "#2e7a3f",
+   "accent": "#ffc83d"
+  },
+  {
+   "type": "block",
+   "pos": [
+    0,
+    -1.08,
+    0
+   ],
+   "scale": [
+    20.6,
+    0.5,
+    20.6
+   ],
+   "color": "#cfc6ae",
+   "accent": "#ffc83d"
+  },
+  {
+   "type": "block",
+   "pos": [
+    0,
+    -0.72,
+    0
+   ],
+   "scale": [
+    18.2,
+    0.3,
+    18.2
+   ],
+   "color": "#ece5d2",
+   "accent": "#ffc83d"
+  },
+  {
+   "type": "ring",
+   "pos": [
+    0,
+    -0.5,
+    0
+   ],
+   "scale": [
+    9.9,
+    0.14,
+    9.9
+   ],
+   "color": "#e63946",
+   "accent": "#e63946"
+  },
+  {
+   "type": "ring",
+   "pos": [
+    0,
+    -0.56,
+    0
+   ],
+   "scale": [
+    10.5,
+    0.14,
+    10.5
+   ],
+   "color": "#ffffff",
+   "accent": "#ffffff"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    11.32,
+    -0.2,
+    1.36
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    11.32,
+    1.15,
+    1.36
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#276c35",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    9.93,
+    -0.2,
+    5.59
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    9.93,
+    1.15,
+    5.59
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#2f7d3d",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    7.04,
+    -0.2,
+    8.97
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    7.04,
+    1.15,
+    8.97
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#276c35",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    3.07,
+    -0.2,
+    10.98
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    3.07,
+    1.15,
+    10.98
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#2f7d3d",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    -1.36,
+    -0.2,
+    11.32
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    -1.36,
+    1.15,
+    11.32
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#276c35",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    -5.59,
+    -0.2,
+    9.93
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    -5.59,
+    1.15,
+    9.93
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#2f7d3d",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    -8.97,
+    -0.2,
+    7.04
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    -8.97,
+    1.15,
+    7.04
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#276c35",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    -10.98,
+    -0.2,
+    3.07
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    -10.98,
+    1.15,
+    3.07
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#2f7d3d",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    -11.32,
+    -0.2,
+    -1.36
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    -11.32,
+    1.15,
+    -1.36
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#276c35",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    -9.93,
+    -0.2,
+    -5.59
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    -9.93,
+    1.15,
+    -5.59
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#2f7d3d",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    -7.04,
+    -0.2,
+    -8.97
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    -7.04,
+    1.15,
+    -8.97
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#276c35",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    -3.07,
+    -0.2,
+    -10.98
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    -3.07,
+    1.15,
+    -10.98
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#2f7d3d",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    1.36,
+    -0.2,
+    -11.32
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    1.36,
+    1.15,
+    -11.32
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#276c35",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    5.59,
+    -0.2,
+    -9.93
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    5.59,
+    1.15,
+    -9.93
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#2f7d3d",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    8.97,
+    -0.2,
+    -7.04
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    8.97,
+    1.15,
+    -7.04
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#276c35",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    10.98,
+    -0.2,
+    -3.07
+   ],
+   "scale": [
+    0.34,
+    1.5,
+    0.34
+   ],
+   "color": "#5b3a22",
+   "accent": "#5b3a22"
+  },
+  {
+   "type": "sphere",
+   "pos": [
+    10.98,
+    1.15,
+    -3.07
+   ],
+   "scale": [
+    2.1,
+    1.9,
+    2.1
+   ],
+   "color": "#2f7d3d",
+   "accent": "#2f7d3d"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    0,
+    -0.62,
+    10.2
+   ],
+   "scale": [
+    3.4,
+    0.18,
+    3.4
+   ],
+   "color": "#4fb6e6",
+   "accent": "#4fb6e6"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    0,
+    -0.56,
+    10.2
+   ],
+   "scale": [
+    3.9,
+    0.12,
+    3.9
+   ],
+   "color": "#e7dfca",
+   "accent": "#e7dfca"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    10.2,
+    -0.62,
+    0
+   ],
+   "scale": [
+    3.4,
+    0.18,
+    3.4
+   ],
+   "color": "#4fb6e6",
+   "accent": "#4fb6e6"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    10.2,
+    -0.56,
+    0
+   ],
+   "scale": [
+    3.9,
+    0.12,
+    3.9
+   ],
+   "color": "#e7dfca",
+   "accent": "#e7dfca"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    0,
+    -0.62,
+    -10.2
+   ],
+   "scale": [
+    3.4,
+    0.18,
+    3.4
+   ],
+   "color": "#4fb6e6",
+   "accent": "#4fb6e6"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    0,
+    -0.56,
+    -10.2
+   ],
+   "scale": [
+    3.9,
+    0.12,
+    3.9
+   ],
+   "color": "#e7dfca",
+   "accent": "#e7dfca"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    -10.2,
+    -0.62,
+    0
+   ],
+   "scale": [
+    3.4,
+    0.18,
+    3.4
+   ],
+   "color": "#4fb6e6",
+   "accent": "#4fb6e6"
+  },
+  {
+   "type": "cylinder",
+   "pos": [
+    -10.2,
+    -0.56,
+    0
+   ],
+   "scale": [
+    3.9,
+    0.12,
+    3.9
+   ],
+   "color": "#e7dfca",
+   "accent": "#e7dfca"
+  },
+  {
+   "type": "ring",
+   "pos": [
+    0,
+    -0.42,
+    0
+   ],
+   "scale": [
+    8.0,
+    0.1,
+    8.0
+   ],
+   "color": "#ffc83d",
+   "accent": "#ffc83d"
+  }
+ ],
+ "backdrop": {
+  "mode": "quad",
+  "texture": "",
+  "url": "https://dev.bungtemin.net/api/drive/1MPe7-W7anAS4CNu9iKIBjHw-6feyP2gI",
+  "tint": "#fff0e0",
+  "brightness": 0.96
+ }
+}

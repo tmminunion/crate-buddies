@@ -24,10 +24,10 @@ HEX = re.compile(r"^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 ID_RE = re.compile(r"^[a-z0-9_-]+$")
 LUT = {"cinematic_day", "cyber_copper", "royal_velvet", "warm_sunset", "none", "off"}
 TILE_STYLE = {"futuristic", "metallic", "marble", "stone", "wood", "candy"}
-CENTER_STYLE = {"blackhole", "stupa", "rumah_adat", "lollipop"}
-YARD_DECO = {"", "stupa", "rumah_adat", "lollipop"}
+CENTER_STYLE = {"blackhole", "stupa", "rumah_adat", "lollipop", "sky_tower", "tesla_coil", "crown"}
+YARD_DECO = {"", "stupa", "rumah_adat", "lollipop", "sky_tower", "tesla_coil", "royal_pillar", "neon_pylon"}
 BACKDROP_MODE = {"quad", "panorama"}
-PROP_RENDERED = {"island", "ring"}
+PROP_RENDERED = {"island", "ring", "block", "cylinder", "cone", "sphere"}
 RING_TILES = 52  # panjang lintasan utama
 
 
