@@ -1,7 +1,9 @@
 import {
   ensureActiveSeason,
   ensureMissionTemplates,
+  getAllLoginGateModes,
   getDayKeyWib,
+  setLoginGateMode,
   isAdminAuthorized,
   listEvents,
   queryTurso,
@@ -54,6 +56,7 @@ export default async function handler(req, res) {
         missions,
         events,
         shop_items,
+        login_gate_modes: await getAllLoginGateModes(),
       });
     }
 
@@ -355,6 +358,22 @@ export default async function handler(req, res) {
           ok: true,
           deleted: targets,
           skipped: ids.filter((x) => !targets.includes(String(x || "").trim())),
+        });
+      }
+
+      if (action === "set_login_gate_mode") {
+        const gameId = String(body.game_id || "ludo3d").trim().toLowerCase();
+        if (!["ludo3d", "cuptip"].includes(gameId)) {
+          return res.status(400).json({ ok: false, error: "game_id harus ludo3d atau cuptip." });
+        }
+        const savedMode = await setLoginGateMode(gameId, body.mode);
+        const login_gate_modes = await getAllLoginGateModes();
+        return res.status(200).json({
+          ok: true,
+          message: `Halaman login awal ${gameId} diubah ke ${savedMode.toUpperCase()}.`,
+          game_id: gameId,
+          mode: savedMode,
+          login_gate_modes,
         });
       }
 

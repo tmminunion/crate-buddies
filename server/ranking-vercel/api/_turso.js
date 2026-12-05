@@ -485,3 +485,60 @@ export function setCors(res) {
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-CupTip-Signature, X-Admin-Key, Authorization");
 }
+
+let _appSettingsTableReady = false;
+export async function ensureAppSettingsTable() {
+  if (_appSettingsTableReady) return;
+  await queryTurso(
+    `CREATE TABLE IF NOT EXISTS app_settings (
+      setting_key TEXT PRIMARY KEY,
+      setting_value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`
+  );
+  _appSettingsTableReady = true;
+}
+
+export function normalizeLoginGateMode(raw) {
+  const v = String(raw || "").trim().toLowerCase();
+  return v === "login" ? "login" : "open";
+}
+
+export async function getLoginGateMode(game = "ludo3d") {
+  const g = String(game || "ludo3d").trim().toLowerCase() || "ludo3d";
+  try {
+    await ensureAppSettingsTable();
+    const rows = await queryTurso(
+      "SELECT setting_value FROM app_settings WHERE setting_key = ? LIMIT 1",
+      [`login_gate_mode:${g}`]
+    );
+    if (rows.length > 0) return normalizeLoginGateMode(rows[0].setting_value);
+  } catch {
+    // fallback default open agar tidak menghambat startup / review Google
+  }
+  return "open";
+}
+
+export async function setLoginGateMode(game = "ludo3d", mode = "open") {
+  const g = String(game || "ludo3d").trim().toLowerCase() || "ludo3d";
+  const m = normalizeLoginGateMode(mode);
+  await ensureAppSettingsTable();
+  const nowIso = new Date().toISOString();
+  await queryTurso(
+    `INSERT INTO app_settings (setting_key, setting_value, updated_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT(setting_key) DO UPDATE SET
+       setting_value = excluded.setting_value,
+       updated_at = excluded.updated_at`,
+    [`login_gate_mode:${g}`, m, nowIso]
+  );
+  return m;
+}
+
+export async function getAllLoginGateModes() {
+  const [ludo3d, cuptip] = await Promise.all([
+    getLoginGateMode("ludo3d"),
+    getLoginGateMode("cuptip"),
+  ]);
+  return { ludo3d, cuptip };
+}

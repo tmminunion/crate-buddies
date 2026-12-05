@@ -1,4 +1,4 @@
-import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
+import { ensureActiveSeason, getLoginGateMode, queryTurso, setCors } from "./_turso.js";
 import { getVpSummary } from "./_vp.js";
 import { ensureAiAccounts, isAiPlayerId, maybeTickDynamicAiRanks } from "./_ai_accounts.js";
 
@@ -25,8 +25,9 @@ export default async function handler(req, res) {
     if (isLudo) {
       await ensureLudoAi(season.season_id); // 0 query pada instance yang sudah hangat
       // simulasi AI jalan PARALEL dengan pembacaan papan (bukan sebelum/sesudahnya); gagal simulasi tidak menggagalkan respons
-      const [board] = await Promise.all([
+      const [board, loginGateMode] = await Promise.all([
         getLudoBoard(season.season_id, playerId, limit),
+        getLoginGateMode(LUDO_GAME_ID),
         maybeTickLudoAi(season.season_id).catch(() => {}),
       ]);
       const { leaderboard, mine, rivals } = board;
@@ -45,7 +46,7 @@ export default async function handler(req, res) {
           ...(await getVpSummary(queryTurso, season.season_id, playerId)),
         };
       }
-      return res.status(200).json({ ok: true, season, game_id: LUDO_GAME_ID, leaderboard, player, rivals });
+      return res.status(200).json({ ok: true, season, game_id: LUDO_GAME_ID, app_config: { login_gate_mode: loginGateMode }, leaderboard, player, rivals });
     }
 
     const rows = await queryTurso(
@@ -115,9 +116,11 @@ export default async function handler(req, res) {
       }
     }
 
+    const loginGateMode = await getLoginGateMode("cuptip");
     return res.status(200).json({
       ok: true,
       season,
+      app_config: { login_gate_mode: loginGateMode },
       leaderboard,
       player: playerSummary,
       rivals,

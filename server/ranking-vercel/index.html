@@ -96,6 +96,25 @@
 
       <div id="adminMsg" class="msg"></div>
 
+      <div class="card" style="border-color:#265b9c;">
+        <h2 style="margin-top:0;font-size:16px;color:#38e8ff;">Halaman Login Awal (Google & Tamu)</h2>
+        <div class="sub" style="margin-bottom:12px;">Atur apakah halaman pertama langsung bypass ke lobi (<strong>OPEN</strong>, cocok saat review Google Play) atau menampilkan layar Login Google & Tamu (<strong>LOGIN</strong>).</div>
+        <div class="bar" style="margin-bottom:0;justify-content:space-between;flex-wrap:wrap;gap:12px;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <strong>3D Ludo (ludo3d):</strong>
+            <span id="lgStatusLudo" class="pill">Memuat...</span>
+            <button class="ok" type="button" onclick="setLoginGateMode('ludo3d','open')">Set OPEN (Bypass)</button>
+            <button class="sec" type="button" onclick="setLoginGateMode('ludo3d','login')">Set LOGIN</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <strong>The Cup Tip (cuptip):</strong>
+            <span id="lgStatusCuptip" class="pill">Memuat...</span>
+            <button class="ok" type="button" onclick="setLoginGateMode('cuptip','open')">Set OPEN (Bypass)</button>
+            <button class="sec" type="button" onclick="setLoginGateMode('cuptip','login')">Set LOGIN</button>
+          </div>
+        </div>
+      </div>
+
       <div class="grid2">
         <!-- Form Misi Harian & Hadiah -->
         <div class="card">
@@ -651,6 +670,7 @@
         document.getElementById("sGames").value = data.season.target_games || "";
       }
       renderSeasonChips(data.seasons || []);
+      renderLoginGateModes(data.login_gate_modes || { ludo3d: "open", cuptip: "open" });
 
       renderAdminShopItems(data.shop_items || []);
       const mb = document.getElementById("adminMissionsBody");
@@ -705,6 +725,34 @@
       document.getElementById("mRp").value = rp;
       document.getElementById("mActive").value = String(active);
       showAdminMsg(`Form misi diisi: ${id}`, true);
+    }
+
+    function renderLoginGateModes(modes) {
+      const mLudo = (modes && modes.ludo3d === "login") ? "login" : "open";
+      const mCup = (modes && modes.cuptip === "login") ? "login" : "open";
+      const elLudo = document.getElementById("lgStatusLudo");
+      const elCup = document.getElementById("lgStatusCuptip");
+      if (elLudo) {
+        elLudo.textContent = mLudo === "open" ? "OPEN (Bypass Login)" : "LOGIN (Google & Tamu)";
+        elLudo.style.background = mLudo === "open" ? "#104c2c" : "#1b3a6b";
+        elLudo.style.color = mLudo === "open" ? "#72f7b0" : "#9ad3ff";
+      }
+      if (elCup) {
+        elCup.textContent = mCup === "open" ? "OPEN (Bypass Login)" : "LOGIN (Google & Tamu)";
+        elCup.style.background = mCup === "open" ? "#104c2c" : "#1b3a6b";
+        elCup.style.color = mCup === "open" ? "#72f7b0" : "#9ad3ff";
+      }
+    }
+
+    async function setLoginGateMode(gameId, mode) {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: adminHeaders(),
+        body: JSON.stringify({ action: "set_login_gate_mode", game_id: gameId, mode }),
+      });
+      const data = await res.json();
+      showAdminMsg(data.message || data.error || "Selesai", !!data.ok);
+      if (data.ok && data.login_gate_modes) renderLoginGateModes(data.login_gate_modes);
     }
 
     async function saveMission() {
