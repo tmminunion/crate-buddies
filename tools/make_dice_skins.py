@@ -159,6 +159,12 @@ SKINS = [
          body="#f0a24c", edge="#b8631a", pip="#3a1004", rim="#fff0d2", emblem="star", emb="#c97a2a", style="metal"),
     dict(id="dadu_obsidian_ungu", title="Dadu Obsidian Ungu", desc="Dadu obsidian ungu gelap dengan mata merah muda terang dan lambang petir.",
          body="#150a26", edge="#3d1d6e", pip="#ff9be3", rim="#fff0fb", emblem="bolt", emb="#6a3fb0", style="plain"),
+    dict(id="dadu_zamrud_rimba", title="Dadu Zamrud Rimba", desc="Dadu batu zamrud hutan hujan berurat halus dengan mata emas dan lambang permata.",
+         body="#14513a", edge="#0a2c1f", pip="#ffe27a", rim="#fff8d6", emblem="diamond", emb="#6fcf9f", style="jade"),
+    dict(id="dadu_lava_emas", title="Dadu Lava Emas", desc="Dadu obsidian vulkanik dengan mata emas terang dan lambang api.",
+         body="#261218", edge="#6b1f12", pip="#ffca28", rim="#fff1c2", emblem="flame", emb="#b8431f", style="plain"),
+    dict(id="dadu_aurora_es", title="Dadu Aurora Es", desc="Dadu biru kutub bertabur bintang dengan mata cyan terang dan lambang cincin bintang.",
+         body="#0f2d48", edge="#2a6a8f", pip="#9ff4ff", rim="#ffffff", emblem="ring", emb="#4aa3c9", style="galaxy"),
 ]
 
 
