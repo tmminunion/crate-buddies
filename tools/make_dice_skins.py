@@ -165,6 +165,14 @@ SKINS = [
          body="#261218", edge="#6b1f12", pip="#ffca28", rim="#fff1c2", emblem="flame", emb="#b8431f", style="plain"),
     dict(id="dadu_aurora_es", title="Dadu Aurora Es", desc="Dadu biru kutub bertabur bintang dengan mata cyan terang dan lambang cincin bintang.",
          body="#0f2d48", edge="#2a6a8f", pip="#9ff4ff", rim="#ffffff", emblem="ring", emb="#4aa3c9", style="galaxy"),
+    dict(id="dadu_delima_merah", title="Dadu Delima Merah", desc="Dadu delima merah tua metalik dengan mata krem terang dan lambang permata.",
+         body="#8a1228", edge="#45061a", pip="#ffeaf0", rim="#ffd9e2", emblem="diamond", emb="#c23a58", style="metal"),
+    dict(id="dadu_mint_segar", title="Dadu Mint Segar", desc="Dadu mint bergaris permen dengan mata hijau tua yang segar.",
+         body="#e6fbf2", edge="#8fe0bf", pip="#0b4a37", rim="#ffffff", emblem=None, emb="#6fd6ac", style="candy"),
+    dict(id="dadu_batik_indigo", title="Dadu Batik Indigo", desc="Dadu biru indigo bermotif batik parang dengan mata krem terang.",
+         body="#14284d", edge="#0a1530", pip="#f6e8bc", rim="#fff6e0", emblem=None, emb="#5b86c9", style="batik"),
+    dict(id="dadu_grid_merah", title="Dadu Grid Merah", desc="Dadu hitam kemerahan berkisi sirkuit dengan mata merah muda terang.",
+         body="#1a0a0f", edge="#6e1a2b", pip="#ff8a9c", rim="#ffeef1", emblem=None, emb="#c23a52", style="grid"),
 ]
 
 
