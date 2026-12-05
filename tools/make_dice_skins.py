@@ -103,6 +103,13 @@ def draw_emblem(layer, kind, cx, cy, r, color):
     elif kind == "ring":
         d.ellipse([cx - r, cy - r, cx + r, cy + r], outline=color, width=max(2, int(r * 0.16)))
         d.polygon(star(cx, cy, r * 0.5), fill=color)
+    elif kind == "sakura":
+        for k in range(5):
+            a = math.radians(-90 + k * 72)
+            px, py = cx + r * 0.52 * math.cos(a), cy + r * 0.52 * math.sin(a)
+            d.ellipse([px - r * 0.40, py - r * 0.40, px + r * 0.40, py + r * 0.40], fill=color)
+    elif kind == "diamond":
+        d.polygon([(cx, cy - r), (cx + r * 0.72, cy), (cx, cy + r), (cx - r * 0.72, cy)], fill=color)
     elif kind == "planet":
         d.ellipse([cx - r * 0.55, cy - r * 0.55, cx + r * 0.55, cy + r * 0.55], fill=color)
         d.arc([cx - r, cy - r * 0.35, cx + r, cy + r * 0.35], 200, 340, fill=color, width=max(2, int(r * 0.12)))
@@ -132,6 +139,16 @@ SKINS = [
          body="#1a1840", edge="#3a3a82", pip="#e3dcff", rim="#ffffff", emblem="planet", emb="#6d68c9", style="galaxy"),
     dict(id="dadu_mahkota_merah", title="Dadu Mahkota Merah", desc="Dadu putih dengan mata merah tua dan lambang mahkota merah muda.",
          body="#f8f2f0", edge="#d98a8a", pip="#8a0f1c", rim="#ffffff", emblem="crown", emb="#e0a3a3", style="plain"),
+    dict(id="dadu_sakura", title="Dadu Sakura", desc="Dadu merah muda lembut dengan mata marun tegas dan lambang bunga sakura.",
+         body="#f9e1ea", edge="#e6a1b8", pip="#7a1038", rim="#ffffff", emblem="sakura", emb="#e58aa6", style="plain"),
+    dict(id="dadu_batik_parang", title="Dadu Batik Parang", desc="Dadu cokelat sogan bermotif batik parang dengan mata krem emas.",
+         body="#4b2a12", edge="#2a170a", pip="#f5deb3", rim="#fff6e0", emblem=None, emb="#c89b5a", style="batik"),
+    dict(id="dadu_cyber_grid", title="Dadu Cyber Grid", desc="Dadu biru malam berkisi tipis dengan mata cyan terang bergaya sirkuit.",
+         body="#0b1220", edge="#22406e", pip="#6be6ff", rim="#e8fbff", emblem=None, emb="#2f6fb0", style="grid"),
+    dict(id="dadu_permen", title="Dadu Permen", desc="Dadu putih bergaris permen merah muda dengan mata beri tua yang manis.",
+         body="#fff5f7", edge="#ffb6c9", pip="#b0124f", rim="#ffffff", emblem=None, emb="#ff8fb0", style="candy"),
+    dict(id="dadu_giok", title="Dadu Giok", desc="Dadu giok hijau berurat halus dengan mata gading dan lambang permata.",
+         body="#2a6a4c", edge="#143a29", pip="#f4f0d8", rim="#ffffff", emblem="diamond", emb="#8fd1ac", style="jade"),
     dict(id="dadu_bintang_perak", title="Dadu Bintang Perak", desc="Dadu perak metalik dengan mata biru dongker dan lambang bintang.",
          body="#c9d0da", edge="#7f8a9b", pip="#0e2247", rim="#ffffff", emblem="star", emb="#8b97aa", style="metal"),
 ]
@@ -189,6 +206,57 @@ def draw_cell(sk, val):
         for i in range(-s, s * 2, int(s * 0.16)):
             ld.line([(i, 0), (i + s * 0.5, s)], fill=(255, 255, 255, 16), width=int(s * 0.05))
         img = Image.alpha_composite(img, layer)
+        d = ImageDraw.Draw(img)
+
+    if sk["style"] == "batik":
+        # parang: pita diagonal berselang-seling + titik pada pita (tone-on-tone)
+        layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        for k in range(-5, 8):
+            off = k * s * 0.19
+            ld.line([(off, 0), (off + s, s)], fill=hexc(sk["emb"], 58), width=int(s * 0.034))
+            for j in range(0, 9):
+                cx2, cy2 = off + j * s / 8.0 + s * 0.05, j * s / 8.0
+                rr2 = s * 0.017
+                ld.ellipse([cx2 - rr2, cy2 - rr2, cx2 + rr2, cy2 + rr2], fill=hexc(sk["emb"], 78))
+        img = Image.alpha_composite(img, layer)
+        d = ImageDraw.Draw(img)
+    elif sk["style"] == "grid":
+        layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        step = s / 8.0
+        for i in range(1, 8):
+            ld.line([(i * step, 0), (i * step, s)], fill=hexc(sk["emb"], 46), width=SS)
+            ld.line([(0, i * step), (s, i * step)], fill=hexc(sk["emb"], 46), width=SS)
+        for gx2 in (2, 6):
+            for gy2 in (2, 6):
+                ld.rectangle([gx2 * step - SS * 2, gy2 * step - SS * 2, gx2 * step + SS * 2, gy2 * step + SS * 2], fill=hexc(sk["emb"], 120))
+        img = Image.alpha_composite(img, layer)
+        d = ImageDraw.Draw(img)
+    elif sk["style"] == "candy":
+        layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        for k in range(-4, 8):
+            off = k * s * 0.26
+            ld.polygon([(off, 0), (off + s * 0.11, 0), (off + s * 0.11 + s, s), (off + s, s)], fill=hexc(sk["emb"], 78))
+        img = Image.alpha_composite(img, layer)
+        d = ImageDraw.Draw(img)
+    elif sk["style"] == "jade":
+        rnd = random.Random(11 + val)
+        layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        for _ in range(7):
+            x, y, rr3 = rnd.uniform(0, s), rnd.uniform(0, s), rnd.uniform(0.12, 0.28) * s
+            ld.ellipse([x - rr3, y - rr3 * 0.7, x + rr3, y + rr3 * 0.7], fill=(255, 255, 255, rnd.randint(18, 34)))
+        layer = layer.filter(ImageFilter.GaussianBlur(s * 0.05))
+        vein = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+        vd = ImageDraw.Draw(vein)
+        for _ in range(3):
+            pts = [(rnd.uniform(0, s), 0)]
+            for t in range(1, 6):
+                pts.append((pts[-1][0] + rnd.uniform(-s * 0.12, s * 0.12), t * s / 5.0))
+            vd.line(pts, fill=(235, 255, 240, 40), width=int(s * 0.012))
+        img = Image.alpha_composite(Image.alpha_composite(img, layer), vein)
         d = ImageDraw.Draw(img)
 
     # bevel tepi (tipis, agar sisi dadu tidak terlihat datar)
