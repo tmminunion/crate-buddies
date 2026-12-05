@@ -529,6 +529,14 @@
           <label>Judul Season
             <input id="sTitle" value="Season 1: Cup Tip Awakening" />
           </label>
+          <label>Game
+            <select id="sGames">
+              <option value="">Semua game (global)</option>
+              <option value="cuptip">The Cup Tip saja</option>
+              <option value="ludo3d">3D Ludo saja</option>
+              <option value="cuptip,ludo3d">The Cup Tip + 3D Ludo</option>
+            </select>
+          </label>
           <label>Jadikan Aktif?
             <select id="sActive">
               <option value="1">Ya (Aktif)</option>
@@ -537,6 +545,7 @@
           </label>
         </div>
         <button onclick="saveSeason()">Simpan Season</button>
+        <div id="adminSeasonsList" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
     </div>
   </div>
@@ -639,7 +648,9 @@
         document.getElementById("sId").value = data.season.season_id || "S1-2026";
         document.getElementById("sTitle").value = data.season.title || "";
         document.getElementById("sActive").value = String(data.season.is_active ?? 1);
+        document.getElementById("sGames").value = data.season.target_games || "";
       }
+      renderSeasonChips(data.seasons || []);
 
       renderAdminShopItems(data.shop_items || []);
       const mb = document.getElementById("adminMissionsBody");
@@ -769,12 +780,27 @@
       if (data.ok) loadAdminData();
     }
 
+    function renderSeasonChips(list) {
+      const box = document.getElementById("adminSeasonsList");
+      if (!box) return;
+      box.innerHTML = list.map((x) => `<button class="sec" onclick="fillSeasonForm(${JSON.stringify(String(x.season_id))}, ${JSON.stringify(String(x.title || ""))}, ${Number(x.is_active)}, ${JSON.stringify(String(x.target_games || ""))})">${escapeHtml(x.season_id)} · ${escapeHtml(x.target_games || "semua")} · ${Number(x.is_active) ? "AKTIF" : "off"}</button>`).join("");
+    }
+
+    function fillSeasonForm(id, title, active, games) {
+      document.getElementById("sId").value = id;
+      document.getElementById("sTitle").value = title;
+      document.getElementById("sActive").value = String(active);
+      document.getElementById("sGames").value = games || "";
+      showAdminMsg(`Form season diisi: ${id}`, true);
+    }
+
     async function saveSeason() {
       const payload = {
         action: "upsert_season",
         season_id: document.getElementById("sId").value.trim(),
         title: document.getElementById("sTitle").value.trim(),
         is_active: Number(document.getElementById("sActive").value) === 1,
+        target_games: document.getElementById("sGames").value,
       };
       const res = await fetch("/api/admin", { method: "POST", headers: adminHeaders(), body: JSON.stringify(payload) });
       const data = await res.json();
