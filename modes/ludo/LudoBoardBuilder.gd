@@ -1428,7 +1428,7 @@ static func _vec3(raw: Variant, fallback: Vector3) -> Vector3:
 static func _spawn_prop(root: Node3D, pd: Dictionary) -> void:
 	var ptype: String = String(pd.get("type", "tower")).strip_edges().to_lower()
 	# Hapus tiang/banner/kristal di luar arena agar tetap bersih saat kamera diputar 360°
-	if ptype != "island" and ptype != "ring":
+	if not ["island", "ring", "block", "cylinder", "cone", "sphere"].has(ptype):
 		return
 	var pos: Vector3 = _vec3(pd.get("pos", []), Vector3.ZERO)
 	var scl: Vector3 = _vec3(pd.get("scale", []), Vector3.ONE)
@@ -1458,6 +1458,32 @@ static func _spawn_prop(root: Node3D, pd: Dictionary) -> void:
 		tm.outer_radius = scl.x
 		mi.mesh = tm
 		mi.material_override = _mat(acc, 0.2, 0.2, 1.4)
+		holder.add_child(mi)
+	elif ptype == "block":
+		var mi := MeshInstance3D.new()
+		var bkm := BoxMesh.new()
+		bkm.size = scl
+		mi.mesh = bkm
+		mi.material_override = _mat(col, 0.45, 0.25)
+		holder.add_child(mi)
+	elif ptype == "cylinder" or ptype == "cone":
+		var mi := MeshInstance3D.new()
+		var cym := CylinderMesh.new()
+		cym.top_radius = 0.02 if ptype == "cone" else scl.x * 0.5
+		cym.bottom_radius = scl.x * 0.5
+		cym.height = scl.y
+		cym.radial_segments = 28
+		mi.mesh = cym
+		mi.material_override = _mat(col, 0.45, 0.25)
+		holder.add_child(mi)
+	elif ptype == "sphere":
+		var mi := MeshInstance3D.new()
+		var spm := SphereMesh.new()
+		spm.radius = 0.5
+		spm.height = 1.0
+		mi.mesh = spm
+		mi.scale = scl
+		mi.material_override = _mat(col, 0.35, 0.3)
 		holder.add_child(mi)
 	elif ptype == "crystal":
 		var mi := MeshInstance3D.new()
