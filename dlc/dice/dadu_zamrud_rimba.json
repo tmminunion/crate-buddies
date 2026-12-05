@@ -7,5 +7,8 @@
   "glow_color": "#4cf29a",
   "metallic": 0.35,
   "roughness": 0.2,
-  "emission_energy": 1.2
+  "emission_energy": 0.25,
+  "base_color": "#0e4a2f",
+  "pip_emission": 1.2,
+  "show_pips": true
 }
