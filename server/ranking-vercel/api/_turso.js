@@ -190,7 +190,7 @@ async function ensureSchema() {
 }
 
 export async function queryTurso(sql, args = [], retried = false) {
-  if (/\b(match_history|players|mission_templates|live_events)\b/i.test(sql) && !migrationsApplied) {
+  if (/\b(match_history|players|mission_templates|live_events|seasons)\b/i.test(sql) && !migrationsApplied) {
     await ensureMatchHistoryColumns();
   }
   const results = await pipeline([{ type: "execute", stmt: { sql, args: args.map(encodeArg) } }]);
@@ -212,7 +212,7 @@ export async function queryTurso(sql, args = [], retried = false) {
 // Banyak pernyataan dalam SATU permintaan HTTP (hasil: array of rows per pernyataan, urutan sama dengan input).
 export async function queryTursoBatch(statements, retried = false) {
   if (!statements.length) return [];
-  if (!migrationsApplied && statements.some((s) => /\b(match_history|players|mission_templates|live_events)\b/i.test(s.sql))) {
+  if (!migrationsApplied && statements.some((s) => /\b(match_history|players|mission_templates|live_events|seasons)\b/i.test(s.sql))) {
     await ensureMatchHistoryColumns();
   }
   const results = await pipeline(statements.map((s) => ({ type: "execute", stmt: { sql: s.sql, args: (s.args || []).map(encodeArg) } })));
@@ -234,9 +234,16 @@ export async function queryTursoBatch(statements, retried = false) {
   return out;
 }
 
-export async function ensureActiveSeason() {
+// Season aktif untuk `game`. Season yang menyebut game secara eksplisit didahulukan dari season "semua game".
+// Tanpa season khusus, semua game memakai season global (perilaku lama).
+export async function ensureActiveSeason(game = "") {
+  const gw = gameWhere("target_games", game);
+  const ex = gameExplicit("target_games", game);
   const rows = await queryTurso(
-    "SELECT season_id, title, starts_at, ends_at, is_active FROM seasons WHERE is_active = 1 LIMIT 1"
+    `SELECT season_id, title, starts_at, ends_at, is_active, COALESCE(target_games, '') AS target_games
+     FROM seasons WHERE is_active = 1 AND ${gw.sql}
+     ORDER BY ${ex.sql} DESC, season_id ASC LIMIT 1`,
+    [...gw.args, ...ex.args]
   );
   if (rows.length > 0) return rows[0];
   const fallback = {

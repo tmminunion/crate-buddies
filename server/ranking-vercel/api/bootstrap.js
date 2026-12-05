@@ -1,6 +1,7 @@
 import { faker } from "@faker-js/faker/locale/en";
 import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
 
+import { contentGame } from "./_game.js";
 import { LUDO_GAME_ID, readGameId } from "./_ludo_rank.js";
 
 const MAX_NAME_LEN = 14;
@@ -134,7 +135,7 @@ export default async function handler(req, res) {
     const clientFrame = sanitizeFrame(body.frame_id);
     const nowIso = new Date().toISOString();
 
-    const season = await ensureActiveSeason();
+    const season = await ensureActiveSeason(contentGame(req, body));
     const isLudo = readGameId(req, body) === LUDO_GAME_ID; // pemain 3D Ludo tidak masuk rank Cup Tip
     const existing = await queryTurso(
       `SELECT nickname, avatar_color, COALESCE(avatar_id, 'av_01') AS avatar_id, COALESCE(frame_id, 'cyan') AS frame_id

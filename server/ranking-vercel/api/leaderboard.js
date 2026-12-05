@@ -3,6 +3,7 @@ import { getVpSummary } from "./_vp.js";
 import { ensureAiAccounts, isAiPlayerId, maybeTickDynamicAiRanks } from "./_ai_accounts.js";
 
 import { ensureLudoAi, maybeTickLudoAi } from "./_ludo_ai.js";
+import { contentGame } from "./_game.js";
 import { LUDO_GAME_ID, START_RP, getLudoBoard, ludoTier, readGameId } from "./_ludo_rank.js";
 
 export default async function handler(req, res) {
@@ -11,7 +12,7 @@ export default async function handler(req, res) {
   if (req.method !== "GET") return res.status(405).json({ ok: false, error: "Method not allowed" });
 
   try {
-    const season = await ensureActiveSeason();
+    const season = await ensureActiveSeason(contentGame(req));
     const isLudo = readGameId(req) === LUDO_GAME_ID;
     if (!isLudo) {
       // AI The Cup Tip hanya relevan untuk game ini; permintaan Ludo tidak boleh menunggunya

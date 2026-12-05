@@ -20,7 +20,11 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") return res.status(200).end();
 
   try {
-    const season = await ensureActiveSeason();
+    let earlyBody = {};
+    if (req.method === "POST") {
+      try { earlyBody = typeof req.body === "string" ? JSON.parse(req.body || "{}") : (req.body || {}); } catch { earlyBody = {}; }
+    }
+    const season = await ensureActiveSeason(contentGame(req, earlyBody));
     await ensureShopCatalog(queryTurso);
 
     if (req.method === "GET") {

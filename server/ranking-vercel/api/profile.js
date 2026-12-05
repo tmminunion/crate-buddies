@@ -1,6 +1,7 @@
 import { ensureActiveSeason, queryTurso, setCors } from "./_turso.js";
 import { LUDO_GAME_ID, START_RP, getLudoRank, ludoTier, readGameId } from "./_ludo_rank.js";
 import { getVpSummary, VP_DAILY_CAP } from "./_vp.js";
+import { contentGame } from "./_game.js";
 import { ensureShopCatalog, getPlayerShopState } from "./_shop.js";
 
 function cleanId(val, fallback) {
@@ -54,7 +55,7 @@ export default async function handler(req, res) {
 
     const playerId = String(req.query?.player_id || "").trim().slice(0, 64);
     if (!playerId) return res.status(400).json({ ok: false, error: "player_id wajib diisi" });
-    const season = await ensureActiveSeason();
+    const season = await ensureActiveSeason(contentGame(req));
     const p = await queryTurso(
       `SELECT nickname, avatar_color, COALESCE(avatar_id, 'av_01') AS avatar_id, COALESCE(frame_id, 'cyan') AS frame_id,
               total_xp, lifetime_wins, lifetime_matches

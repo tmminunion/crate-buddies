@@ -27,7 +27,7 @@ export default async function handler(req, res) {
     if (req.method === "GET") {
       const playerId = String(req.query?.player_id || "").trim();
       if (!playerId) return res.status(400).json({ ok: false, error: "player_id wajib diisi" });
-      const season = await ensureActiveSeason();
+      const season = await ensureActiveSeason(game);
       const missions = missionsForGame(await ensureDailyMissions(playerId, dayKey, game), readGameId(req));
       return res.status(200).json({ ok: true, day_key: dayKey, season, active_event: activeEvent, missions });
     }
@@ -68,7 +68,7 @@ export default async function handler(req, res) {
       const rewardXp = Number(m.reward_xp) || 50;
       const isLudo = readGameId(req, req.body && typeof req.body === "object" ? req.body : JSON.parse(req.body || "{}")) === LUDO_GAME_ID;
       const rewardRp = isLudo ? 0 : Number(m.reward_rp) || 15; // rank Ludo hanya dari Mabar
-      const season = await ensureActiveSeason();
+      const season = await ensureActiveSeason(game);
 
       await queryTurso(
         `INSERT INTO players (player_id, nickname, avatar_color, total_xp, lifetime_wins, lifetime_matches, updated_at)

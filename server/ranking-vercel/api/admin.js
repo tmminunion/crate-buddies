@@ -36,7 +36,7 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === "GET") {
-      const season = await ensureActiveSeason();
+      const season = await ensureActiveSeason("cuptip");
       const game = normalizeGame(req.query?.game || "");
       const allMissions = await ensureMissionTemplates();
       const missions = game ? allMissions.filter((m) => matchesGame(m.target_games, game)) : allMissions;
@@ -50,6 +50,7 @@ export default async function handler(req, res) {
         day_key_wib: getDayKeyWib(new Date()),
         season,
         games: KNOWN_GAMES,
+        seasons: await queryTurso("SELECT season_id, title, starts_at, ends_at, is_active, COALESCE(target_games, '') AS target_games FROM seasons ORDER BY is_active DESC, starts_at DESC LIMIT 30"),
         missions,
         events,
         shop_items,
@@ -266,31 +267,34 @@ export default async function handler(req, res) {
         const startsAt = String(body.starts_at || nowIso).slice(0, 40);
         const endsAt = String(body.ends_at || "").slice(0, 40);
         const setActive = body.is_active === true || Number(body.is_active) === 1 ? 1 : 0;
+        const targetGames = normalizeTargetGames(body.target_games ?? body.games ?? "");
 
         if (!seasonId || !title) {
           return res.status(400).json({ ok: false, error: "season_id dan title wajib diisi." });
         }
 
         if (setActive === 1) {
-          await queryTurso("UPDATE seasons SET is_active = 0");
+          // Satu season aktif PER cakupan game (season Ludo tidak mematikan season The Cup Tip)
+          await queryTurso("UPDATE seasons SET is_active = 0 WHERE COALESCE(target_games, '') = ? AND season_id != ?", [targetGames, seasonId]);
         }
         await queryTurso(
-          `INSERT INTO seasons (season_id, title, starts_at, ends_at, is_active)
-           VALUES (?, ?, ?, ?, ?)
+          `INSERT INTO seasons (season_id, title, starts_at, ends_at, is_active, target_games)
+           VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT(season_id) DO UPDATE SET
              title = excluded.title,
              starts_at = excluded.starts_at,
              ends_at = excluded.ends_at,
-             is_active = excluded.is_active`,
-          [seasonId, title, startsAt, endsAt, setActive]
+             is_active = excluded.is_active,
+             target_games = excluded.target_games`,
+          [seasonId, title, startsAt, endsAt, setActive, targetGames]
         );
-        const season = await ensureActiveSeason();
+        const season = await ensureActiveSeason(targetGames.split(",")[0] || "cuptip");
         return res.status(200).json({ ok: true, message: "Season diperbarui.", season });
       }
 
       // Daftar semua pemain human (bukan ai-bot-*) + status tertaut Google untuk audit akun dummy/duplikat
       if (action === "list_players") {
-        const season = await ensureActiveSeason();
+        const season = await ensureActiveSeason("cuptip");
         let linked = new Set();
         try {
           const acc = await queryTurso("SELECT player_id FROM accounts");

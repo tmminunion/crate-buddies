@@ -44,7 +44,7 @@ export default async function handler(req, res) {
   // GET /api/match?player_id=...&count=3 — Matchmaking server: pilih 3 akun AI acak live dari 100 akun AI
   if (req.method === "GET") {
     try {
-      const season = await ensureActiveSeason();
+      const season = await ensureActiveSeason(contentGame(req));
       const playerId = String(req.query?.player_id || "").trim().slice(0, 64);
       const count = clampInt(req.query?.count, 1, 6, 3);
       if (readGameId(req) === LUDO_GAME_ID) {
@@ -114,7 +114,8 @@ export default async function handler(req, res) {
     const matchId = String(body.match_id || `${playerId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 80);
 
     const isLudo = readGameId(req, body) === LUDO_GAME_ID;
-    const season = await ensureActiveSeason();
+    const game0 = contentGame(req, body);
+    const season = await ensureActiveSeason(game0);
     await ensureAiAccounts(season.season_id);
     const game = contentGame(req, body);
     const activeEvent = await getActiveEvent(game);

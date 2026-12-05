@@ -61,4 +61,5 @@ export function gameExplicit(col, game) {
 export const TARGET_GAMES_MIGRATIONS = [
   "ALTER TABLE mission_templates ADD COLUMN target_games TEXT",
   "ALTER TABLE live_events ADD COLUMN target_games TEXT",
+  "ALTER TABLE seasons ADD COLUMN target_games TEXT",
 ];
