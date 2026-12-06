@@ -1,6 +1,6 @@
 // 144 akun AI khusus 3D Ludo (12 x 12 nama). Disimpan di game_ranks, terpisah dari AI The Cup Tip.
 import { queryTurso, queryTursoBatch } from "./_turso.js";
-import { LUDO_GAME_ID, START_RP, getLudoRank, ludoDelta, ludoTier, saveRank, startingRank } from "./_ludo_rank.js";
+import { LUDO_GAME_ID, START_RP, getLudoRank, ludoDelta, tierMins, ludoTier, saveRank, startingRank } from "./_ludo_rank.js";
 
 const A = ["Raja", "Ratu", "Naga", "Elang", "Macan", "Singa", "Panda", "Rubah", "Kobra", "Garuda", "Ninja", "Bintang"];
 const B = ["Dadu", "Emas", "Neon", "Turbo", "Petir", "Badai", "Api", "Salju", "Sakti", "Jagoan", "Kilat", "Hoki"];
@@ -50,11 +50,13 @@ export function simStats(n) {
 }
 
 // SQL tier — HARUS sinkron dengan ludoTier() di _ludo_rank.js
-const tierCase = (e) =>
-  `CASE WHEN ${e} >= 1550 THEN 'Raja' WHEN ${e} >= 750 THEN 'Patih' WHEN ${e} >= 350 THEN 'Adipati' ` +
-  `WHEN ${e} >= 150 THEN 'Tumenggung' WHEN ${e} >= 50 THEN 'Ksatria' ELSE 'Prajurit' END`;
+const tierCase = (e) => {
+  const m = tierMins();
+  return `CASE WHEN ${e} >= ${m[5]} THEN 'Raja' WHEN ${e} >= ${m[4]} THEN 'Patih' WHEN ${e} >= ${m[3]} THEN 'Adipati' ` +
+    `WHEN ${e} >= ${m[2]} THEN 'Tumenggung' WHEN ${e} >= ${m[1]} THEN 'Ksatria' ELSE 'Prajurit' END`;
+};
 const NEW_RP = "MAX(?1, MIN(?2, rank_points + ?3))";
-export const UPDATE_AI_SQL =
+export const updateAiSql = () =>
   `UPDATE game_ranks SET rank_points = ${NEW_RP}, tier = ${tierCase(NEW_RP)}, wins = wins + ?4, ` +
   `matches_played = matches_played + 1, updated_at = ?5 WHERE game_id = ?6 AND season_id = ?7 AND player_id = ?8`;
 
@@ -64,7 +66,7 @@ async function applyAiDeltas(seasonId, entries, nowIso) {
   if (!entries.length) return;
   await queryTursoBatch(
     entries.map((e) => ({
-      sql: UPDATE_AI_SQL,
+      sql: updateAiSql(),
       args: [AI_MIN, AI_MAX, e.delta, e.win ? 1 : 0, nowIso, LUDO_GAME_ID, seasonId, e.id],
     }))
   );

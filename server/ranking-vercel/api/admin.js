@@ -1,3 +1,4 @@
+import { MAX_RANK_TOP, MIN_RANK_TOP, loadRankConfig, setRankTop } from "./_ludo_rank.js";
 import {
   ensureActiveSeason,
   ensureMissionTemplates,
@@ -57,6 +58,7 @@ export default async function handler(req, res) {
         events,
         shop_items,
         login_gate_modes: await getAllLoginGateModes(),
+        rank_config: await loadRankConfig(true),
       });
     }
 
@@ -359,6 +361,15 @@ export default async function handler(req, res) {
           deleted: targets,
           skipped: ids.filter((x) => !targets.includes(String(x || "").trim())),
         });
+      }
+
+      if (action === "set_rank_config") {
+        const top = Number(body.top);
+        if (!Number.isFinite(top) || top < MIN_RANK_TOP || top > MAX_RANK_TOP) {
+          return res.status(400).json({ ok: false, error: `RP minimum Raja harus ${MIN_RANK_TOP}-${MAX_RANK_TOP}.` });
+        }
+        const rank_config = await setRankTop(top);
+        return res.status(200).json({ ok: true, message: `Rank 3D Ludo diubah: Raja mulai ${rank_config.top} RP, tier lain mengikuti.`, rank_config });
       }
 
       if (action === "set_login_gate_mode") {

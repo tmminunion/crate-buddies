@@ -29,7 +29,7 @@ import {
 
 import { applyLudoSolo, pickLudoOpponents } from "./_ludo_ai.js";
 import { contentGame } from "./_game.js";
-import { LUDO_GAME_ID, START_RP, missionsForGame, getLudoRank, ludoTier, readGameId, submitLudoReport } from "./_ludo_rank.js";
+import { LUDO_GAME_ID, START_RP, missionsForGame, getLudoRank, ludoTier, rankConfig, readGameId, submitLudoReport } from "./_ludo_rank.js";
 
 function clampInt(val, min, max, fallback = 0) {
   const n = Number(val);
@@ -397,6 +397,7 @@ export default async function handler(req, res) {
         rank_points: mine?.rank_points ?? START_RP,
         tier: mine?.tier || ludoTier(START_RP),
         unranked: !mine,
+        rank_config: rankConfig(),
         rp_delta: change?.rp_delta ?? 0,
         ludo_rank: outcome,
         ai_updates: outcome.changes?.filter((c) => c.player_id !== playerId) || [],

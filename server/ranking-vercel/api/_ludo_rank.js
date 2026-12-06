@@ -1,5 +1,5 @@
 // Rank 3D Ludo standalone (game_id "ludo3d"). Hanya Mabar; terpisah dari season_ranks The Cup Tip.
-import { queryTurso } from "./_turso.js";
+import { ensureAppSettingsTable, queryTurso } from "./_turso.js";
 import { isAiPlayerId } from "./_ai_accounts.js";
 
 export const LUDO_GAME_ID = "ludo3d";
@@ -12,10 +12,56 @@ export const KILL_SCORE = 10;
 export const DEATH_SCORE = 5;
 export const MATCH_RP_MAX = 30;
 export const MATCH_RP_MIN = -10;
-// Tier: lebar tiap tier dua kali lipat (50, 100, 200, 400, 800) -> Raja di 1550.
-// Hasil analisis simulasi (match ~15 mnt, musim 30 hari): pemain pro 8 jam/hari mencapai Raja di hari ~14,
-// bagus 5 jam di hari ~29, santai 2 jam ~Tumenggung, santai 1 jam ~Tumenggung di akhir musim.
-export const TIERS = [[1550, "Raja"], [750, "Patih"], [350, "Adipati"], [150, "Tumenggung"], [50, "Ksatria"]];
+// Tier: lebar tiap tier dua kali lipat -> batas bawah = top x [1, 3, 7, 15, 31] / 31. Admin cukup mengatur `top`
+// (RP minimum tier Raja); sisanya mengikuti. Ideal (simulasi match ~15 mnt, musim 30 hari): top = 1550
+// -> Prajurit 0-49, Ksatria 50, Tumenggung 150, Adipati 350, Patih 750, Raja 1550.
+// pro 8 jam/hari Raja di hari ~14, bagus 5 jam hari ~29, santai 1-2 jam Tumenggung di akhir musim.
+export const DEFAULT_RANK_TOP = 1550;
+export const MIN_RANK_TOP = 310;
+export const MAX_RANK_TOP = 20000;
+const TIER_NAMES = ["Prajurit", "Ksatria", "Tumenggung", "Adipati", "Patih", "Raja"];
+const TIER_UNITS = [0, 1, 3, 7, 15, 31];
+let rankTop = DEFAULT_RANK_TOP;
+let rankTopLoadedAt = 0;
+
+export function tierMins(top = rankTop) {
+  return TIER_UNITS.map((u) => Math.round((u * top) / 31));
+}
+export function tierList(top = rankTop) {
+  const mins = tierMins(top);
+  return TIER_NAMES.map((name, i) => ({ name, min: mins[i] }));
+}
+export function rankConfig() {
+  return { top: rankTop, tiers: tierList() };
+}
+export function clampRankTop(v) {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) ? Math.max(MIN_RANK_TOP, Math.min(MAX_RANK_TOP, n)) : DEFAULT_RANK_TOP;
+}
+export async function loadRankConfig(force = false) {
+  if (!force && Date.now() - rankTopLoadedAt < 60000) return rankConfig();
+  rankTopLoadedAt = Date.now();
+  try {
+    await ensureAppSettingsTable();
+    const rows = await queryTurso("SELECT setting_value FROM app_settings WHERE setting_key = ? LIMIT 1", ["ludo_rank_top"]);
+    if (rows.length) rankTop = clampRankTop(rows[0].setting_value);
+  } catch {
+    // pakai nilai terakhir / default
+  }
+  return rankConfig();
+}
+export async function setRankTop(v) {
+  const top = clampRankTop(v);
+  await ensureAppSettingsTable();
+  await queryTurso(
+    `INSERT INTO app_settings (setting_key, setting_value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at`,
+    ["ludo_rank_top", String(top), new Date().toISOString()]
+  );
+  rankTop = top;
+  rankTopLoadedAt = Date.now();
+  return rankConfig();
+}
 export const SCALE_VERSION = "scale_v3";
 
 export function readGameId(req, body = {}) {
@@ -34,8 +80,9 @@ export function missionsForGame(missions, gameId) {
 }
 
 export function ludoTier(rp) {
-  for (const [min, name] of TIERS) if (rp >= min) return name;
-  return "Prajurit";
+  const mins = tierMins();
+  for (let i = TIER_NAMES.length - 1; i > 0; i--) if (rp >= mins[i]) return TIER_NAMES[i];
+  return TIER_NAMES[0];
 }
 
 export function matchScore(n, index, captures, deaths) {
@@ -75,6 +122,7 @@ export function parseRoom(raw) {
 // Reset total sekali jalan: semua RP 3D Ludo (pemain & bot, semua musim) kembali ke skala baru (pemula 0).
 let scaleChecked = false;
 export async function ensureRankScale(seasonId) {
+  await loadRankConfig();
   if (scaleChecked) return;
   await queryTurso("CREATE TABLE IF NOT EXISTS ludo_rank_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
   const claimed = await queryTurso(

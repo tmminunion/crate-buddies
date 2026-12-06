@@ -4,7 +4,7 @@ import { ensureAiAccounts, isAiPlayerId, maybeTickDynamicAiRanks } from "./_ai_a
 
 import { ensureLudoAi, maybeTickLudoAi } from "./_ludo_ai.js";
 import { contentGame } from "./_game.js";
-import { LUDO_GAME_ID, START_RP, getLudoBoard, ludoTier, readGameId } from "./_ludo_rank.js";
+import { LUDO_GAME_ID, START_RP, getLudoBoard, ludoTier, rankConfig, readGameId } from "./_ludo_rank.js";
 
 export default async function handler(req, res) {
   setCors(res);
@@ -46,7 +46,7 @@ export default async function handler(req, res) {
           ...(await getVpSummary(queryTurso, season.season_id, playerId)),
         };
       }
-      return res.status(200).json({ ok: true, season, game_id: LUDO_GAME_ID, app_config: { login_gate_mode: loginGateMode }, leaderboard, player, rivals });
+      return res.status(200).json({ ok: true, season, game_id: LUDO_GAME_ID, app_config: { login_gate_mode: loginGateMode, ludo_rank: rankConfig() }, leaderboard, player, rivals });
     }
 
     const rows = await queryTurso(
