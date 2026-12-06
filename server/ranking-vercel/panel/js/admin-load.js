@@ -19,6 +19,7 @@ async function loadAdminData() {
   renderLoginGateModes(data.login_gate_modes || { ludo3d: "open", cuptip: "open" });
   if (data.rank_config) { document.getElementById("rankTop").value = data.rank_config.top; }
   previewRankTiers();
+  if (data.rank_rewards) { renderRankRewards(data.rank_rewards); }
 
   renderAdminShopItems((data.shop_items || []).filter((x) => inScope(x.target_games)));
   const mb = document.getElementById("adminMissionsBody");

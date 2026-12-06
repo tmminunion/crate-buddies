@@ -110,13 +110,36 @@
 
       <div class="card" data-page="rank" data-games="ludo3d" style="border-color:#7a5bd6;">
         <h2 style="margin-top:0;font-size:16px;color:#c9a8ff;">Rank 3D Ludo (Prajurit &rarr; Raja)</h2>
-        <div class="sub" style="margin-bottom:12px;">Cukup isi RP minimum tier <strong>Raja</strong>. Tier lain mengikuti otomatis dengan lebar dua kali lipat (Ksatria = Raja&times;1/31, Tumenggung 3/31, Adipati 7/31, Patih 15/31). Ideal: <strong>1550</strong> (pro 8 jam/hari Raja di hari ~14; santai 1&ndash;2 jam Tumenggung di akhir musim 30 hari).</div>
+        <div class="sub" style="margin-bottom:12px;">Cukup isi RP minimum tier <strong>Raja</strong>. Tier lain mengikuti otomatis dengan lebar dua kali lipat (Ksatria = Raja&times;1/31, Tumenggung 3/31, Adipati 7/31, Patih 15/31). Ideal: <strong>2480</strong> (menyeimbangkan bonus map +1&ndash;+6 PTS di musim 30 hari).</div>
         <div class="bar" style="margin-bottom:8px;gap:10px;flex-wrap:wrap;">
-          <label>RP minimum Raja <input id="rankTop" type="number" min="310" max="20000" step="10" value="1550" style="width:110px;" oninput="previewRankTiers()"></label>
+          <label>RP minimum Raja <input id="rankTop" type="number" min="310" max="20000" step="10" value="2480" style="width:110px;" oninput="previewRankTiers()"></label>
           <button class="ok" type="button" onclick="saveRankConfig()">Simpan rank</button>
-          <button class="sec" type="button" onclick="document.getElementById('rankTop').value=1550;previewRankTiers()">Pakai ideal (1550)</button>
+          <button class="sec" type="button" onclick="document.getElementById('rankTop').value=2480;previewRankTiers()">Pakai ideal (2480)</button>
         </div>
-        <div id="rankPreview" class="sub"></div>
+        <div id="rankPreview" class="sub" style="margin-bottom:14px;"></div>
+
+        <hr style="border:0;border-top:1px solid #26395e;margin:12px 0;" />
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+          <div>
+            <h3 style="margin:0;font-size:14px;color:#ffd56b;">Hadiah Rank 3D Ludo (4 Slot / Tier)</h3>
+            <div class="sub">Sinkron live ke game via <code>config_rank_rewards</code>. Saat mode <strong>OPEN</strong>, semua item hadiah tetap terbuka bebas sambil menampilkan target pangkat.</div>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;background:#10203e;padding:6px 10px;border-radius:8px;border:1px solid #2a4778;cursor:pointer;">
+            <input id="rankEnforceLocks" type="checkbox" onchange="updateRankLockBadge()" />
+            <span id="rankLockBadge" class="pill" style="background:#104c2c;color:#72f7b0;">OPEN (Mode Bebas)</span>
+          </label>
+        </div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%;font-size:12px;">
+            <thead>
+              <tr><th>Tier</th><th>Avatar ID</th><th>Pion 3D ID</th><th>Bendera ID</th><th>Dadu 3D ID</th></tr>
+            </thead>
+            <tbody id="rankRewardsBody"></tbody>
+          </table>
+        </div>
+        <div class="bar" style="margin-top:10px;margin-bottom:0;">
+          <button class="ok" type="button" onclick="saveRankRewards()">Simpan Hadiah Rank</button>
+        </div>
       </div>
 
       <div class="card" data-page="login" data-games="*" style="border-color:#265b9c;">

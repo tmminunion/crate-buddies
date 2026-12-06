@@ -1,4 +1,4 @@
-import { MAX_RANK_TOP, MIN_RANK_TOP, loadRankConfig, setRankTop } from "./_ludo_rank.js";
+import { MAX_RANK_TOP, MIN_RANK_TOP, loadRankConfig, loadRankRewards, saveRankRewards, setRankTop } from "./_ludo_rank.js";
 import {
   ensureActiveSeason,
   ensureMissionTemplates,
@@ -60,6 +60,7 @@ export default async function handler(req, res) {
         shop_items,
         login_gate_modes: await getAllLoginGateModes(),
         rank_config: await loadRankConfig(true),
+        rank_rewards: await loadRankRewards(),
       });
     }
 
@@ -371,6 +372,19 @@ export default async function handler(req, res) {
         }
         const rank_config = await setRankTop(top);
         return res.status(200).json({ ok: true, message: `Rank 3D Ludo diubah: Raja mulai ${rank_config.top} RP, tier lain mengikuti.`, rank_config });
+      }
+
+      if (action === "set_rank_rewards") {
+        const rank_rewards = await saveRankRewards({
+          enforce_rank_locks: Boolean(body.enforce_rank_locks),
+          tiers: body.tiers || {},
+        });
+        const modeTxt = rank_rewards.enforce_rank_locks ? "KUNCI RANK AKTIF" : "MODE BEBAS (OPEN)";
+        return res.status(200).json({
+          ok: true,
+          message: `Hadiah Rank 3D Ludo tersimpan (${modeTxt}).`,
+          rank_rewards,
+        });
       }
 
       if (action === "set_login_gate_mode") {

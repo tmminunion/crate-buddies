@@ -102,6 +102,82 @@ export async function setRankTop(v) {
   rankTopLoadedAt = Date.now();
   return rankConfig();
 }
+
+export const RANK_REWARDS_DLC_ID = "config_rank_rewards";
+export const DEFAULT_RANK_REWARDS = {
+  enforce_rank_locks: false,
+  tiers: {
+    Prajurit:   { avatar: "av_01", pawn: "classic_buddy", flag: "classic",            dice: "classic" },
+    Ksatria:    { avatar: "av_12", pawn: "ksatria_merah", flag: "flag_komodo_flame",  dice: "royal_gold" },
+    Tumenggung: { avatar: "av_22", pawn: "samurai_api",   flag: "flag_cyber_pulse",   dice: "cyber_neon" },
+    Adipati:    { avatar: "av_32", pawn: "pion_mecha",    flag: "flag_quantum_core",  dice: "quantum_core" },
+    Patih:      { avatar: "av_42", pawn: "kitsune_cyber", flag: "flag_phoenix_crest", dice: "plasma_vortex" },
+    Raja:       { avatar: "av_48", pawn: "raja_dadu",     flag: "royal_crown",        dice: "omega_singularity" },
+  },
+};
+
+function sanitizeRankRewards(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const srcTiers = src.tiers && typeof src.tiers === "object" ? src.tiers : {};
+  const tiers = {};
+  for (const tName of TIER_NAMES) {
+    const defRow = DEFAULT_RANK_REWARDS.tiers[tName];
+    const inRow = srcTiers[tName] && typeof srcTiers[tName] === "object" ? srcTiers[tName] : {};
+    tiers[tName] = {};
+    for (const cat of ["avatar", "pawn", "flag", "dice"]) {
+      const clean = String(inRow[cat] ?? "").trim().replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48);
+      tiers[tName][cat] = clean || defRow[cat];
+    }
+  }
+  return {
+    enforce_rank_locks: Boolean(src.enforce_rank_locks),
+    tiers,
+  };
+}
+
+export async function loadRankRewards() {
+  try {
+    const rows = await queryTurso(
+      "SELECT COALESCE(meta_json, '{}') AS meta_json FROM dlc_packages WHERE id = ? LIMIT 1",
+      [RANK_REWARDS_DLC_ID]
+    );
+    if (rows.length) {
+      const parsed = JSON.parse(String(rows[0].meta_json || "{}"));
+      return sanitizeRankRewards(parsed);
+    }
+  } catch {}
+  return sanitizeRankRewards(DEFAULT_RANK_REWARDS);
+}
+
+export async function saveRankRewards(payload) {
+  const clean = sanitizeRankRewards(payload);
+  const nowIso = new Date().toISOString().replace("T", " ").slice(0, 19);
+  const metaStr = JSON.stringify(clean);
+  const existing = await queryTurso("SELECT version FROM dlc_packages WHERE id = ? LIMIT 1", [RANK_REWARDS_DLC_ID]).catch(() => []);
+  const nextVer = existing.length ? Math.max(1, Number(existing[0].version || 1) + 1) : 1;
+  await queryTurso(
+    `INSERT INTO dlc_packages
+      (id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, unlock_type, cost_vp, starts_at, ends_at, unlock_param, target_games, meta_json, updated_at)
+     VALUES (?, ?, ?, 'config', ?, ?, '', '', 0, 0, '', 1, 'free', 0, '', '', '', ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       version = excluded.version,
+       active = 1,
+       target_games = excluded.target_games,
+       meta_json = excluded.meta_json,
+       updated_at = excluded.updated_at`,
+    [
+      RANK_REWARDS_DLC_ID,
+      "Konfigurasi Hadiah Rank (4 Gift/Tier)",
+      "Mapping hadiah Avatar, Pion 3D, Bendera, dan Dadu 3D untuk 6 tier pangkat serta saklar kunci rank live",
+      nextVer,
+      "https://raw.githubusercontent.com/tmminunion/3d-ludo/main/project.godot",
+      LUDO_GAME_ID,
+      metaStr,
+      nowIso,
+    ]
+  );
+  return clean;
+}
 export const SCALE_VERSION = "scale_v3";
 
 export function readGameId(req, body = {}) {
