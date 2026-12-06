@@ -1,6 +1,6 @@
 // 144 akun AI khusus 3D Ludo (12 x 12 nama). Disimpan di game_ranks, terpisah dari AI The Cup Tip.
 import { queryTurso, queryTursoBatch } from "./_turso.js";
-import { LUDO_GAME_ID, START_RP, getLudoRank, ludoDelta, ludoTier, saveRank, startingRank } from "./_ludo_rank.js";
+import { LUDO_GAME_ID, START_RP, duelRp, getLudoRank, ludoDelta, ludoTier, saveRank, startingRank } from "./_ludo_rank.js";
 
 const A = ["Raja", "Ratu", "Naga", "Elang", "Macan", "Singa", "Panda", "Rubah", "Kobra", "Garuda", "Ninja", "Bintang"];
 const B = ["Dadu", "Emas", "Neon", "Turbo", "Petir", "Badai", "Api", "Salju", "Sakti", "Jagoan", "Kilat", "Hoki"];
@@ -35,8 +35,8 @@ export const AI_MAX = 2300;
 export const AI_PULL = 0.02;
 
 // perubahan LP (sudah dibatasi) untuk AI `id` yang finis di urutan idx (0 = juara 1) pada match n kursi
-export function aiDeltaFor(id, rp, n, idx) {
-  const base = (AI_PLACE[n] || AI_PLACE[4])[idx] ?? 0;
+export function aiDeltaFor(id, rp, n, idx, duel = 0) {
+  const base = ((AI_PLACE[n] || AI_PLACE[4])[idx] ?? 0) + duel;
   const pull = Math.round(((INITIAL.get(id) ?? rp) - rp) * AI_PULL);
   return Math.max(AI_MIN, Math.min(AI_MAX, rp + base + pull)) - rp;
 }
@@ -161,12 +161,18 @@ const LEVEL_MULT = { easy: 0.5, mudah: 0.5, hard: 1.25, sulit: 1.25 };
 export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
   if (!(Number(body.duration_s) >= 60)) return { ranked: false, reason: "match_terlalu_singkat" };
   const list = Array.isArray(body.ai_participants) ? body.ai_participants.slice(0, 3) : [];
-  const seats = [{ player_id: playerId, placement: body.placement, captures: body.kills },
-    ...list.map((a) => ({ player_id: String(a?.player_id || ""), placement: a?.placement, captures: a?.kills }))];
+  const seats = [{ player_id: playerId, placement: body.placement, captures: body.kills, deaths: body.deaths },
+    ...list.map((a) => ({ player_id: String(a?.player_id || ""), placement: a?.placement, captures: a?.kills, deaths: a?.deaths }))];
   const places = seats.map((s) => Number(s.placement)).sort((a, b) => a - b);
   if (seats.length < 2 || !seats.slice(1).every((s) => AI_KNOWN.has(s.player_id)) ||
       new Set(seats.map((s) => s.player_id)).size !== seats.length || !places.every((p, i) => p === i + 1)) {
     return { ranked: false, reason: "data_lawan_tidak_sah" };
+  }
+  // Batas kewajaran: maks 4 kill per menit (dan 48 per match) agar klien palsu tidak bisa farming RP
+  const capKill = Math.min(48, Math.max(4, Math.ceil((Number(body.duration_s) / 60) * 4)));
+  for (const s of seats) {
+    s.captures = Math.min(capKill, Math.max(0, Math.round(Number(s.captures) || 0)));
+    s.deaths = Math.min(96, Math.max(0, Math.round(Number(s.deaths) || 0)));
   }
   await ensureLudoAi(seasonId);
   const mult = LEVEL_MULT[String(body.difficulty || "").toLowerCase()] || 1;
@@ -177,7 +183,7 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
   const humanTask = (async () => {
     const prev = await startingRank(seasonId, playerId);
     const before = Number(prev.rank_points);
-    let delta = ludoDelta(before, n, Number(human.placement) - 1, Math.round(Number(human.captures) || 0), false);
+    let delta = ludoDelta(before, n, Number(human.placement) - 1, Math.round(Number(human.captures) || 0), false, Math.round(Number(human.deaths) || 0));
     if (delta > 0) delta = Math.round(delta * mult);
     const after = Math.max(0, before + delta);
     await saveRank(seasonId, playerId, after, Number(prev.wins) + (Number(human.placement) === 1 ? 1 : 0), Number(prev.matches_played) + 1, nowIso);
@@ -186,10 +192,13 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
 
   const aiTask = (async () => {
     const ranks = await readAiRanks(seasonId, aiSeats.map((s) => s.player_id));
+    // Poin kill/death AI dibuat nol-total (dikurangi rata-rata seluruh kursi) agar LP AI tidak membengkak
+    const duels = seats.map((s) => duelRp(Math.min(48, Number(s.captures) || 0), Math.min(96, Number(s.deaths) || 0)));
+    const duelMean = duels.reduce((a, b) => a + b, 0) / duels.length;
     const entries = aiSeats.map((s) => {
       const before = Number(ranks.get(s.player_id)?.rank_points ?? INITIAL.get(s.player_id));
       const place = Number(s.placement);
-      return { id: s.player_id, placement: place, before, delta: aiDeltaFor(s.player_id, before, n, place - 1), win: place === 1 };
+      return { id: s.player_id, placement: place, before, delta: aiDeltaFor(s.player_id, before, n, place - 1, Math.round(duels[seats.indexOf(s)] - duelMean)), win: place === 1 };
     });
     await applyAiDeltas(seasonId, entries, nowIso);
     // Lepas lease bot segera setelah match selesai agar langsung tersedia di pool

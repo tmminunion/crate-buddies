@@ -5,6 +5,14 @@ import { isAiPlayerId } from "./_ai_accounts.js";
 export const LUDO_GAME_ID = "ludo3d";
 export const START_RP = 500;
 const QUIT_RP = -25;
+// Poin duel per match: tiap kill (makan pion lawan) +10, tiap pion sendiri dimakan -5.
+export const KILL_RP = 10;
+export const DEATH_RP = 5;
+export const MATCH_RP_MAX = 300; // batas atas perubahan RP satu match
+export const MATCH_RP_MIN = -100;
+export function duelRp(captures, deaths) {
+  return Math.max(0, captures | 0) * KILL_RP - Math.max(0, deaths | 0) * DEATH_RP;
+}
 const PLACE_RP = { 2: [20, -14], 3: [24, 4, -16], 4: [30, 12, -8, -18] };
 
 export function readGameId(req, body = {}) {
@@ -31,8 +39,9 @@ export function ludoTier(rp) {
   return "Prajurit";
 }
 
-export function ludoDelta(prevRp, humans, index, captures, quit) {
-  let delta = quit ? QUIT_RP : PLACE_RP[humans][index] + Math.min(4, Math.max(0, captures));
+export function ludoDelta(prevRp, humans, index, captures, quit, deaths = 0) {
+  let delta = quit ? QUIT_RP : PLACE_RP[humans][index] + duelRp(captures, deaths);
+  if (!quit) delta = Math.max(MATCH_RP_MIN, Math.min(MATCH_RP_MAX, delta));
   if (delta < 0 && prevRp < 700) delta = Math.ceil(delta / 2);
   return delta;
 }
@@ -52,7 +61,8 @@ export function parseRoom(raw) {
     if (!id || isAiPlayerId(id)) continue;
     if (seen.has(id)) return null;
     seen.add(id);
-    results.push({ player_id: id, captures: Math.min(16, Math.max(0, Math.round(Number(r.captures) || 0))), quit: !!r.quit });
+    results.push({ player_id: id, captures: Math.min(48, Math.max(0, Math.round(Number(r.captures) || 0))),
+      deaths: Math.min(96, Math.max(0, Math.round(Number(r.deaths) || 0))), quit: !!r.quit });
   }
   return results.length >= 2 ? { roomMatchId, results } : null;
 }
@@ -137,7 +147,7 @@ export async function submitLudoReport(seasonId, reporterId, raw, nowIso, isShor
   for (const [i, r] of room.results.entries()) {
     const prev = await startingRank(seasonId, r.player_id);
     const prevRp = Number(prev.rank_points);
-    let delta = ludoDelta(prevRp, room.results.length, i, r.captures, r.quit);
+    let delta = ludoDelta(prevRp, room.results.length, i, r.captures, r.quit, r.deaths);
     if (isShort && !r.quit) delta = 0; // keluar cepat tetap dihukum, tetapi tidak memberi poin (cegah farming)
     const nextRp = Math.max(0, prevRp + delta);
     await saveRank(seasonId, r.player_id, nextRp, Number(prev.wins) + (i === 0 && !r.quit && !isShort ? 1 : 0), Number(prev.matches_played) + 1, nowIso);
