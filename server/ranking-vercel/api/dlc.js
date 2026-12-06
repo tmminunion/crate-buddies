@@ -11,7 +11,28 @@ const DLC_COLUMN_MIGRATIONS = [
   "ALTER TABLE dlc_packages ADD COLUMN ends_at TEXT DEFAULT ''",
   "ALTER TABLE dlc_packages ADD COLUMN unlock_param TEXT DEFAULT ''",
   "ALTER TABLE dlc_packages ADD COLUMN target_games TEXT DEFAULT ''",
+  "ALTER TABLE dlc_packages ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'",
 ];
+
+function parseMetaJson(raw) {
+  if (!raw) return {};
+  if (typeof raw === "object" && !Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(String(raw));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function normalizeMetaJson(rawMeta, rawMetaJson) {
+  const obj = rawMeta !== undefined ? parseMetaJson(rawMeta) : parseMetaJson(rawMetaJson);
+  const str = JSON.stringify(obj);
+  if (str.length > 16384) {
+    throw new Error("meta_json terlalu besar (maksimal 16 KB)");
+  }
+  return str;
+}
 
 async function ensureDlcTable() {
   if (dlcTableReady) return;
@@ -36,6 +57,7 @@ async function ensureDlcTable() {
       ends_at TEXT DEFAULT '',
       unlock_param TEXT DEFAULT '',
       target_games TEXT DEFAULT '',
+      meta_json TEXT NOT NULL DEFAULT '{}',
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `);
@@ -70,7 +92,7 @@ export default async function handler(req, res) {
       const includeAll = String(req.query?.all || "") === "1" && isAdminAuthorized(req, {});
       const kind = String(req.query?.kind || "").trim().toLowerCase();
       const gameParam = String(req.query?.game || req.headers?.["x-game-id"] || "").trim().toLowerCase();
-      let sql = `SELECT id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, downloads, unlock_type, cost_vp, starts_at, ends_at, unlock_param, target_games, updated_at FROM dlc_packages`;
+      let sql = `SELECT id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, downloads, unlock_type, cost_vp, starts_at, ends_at, unlock_param, target_games, COALESCE(meta_json, '{}') AS meta_json, updated_at FROM dlc_packages`;
       const where = [];
       const args = [];
       if (!includeAll) {
@@ -87,8 +109,12 @@ export default async function handler(req, res) {
       if (where.length > 0) {
         sql += ` WHERE ${where.join(" AND ")}`;
       }
-      sql += ` ORDER BY required DESC, updated_at DESC LIMIT 50`;
+      sql += ` ORDER BY required DESC, updated_at DESC LIMIT 300`;
       const rows = await queryTurso(sql, args);
+      const packages = (Array.isArray(rows) ? rows : []).map((r) => ({
+        ...r,
+        meta: parseMetaJson(r.meta_json),
+      }));
       if (includeAll) {
         res.setHeader("Cache-Control", "no-store");
       } else {
@@ -97,7 +123,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         ok: true,
         server_unix: Math.floor(Date.now() / 1000),
-        packages: Array.isArray(rows) ? rows : [],
+        packages,
       });
     }
 
@@ -127,9 +153,10 @@ export default async function handler(req, res) {
         }
         // Update parsial: field yang tidak dikirim mempertahankan nilai lama
         const [old] = await queryTurso(`SELECT * FROM dlc_packages WHERE id = ?`, [id]);
+        const oldMetaStr = old ? normalizeMetaJson(undefined, old.meta_json) : "{}";
+        const explicitVersion = body.version !== undefined;
         if (old) {
           if (body.target_games === undefined && body.games !== undefined) body.target_games = body.games;
-          // File berganti: hash & ukuran lama tidak berlaku lagi
           const keep = String(body.url || "").trim() === old.url ? old : { ...old, sha256: "", size_bytes: 0 };
           for (const [k, v] of Object.entries(keep)) {
             if (body[k] === undefined) body[k] = v;
@@ -139,7 +166,11 @@ export default async function handler(req, res) {
         const description = String(body.description || "").trim().slice(0, 240);
         const kindRaw = String(body.kind || "map").trim().toLowerCase();
         const kind = VALID_KINDS.includes(kindRaw) ? kindRaw : "map";
-        const version = Math.max(1, parseInt(body.version ?? 1, 10) || 1);
+        const metaJson = normalizeMetaJson(body.meta, body.meta_json);
+        let version = Math.max(1, parseInt(body.version ?? 1, 10) || 1);
+        if (old && !explicitVersion && metaJson !== oldMetaStr) {
+          version = Math.max(1, parseInt(old.version ?? 1, 10) || 1) + 1;
+        }
         const thumbUrl = String(body.thumb_url || "").trim().slice(0, 600);
         const sha256 = String(body.sha256 || "").trim().toLowerCase().replace(/[^a-f0-9]/g, "").slice(0, 64);
         const sizeBytes = Math.max(0, parseInt(body.size_bytes ?? 0, 10) || 0);
@@ -155,8 +186,8 @@ export default async function handler(req, res) {
         const targetGames = String(body.target_games || body.games || "").trim().toLowerCase().slice(0, 120);
 
         await queryTurso(
-          `INSERT INTO dlc_packages (id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, unlock_type, cost_vp, starts_at, ends_at, unlock_param, target_games, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          `INSERT INTO dlc_packages (id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, unlock_type, cost_vp, starts_at, ends_at, unlock_param, target_games, meta_json, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
            ON CONFLICT(id) DO UPDATE SET
              title = excluded.title,
              description = excluded.description,
@@ -175,10 +206,19 @@ export default async function handler(req, res) {
              ends_at = excluded.ends_at,
              unlock_param = excluded.unlock_param,
              target_games = excluded.target_games,
+             meta_json = excluded.meta_json,
              updated_at = CURRENT_TIMESTAMP`,
-          [id, title, description, kind, version, url, thumbUrl, sha256, sizeBytes, required, minAppVersion, active, unlockType, costVp, startsAt, endsAt, unlockParam, targetGames]
+          [id, title, description, kind, version, url, thumbUrl, sha256, sizeBytes, required, minAppVersion, active, unlockType, costVp, startsAt, endsAt, unlockParam, targetGames, metaJson]
         );
-        return res.status(200).json({ ok: true, id, saved: true, unlock_type: unlockType, cost_vp: costVp });
+        return res.status(200).json({
+          ok: true,
+          id,
+          saved: true,
+          version,
+          unlock_type: unlockType,
+          cost_vp: costVp,
+          meta: parseMetaJson(metaJson),
+        });
       }
 
       if (action === "delete") {
