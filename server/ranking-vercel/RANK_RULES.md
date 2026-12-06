@@ -97,16 +97,16 @@ Batas bawah tiap tier mengikuti deret eksponensial (lebar tiap tier 2× lipat):
 min_tier[i] = round(top * TIER_UNITS[i] / 31)
 TIER_UNITS  = [0, 1, 3, 7, 15, 31]
 ```
-Dengan default **`top = 1550`** (dapat diubah live di Admin Panel lewat `app_settings["ludo_rank_top"]`, rentang `310..20000`, dan dikirim ke game lewat `app_config.ludo_rank` saat startup):
+Dengan default **`top = 2480`** (dapat diubah live di Admin Panel lewat `app_settings["ludo_rank_top"]`, rentang `310..20000`, dan dikirim ke game lewat `app_config.ludo_rank` saat startup):
 
-| # | Tier | Batas Minimal (`top = 1550`) | Rentang PTS |
+| # | Tier | Batas Minimal (`top = 2480`) | Rentang PTS |
 |---:|---|---:|---|
-| 1 | **Prajurit** 🌱 | `0` | `0 – 49` |
-| 2 | **Ksatria** 🥉 | `50` | `50 – 149` |
-| 3 | **Tumenggung** 🥈 | `150` | `150 – 349` |
-| 4 | **Adipati** 🥇 | `350` | `350 – 749` |
-| 5 | **Patih** 💎 | `750` | `750 – 1549` |
-| 6 | **Raja** 👑 | `1550` | `≥ 1550` |
+| 1 | **Prajurit** 🌱 | `0` | `0 – 79` |
+| 2 | **Ksatria** 🥉 | `80` | `80 – 239` |
+| 3 | **Tumenggung** 🥈 | `240` | `240 – 559` |
+| 4 | **Adipati** 🥇 | `560` | `560 – 1199` |
+| 5 | **Patih** 💎 | `1200` | `1200 – 2479` |
+| 6 | **Raja** 👑 | `2480` | `≥ 2480` |
 
 - **Reset Antar-Musim**: pemain memulai musim baru dengan `max(0, floor(rp_musim_lalu / 2))`.
 

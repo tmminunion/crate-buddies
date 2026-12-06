@@ -53,10 +53,10 @@ export const DEATH_SCORE = 5;
 export const MATCH_RP_MAX = 30;
 export const MATCH_RP_MIN = -10;
 // Tier: lebar tiap tier dua kali lipat -> batas bawah = top x [1, 3, 7, 15, 31] / 31. Admin cukup mengatur `top`
-// (RP minimum tier Raja); sisanya mengikuti. Ideal (simulasi match ~15 mnt, musim 30 hari): top = 1550
-// -> Prajurit 0-49, Ksatria 50, Tumenggung 150, Adipati 350, Patih 750, Raja 1550.
-// pro 8 jam/hari Raja di hari ~14, bagus 5 jam hari ~29, santai 1-2 jam Tumenggung di akhir musim.
-export const DEFAULT_RANK_TOP = 1550;
+// (RP minimum tier Raja); sisanya mengikuti. Ideal (simulasi match ~15 mnt + bonus map +1..+6, musim 30 hari): top = 2480
+// -> Prajurit 0-79, Ksatria 80, Tumenggung 240, Adipati 560, Patih 1200, Raja 2480.
+// pro 5 jam/hari (map +6) Raja di hari ~11-12, aktif 3 jam/hari (map +4) Raja di hari ~28, santai 1.5 jam/hari Adipati-Patih.
+export const DEFAULT_RANK_TOP = 2480;
 export const MIN_RANK_TOP = 310;
 export const MAX_RANK_TOP = 20000;
 const TIER_NAMES = ["Prajurit", "Ksatria", "Tumenggung", "Adipati", "Patih", "Raja"];
