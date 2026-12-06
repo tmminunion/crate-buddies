@@ -232,17 +232,17 @@ export async function submitLudoReport(seasonId, reporterId, raw, nowIso, isShor
   return { ranked: true, changes };
 }
 
-// Auto-shrink AI di Leaderboard: selalu utamakan pemain asli, lalu isi sisa kuota (limit - jumlah pemain asli)
-// dengan bot AI. Saat pemain asli >= limit (mis. 100+), Top 100 otomatis 100% pemain asli tanpa bot.
+// Leaderboard terpadu: AI bot dan pemain human dihitung & diurutkan secara identik
+// dalam satu query (rank_points DESC, wins DESC, total_xp DESC).
 export async function getLudoBoard(seasonId, playerId, limit) {
   await ensureRankScale(seasonId);
   const baseSelect = `SELECT g.player_id, COALESCE(p.nickname, g.player_id) AS nickname, COALESCE(p.avatar_color, 0) AS avatar_color,
       COALESCE(p.avatar_id, 'av_01') AS avatar_id, COALESCE(p.frame_id, 'cyan') AS frame_id,
       g.rank_points, g.tier, g.wins, g.matches_played, COALESCE(p.total_xp, 0) AS total_xp
     FROM game_ranks g LEFT JOIN players p ON p.player_id = g.player_id`;
-  const [humanRows, mine, rivals] = await Promise.all([
+  const [rows, mine, rivals] = await Promise.all([
     queryTurso(
-      `${baseSelect} WHERE g.game_id = ? AND g.season_id = ? AND g.player_id NOT LIKE 'ai-bot-%'
+      `${baseSelect} WHERE g.game_id = ? AND g.season_id = ?
        ORDER BY g.rank_points DESC, g.wins DESC, total_xp DESC LIMIT ?`,
       [LUDO_GAME_ID, seasonId, limit]
     ),
@@ -254,22 +254,7 @@ export async function getLudoBoard(seasonId, playerId, limit) {
         [LUDO_GAME_ID, playerId])
       : Promise.resolve([]),
   ]);
-  const aiQuota = Math.max(0, limit - humanRows.length);
-  const aiRows = aiQuota > 0
-    ? await queryTurso(
-      `${baseSelect} WHERE g.game_id = ? AND g.season_id = ? AND g.player_id LIKE 'ai-bot-%'
-       ORDER BY g.rank_points DESC, g.wins DESC, total_xp DESC LIMIT ?`,
-      [LUDO_GAME_ID, seasonId, aiQuota]
-    )
-    : [];
-  const combined = [...humanRows, ...aiRows].sort((a, b) => {
-    const dp = Number(b.rank_points ?? 0) - Number(a.rank_points ?? 0);
-    if (dp !== 0) return dp;
-    const dw = Number(b.wins ?? 0) - Number(a.wins ?? 0);
-    if (dw !== 0) return dw;
-    return Number(b.total_xp ?? 0) - Number(a.total_xp ?? 0);
-  }).slice(0, limit);
-  const leaderboard = combined.map((r, i) => ({
+  const leaderboard = rows.map((r, i) => ({
     rank: i + 1,
     is_ai: isAiPlayerId(r.player_id),
     ...r,

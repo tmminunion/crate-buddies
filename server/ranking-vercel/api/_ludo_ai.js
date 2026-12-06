@@ -32,8 +32,10 @@ export const AI_MIN = 0;
 export const AI_MAX = 2200;
 export function forgetSeeded() { seeded.clear(); }
 
-export function aiDeltaFor(id, rp, n, idx, captures = 0, deaths = 0) {
-  return Math.min(AI_MAX, rp + ludoDelta(rp, n, idx, captures, false, deaths)) - rp;
+export function aiDeltaFor(id, rp, n, idx, captures = 0, deaths = 0, mult = 1) {
+  let d = ludoDelta(rp, n, idx, captures, false, deaths);
+  if (d > 0 && mult !== 1) d = Math.round(d * mult);
+  return Math.max(0, rp + d) - rp;
 }
 
 // Kill & dimakan acak untuk match simulasi: total dimakan = total kill; juara cenderung banyak kill
@@ -55,7 +57,7 @@ const tierCase = (e) => {
   return `CASE WHEN ${e} >= ${m[5]} THEN 'Raja' WHEN ${e} >= ${m[4]} THEN 'Patih' WHEN ${e} >= ${m[3]} THEN 'Adipati' ` +
     `WHEN ${e} >= ${m[2]} THEN 'Tumenggung' WHEN ${e} >= ${m[1]} THEN 'Ksatria' ELSE 'Prajurit' END`;
 };
-const NEW_RP = "MAX(?1, MIN(?2, rank_points + ?3))";
+const NEW_RP = "MAX(?1, rank_points + ?3)";
 export const updateAiSql = () =>
   `UPDATE game_ranks SET rank_points = ${NEW_RP}, tier = ${tierCase(NEW_RP)}, wins = wins + ?4, ` +
   `matches_played = matches_played + 1, updated_at = ?5 WHERE game_id = ?6 AND season_id = ?7 AND player_id = ?8`;
@@ -254,7 +256,7 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
     const entries = aiSeats.map((s) => {
       const before = Number(ranks.get(s.player_id)?.rank_points ?? INITIAL.get(s.player_id) ?? START_RP);
       const place = Number(s.placement);
-      return { id: s.player_id, placement: place, before, delta: aiDeltaFor(s.player_id, before, n, place - 1, s.captures, s.deaths), win: place === 1 };
+      return { id: s.player_id, placement: place, before, delta: aiDeltaFor(s.player_id, before, n, place - 1, s.captures, s.deaths, mult), win: place === 1 };
     });
     await applyAiDeltas(seasonId, entries, nowIso);
     // Lepas lease bot segera setelah match selesai agar langsung tersedia di pool
