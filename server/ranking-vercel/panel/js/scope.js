@@ -40,7 +40,7 @@ function _render() {
   document.getElementById("panelTitle").textContent = PANEL_TITLE[panelScope];
   document.getElementById("navGameTitle").textContent = panelScope === "all" ? "Semua game" : "Per game: " + GAME_LABEL[panelScope];
   document.querySelectorAll("#gameSwitch button").forEach((b) => b.classList.toggle("active", b.dataset.game === panelScope));
-  document.querySelectorAll("#sideNav button").forEach((b) => {
+  document.querySelectorAll("#sideNav button[data-page]").forEach((b) => {
     b.hidden = !_pageAllowed(b.dataset.page);
     b.classList.toggle("active", b.dataset.page === panelPage);
   });

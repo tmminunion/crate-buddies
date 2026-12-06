@@ -12,6 +12,7 @@ import {
 } from "./_turso.js";
 import { ensureShopCatalog } from "./_shop.js";
 import { KNOWN_GAMES, matchesGame, normalizeGame, normalizeTargetGames } from "./_game.js";
+import { handleAdminLogin } from "./_admin_login.js";
 
 function clampNum(val, min, max, fallback) {
   const n = Number(val);
@@ -24,10 +25,10 @@ function clampInt(val, min, max, fallback) {
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, Math.round(n)));
 }
-
 export default async function handler(req, res) {
   setCors(res);
   if (req.method === "OPTIONS") return res.status(200).end();
+  if (String(req.query?.auth || "") === "1") return handleAdminLogin(req, res);
 
   const body = req.method === "GET"
     ? {}

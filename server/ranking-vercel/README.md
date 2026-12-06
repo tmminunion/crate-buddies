@@ -31,3 +31,12 @@ Layanan API & dashboard web ranking di **Vercel** yang terhubung ke database **T
 - `panel/js/*.js` — skrip per fitur (core, leaderboard, admin-load, missions-events, rank-login, season, ads, dlc, players, shop). `scope.js` mengatur pilihan game + halaman (disimpan di localStorage), `init.js` titik masuk.
 - Filter game: data dengan `target_games` kosong tampil di semua game; pilihan game juga mengisi otomatis isian "Game" di form.
 - Halaman baru: tambahkan `data-page`/`data-games` pada kartu dan satu tombol di `#sideNav`.
+
+## Login panel admin
+
+Panel meminta login (cookie sesi HttpOnly 30 hari, ditandatangani dari `AUTH_SECRET`).
+
+- Env Vercel: `ADMIN_PASSWORD` (wajib agar login username aktif), `ADMIN_USERNAME` (opsional, default `admin`).
+- Cadangan: tab "Masuk dengan Admin Key" menukar `RANKING_ADMIN_KEY` menjadi sesi.
+- Endpoint: `/api/admin?auth=1` (GET status, POST login/logout) — sengaja di dalam `admin.js` agar jumlah fungsi Vercel tidak bertambah.
+- Alat otomatis/MCP tetap memakai header `X-Admin-Key` seperti sebelumnya.

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { verifyAdminSession } from "./_admin_session.js";
 import { TARGET_GAMES_MIGRATIONS, gameExplicit, gameWhere, matchesGame } from "./_game.js";
 
 const DEFAULT_DAILY_TEMPLATES = [
@@ -448,6 +449,8 @@ export async function listEvents(limit = 20, game = "") {
 }
 
 export function isAdminAuthorized(req, body = {}) {
+  // Sesi login panel (cookie) — cukup untuk lolos tanpa admin key.
+  if (verifyAdminSession(req)) return true;
   const adminKey = String(process.env.RANKING_ADMIN_KEY || "").trim();
   if (!adminKey) {
     // Jika RANKING_ADMIN_KEY belum diset di Vercel, izinkan akses panel admin (disarankan set RANKING_ADMIN_KEY untuk produksi)

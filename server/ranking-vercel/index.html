@@ -11,7 +11,25 @@
   <link rel="stylesheet" href="/panel/panel.css" />
 </head>
 <body>
-  <div class="wrap">
+  <div id="loginGate" class="gate" hidden>
+    <form class="gate-card" onsubmit="return doLogin(event)" autocomplete="on">
+      <img src="/panel/favicon.svg" alt="" width="44" height="44" />
+      <h2>Masuk panel admin</h2>
+      <div class="sub" id="gateInfo">Memeriksa sesi...</div>
+      <div id="gateErr" class="msg"></div>
+      <div id="credBox">
+        <label>Username <input id="loginUser" name="username" autocomplete="username" value="admin" /></label>
+        <label>Password <input id="loginPass" name="password" type="password" autocomplete="current-password" /></label>
+      </div>
+      <details id="keyBox">
+        <summary>Masuk dengan Admin Key</summary>
+        <label>Admin Key <input id="loginKey" type="password" autocomplete="off" /></label>
+      </details>
+      <button type="submit" id="loginBtn">Masuk</button>
+    </form>
+  </div>
+
+  <div class="wrap" id="panelRoot" hidden>
     <div class="top-hdr">
       <div>
         <h1 id="panelTitle">PUSAT ADMIN</h1>
@@ -41,6 +59,9 @@
           <button type="button" data-page="login" onclick="showPage('login')">Login awal</button>
           <button type="button" data-page="ads" onclick="showPage('ads')">Iklan sponsor</button>
           <button type="button" data-page="players" onclick="showPage('players')">Pemain</button>
+        </div>
+        <div class="nav-group">
+          <button type="button" id="logoutBtn" onclick="doLogout()">Keluar</button>
         </div>
       </nav>
       <main class="main-col">
@@ -83,8 +104,9 @@
     <div id="viewAdmin" style="display:none;">
       <div class="card">
         <div class="bar" style="margin-bottom:0;">
-          <input id="adminKeyInput" type="password" placeholder="Admin Key (opsional jika RANKING_ADMIN_KEY belum diset)" style="min-width:280px;" />
-          <button class="sec" onclick="loadAdminData()">Muat Data Admin</button>
+          <input id="adminKeyInput" type="hidden" />
+          <button class="sec" onclick="loadAdminData()">Muat ulang data admin</button>
+          <span class="sub" id="whoami"></span>
         </div>
       </div>
 
@@ -577,6 +599,7 @@
   </div>
 
   <script src="/panel/js/core.js"></script>
+  <script src="/panel/js/auth.js"></script>
   <script src="/panel/js/leaderboard.js"></script>
   <script src="/panel/js/admin-load.js"></script>
   <script src="/panel/js/missions-events.js"></script>
