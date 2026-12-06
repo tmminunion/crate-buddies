@@ -392,13 +392,20 @@ export default async function handler(req, res) {
         : await applyLudoSolo(season.season_id, playerId, body, nowIso);
       const mine = await getLudoRank(season.season_id, playerId);
       const change = outcome.changes?.find((c) => c.player_id === playerId);
+      const ludoRpDelta = change?.rp_delta ?? 0;
+      if (ludoRpDelta !== 0) {
+        await queryTurso(
+          "UPDATE match_history SET rp_delta = ? WHERE match_id = ? AND player_id = ?",
+          [ludoRpDelta, matchId, playerId]
+        ).catch(() => {});
+      }
       ludoRank = {
         game_id: LUDO_GAME_ID,
         rank_points: mine?.rank_points ?? START_RP,
         tier: mine?.tier || ludoTier(START_RP),
         unranked: !mine,
         rank_config: rankConfig(),
-        rp_delta: change?.rp_delta ?? 0,
+        rp_delta: ludoRpDelta,
         ludo_rank: outcome,
         ai_updates: outcome.changes?.filter((c) => c.player_id !== playerId) || [],
       };

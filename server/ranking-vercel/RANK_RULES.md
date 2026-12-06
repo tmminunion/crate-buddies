@@ -70,10 +70,16 @@ Tabel `poin_urutan` (`PLACE_SCORE`) berdasarkan jumlah peserta:
 |---|---|---|---:|
 | `sky_island` | Cyber Sky Island | `6×0` (angka 6 tanpa lemparan tambahan) | **`+6 PTS`** |
 | `kutub_kristal` | Gletser Aurora Kristal | `+0` capture + blokade es (`x2`) | **`+5 PTS`** |
+| `istana_langit` | Istana Langit | Jalur piramida bertingkat | **`+5 PTS`** |
+| `kastil_penyihir` | Kastil Penyihir | Jalur bergelombang sihir | **`+5 PTS`** |
+| `hutan_naga` | Hutan Naga Kayangan | Jalur akar naga bergelombang | **`+5 PTS`** |
 | `copper_lab` | Copper Lab Arena | `6×2` (bonus 6 hanya 1×) | **`+4 PTS`** |
+| `sawah_aurora` | Sawah Aurora | Variasi aturan menantang | **`+4 PTS`** |
+| `monas_jakarta` | Monas Jakarta | Variasi aturan Nusantara | **`+4 PTS`** |
 | `neon_nexus` | Neon Nexus | Blokade (`x2`) | **`+3 PTS`** |
 | `rumah_adat` | Rumah Adat Nusantara | Klasik (`+0` capture) | **`+3 PTS`** |
 | `sawah_padi` | Sawah Padi Nusantara | Klasik (`+0` capture) | **`+3 PTS`** |
+| `gurun_malam` | Gurun Malam | Klasik gurun | **`+3 PTS`** |
 | `candy_lollipop` | Candy Lollipop | Standar (`6×3`, `+1` capture) | **`+1 PTS`** |
 | `candi_nusantara` | Candi Nusantara | Standar (`6×3`, `+1` capture) | **`+1 PTS`** |
 | `royal_gold` | Royal Gold Palace | Standar (`6×3`, `+1` capture) | **`+1 PTS`** |
