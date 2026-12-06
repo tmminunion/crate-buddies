@@ -388,7 +388,7 @@ export default async function handler(req, res) {
     let ludoRank = {};
     if (isLudo) {
       const outcome = body.ludo_room
-        ? await submitLudoReport(season.season_id, playerId, body.ludo_room, nowIso, isShortMatch)
+        ? await submitLudoReport(season.season_id, playerId, body.ludo_room, nowIso, isShortMatch, mapId)
         : await applyLudoSolo(season.season_id, playerId, body, nowIso);
       const mine = await getLudoRank(season.season_id, playerId);
       const change = outcome.changes?.find((c) => c.player_id === playerId);

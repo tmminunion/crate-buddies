@@ -7,6 +7,36 @@ export const START_RP = 0; // pemula mulai dari 0
 const QUIT_RP = -5;
 // Skor match (sama untuk pemain & bot): poin urutan finis + 10 per kill - 5 per pion sendiri dimakan.
 // RP = skor / 10 (dibulatkan). Poin urutan sengaja agak negatif agar RP tidak membengkak oleh poin kill.
+export const DEFAULT_MAP_RANK_BONUS = {
+  sky_island: 6,
+  kutub_kristal: 4,
+  copper_lab: 3,
+  neon_nexus: 2,
+  rumah_adat: 2,
+  sawah_padi: 2,
+};
+
+export async function getMapRankBonus(mapId) {
+  const id = String(mapId || "").trim().toLowerCase();
+  if (!id) return 0;
+  try {
+    const rows = await queryTurso(
+      "SELECT COALESCE(meta_json, '{}') AS meta_json FROM dlc_packages WHERE id IN (?, ?) AND active = 1 LIMIT 2",
+      [`board_${id}`, id]
+    );
+    for (const r of rows) {
+      try {
+        const m = JSON.parse(String(r.meta_json || "{}"));
+        if (m && m.rank_bonus_rp !== undefined && m.rank_bonus_rp !== null && m.rank_bonus_rp !== "") {
+          const n = Math.round(Number(m.rank_bonus_rp));
+          if (Number.isFinite(n)) return Math.max(0, Math.min(20, n));
+        }
+      } catch {}
+    }
+  } catch {}
+  return DEFAULT_MAP_RANK_BONUS[id] || 0;
+}
+
 export const PLACE_SCORE = { 2: [20, -10], 3: [25, 5, -15], 4: [25, 10, -5, -15] };
 export const KILL_SCORE = 10;
 export const DEATH_SCORE = 5;
@@ -190,7 +220,7 @@ async function mabarConfirmsQuit(roomMatchId, quitterId, reporterId) {
 }
 
 // Rank baru berubah bila minimal 2 pemain (dan mayoritas yang tidak keluar) melaporkan hasil yang sama.
-export async function submitLudoReport(seasonId, reporterId, raw, nowIso, isShort = false) {
+export async function submitLudoReport(seasonId, reporterId, raw, nowIso, isShort = false, mapId = '') {
   const room = parseRoom(raw);
   if (!room) return { ranked: false, reason: "butuh_minimal_2_manusia" };
   const stayed = room.results.filter((r) => !r.quit).map((r) => r.player_id);
@@ -219,11 +249,13 @@ export async function submitLudoReport(seasonId, reporterId, raw, nowIso, isShor
   );
   if (!claimed.length) return { ranked: false, reason: "sudah_dihitung" };
 
+  const mapBonus = isShort ? 0 : await getMapRankBonus(mapId);
   const changes = [];
   for (const [i, r] of room.results.entries()) {
     const prev = await startingRank(seasonId, r.player_id);
     const prevRp = Number(prev.rank_points);
     let delta = ludoDelta(prevRp, room.results.length, i, r.captures, r.quit, r.deaths);
+    if (!isShort && !r.quit && delta > 0 && mapBonus > 0) delta += mapBonus;
     if (isShort && !r.quit) delta = 0; // keluar cepat tetap dihukum, tetapi tidak memberi poin (cegah farming)
     const nextRp = Math.max(0, prevRp + delta);
     await saveRank(seasonId, r.player_id, nextRp, Number(prev.wins) + (i === 0 && !r.quit && !isShort ? 1 : 0), Number(prev.matches_played) + 1, nowIso);

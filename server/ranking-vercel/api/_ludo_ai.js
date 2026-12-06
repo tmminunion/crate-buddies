@@ -1,6 +1,6 @@
 // 144 akun AI khusus 3D Ludo (12 x 12 nama). Disimpan di game_ranks, terpisah dari AI The Cup Tip.
 import { queryTurso, queryTursoBatch } from "./_turso.js";
-import { LUDO_GAME_ID, START_RP, getLudoRank, ludoDelta, tierMins, ludoTier, saveRank, startingRank } from "./_ludo_rank.js";
+import { LUDO_GAME_ID, START_RP, getLudoRank, getMapRankBonus, ludoDelta, tierMins, ludoTier, saveRank, startingRank } from "./_ludo_rank.js";
 
 const A = ["Raja", "Ratu", "Naga", "Elang", "Macan", "Singa", "Panda", "Rubah", "Kobra", "Garuda", "Ninja", "Bintang"];
 const B = ["Dadu", "Emas", "Neon", "Turbo", "Petir", "Badai", "Api", "Salju", "Sakti", "Jagoan", "Kilat", "Hoki"];
@@ -32,9 +32,12 @@ export const AI_MIN = 0;
 export const AI_MAX = 2200;
 export function forgetSeeded() { seeded.clear(); }
 
-export function aiDeltaFor(id, rp, n, idx, captures = 0, deaths = 0, mult = 1) {
+export function aiDeltaFor(id, rp, n, idx, captures = 0, deaths = 0, mult = 1, mapBonus = 0) {
   let d = ludoDelta(rp, n, idx, captures, false, deaths);
-  if (d > 0 && mult !== 1) d = Math.round(d * mult);
+  if (d > 0) {
+    if (mult !== 1) d = Math.round(d * mult);
+    if (mapBonus > 0) d += mapBonus;
+  }
   return Math.max(0, rp + d) - rp;
 }
 
@@ -237,6 +240,7 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
   }
   await ensureLudoAi(seasonId);
   const mult = LEVEL_MULT[String(body.difficulty || "").toLowerCase()] || 1;
+  const mapBonus = await getMapRankBonus(body.map_id);
   const n = seats.length;
   const human = seats[0];
   const aiSeats = seats.slice(1);
@@ -245,7 +249,7 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
     const prev = await startingRank(seasonId, playerId);
     const before = Number(prev.rank_points);
     let delta = ludoDelta(before, n, Number(human.placement) - 1, Math.round(Number(human.captures) || 0), false, Math.round(Number(human.deaths) || 0));
-    if (delta > 0) delta = Math.round(delta * mult);
+    if (delta > 0) delta = Math.round(delta * mult) + mapBonus;
     const after = Math.max(0, before + delta);
     await saveRank(seasonId, playerId, after, Number(prev.wins) + (Number(human.placement) === 1 ? 1 : 0), Number(prev.matches_played) + 1, nowIso);
     return { player_id: playerId, placement: Number(human.placement), rp_before: before, rp_after: after, rp_delta: after - before, tier: ludoTier(after) };
@@ -256,7 +260,7 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
     const entries = aiSeats.map((s) => {
       const before = Number(ranks.get(s.player_id)?.rank_points ?? INITIAL.get(s.player_id) ?? START_RP);
       const place = Number(s.placement);
-      return { id: s.player_id, placement: place, before, delta: aiDeltaFor(s.player_id, before, n, place - 1, s.captures, s.deaths, mult), win: place === 1 };
+      return { id: s.player_id, placement: place, before, delta: aiDeltaFor(s.player_id, before, n, place - 1, s.captures, s.deaths, mult, mapBonus), win: place === 1 };
     });
     await applyAiDeltas(seasonId, entries, nowIso);
     // Lepas lease bot segera setelah match selesai agar langsung tersedia di pool
