@@ -375,8 +375,8 @@ export default async function handler(req, res) {
 
       if (action === "set_login_gate_mode") {
         const gameId = String(body.game_id || "ludo3d").trim().toLowerCase();
-        if (!["ludo3d", "cuptip"].includes(gameId)) {
-          return res.status(400).json({ ok: false, error: "game_id harus ludo3d atau cuptip." });
+        if (!KNOWN_GAMES.includes(gameId)) {
+          return res.status(400).json({ ok: false, error: `game_id harus salah satu dari: ${KNOWN_GAMES.join(", ")}.` });
         }
         const savedMode = await setLoginGateMode(gameId, body.mode);
         const login_gate_modes = await getAllLoginGateModes();

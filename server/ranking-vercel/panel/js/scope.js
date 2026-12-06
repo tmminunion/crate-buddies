@@ -34,10 +34,10 @@ function _pageAllowed(page) {
   const btn = document.querySelector('#sideNav button[data-page="' + page + '"]');
   if (!btn || panelScope === "hub") return false;
   const group = btn.closest(".nav-group")?.dataset.group;
-  if (panelScope === "all") return group === "global";
+  if (panelScope === "all") return group === "global" && Boolean(gameById("all").features.pages.includes(page));
   if (group !== "game") return false;
-  const g = btn.getAttribute("data-games");
-  return !g || g.split(",").includes(panelScope);
+  const cfg = gameById(panelScope);
+  return Boolean(cfg && cfg.features && cfg.features.pages.includes(page));
 }
 
 function _firstPage() { return panelScope === "all" ? "login" : "lb"; }
@@ -64,6 +64,7 @@ function _render() {
   document.getElementById("hubView").hidden = !hub;
   document.getElementById("layoutRoot").hidden = hub;
   document.querySelectorAll("#gameSwitch button").forEach((b) => b.classList.toggle("active", b.dataset.game === panelScope));
+  buildScopeOptions();
   if (hub) { document.getElementById("seasonInfo").textContent = "Pilih game untuk dikelola"; return; }
   document.getElementById("navGameTitle").textContent = panelScope === "all" ? "Global" : g ? g.title : "Per game";
   document.querySelectorAll("#sideNav .nav-group").forEach((grp) => { grp.hidden = (panelScope === "all") !== (grp.dataset.group === "global") && grp.dataset.group !== undefined && grp.dataset.group !== ""; });
@@ -76,9 +77,7 @@ function _render() {
   if (!isLb) document.getElementById("eventBanner").style.display = "none";
   document.getElementById("viewAdmin").style.display = isLb ? "none" : "block";
   document.querySelectorAll("#viewAdmin .card[data-page]").forEach((c) => {
-    const gm = c.getAttribute("data-games") || "*";
-    const okGame = gm === "*" || panelScope === "all" || gm.split(",").includes(panelScope);
-    c.hidden = !(c.getAttribute("data-page") === panelPage && okGame);
+    c.hidden = c.getAttribute("data-page") !== panelPage;
   });
 }
 

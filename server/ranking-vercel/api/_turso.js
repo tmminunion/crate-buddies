@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { verifyAdminSession } from "./_admin_session.js";
-import { TARGET_GAMES_MIGRATIONS, gameExplicit, gameWhere, matchesGame } from "./_game.js";
+import { KNOWN_GAMES, TARGET_GAMES_MIGRATIONS, gameExplicit, gameWhere, matchesGame } from "./_game.js";
 
 const DEFAULT_DAILY_TEMPLATES = [
   // ---- CORE (selalu ada setiap hari) ----
@@ -539,9 +539,6 @@ export async function setLoginGateMode(game = "ludo3d", mode = "open") {
 }
 
 export async function getAllLoginGateModes() {
-  const [ludo3d, cuptip] = await Promise.all([
-    getLoginGateMode("ludo3d"),
-    getLoginGateMode("cuptip"),
-  ]);
-  return { ludo3d, cuptip };
+  const entries = await Promise.all(KNOWN_GAMES.map(async (g) => [g, await getLoginGateMode(g)]));
+  return Object.fromEntries(entries);
 }

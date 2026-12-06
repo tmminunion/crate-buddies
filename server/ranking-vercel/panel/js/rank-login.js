@@ -1,19 +1,21 @@
 // Rank 3D Ludo dan login gate
 function renderLoginGateModes(modes) {
-  const mLudo = (modes && modes.ludo3d === "login") ? "login" : "open";
-  const mCup = (modes && modes.cuptip === "login") ? "login" : "open";
-  const elLudo = document.getElementById("lgStatusLudo");
-  const elCup = document.getElementById("lgStatusCuptip");
-  if (elLudo) {
-    elLudo.textContent = mLudo === "open" ? "OPEN (Bypass Login)" : "LOGIN (Google & Tamu)";
-    elLudo.style.background = mLudo === "open" ? "#104c2c" : "#1b3a6b";
-    elLudo.style.color = mLudo === "open" ? "#72f7b0" : "#9ad3ff";
-  }
-  if (elCup) {
-    elCup.textContent = mCup === "open" ? "OPEN (Bypass Login)" : "LOGIN (Google & Tamu)";
-    elCup.style.background = mCup === "open" ? "#104c2c" : "#1b3a6b";
-    elCup.style.color = mCup === "open" ? "#72f7b0" : "#9ad3ff";
-  }
+  const box = document.getElementById("lgList");
+  if (!box) return;
+  box.innerHTML = "";
+  loginGateGames().forEach((g) => {
+    const open = !(modes && modes[g.id] === "login");
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:10px;flex-wrap:wrap;";
+    row.innerHTML = `<strong>${g.title} (${g.id}):</strong>
+      <span class="pill" style="background:${open ? "#104c2c" : "#1b3a6b"};color:${open ? "#72f7b0" : "#9ad3ff"};">${open ? "OPEN (Bypass Login)" : "LOGIN (Google & Tamu)"}</span>
+      <button class="ok" type="button">Set OPEN (Bypass)</button>
+      <button class="sec" type="button">Set LOGIN</button>`;
+    const [bo, bl] = row.querySelectorAll("button");
+    bo.onclick = () => setLoginGateMode(g.id, "open");
+    bl.onclick = () => setLoginGateMode(g.id, "login");
+    box.appendChild(row);
+  });
 }
 
 function previewRankTiers() {

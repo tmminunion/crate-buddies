@@ -3,9 +3,9 @@ function fillMissionForm(id, title, metric, target, xp, rp, active, modeFilter =
   document.getElementById("mGames").value = games || "";
   document.getElementById("mId").value = id;
   document.getElementById("mTitle").value = title;
-  document.getElementById("mMetric").value = metric || "wins";
-  document.getElementById("mModeFilter").value = modeFilter || "";
-  document.getElementById("mSlotGroup").value = slotGroup || "pinned";
+  setSelectValue("mMetric", metric || "wins");
+  setSelectValue("mModeFilter", modeFilter || "");
+  setSelectValue("mSlotGroup", slotGroup || "pinned");
   document.getElementById("mTarget").value = target;
   document.getElementById("mXp").value = xp;
   document.getElementById("mRp").value = rp;

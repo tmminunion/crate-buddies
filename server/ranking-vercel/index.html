@@ -122,20 +122,7 @@
       <div class="card" data-page="login" data-games="*" style="border-color:#265b9c;">
         <h2 style="margin-top:0;font-size:16px;color:#38e8ff;">Halaman Login Awal (Google & Tamu)</h2>
         <div class="sub" style="margin-bottom:12px;">Atur apakah halaman pertama langsung bypass ke lobi (<strong>OPEN</strong>, cocok saat review Google Play) atau menampilkan layar Login Google & Tamu (<strong>LOGIN</strong>).</div>
-        <div class="bar" style="margin-bottom:0;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <strong>3D Ludo (ludo3d):</strong>
-            <span id="lgStatusLudo" class="pill">Memuat...</span>
-            <button class="ok" type="button" onclick="setLoginGateMode('ludo3d','open')">Set OPEN (Bypass)</button>
-            <button class="sec" type="button" onclick="setLoginGateMode('ludo3d','login')">Set LOGIN</button>
-          </div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <strong>The Cup Tip (cuptip):</strong>
-            <span id="lgStatusCuptip" class="pill">Memuat...</span>
-            <button class="ok" type="button" onclick="setLoginGateMode('cuptip','open')">Set OPEN (Bypass)</button>
-            <button class="sec" type="button" onclick="setLoginGateMode('cuptip','login')">Set LOGIN</button>
-          </div>
-        </div>
+        <div id="lgList" class="bar" style="margin-bottom:0;flex-direction:column;align-items:stretch;gap:12px;"></div>
       </div>
 
       <div class="grid2">

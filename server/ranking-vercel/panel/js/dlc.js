@@ -4,7 +4,7 @@ let cachedDlcList = [];
 function resetDlcForm() {
   document.getElementById("dlcId").value = "";
   document.getElementById("dlcTitle").value = "";
-  document.getElementById("dlcKind").value = "map";
+  setSelectValue("dlcKind", (document.getElementById("dlcKind").options[0] || {}).value || "map");
   document.getElementById("dlcTargetGames").value = defaultGame("");
   document.getElementById("dlcVersion").value = "1";
   document.getElementById("dlcUrl").value = "";
@@ -51,7 +51,7 @@ function editDlcPackage(idx) {
   if (!p) return;
   document.getElementById("dlcId").value = p.id || "";
   document.getElementById("dlcTitle").value = p.title || "";
-  document.getElementById("dlcKind").value = p.kind || "map";
+  setSelectValue("dlcKind", p.kind || "map");
   document.getElementById("dlcTargetGames").value = p.target_games || "";
   document.getElementById("dlcVersion").value = String(p.version ?? 1);
   document.getElementById("dlcUrl").value = p.url || "";
