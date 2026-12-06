@@ -2,6 +2,5 @@
 function startPanel() {
   document.getElementById("refreshBtn").onclick = loadData;
   initScope();
-  if (panelPage === "lb") loadData();
 }
 authCheck();

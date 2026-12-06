@@ -31,14 +31,14 @@
         <h1 id="panelTitle">PUSAT ADMIN</h1>
         <div class="sub" id="seasonInfo">Memuat season & event aktif...</div>
       </div>
-      <div class="game-switch" id="gameSwitch" role="tablist" aria-label="Pilih game">
-        <button type="button" data-game="all" onclick="setScope('all')">Semua game</button>
-        <button type="button" data-game="cuptip" onclick="setScope('cuptip')"><i class="dot cup"></i>The Cup Tip</button>
-        <button type="button" data-game="ludo3d" onclick="setScope('ludo3d')"><i class="dot ludo"></i>3D Ludo</button>
-      </div>
+      <div class="game-switch" id="gameSwitch" role="tablist" aria-label="Pilih game"></div>
     </div>
 
-    <div class="layout">
+    <section id="hubView" class="hub" hidden>
+      <div class="hub-grid" id="hubGrid"></div>
+    </section>
+
+    <div class="layout" id="layoutRoot" hidden>
       <nav class="side-nav" id="sideNav" aria-label="Menu panel">
         <div class="nav-group" data-group="game">
           <div class="nav-title" id="navGameTitle">Per game</div>
@@ -594,6 +594,7 @@
     </div>
   </div>
 
+  <script src="/panel/js/games.js"></script>
   <script src="/panel/js/core.js"></script>
   <script src="/panel/js/auth.js"></script>
   <script src="/panel/js/leaderboard.js"></script>

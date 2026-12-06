@@ -57,7 +57,7 @@ async function loadAdminData() {
         </tr>
       `).join("");
   applyScopeToForms();
-  if (panelScope !== "all") {
+  if (_isGame()) {
     // Form season mengikuti season milik game terpilih (aktif lebih dulu).
     const own = (data.seasons || []).filter((x) => String(x.target_games || "").split(",").map((t) => t.trim()).includes(panelScope));
     const cur = own.find((x) => x.is_active) || own[0];

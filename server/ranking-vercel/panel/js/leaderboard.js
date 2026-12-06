@@ -9,7 +9,7 @@ async function loadData() {
     return;
   }
   document.getElementById("seasonInfo").textContent =
-    `${panelScope === "all" ? "The Cup Tip" : GAME_LABEL[panelScope]} · Season Aktif: ${data.season.title} (${data.season.season_id})`;
+    `${scopeLabel(panelScope)} · Season Aktif: ${data.season.title} (${data.season.season_id})`;
 
   const tbody = document.getElementById("lbBody");
   if (!data.leaderboard || data.leaderboard.length === 0) {
