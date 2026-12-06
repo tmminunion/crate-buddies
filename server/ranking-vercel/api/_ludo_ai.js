@@ -1,12 +1,12 @@
 // 144 akun AI khusus 3D Ludo (12 x 12 nama). Disimpan di game_ranks, terpisah dari AI The Cup Tip.
 import { queryTurso, queryTursoBatch } from "./_turso.js";
-import { LUDO_GAME_ID, START_RP, duelRp, getLudoRank, ludoDelta, ludoTier, saveRank, startingRank } from "./_ludo_rank.js";
+import { LUDO_GAME_ID, START_RP, getLudoRank, ludoDelta, ludoTier, saveRank, startingRank } from "./_ludo_rank.js";
 
 const A = ["Raja", "Ratu", "Naga", "Elang", "Macan", "Singa", "Panda", "Rubah", "Kobra", "Garuda", "Ninja", "Bintang"];
 const B = ["Dadu", "Emas", "Neon", "Turbo", "Petir", "Badai", "Api", "Salju", "Sakti", "Jagoan", "Kilat", "Hoki"];
 const FRAMES = ["cyan", "gold", "crimson", "emerald", "violet", "blaze"];
 // [jumlah, LP minimum, LP maksimum] dari tier tertinggi ke terendah
-const SPREAD = [[4, 1900, 2150], [10, 1400, 1899], [22, 1000, 1399], [36, 700, 999], [56, 300, 699], [16, 150, 299]];
+const SPREAD = [[4, 310, 330], [10, 150, 309], [22, 70, 149], [36, 30, 69], [56, 10, 29], [16, 0, 9]];
 
 export const LUDO_AI = (() => {
   const lp = SPREAD.flatMap(([n, lo, hi]) => Array.from({ length: n }, (_, i) => lo + Math.round(((hi - lo) * i) / n)));
@@ -26,25 +26,33 @@ export const LUDO_AI = (() => {
 const INITIAL = new Map(LUDO_AI.map((a) => [a.player_id, a.initial_rp]));
 const AI_KNOWN = new Set(INITIAL.keys());
 
-// ---------------------------------------------------------------- LP AI: nol-total + tarikan ke LP awal + batas
-// Poin urutan AI berjumlah 0 (tidak ada bonus tangkap) supaya LP AI tidak membengkak seperti rumus pemain
-// (PLACE_RP[4] berjumlah +16/match). Tarikan 2% ke LP awal menjaga sebaran tier; batas bawah/atas menahan ekor.
-export const AI_PLACE = { 2: [16, -16], 3: [18, 0, -18], 4: [20, 7, -7, -20] };
-export const AI_MIN = 120;
-export const AI_MAX = 2300;
-export const AI_PULL = 0.02;
+// ---------------------------------------------------------------- RP AI: rumus SAMA dengan pemain (ludoDelta)
+// Hanya ada lantai 0 dan batas atas pengaman. Statistik kill/dimakan AI di simulasi latar belakang dibangkitkan acak.
+export const AI_MIN = 0;
+export const AI_MAX = 800;
+export function forgetSeeded() { seeded.clear(); }
 
-// perubahan LP (sudah dibatasi) untuk AI `id` yang finis di urutan idx (0 = juara 1) pada match n kursi
-export function aiDeltaFor(id, rp, n, idx, duel = 0) {
-  const base = ((AI_PLACE[n] || AI_PLACE[4])[idx] ?? 0) + duel;
-  const pull = Math.round(((INITIAL.get(id) ?? rp) - rp) * AI_PULL);
-  return Math.max(AI_MIN, Math.min(AI_MAX, rp + base + pull)) - rp;
+export function aiDeltaFor(id, rp, n, idx, captures = 0, deaths = 0) {
+  return Math.min(AI_MAX, rp + ludoDelta(rp, n, idx, captures, false, deaths)) - rp;
+}
+
+// Kill & dimakan acak untuk match simulasi: total dimakan = total kill; juara cenderung banyak kill
+export function simStats(n) {
+  const kills = Array.from({ length: n }, (_, i) => Math.max(0, Math.round(2.6 - 0.7 * i + (Math.random() * 2.4 - 1.0))));
+  let total = kills.reduce((a, b) => a + b, 0);
+  const deaths = Array(n).fill(0);
+  for (; total > 0; total--) {
+    let r = Math.random() * ((n * (n + 1)) / 2), j = 0;
+    for (; j < n - 1; j++) { r -= j + 1; if (r <= 0) break; } // pemain peringkat bawah lebih sering dimakan
+    deaths[j]++;
+  }
+  return kills.map((k, i) => ({ captures: k, deaths: deaths[i] }));
 }
 
 // SQL tier — HARUS sinkron dengan ludoTier() di _ludo_rank.js
 const tierCase = (e) =>
-  `CASE WHEN ${e} >= 1900 THEN 'Raja Ludo' WHEN ${e} >= 1400 THEN 'Berlian' WHEN ${e} >= 1000 THEN 'Emas' ` +
-  `WHEN ${e} >= 700 THEN 'Perak' WHEN ${e} >= 300 THEN 'Perunggu' ELSE 'Pemula' END`;
+  `CASE WHEN ${e} >= 310 THEN 'Raja' WHEN ${e} >= 150 THEN 'Patih' WHEN ${e} >= 70 THEN 'Adipati' ` +
+  `WHEN ${e} >= 30 THEN 'Tumenggung' WHEN ${e} >= 10 THEN 'Ksatria' ELSE 'Prajurit' END`;
 const NEW_RP = "MAX(?1, MIN(?2, rank_points + ?3))";
 export const UPDATE_AI_SQL =
   `UPDATE game_ranks SET rank_points = ${NEW_RP}, tier = ${tierCase(NEW_RP)}, wins = wins + ?4, ` +
@@ -192,13 +200,10 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
 
   const aiTask = (async () => {
     const ranks = await readAiRanks(seasonId, aiSeats.map((s) => s.player_id));
-    // Poin kill/death AI dibuat nol-total (dikurangi rata-rata seluruh kursi) agar LP AI tidak membengkak
-    const duels = seats.map((s) => duelRp(Math.min(48, Number(s.captures) || 0), Math.min(96, Number(s.deaths) || 0)));
-    const duelMean = duels.reduce((a, b) => a + b, 0) / duels.length;
     const entries = aiSeats.map((s) => {
       const before = Number(ranks.get(s.player_id)?.rank_points ?? INITIAL.get(s.player_id));
       const place = Number(s.placement);
-      return { id: s.player_id, placement: place, before, delta: aiDeltaFor(s.player_id, before, n, place - 1, Math.round(duels[seats.indexOf(s)] - duelMean)), win: place === 1 };
+      return { id: s.player_id, placement: place, before, delta: aiDeltaFor(s.player_id, before, n, place - 1, s.captures, s.deaths), win: place === 1 };
     });
     await applyAiDeltas(seasonId, entries, nowIso);
     // Lepas lease bot segera setelah match selesai agar langsung tersedia di pool
@@ -232,11 +237,12 @@ export async function simulateLudoAi(seasonId, matches = 2, excludeIds = []) {
     const group = ids.slice(m * 4, m * 4 + 4).map((id) => ({
       id,
       rp: Number(ranks.get(id)?.rank_points ?? INITIAL.get(id)),
-      perf: INITIAL.get(id) * 0.12 + Math.random() * 300,
+      perf: INITIAL.get(id) * 0.15 + Math.random() * 300,
     }));
     if (group.length < 2) continue;
     group.sort((a, b) => b.perf - a.perf);
-    group.forEach((g, i) => entries.push({ id: g.id, delta: aiDeltaFor(g.id, g.rp, group.length, i), win: i === 0 }));
+    const st = simStats(group.length);
+    group.forEach((g, i) => entries.push({ id: g.id, delta: aiDeltaFor(g.id, g.rp, group.length, i, st[i].captures, st[i].deaths), win: i === 0 }));
   }
   await applyAiDeltas(seasonId, entries, new Date().toISOString());
 }

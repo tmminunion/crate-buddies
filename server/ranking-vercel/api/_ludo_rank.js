@@ -3,17 +3,18 @@ import { queryTurso } from "./_turso.js";
 import { isAiPlayerId } from "./_ai_accounts.js";
 
 export const LUDO_GAME_ID = "ludo3d";
-export const START_RP = 500;
-const QUIT_RP = -25;
-// Poin duel per match: tiap kill (makan pion lawan) +10, tiap pion sendiri dimakan -5.
-export const KILL_RP = 10;
-export const DEATH_RP = 5;
-export const MATCH_RP_MAX = 300; // batas atas perubahan RP satu match
-export const MATCH_RP_MIN = -100;
-export function duelRp(captures, deaths) {
-  return Math.max(0, captures | 0) * KILL_RP - Math.max(0, deaths | 0) * DEATH_RP;
-}
-const PLACE_RP = { 2: [20, -14], 3: [24, 4, -16], 4: [30, 12, -8, -18] };
+export const START_RP = 0; // pemula mulai dari 0
+const QUIT_RP = -5;
+// Skor match (sama untuk pemain & bot): poin urutan finis + 10 per kill - 5 per pion sendiri dimakan.
+// RP = skor / 10 (dibulatkan). Poin urutan sengaja agak negatif agar RP tidak membengkak oleh poin kill.
+export const PLACE_SCORE = { 2: [15, -25], 3: [20, 0, -30], 4: [20, 5, -20, -35] };
+export const KILL_SCORE = 10;
+export const DEATH_SCORE = 5;
+export const MATCH_RP_MAX = 30;
+export const MATCH_RP_MIN = -10;
+// Tier: lebar tiap tier dua kali lipat dari sebelumnya (10, 20, 40, 80, 160) -> Raja di 310
+export const TIERS = [[310, "Raja"], [150, "Patih"], [70, "Adipati"], [30, "Tumenggung"], [10, "Ksatria"]];
+export const SCALE_VERSION = "scale_v2";
 
 export function readGameId(req, body = {}) {
   return String(body.game_id || req.query?.game || req.headers?.["x-game-id"] || "").trim().toLowerCase().slice(0, 24);
@@ -31,23 +32,25 @@ export function missionsForGame(missions, gameId) {
 }
 
 export function ludoTier(rp) {
-  if (rp >= 2400) return "Raja";
-  if (rp >= 1900) return "Patih";
-  if (rp >= 1400) return "Adipati";
-  if (rp >= 1000) return "Tumenggung";
-  if (rp >= 700) return "Ksatria";
+  for (const [min, name] of TIERS) if (rp >= min) return name;
   return "Prajurit";
 }
 
+export function matchScore(n, index, captures, deaths) {
+  const place = (PLACE_SCORE[n] || PLACE_SCORE[4])[index] ?? 0;
+  return place + Math.max(0, captures | 0) * KILL_SCORE - Math.max(0, deaths | 0) * DEATH_SCORE;
+}
+
 export function ludoDelta(prevRp, humans, index, captures, quit, deaths = 0) {
-  let delta = quit ? QUIT_RP : PLACE_RP[humans][index] + duelRp(captures, deaths);
-  if (!quit) delta = Math.max(MATCH_RP_MIN, Math.min(MATCH_RP_MAX, delta));
-  if (delta < 0 && prevRp < 700) delta = Math.ceil(delta / 2);
-  return delta;
+  if (quit) return Math.max(-prevRp, QUIT_RP);
+  const sc = matchScore(humans, index, captures, deaths);
+  const raw = Math.sign(sc) * Math.round(Math.abs(sc) / 10); // pembulatan simetris
+  const delta = Math.max(MATCH_RP_MIN, Math.min(MATCH_RP_MAX, raw));
+  return Math.max(-prevRp, delta); // RP tidak pernah di bawah 0
 }
 
 export function seasonStartRp(lastRp) {
-  return lastRp > START_RP ? START_RP + Math.floor((lastRp - START_RP) / 2) : START_RP;
+  return Math.max(START_RP, Math.floor(lastRp / 2));
 }
 
 // results: urut dari juara 1; AI dibuang; pemain yang keluar ditaruh paling bawah oleh klien
@@ -67,7 +70,27 @@ export function parseRoom(raw) {
   return results.length >= 2 ? { roomMatchId, results } : null;
 }
 
+// Reset total sekali jalan: semua RP 3D Ludo (pemain & bot, semua musim) kembali ke skala baru (pemula 0).
+let scaleChecked = false;
+export async function ensureRankScale(seasonId) {
+  if (scaleChecked) return;
+  await queryTurso("CREATE TABLE IF NOT EXISTS ludo_rank_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)");
+  const claimed = await queryTurso(
+    "INSERT OR IGNORE INTO ludo_rank_meta (k, v) VALUES (?, ?) RETURNING k",
+    [SCALE_VERSION, new Date().toISOString()]
+  );
+  scaleChecked = true;
+  if (!claimed.length) return;
+  await queryTurso("DELETE FROM game_ranks WHERE game_id = ?", [LUDO_GAME_ID]);
+  await queryTurso("DELETE FROM ludo_room_reports WHERE room_key LIKE ?", [`${LUDO_GAME_ID}:%`]).catch(() => {});
+  await queryTurso("DELETE FROM ludo_room_applied WHERE room_key LIKE ?", [`${LUDO_GAME_ID}:%`]).catch(() => {});
+  const ai = await import("./_ludo_ai.js");
+  ai.forgetSeeded();
+  await ai.ensureLudoAi(seasonId);
+}
+
 export async function getLudoRank(seasonId, playerId) {
+  await ensureRankScale(seasonId);
   const rows = await queryTurso(
     "SELECT rank_points, tier, wins, matches_played FROM game_ranks WHERE game_id = ? AND season_id = ? AND player_id = ? LIMIT 1",
     [LUDO_GAME_ID, seasonId, playerId]
@@ -77,6 +100,7 @@ export async function getLudoRank(seasonId, playerId) {
 }
 
 export async function startingRank(seasonId, playerId) {
+  await ensureRankScale(seasonId);
   const current = await getLudoRank(seasonId, playerId);
   if (current) return current;
   const last = await queryTurso(
@@ -159,6 +183,7 @@ export async function submitLudoReport(seasonId, reporterId, raw, nowIso, isShor
 // Auto-shrink AI di Leaderboard: selalu utamakan pemain asli, lalu isi sisa kuota (limit - jumlah pemain asli)
 // dengan bot AI. Saat pemain asli >= limit (mis. 100+), Top 100 otomatis 100% pemain asli tanpa bot.
 export async function getLudoBoard(seasonId, playerId, limit) {
+  await ensureRankScale(seasonId);
   const baseSelect = `SELECT g.player_id, COALESCE(p.nickname, g.player_id) AS nickname, COALESCE(p.avatar_color, 0) AS avatar_color,
       COALESCE(p.avatar_id, 'av_01') AS avatar_id, COALESCE(p.frame_id, 'cyan') AS frame_id,
       g.rank_points, g.tier, g.wins, g.matches_played, COALESCE(p.total_xp, 0) AS total_xp
