@@ -262,6 +262,16 @@ export async function ensureActiveSeason(game = "") {
 }
 
 let templatesSeeded = false;
+// Game target untuk misi bawaan (sama dengan aturan backfill di bawah): misi mode Ludo berlaku untuk
+// Cup Tip + 3D Ludo, misi mode/objektif lain khusus Cup Tip, sisanya (misi umum) untuk semua game.
+const CUPTIP_ONLY_DEFAULT_IDS = new Set(["destroy_obj", "elim_rivals", "elim_pro"]);
+function defaultTemplateGames(tpl) {
+  const mode = String(tpl.mode_filter || "");
+  if (mode === "ludo") return "cuptip,ludo3d";
+  if (mode !== "" || ["bases", "bosses"].includes(tpl.metric) || CUPTIP_ONLY_DEFAULT_IDS.has(tpl.mission_id)) return "cuptip";
+  return null; // NULL = diisi aturan backfill / berlaku untuk semua
+}
+
 export async function ensureMissionTemplates() {
   if (!templatesSeeded) {
     await ensureMatchHistoryColumns();
@@ -270,8 +280,8 @@ export async function ensureMissionTemplates() {
       type: "execute",
       stmt: {
         sql: `INSERT OR IGNORE INTO mission_templates
-              (mission_id, title, metric, mode_filter, slot_group, target, reward_xp, reward_rp, is_active, updated_at)
-              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              (mission_id, title, metric, mode_filter, slot_group, target, reward_xp, reward_rp, is_active, updated_at, target_games)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
           tpl.mission_id,
           tpl.title,
@@ -283,6 +293,7 @@ export async function ensureMissionTemplates() {
           tpl.reward_rp,
           tpl.is_active,
           nowIso,
+          defaultTemplateGames(tpl),
         ].map(encodeArg),
       },
     }));
