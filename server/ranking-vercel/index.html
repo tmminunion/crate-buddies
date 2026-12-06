@@ -4,52 +4,42 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>The Cup Tip — Pusat Ranking, Misi & Event Admin</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { font-family: system-ui, -apple-system, sans-serif; background: #070d1a; color: #eef5ff; margin: 0; padding: 20px; }
-    .wrap { max-width: 1020px; margin: 0 auto; }
-    .top-hdr { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
-    h1 { margin: 0 0 4px; color: #38e8ff; font-size: 24px; }
-    .sub { color: #8ea5c8; font-size: 13px; }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
-    .tab-btn { padding: 9px 16px; border-radius: 9px; border: 1px solid #243b61; background: #0d172b; color: #b8cde8; font-weight: 600; cursor: pointer; }
-    .tab-btn.active { background: #1494d8; color: #fff; border-color: #38e8ff; }
-    .bar { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
-    input, select, button { padding: 9px 12px; border-radius: 8px; border: 1px solid #243b61; font-size: 13px; }
-    input, select { background: #0e1a30; color: #fff; }
-    button { background: #1494d8; color: #fff; font-weight: 600; cursor: pointer; border: none; }
-    button:hover { background: #1ca8f2; }
-    button.sec { background: #1c2c4a; border: 1px solid #2e4875; }
-    button.ok { background: #148c52; }
-    button.warn { background: #b84a1c; }
-    .card { background: #0d172b; border: 1px solid #1d3254; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
-    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
-    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
-    .form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #9ab3d6; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #182a48; vertical-align: middle; }
-    th { color: #78d8ff; font-size: 11px; text-transform: uppercase; }
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #162b4d; color: #ffd15c; font-size: 11px; font-weight: 700; }
-    .badge.live { background: #113b29; color: #4ee89b; }
-    .badge.off { background: #262f42; color: #96a8c4; }
-    .msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; display: none; }
-    .msg.ok { display: block; background: #0f3324; border: 1px solid #248a5c; color: #8af5be; }
-    .msg.err { display: block; background: #38161a; border: 1px solid #b8424d; color: #ff9aa4; }
-  </style>
+  <link rel="stylesheet" href="/panel/panel.css" />
 </head>
 <body>
   <div class="wrap">
     <div class="top-hdr">
       <div>
-        <h1>THE CUP TIP — PUSAT RANKING</h1>
+        <h1 id="panelTitle">PUSAT ADMIN</h1>
         <div class="sub" id="seasonInfo">Memuat season & event aktif...</div>
       </div>
-      <div class="tabs">
-        <button class="tab-btn active" id="tabLbBtn" onclick="switchView('lb')">Leaderboard & Rival</button>
-        <button class="tab-btn" id="tabAdminBtn" onclick="switchView('admin')">Admin Panel (Misi & Event)</button>
+      <div class="game-switch" id="gameSwitch" role="tablist" aria-label="Pilih game">
+        <button type="button" data-game="all" onclick="setScope('all')">Semua game</button>
+        <button type="button" data-game="cuptip" onclick="setScope('cuptip')"><i class="dot cup"></i>The Cup Tip</button>
+        <button type="button" data-game="ludo3d" onclick="setScope('ludo3d')"><i class="dot ludo"></i>3D Ludo</button>
       </div>
     </div>
 
+    <div class="layout">
+      <nav class="side-nav" id="sideNav" aria-label="Menu panel">
+        <div class="nav-group" data-group="game">
+          <div class="nav-title" id="navGameTitle">Per game</div>
+          <button type="button" data-page="lb" onclick="showPage('lb')">Leaderboard &amp; Rival</button>
+          <button type="button" data-page="misi" onclick="showPage('misi')">Misi harian</button>
+          <button type="button" data-page="event" onclick="showPage('event')">Event &amp; bonus</button>
+          <button type="button" data-page="season" onclick="showPage('season')">Season &amp; Battle Pass</button>
+          <button type="button" data-page="shop" onclick="showPage('shop')">Item shop</button>
+          <button type="button" data-page="dlc" onclick="showPage('dlc')">DLC</button>
+          <button type="button" data-page="rank" data-games="ludo3d" onclick="showPage('rank')">Rank Ludo</button>
+        </div>
+        <div class="nav-group" data-group="global">
+          <div class="nav-title">Global</div>
+          <button type="button" data-page="login" onclick="showPage('login')">Login awal</button>
+          <button type="button" data-page="ads" onclick="showPage('ads')">Iklan sponsor</button>
+          <button type="button" data-page="players" onclick="showPage('players')">Pemain</button>
+        </div>
+      </nav>
+      <main class="main-col">
     <div id="eventBanner" class="card" style="display:none;border-color:#f5b935;background:#181b24;padding:11px 14px;"></div>
 
     <!-- VIEW 1: LEADERBOARD, MISSIONS & RIVALS -->
@@ -96,7 +86,7 @@
 
       <div id="adminMsg" class="msg"></div>
 
-      <div class="card" style="border-color:#7a5bd6;">
+      <div class="card" data-page="rank" data-games="ludo3d" style="border-color:#7a5bd6;">
         <h2 style="margin-top:0;font-size:16px;color:#c9a8ff;">Rank 3D Ludo (Prajurit &rarr; Raja)</h2>
         <div class="sub" style="margin-bottom:12px;">Cukup isi RP minimum tier <strong>Raja</strong>. Tier lain mengikuti otomatis dengan lebar dua kali lipat (Ksatria = Raja&times;1/31, Tumenggung 3/31, Adipati 7/31, Patih 15/31). Ideal: <strong>1550</strong> (pro 8 jam/hari Raja di hari ~14; santai 1&ndash;2 jam Tumenggung di akhir musim 30 hari).</div>
         <div class="bar" style="margin-bottom:8px;gap:10px;flex-wrap:wrap;">
@@ -107,7 +97,7 @@
         <div id="rankPreview" class="sub"></div>
       </div>
 
-      <div class="card" style="border-color:#265b9c;">
+      <div class="card" data-page="login" data-games="*" style="border-color:#265b9c;">
         <h2 style="margin-top:0;font-size:16px;color:#38e8ff;">Halaman Login Awal (Google & Tamu)</h2>
         <div class="sub" style="margin-bottom:12px;">Atur apakah halaman pertama langsung bypass ke lobi (<strong>OPEN</strong>, cocok saat review Google Play) atau menampilkan layar Login Google & Tamu (<strong>LOGIN</strong>).</div>
         <div class="bar" style="margin-bottom:0;justify-content:space-between;flex-wrap:wrap;gap:12px;">
@@ -128,7 +118,7 @@
 
       <div class="grid2">
         <!-- Form Misi Harian & Hadiah -->
-        <div class="card">
+        <div class="card" data-page="misi" data-games="*">
           <h2 style="margin-top:0;font-size:16px;color:#38e8ff;">Atur Misi Harian & Hadiah</h2>
           <div class="form-grid">
             <label>ID Misi
@@ -205,7 +195,7 @@
         </div>
 
         <!-- Form Event & Multiplier Hadiah -->
-        <div class="card">
+        <div class="card" data-page="event" data-games="*">
           <h2 style="margin-top:0;font-size:16px;color:#ffd15c;">Atur Event & Bonus Hadiah</h2>
           <div class="form-grid">
             <label>Kode Event
@@ -249,7 +239,7 @@
       </div>
 
       <!-- Tabel Template Misi Harian -->
-      <div class="card">
+      <div class="card" data-page="misi" data-games="*">
         <h2 style="margin-top:0;font-size:16px;">Daftar Misi Harian Aktif</h2>
         <table>
           <thead>
@@ -269,7 +259,7 @@
       </div>
 
       <!-- Tabel Event -->
-      <div class="card">
+      <div class="card" data-page="event" data-games="*">
         <h2 style="margin-top:0;font-size:16px;">Daftar Event & Hadiah</h2>
         <table>
           <thead>
@@ -289,7 +279,7 @@
       </div>
 
       <!-- Pengaturan Season -->
-      <div class="card">
+      <div class="card" data-page="ads" data-games="*">
                 <h2 style="margin-top:0;font-size:16px;color:#38e8ff;">Kelola Iklan Sponsor (Host Gambar Google Drive NUDB)</h2>
         <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px;">
           <div>
@@ -368,7 +358,7 @@
         </table>
       </div>
 
-      <div class="card">
+      <div class="card" data-page="dlc" data-games="*">
         <h2 style="margin-top:0;font-size:16px;">Manajemen DLC (Map JSON, Kosmetik, &amp; .pck)</h2>
         <div class="form-grid">
           <label>ID Paket DLC
@@ -449,7 +439,7 @@
         </table>
       </div>
 
-      <div class="card">
+      <div class="card" data-page="players" data-games="*">
         <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:10px;">
           <h2 style="margin:0;font-size:16px;color:#38e8ff;">Kelola Pemain Human (Audit &amp; Hapus Akun Guest)</h2>
           <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
@@ -486,7 +476,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" data-page="shop" data-games="*">
         <h2 style="margin-top:0;font-size:16px;">Kelola Item Shop (Per Game)</h2>
         <div class="form-grid">
           <label>Item ID
@@ -550,7 +540,7 @@
         </div>
       </div>
 
-      <div class="card">
+      <div class="card" data-page="season" data-games="*">
         <h2 style="margin-top:0;font-size:16px;">Atur Season Aktif</h2>
         <div class="form-grid">
           <label>Season ID
@@ -578,743 +568,21 @@
         <div id="adminSeasonsList" style="margin-top:10px;display:flex;flex-wrap:wrap;gap:6px;"></div>
       </div>
     </div>
+      </main>
+    </div>
   </div>
 
-  <script>
-    function switchView(view) {
-      const isLb = view === "lb";
-      document.getElementById("viewLb").style.display = isLb ? "block" : "none";
-      document.getElementById("viewAdmin").style.display = isLb ? "none" : "block";
-      document.getElementById("tabLbBtn").classList.toggle("active", isLb);
-      document.getElementById("tabAdminBtn").classList.toggle("active", !isLb);
-      if (!isLb) loadAdminData();
-      else loadData();
-    }
-
-    function showAdminMsg(text, isOk = true) {
-      const el = document.getElementById("adminMsg");
-      el.textContent = text;
-      el.className = "msg " + (isOk ? "ok" : "err");
-    }
-
-    function adminHeaders() {
-      const key = document.getElementById("adminKeyInput").value.trim();
-      const h = { "Content-Type": "application/json" };
-      if (key) h["X-Admin-Key"] = key;
-      return h;
-    }
-
-    async function loadData() {
-      const pid = document.getElementById("pidInput").value.trim();
-      const q = pid ? `?limit=25&player_id=${encodeURIComponent(pid)}` : "?limit=25";
-      const res = await fetch(`/api/leaderboard${q}`);
-      const data = await res.json();
-      if (!data.ok) {
-        document.getElementById("seasonInfo").textContent = "Error: " + (data.error || "gagal memuat");
-        return;
-      }
-      document.getElementById("seasonInfo").textContent =
-        `Season Aktif: ${data.season.title} (${data.season.season_id})`;
-
-      const tbody = document.getElementById("lbBody");
-      if (!data.leaderboard || data.leaderboard.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6">Belum ada data ranking di season ini.</td></tr>`;
-      } else {
-        tbody.innerHTML = data.leaderboard.map((row) => `
-          <tr>
-            <td><strong>#${row.rank}</strong></td>
-            <td>${escapeHtml(row.nickname)} <span style="color:#6d85ab;font-size:12px;">(${escapeHtml(row.player_id)})</span></td>
-            <td><span class="badge">${escapeHtml(row.tier)}</span></td>
-            <td><strong>${row.rank_points}</strong> RP</td>
-            <td>${row.wins}/${row.matches_played}</td>
-            <td>${row.total_xp} XP</td>
-          </tr>
-        `).join("");
-      }
-
-      const pCard = document.getElementById("playerCard");
-      if (pid && data.player) {
-        pCard.style.display = "block";
-        const mRes = await fetch(`/api/missions?player_id=${encodeURIComponent(pid)}`);
-        const mData = await mRes.json();
-        const evBanner = document.getElementById("eventBanner");
-        if (mData.active_event) {
-          evBanner.style.display = "block";
-          evBanner.innerHTML = `<strong>EVENT AKTIF: ${escapeHtml(mData.active_event.title)}</strong> — XP x${mData.active_event.xp_mult}, RP x${mData.active_event.rp_mult}, Bonus +${mData.active_event.bonus_xp} XP / +${mData.active_event.bonus_rp} RP`;
-        } else {
-          evBanner.style.display = "none";
-        }
-        const missions = mData.missions || [];
-        document.getElementById("missionsBox").innerHTML =
-          `<strong>Misi Harian (${mData.day_key || ""}):</strong><br/>` +
-          missions.map((m) =>
-            `<div style="margin-top:6px;">• ${escapeHtml(m.title)}: <strong>${m.progress}/${m.target}</strong> (+${m.reward_xp} XP, +${m.reward_rp} RP) ${m.claimed ? "[Diklaim]" : ""}</div>`
-          ).join("");
-
-        const rivals = data.rivals || [];
-        document.getElementById("rivalsBox").innerHTML =
-          `<strong>Rekam Jejak Rival (Head-to-Head):</strong><br/>` +
-          (rivals.length === 0
-            ? `<div style="color:#8ea5c8;margin-top:6px;">Belum ada catatan pertemuan dengan player lain.</div>`
-            : rivals.map((r) =>
-                `<div style="margin-top:6px;">• vs <strong>${escapeHtml(r.opponent_name)}</strong>: Menang ${r.wins} - Kalah ${r.losses} (Kill: ${r.kills_on_opp} / Gugur: ${r.deaths_by_opp})</div>`
-              ).join(""));
-      } else {
-        pCard.style.display = "none";
-      }
-    }
-
-    async function loadAdminData() {
-      const key = document.getElementById("adminKeyInput").value.trim();
-      const qs = key ? `?admin_key=${encodeURIComponent(key)}` : "";
-      const res = await fetch(`/api/admin${qs}`);
-      const data = await res.json();
-      if (!data.ok) {
-        showAdminMsg(data.error || "Gagal memuat data admin", false);
-        return;
-      }
-
-      if (data.season) {
-        document.getElementById("sId").value = data.season.season_id || "S1-2026";
-        document.getElementById("sTitle").value = data.season.title || "";
-        document.getElementById("sActive").value = String(data.season.is_active ?? 1);
-        document.getElementById("sGames").value = data.season.target_games || "";
-      }
-      renderSeasonChips(data.seasons || []);
-      renderLoginGateModes(data.login_gate_modes || { ludo3d: "open", cuptip: "open" });
-      if (data.rank_config) { document.getElementById("rankTop").value = data.rank_config.top; }
-      previewRankTiers();
-
-      renderAdminShopItems(data.shop_items || []);
-      const mb = document.getElementById("adminMissionsBody");
-      const ms = data.missions || [];
-      mb.innerHTML = ms.length === 0
-        ? `<tr><td colspan="6">Belum ada template misi.</td></tr>`
-        : ms.map((m) => `
-            <tr>
-              <td><code>${escapeHtml(m.mission_id)}</code></td>
-              <td>${escapeHtml(m.title)} <span style="color:#7da0cc;font-size:11px;">(${escapeHtml(m.metric)}${m.mode_filter ? " · mode:" + escapeHtml(m.mode_filter) : ""} · game:${escapeHtml(m.target_games || "semua")} · ${escapeHtml(m.slot_group || "pinned")})</span></td>
-              <td>${m.target}</td>
-              <td>+${m.reward_xp} XP · +${m.reward_rp} RP</td>
-              <td><span class="badge ${m.is_active ? "live" : "off"}">${m.is_active ? "AKTIF" : "OFF"}</span></td>
-              <td>
-                <button class="sec" onclick="fillMissionForm(${JSON.stringify(String(m.mission_id))}, ${JSON.stringify(String(m.title))}, ${JSON.stringify(String(m.metric))}, ${Number(m.target)}, ${Number(m.reward_xp)}, ${Number(m.reward_rp)}, ${Number(m.is_active)}, ${JSON.stringify(String(m.mode_filter || ""))}, ${JSON.stringify(String(m.slot_group || "pinned"))}, ${JSON.stringify(String(m.target_games || ""))})">Edit</button>
-                <button class="warn" onclick="deleteMission(${JSON.stringify(String(m.mission_id))})">Hapus</button>
-              </td>
-            </tr>
-          `).join("");
-
-      const eb = document.getElementById("adminEventsBody");
-      const evs = data.events || [];
-      eb.innerHTML = evs.length === 0
-        ? `<tr><td colspan="6">Belum ada event dibuat.</td></tr>`
-        : evs.map((e) => `
-            <tr>
-              <td><code>${escapeHtml(e.event_id)}</code></td>
-              <td><strong>${escapeHtml(e.title)}</strong><div style="color:#8ea5c8;font-size:11px;">${escapeHtml(e.description || "")} · game:${escapeHtml(e.target_games || "semua")}</div></td>
-              <td>XP x${e.xp_mult} · RP x${e.rp_mult}</td>
-              <td>+${e.bonus_xp} XP · +${e.bonus_rp} RP</td>
-              <td><span class="badge ${e.is_active ? "live" : "off"}">${e.is_active ? "AKTIF" : "OFF"}</span></td>
-              <td>
-                <button class="ok" onclick="toggleEvent(${JSON.stringify(String(e.event_id))}, ${e.is_active ? 0 : 1})">${e.is_active ? "Matikan" : "Aktifkan"}</button>
-                <button class="warn" onclick="deleteEvent(${JSON.stringify(String(e.event_id))})">Hapus</button>
-              </td>
-            </tr>
-          `).join("");
-      loadSponsorAds();
-      loadDlcPackages();
-      loadAdminPlayers();
-    }
-
-    function fillMissionForm(id, title, metric, target, xp, rp, active, modeFilter = "", slotGroup = "pinned", games = "") {
-      document.getElementById("mGames").value = games || "";
-      document.getElementById("mId").value = id;
-      document.getElementById("mTitle").value = title;
-      document.getElementById("mMetric").value = metric || "wins";
-      document.getElementById("mModeFilter").value = modeFilter || "";
-      document.getElementById("mSlotGroup").value = slotGroup || "pinned";
-      document.getElementById("mTarget").value = target;
-      document.getElementById("mXp").value = xp;
-      document.getElementById("mRp").value = rp;
-      document.getElementById("mActive").value = String(active);
-      showAdminMsg(`Form misi diisi: ${id}`, true);
-    }
-
-    function renderLoginGateModes(modes) {
-      const mLudo = (modes && modes.ludo3d === "login") ? "login" : "open";
-      const mCup = (modes && modes.cuptip === "login") ? "login" : "open";
-      const elLudo = document.getElementById("lgStatusLudo");
-      const elCup = document.getElementById("lgStatusCuptip");
-      if (elLudo) {
-        elLudo.textContent = mLudo === "open" ? "OPEN (Bypass Login)" : "LOGIN (Google & Tamu)";
-        elLudo.style.background = mLudo === "open" ? "#104c2c" : "#1b3a6b";
-        elLudo.style.color = mLudo === "open" ? "#72f7b0" : "#9ad3ff";
-      }
-      if (elCup) {
-        elCup.textContent = mCup === "open" ? "OPEN (Bypass Login)" : "LOGIN (Google & Tamu)";
-        elCup.style.background = mCup === "open" ? "#104c2c" : "#1b3a6b";
-        elCup.style.color = mCup === "open" ? "#72f7b0" : "#9ad3ff";
-      }
-    }
-
-    function previewRankTiers() {
-      const top = Number(document.getElementById("rankTop").value) || 1550;
-      const names = ["Prajurit", "Ksatria", "Tumenggung", "Adipati", "Patih", "Raja"];
-      const units = [0, 1, 3, 7, 15, 31];
-      const mins = units.map((u) => Math.round((u * top) / 31));
-      document.getElementById("rankPreview").innerHTML = names.map((n, i) =>
-        `<span class="pill" style="margin-right:6px;">${n}: ${mins[i]}${i < 5 ? "&ndash;" + (mins[i + 1] - 1) : "+"}</span>`).join("");
-    }
-
-    async function saveRankConfig() {
-      const top = Number(document.getElementById("rankTop").value);
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: adminHeaders(),
-        body: JSON.stringify({ action: "set_rank_config", top }),
-      });
-      const data = await res.json();
-      showAdminMsg(data.message || data.error || "Selesai", !!data.ok);
-      if (data.ok && data.rank_config) { document.getElementById("rankTop").value = data.rank_config.top; previewRankTiers(); }
-    }
-
-    async function setLoginGateMode(gameId, mode) {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: adminHeaders(),
-        body: JSON.stringify({ action: "set_login_gate_mode", game_id: gameId, mode }),
-      });
-      const data = await res.json();
-      showAdminMsg(data.message || data.error || "Selesai", !!data.ok);
-      if (data.ok && data.login_gate_modes) renderLoginGateModes(data.login_gate_modes);
-    }
-
-    async function saveMission() {
-      const payload = {
-        action: "upsert_mission",
-        mission_id: document.getElementById("mId").value.trim(),
-        title: document.getElementById("mTitle").value.trim(),
-        metric: document.getElementById("mMetric").value,
-        target_games: document.getElementById("mGames").value,
-        mode_filter: document.getElementById("mModeFilter").value,
-        slot_group: document.getElementById("mSlotGroup").value,
-        target: Number(document.getElementById("mTarget").value || 1),
-        reward_xp: Number(document.getElementById("mXp").value || 0),
-        reward_rp: Number(document.getElementById("mRp").value || 0),
-        is_active: Number(document.getElementById("mActive").value) === 1,
-        sync_today: true,
-      };
-      const res = await fetch("/api/admin", { method: "POST", headers: adminHeaders(), body: JSON.stringify(payload) });
-      const data = await res.json();
-      showAdminMsg(data.ok ? (data.message || "Misi disimpan.") : (data.error || "Gagal menyimpan misi."), !!data.ok);
-      if (data.ok) loadAdminData();
-    }
-
-    async function deleteMission(missionId) {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: adminHeaders(),
-        body: JSON.stringify({ action: "delete_mission", mission_id: missionId }),
-      });
-      const data = await res.json();
-      showAdminMsg(data.ok ? "Misi dihapus." : (data.error || "Gagal hapus misi."), !!data.ok);
-      if (data.ok) loadAdminData();
-    }
-
-    async function saveEvent() {
-      const payload = {
-        action: "upsert_event",
-        event_id: document.getElementById("eId").value.trim(),
-        title: document.getElementById("eTitle").value.trim(),
-        description: document.getElementById("eDesc").value.trim(),
-        xp_mult: Number(document.getElementById("eXpMult").value || 1),
-        rp_mult: Number(document.getElementById("eRpMult").value || 1),
-        bonus_xp: Number(document.getElementById("eBonusXp").value || 0),
-        bonus_rp: Number(document.getElementById("eBonusRp").value || 0),
-        is_active: Number(document.getElementById("eActive").value) === 1,
-        target_games: document.getElementById("eGames").value,
-      };
-      const res = await fetch("/api/admin", { method: "POST", headers: adminHeaders(), body: JSON.stringify(payload) });
-      const data = await res.json();
-      showAdminMsg(data.ok ? (data.message || "Event disimpan.") : (data.error || "Gagal menyimpan event."), !!data.ok);
-      if (data.ok) loadAdminData();
-    }
-
-    async function toggleEvent(eventId, isActive) {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: adminHeaders(),
-        body: JSON.stringify({ action: "set_event_active", event_id: eventId, is_active: isActive === 1 }),
-      });
-      const data = await res.json();
-      showAdminMsg(data.ok ? "Status event diperbarui." : (data.error || "Gagal update event."), !!data.ok);
-      if (data.ok) loadAdminData();
-    }
-
-    async function deleteEvent(eventId) {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: adminHeaders(),
-        body: JSON.stringify({ action: "delete_event", event_id: eventId }),
-      });
-      const data = await res.json();
-      showAdminMsg(data.ok ? "Event dihapus." : (data.error || "Gagal hapus event."), !!data.ok);
-      if (data.ok) loadAdminData();
-    }
-
-    function renderSeasonChips(list) {
-      const box = document.getElementById("adminSeasonsList");
-      if (!box) return;
-      box.innerHTML = list.map((x) => `<button class="sec" onclick="fillSeasonForm(${JSON.stringify(String(x.season_id))}, ${JSON.stringify(String(x.title || ""))}, ${Number(x.is_active)}, ${JSON.stringify(String(x.target_games || ""))})">${escapeHtml(x.season_id)} · ${escapeHtml(x.target_games || "semua")} · ${Number(x.is_active) ? "AKTIF" : "off"}</button>`).join("");
-    }
-
-    function fillSeasonForm(id, title, active, games) {
-      document.getElementById("sId").value = id;
-      document.getElementById("sTitle").value = title;
-      document.getElementById("sActive").value = String(active);
-      document.getElementById("sGames").value = games || "";
-      showAdminMsg(`Form season diisi: ${id}`, true);
-    }
-
-    async function saveSeason() {
-      const payload = {
-        action: "upsert_season",
-        season_id: document.getElementById("sId").value.trim(),
-        title: document.getElementById("sTitle").value.trim(),
-        is_active: Number(document.getElementById("sActive").value) === 1,
-        target_games: document.getElementById("sGames").value,
-      };
-      const res = await fetch("/api/admin", { method: "POST", headers: adminHeaders(), body: JSON.stringify(payload) });
-      const data = await res.json();
-      showAdminMsg(data.ok ? (data.message || "Season disimpan.") : (data.error || "Gagal simpan season."), !!data.ok);
-      if (data.ok) loadData();
-    }
-
-    function normalizeDriveUrl(u) {
-      const val = String(u || "").trim();
-      const m = val.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/) || val.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-      if (m && m[1]) return `https://dev.bungtemin.net/api/drive/${m[1]}`;
-      return val;
-    }
-
-    function updateAdPreview() {
-      const url = normalizeDriveUrl(document.getElementById("adImageUrl").value);
-      const wrap = document.getElementById("adPreviewWrap");
-      const img = document.getElementById("adPreviewImg");
-      if (url && url.startsWith("http")) {
-        img.src = url;
-        wrap.style.display = "block";
-      } else {
-        wrap.style.display = "none";
-      }
-    }
-
-    function resetAdForm() {
-      document.getElementById("adId").value = "";
-      document.getElementById("adTitle").value = "";
-      document.getElementById("adSubtitle").value = "";
-      document.getElementById("adPlacement").value = "all";
-      document.getElementById("adReward").value = "250";
-      document.getElementById("adImageUrl").value = "";
-      document.getElementById("adClickUrl").value = "";
-      document.getElementById("adActive").value = "1";
-      updateAdPreview();
-    }
-
-    async function loadSponsorAds() {
-      const tbody = document.getElementById("adsTableBody");
-      if (!tbody) return;
-      try {
-        const res = await fetch("/api/ads?all=1", { headers: adminHeaders() });
-        const data = await res.json();
-        const list = data.ads || [];
-        if (!list.length) {
-          tbody.innerHTML = '<tr><td colspan="6" style="color:#8aa4c8;">Belum ada iklan sponsor.</td></tr>';
-          return;
-        }
-        window._cachedSponsorAds = list;
-        tbody.innerHTML = list.map((a, idx) => `
-          <tr>
-            <td>${a.image_url ? `<img src="${escapeHtml(a.image_url)}" style="height:44px;width:78px;object-fit:cover;border-radius:6px;border:1px solid #243b61;" />` : '<span style="color:#7c96b8;">(Default)</span>'}</td>
-            <td><strong>${escapeHtml(a.title)}</strong><br/><span style="font-size:11px;color:#8aa4c8;">${escapeHtml(a.id)} · ${escapeHtml(a.placement)}</span></td>
-            <td>+${Number(a.reward_coins || 0)}</td>
-            <td>${Number(a.impressions || 0)} / ${Number(a.clicks || 0)} / ${Number(a.rewards || 0)}</td>
-            <td>${Number(a.active) === 1 ? '<span style="color:#4ade80;font-weight:700;">AKTIF</span>' : '<span style="color:#f87171;">PAUSE</span>'}</td>
-            <td>
-              <button class="tab-btn" style="padding:4px 8px;font-size:12px;" onclick="editSponsorAd(${idx})">Edit</button>
-              <button class="tab-btn" style="padding:4px 8px;font-size:12px;border-color:#ef4444;color:#fca5a5;" onclick="deleteSponsorAd('${escapeHtml(a.id)}')">Hapus</button>
-            </td>
-          </tr>
-        `).join("");
-      } catch (e) {
-        tbody.innerHTML = '<tr><td colspan="6" style="color:#f87171;">Gagal memuat daftar iklan.</td></tr>';
-      }
-    }
-
-    function editSponsorAd(idx) {
-      const a = (window._cachedSponsorAds || [])[idx];
-      if (!a) return;
-      document.getElementById("adId").value = a.id || "";
-      document.getElementById("adTitle").value = a.title || "";
-      document.getElementById("adSubtitle").value = a.subtitle || "";
-      document.getElementById("adPlacement").value = a.placement || "all";
-      document.getElementById("adReward").value = String(a.reward_coins ?? 250);
-      document.getElementById("adImageUrl").value = a.image_url || "";
-      document.getElementById("adClickUrl").value = a.click_url || "";
-      document.getElementById("adActive").value = String(Number(a.active) === 1 ? 1 : 0);
-      updateAdPreview();
-    }
-
-    async function saveSponsorAd() {
-      const payload = {
-        action: "upsert",
-        id: document.getElementById("adId").value.trim(),
-        title: document.getElementById("adTitle").value.trim(),
-        subtitle: document.getElementById("adSubtitle").value.trim(),
-        placement: document.getElementById("adPlacement").value,
-        reward_coins: Number(document.getElementById("adReward").value || 250),
-        image_url: normalizeDriveUrl(document.getElementById("adImageUrl").value),
-        click_url: document.getElementById("adClickUrl").value.trim(),
-        active: Number(document.getElementById("adActive").value) === 1,
-      };
-      const res = await fetch("/api/ads", { method: "POST", headers: adminHeaders(), body: JSON.stringify(payload) });
-      const data = await res.json();
-      showAdminMsg(data.ok ? ("Iklan disimpan (" + data.id + ").") : (data.error || "Gagal simpan iklan."), !!data.ok);
-      if (data.ok) loadSponsorAds();
-    }
-
-    async function deleteSponsorAd(id) {
-      if (!confirm("Hapus iklan " + id + "?")) return;
-      const res = await fetch("/api/ads", { method: "POST", headers: adminHeaders(), body: JSON.stringify({ action: "delete", id }) });
-      const data = await res.json();
-      showAdminMsg(data.ok ? "Iklan dihapus." : (data.error || "Gagal hapus iklan."), !!data.ok);
-      if (data.ok) loadSponsorAds();
-    }
-
-    async function uploadAdImageToGdrive() {
-      const inp = document.getElementById("adFileInput");
-      const f = inp && inp.files && inp.files[0];
-      if (!f) { showAdminMsg("Pilih file gambar (JPG/PNG/WEBP) terlebih dahulu.", false); return; }
-      if (f.size > 4 * 1024 * 1024) { showAdminMsg("Ukuran file maks 4 MB.", false); return; }
-      showAdminMsg("Mengunggah gambar ke Imageproxy (dev.bungtemin.net)...", true);
-      const reader = new FileReader();
-      reader.onload = async () => {
-        const res = await fetch("/api/ads-upload", {
-          method: "POST",
-          headers: adminHeaders(),
-          body: JSON.stringify({ filename: f.name, mime_type: f.type || "image/jpeg", base64: reader.result, category: "story" }),
-        });
-        const data = await res.json();
-        if (data.ok && data.proxyUrl) {
-          document.getElementById("adImageUrl").value = data.proxyUrl;
-          updateAdPreview();
-          showAdminMsg("Gambar terunggah ke Google Drive: " + data.proxyUrl, true);
-        } else {
-          showAdminMsg(data.error || "Upload Google Drive gagal.", false);
-        }
-      };
-      reader.readAsDataURL(f);
-    }
-
-    async function loadGdriveGallery() {
-      const box = document.getElementById("gdrivePickerBox");
-      const grid = document.getElementById("gdriveGrid");
-      box.style.display = "block";
-      grid.innerHTML = '<div style="color:#8aa4c8;font-size:12px;">Memuat galeri Imageproxy (dev.bungtemin.net)...</div>';
-      const res = await fetch("/api/ads-upload?limit=24", { headers: adminHeaders() });
-      const data = await res.json();
-      if (!data.ok) {
-        grid.innerHTML = `<div style="color:#f87171;font-size:12px;">${escapeHtml(data.error || "Gagal memuat galeri.")}</div>`;
-        return;
-      }
-      const items = data.items || [];
-      if (!items.length) {
-        grid.innerHTML = '<div style="color:#8aa4c8;font-size:12px;">Belum ada gambar di Imageproxy (dev.bungtemin.net).</div>';
-        return;
-      }
-      grid.innerHTML = items.map((it) => `
-        <div onclick="document.getElementById('adImageUrl').value='${escapeHtml(it.proxyUrl)}';updateAdPreview();document.getElementById('gdrivePickerBox').style.display='none';" style="cursor:pointer;background:#0f1d38;border:1px solid #243b61;border-radius:8px;padding:6px;text-align:center;">
-          <img src="${escapeHtml(it.thumbUrl || it.proxyUrl)}" style="width:100%;height:70px;object-fit:cover;border-radius:6px;" />
-          <div style="font-size:11px;color:#cde0f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px;">${escapeHtml(it.name)}</div>
-        </div>
-      `).join("");
-    }
-
-    let cachedDlcList = [];
-
-    function resetDlcForm() {
-      document.getElementById("dlcId").value = "";
-      document.getElementById("dlcTitle").value = "";
-      document.getElementById("dlcKind").value = "map";
-      document.getElementById("dlcTargetGames").value = "";
-      document.getElementById("dlcVersion").value = "1";
-      document.getElementById("dlcUrl").value = "";
-      document.getElementById("dlcThumbUrl").value = "";
-      document.getElementById("dlcSha256").value = "";
-      document.getElementById("dlcSizeBytes").value = "0";
-      document.getElementById("dlcRequired").value = "1";
-      document.getElementById("dlcActive").value = "1";
-      document.getElementById("dlcDesc").value = "";
-    }
-
-    async function loadDlcPackages() {
-      const tbody = document.getElementById("dlcTableBody");
-      if (!tbody) return;
-      try {
-        const res = await fetch("/api/dlc?all=1", { headers: adminHeaders() });
-        const data = await res.json();
-        const list = data.packages || [];
-        cachedDlcList = list;
-        if (!list.length) {
-          tbody.innerHTML = '<tr><td colspan="6" style="color:#8aa4c8;">Belum ada paket DLC.</td></tr>';
-          return;
-        }
-        tbody.innerHTML = list.map((p, idx) => `
-          <tr>
-            <td><code>${escapeHtml(p.id)}</code><br/><span style="font-size:11px;color:#8aa4c8;">${escapeHtml(p.kind)}</span></td>
-            <td><strong>${escapeHtml(p.title)}</strong> <span style="color:#38e8ff;font-size:11px;">v${Number(p.version || 1)}</span><br/><span style="font-size:11px;color:#8aa4c8;">${escapeHtml(p.description || p.url || "")}</span></td>
-            <td>${Number(p.required) === 1 ? '<span style="color:#fbbf24;font-weight:700;">Auto</span>' : '<span style="color:#93c5fd;">Manual</span>'}</td>
-            <td>${Number(p.downloads || 0)}</td>
-            <td>${Number(p.active) === 1 ? '<span style="color:#4ade80;font-weight:700;">AKTIF</span>' : '<span style="color:#f87171;">OFF</span>'}</td>
-            <td>
-              <button class="tab-btn" style="padding:4px 8px;font-size:12px;" onclick="editDlcPackage(${idx})">Edit</button>
-              <button class="tab-btn" style="padding:4px 8px;font-size:12px;border-color:#ef4444;color:#fca5a5;" onclick="deleteDlcPackage('${escapeHtml(p.id)}')">Hapus</button>
-            </td>
-          </tr>
-        `).join("");
-      } catch (e) {
-        tbody.innerHTML = '<tr><td colspan="6" style="color:#f87171;">Gagal memuat daftar DLC.</td></tr>';
-      }
-    }
-
-    function editDlcPackage(idx) {
-      const p = cachedDlcList[idx];
-      if (!p) return;
-      document.getElementById("dlcId").value = p.id || "";
-      document.getElementById("dlcTitle").value = p.title || "";
-      document.getElementById("dlcKind").value = p.kind || "map";
-      document.getElementById("dlcTargetGames").value = p.target_games || "";
-      document.getElementById("dlcVersion").value = String(p.version ?? 1);
-      document.getElementById("dlcUrl").value = p.url || "";
-      document.getElementById("dlcThumbUrl").value = p.thumb_url || "";
-      document.getElementById("dlcSha256").value = p.sha256 || "";
-      document.getElementById("dlcSizeBytes").value = String(p.size_bytes ?? 0);
-      document.getElementById("dlcRequired").value = String(Number(p.required) === 1 ? 1 : 0);
-      document.getElementById("dlcActive").value = String(Number(p.active) === 1 ? 1 : 0);
-      document.getElementById("dlcDesc").value = p.description || "";
-    }
-
-    async function saveDlcPackage() {
-      const payload = {
-        action: "upsert",
-        id: document.getElementById("dlcId").value.trim(),
-        title: document.getElementById("dlcTitle").value.trim(),
-        kind: document.getElementById("dlcKind").value,
-        target_games: document.getElementById("dlcTargetGames").value.trim(),
-        version: Number(document.getElementById("dlcVersion").value || 1),
-        url: normalizeDriveUrl(document.getElementById("dlcUrl").value),
-        thumb_url: normalizeDriveUrl(document.getElementById("dlcThumbUrl").value),
-        sha256: document.getElementById("dlcSha256").value.trim(),
-        size_bytes: Number(document.getElementById("dlcSizeBytes").value || 0),
-        required: Number(document.getElementById("dlcRequired").value) === 1,
-        active: Number(document.getElementById("dlcActive").value) === 1,
-        description: document.getElementById("dlcDesc").value.trim(),
-      };
-      const res = await fetch("/api/dlc", { method: "POST", headers: adminHeaders(), body: JSON.stringify(payload) });
-      const data = await res.json();
-      showAdminMsg(data.ok ? ("Paket DLC disimpan (" + data.id + ").") : (data.error || "Gagal simpan DLC."), !!data.ok);
-      if (data.ok) loadDlcPackages();
-    }
-
-    async function deleteDlcPackage(id) {
-      if (!confirm("Hapus paket DLC " + id + "?")) return;
-      const res = await fetch("/api/dlc", { method: "POST", headers: adminHeaders(), body: JSON.stringify({ action: "delete", id }) });
-      const data = await res.json();
-      showAdminMsg(data.ok ? "Paket DLC dihapus." : (data.error || "Gagal hapus DLC."), !!data.ok);
-      if (data.ok) loadDlcPackages();
-    }
-
-    let _adminPlayersCache = [];
-
-    async function loadAdminPlayers() {
-      const tb = document.getElementById("adminPlayersBody");
-      if (!tb) return;
-      tb.innerHTML = `<tr><td colspan="6" style="color:#8aa4c8;">Memuat daftar pemain...</td></tr>`;
-      try {
-        const res = await fetch("/api/admin", {
-          method: "POST",
-          headers: adminHeaders(),
-          body: JSON.stringify({ action: "list_players" }),
-        });
-        const data = await res.json();
-        if (!data.ok) {
-          tb.innerHTML = `<tr><td colspan="6" style="color:#ff8a80;">${escapeHtml(data.error || "Gagal memuat pemain.")}</td></tr>`;
-          return;
-        }
-        _adminPlayersCache = Array.isArray(data.players) ? data.players : [];
-        renderAdminPlayers();
-      } catch (err) {
-        tb.innerHTML = `<tr><td colspan="6" style="color:#ff8a80;">Error: ${escapeHtml(err?.message || err)}</td></tr>`;
-      }
-    }
-
-    function renderAdminPlayers() {
-      const tb = document.getElementById("adminPlayersBody");
-      const sum = document.getElementById("adminPlayersSummary");
-      if (!tb) return;
-      const q = (document.getElementById("playerSearchInput")?.value || "").trim().toLowerCase();
-      const ft = document.getElementById("playerFilterType")?.value || "all";
-      const total = _adminPlayersCache.length;
-      const linkedCnt = _adminPlayersCache.filter((p) => p.google_linked).length;
-      const guestCnt = total - linkedCnt;
-      if (sum) {
-        sum.textContent = `Total Pemain Human: ${total} · Guest (bisa dihapus): ${guestCnt} · Google Linked (dilindungi): ${linkedCnt}`;
-      }
-      const rows = _adminPlayersCache.filter((p) => {
-        if (ft === "guest" && p.google_linked) return false;
-        if (ft === "google" && !p.google_linked) return false;
-        if (q) {
-          const hay = `${p.nickname || ""} ${p.player_id || ""}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      });
-      if (!rows.length) {
-        tb.innerHTML = `<tr><td colspan="6" style="color:#8aa4c8;">Tidak ada pemain yang cocok dengan filter.</td></tr>`;
-        return;
-      }
-      tb.innerHTML = rows.map((p) => {
-        const pid = String(p.player_id || "");
-        const linked = !!p.google_linked;
-        const badge = linked
-          ? `<span class="badge live">GOOGLE</span>`
-          : `<span class="badge off">GUEST</span>`;
-        const chk = linked
-          ? `<input type="checkbox" disabled title="Akun Google dilindungi" />`
-          : `<input type="checkbox" class="guest-chk" value="${escapeHtml(pid)}" />`;
-        const act = linked
-          ? `<span style="font-size:11px;color:#7da0cc;">Dilindungi</span>`
-          : `<button class="warn" onclick="deleteSinglePlayer(${JSON.stringify(pid)}, ${JSON.stringify(String(p.nickname || pid))})">Hapus</button>`;
-        const upd = String(p.updated_at || "").replace("T", " ").slice(0, 19);
-        return `
-          <tr>
-            <td>${chk}</td>
-            <td><strong>${escapeHtml(p.nickname || "(tanpa nama)")}</strong><br/><code style="font-size:11px;color:#8aa4c8;">${escapeHtml(pid)}</code></td>
-            <td>${badge}</td>
-            <td>${Number(p.rank_points || 0)} RP · ${Number(p.total_xp || 0)} XP · ${Number(p.lifetime_matches || 0)} match</td>
-            <td style="font-size:12px;color:#8aa4c8;">${escapeHtml(upd)}</td>
-            <td>${act}</td>
-          </tr>
-        `;
-      }).join("");
-    }
-
-    function toggleSelectAllGuests() {
-      const chks = Array.from(document.querySelectorAll(".guest-chk"));
-      if (!chks.length) return;
-      const allChecked = chks.every((c) => c.checked);
-      chks.forEach((c) => { c.checked = !allChecked; });
-    }
-
-    async function deleteSinglePlayer(pid, nick) {
-      if (!confirm(`Hapus permanen akun guest "${nick}" (${pid}) beserta seluruh statistiknya?`)) return;
-      await _execDeletePlayers([pid]);
-    }
-
-    async function deleteSelectedPlayers() {
-      const ids = Array.from(document.querySelectorAll(".guest-chk:checked")).map((c) => c.value).filter(Boolean);
-      if (!ids.length) {
-        showAdminMsg("Pilih minimal 1 akun guest terlebih dahulu.", false);
-        return;
-      }
-      if (!confirm(`Hapus permanen ${ids.length} akun guest terpilih beserta seluruh datanya?`)) return;
-      await _execDeletePlayers(ids);
-    }
-
-    async function _execDeletePlayers(ids) {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: adminHeaders(),
-        body: JSON.stringify({ action: "delete_players", player_ids: ids }),
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        showAdminMsg(data.error || "Gagal menghapus pemain.", false);
-        return;
-      }
-      const delN = (data.deleted || []).length;
-      const skipN = (data.skipped || []).length;
-      showAdminMsg(`Berhasil menghapus ${delN} akun guest${skipN ? ` (${skipN} dilewati/dilindungi)` : ""}.`, true);
-      loadAdminPlayers();
-    }
-
-    function escapeHtml(s) {
-      return String(s ?? "").replace(/[&<>"']/g, (c) => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      }[c]));
-    }
-
-    document.getElementById("refreshBtn").addEventListener("click", loadData);
-    loadData();
-  
-    function renderAdminShopItems(items) {
-      const tb = document.getElementById("adminShopBody");
-      if (!tb) return;
-      tb.innerHTML = items.length === 0
-        ? `<tr><td colspan="6">Belum ada item shop.</td></tr>`
-        : items.map((it) => `
-            <tr>
-              <td><code>${escapeHtml(it.item_id)}</code></td>
-              <td>${escapeHtml(it.title)} <span style="color:#7da0cc;font-size:11px;">(${escapeHtml(it.slot)})</span></td>
-              <td>${Number(it.cost_vp || 0)} VP</td>
-              <td>${escapeHtml(it.target_games || "semua")}</td>
-              <td><span class="badge ${it.is_active ? "live" : "off"}">${it.is_active ? "AKTIF" : "OFF"}</span></td>
-              <td>
-                <button class="sec" onclick='fillShopForm(${JSON.stringify(String(it.item_id))}, ${JSON.stringify(String(it.slot))}, ${JSON.stringify(String(it.title))}, ${JSON.stringify(String(it.subtitle || ""))}, ${Number(it.cost_vp || 0)}, ${Number(it.sort_order || 100)}, ${JSON.stringify(String(it.target_games || ""))}, ${Number(it.is_active ?? 1)})'>Edit</button>
-                <button class="warn" onclick='deleteShopItem(${JSON.stringify(String(it.item_id))})'>Nonaktifkan</button>
-              </td>
-            </tr>
-          `).join("");
-    }
-
-    function fillShopForm(id, slot, title, sub, cost, sort, game, active) {
-      document.getElementById("shId").value = id;
-      document.getElementById("shSlot").value = slot || "hat";
-      document.getElementById("shTitle").value = title || "";
-      document.getElementById("shSub").value = sub || "";
-      document.getElementById("shCost").value = String(cost || 0);
-      document.getElementById("shSort").value = String(sort || 100);
-      document.getElementById("shGame").value = game || "";
-      document.getElementById("shActive").value = String(active ?? 1);
-    }
-
-    function clearShopForm() {
-      fillShopForm("", "hat", "", "", 300, 100, "ludo3d", 1);
-    }
-
-    async function saveShopItem() {
-      const res = await adminPost({
-        action: "upsert_shop_item",
-        item_id: document.getElementById("shId").value.trim(),
-        slot: document.getElementById("shSlot").value,
-        title: document.getElementById("shTitle").value.trim(),
-        subtitle: document.getElementById("shSub").value.trim(),
-        cost_vp: Number(document.getElementById("shCost").value || 0),
-        sort_order: Number(document.getElementById("shSort").value || 100),
-        target_games: document.getElementById("shGame").value,
-        is_active: Number(document.getElementById("shActive").value) === 1,
-      });
-      showAdminMsg(res.ok ? (res.message || "Item shop tersimpan.") : (res.error || "Gagal menyimpan item shop"), !!res.ok);
-      if (res.ok) loadAdminData();
-    }
-
-    async function deleteShopItem(itemId) {
-      if (!confirm(`Nonaktifkan item shop ${itemId}?`)) return;
-      const res = await adminPost({ action: "delete_shop_item", item_id: itemId });
-      showAdminMsg(res.ok ? (res.message || "Item shop dinonaktifkan.") : (res.error || "Gagal menonaktifkan"), !!res.ok);
-      if (res.ok) loadAdminData();
-    }
-
-  </script>
+  <script src="/panel/js/core.js"></script>
+  <script src="/panel/js/leaderboard.js"></script>
+  <script src="/panel/js/admin-load.js"></script>
+  <script src="/panel/js/missions-events.js"></script>
+  <script src="/panel/js/rank-login.js"></script>
+  <script src="/panel/js/season.js"></script>
+  <script src="/panel/js/ads.js"></script>
+  <script src="/panel/js/dlc.js"></script>
+  <script src="/panel/js/players.js"></script>
+  <script src="/panel/js/shop.js"></script>
+  <script src="/panel/js/scope.js"></script>
+  <script src="/panel/js/init.js"></script>
 </body>
 </html>

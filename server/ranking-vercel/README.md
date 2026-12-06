@@ -23,3 +23,11 @@ Layanan API & dashboard web ranking di **Vercel** yang terhubung ke database **T
 - `GET /api/missions?player_id=<id>` — Ambil daftar misi harian aktif (reset harian WIB).
 - `POST /api/missions` — Klaim hadiah misi harian (`player_id`, `mission_id`) yang sudah memenuhi target.
 
+
+## Struktur panel admin (index.html)
+
+- `index.html` — kerangka: header + pemilih game (Semua / The Cup Tip / 3D Ludo), menu samping, dan kartu per halaman (`data-page`, `data-games`).
+- `panel/panel.css` — gaya.
+- `panel/js/*.js` — skrip per fitur (core, leaderboard, admin-load, missions-events, rank-login, season, ads, dlc, players, shop). `scope.js` mengatur pilihan game + halaman (disimpan di localStorage), `init.js` titik masuk.
+- Filter game: data dengan `target_games` kosong tampil di semua game; pilihan game juga mengisi otomatis isian "Game" di form.
+- Halaman baru: tambahkan `data-page`/`data-games` pada kartu dan satu tombol di `#sideNav`.
