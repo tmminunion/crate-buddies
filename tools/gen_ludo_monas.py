@@ -118,20 +118,34 @@ def build_bg():
         d.rectangle([lx - S, hz - 38 * S, lx + S, hz + 4 * S], fill=(40, 30, 40))
         im = glow(im, lx, hz - 40 * S, 20 * S, (255, 210, 120), 0.8); d = ImageDraw.Draw(im)
     # palem di sudut depan
+    def taper(pts, w0, w1):
+        """Poligon pita yang menyempit dari lebar w0 ke w1 di sepanjang titik tengah pts."""
+        L, R = [], []
+        for k, (x, y) in enumerate(pts):
+            nx, ny = pts[min(k + 1, len(pts) - 1)]; px_, py_ = pts[max(k - 1, 0)]
+            dx, dy = nx - px_, ny - py_; n = math.hypot(dx, dy) or 1
+            ox, oy = -dy / n, dx / n; ww = (w0 + (w1 - w0) * k / (len(pts) - 1)) / 2
+            L.append((x + ox * ww, y + oy * ww)); R.append((x - ox * ww, y - oy * ww))
+        return L + R[::-1]
+
     def palm(px, py, lean, hgt):
+        col = (18, 14, 22)
         pts = [(px, py)]
-        for i in range(1, 9):
-            t = i / 8; pts.append((px + lean * t * t * hgt, py - hgt * t))
-        d.line(pts, fill=(18, 14, 22), width=7 * S)
+        for i in range(1, 15):
+            t = i / 14; pts.append((px + lean * t * t * hgt, py - hgt * t))
+        d.polygon(taper(pts, 15 * S, 7 * S), fill=col)  # batang meruncing
         tx, ty = pts[-1]
-        for a in range(-80, 260, 36):
-            ang = math.radians(a); ln = 120 * S
-            c = [(tx, ty)]
-            for i in range(1, 12):
-                t = i / 11; c.append((tx + math.cos(ang) * ln * t, ty - math.sin(ang) * ln * t * 0.55 + (t ** 2) * 70 * S))
-            d.line(c, fill=(18, 14, 22), width=5 * S)
-    palm(int(w * 0.04), h + 10 * S, 0.30, 460 * S)
-    palm(int(w * 0.96), h + 10 * S, -0.30, 420 * S)
+        for a in range(-25, 206, 20):  # pelepah: pita melengkung menyempit ke ujung
+            ang = math.radians(a); ln = (105 if 30 < a < 150 else 125) * S
+            c = []
+            for i in range(0, 15):
+                t = i / 14
+                c.append((tx + math.cos(ang) * ln * t, ty - math.sin(ang) * ln * t * 0.7 + (t ** 2) * 80 * S))
+            d.polygon(taper(c, 30 * S, 2 * S), fill=col)
+        for ox, oy in ((-9, 10), (9, 12), (0, 18)):  # kelapa
+            d.ellipse([tx + (ox - 8) * S, ty + (oy - 8) * S, tx + (ox + 8) * S, ty + (oy + 8) * S], fill=col)
+    palm(int(w * 0.015), h + 10 * S, 0.22, 330 * S)
+    palm(int(w * 0.985), h + 10 * S, -0.22, 380 * S)
     # vinyet
     vig = Image.new("L", (w, h), 0); vd = ImageDraw.Draw(vig)
     vd.ellipse([-w * 0.15, -h * 0.25, w * 1.15, h * 1.2], fill=255); vig = vig.filter(ImageFilter.GaussianBlur(120 * S))
@@ -173,7 +187,7 @@ def board_json(bg_url):
             "star_color": "#e63946", "center_color": "#f4efe2", "crown_color": "#ffc83d",
             "tile_height": 0.26, "glow_intensity": 0.8,
             "team_colors": ["#e63946", "#3a86ff", "#2dc46a", "#ffc83d"],
-            "tile_style": "marble", "yard_elevation": 0.42, "center_style": "sky_tower",
+            "tile_style": "marble", "yard_elevation": 0.42, "center_style": "monas",
             "lounge_enabled": True, "yard_deco": "",
         },
         "rules": {"bonus_on_six": True, "bonus_on_capture": True, "safe_stars": [0, 8, 13, 21, 26, 34, 39, 47]},
@@ -183,10 +197,12 @@ def board_json(bg_url):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--bg-url", default=""); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--bg-url", default=""); ap.add_argument("--bg-only", action="store_true", help="hanya tulis gambar latar+thumbnail, jangan sentuh JSON"); a = ap.parse_args()
     bg = build_bg()
     bg.save(OUT / "ludo_monas_jakarta_bg.jpg", quality=90, optimize=True)
     bg.resize((640, 360), Image.LANCZOS).save(OUT / "ludo_monas_jakarta_thumb.jpg", quality=88, optimize=True)
+    if a.bg_only:
+        print("OK bg-only"); return
     data = board_json(a.bg_url)
     (OUT / "ludo_monas_jakarta.json").write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print("OK props=%d bg=%dKB" % (len(data["props"]), (OUT / "ludo_monas_jakarta_bg.jpg").stat().st_size // 1024))

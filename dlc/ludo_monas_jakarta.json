@@ -2,7 +2,7 @@
  "id": "monas_jakarta",
  "title": "Monas Jakarta",
  "subtitle": "Plaza Merdeka senja: tugu putih berlidah api emas, kolam, taman, dan cakrawala Jakarta",
- "version": 1,
+ "version": 4,
  "environment": {
   "sky_top": "#2a2060",
   "sky_horizon": "#ff9a52",
@@ -36,7 +36,7 @@
   ],
   "tile_style": "marble",
   "yard_elevation": 0.42,
-  "center_style": "sky_tower",
+  "center_style": "monas",
   "lounge_enabled": true,
   "yard_deco": ""
  },
@@ -749,7 +749,7 @@
  "backdrop": {
   "mode": "quad",
   "texture": "",
-  "url": "https://dev.bungtemin.net/api/drive/1MPe7-W7anAS4CNu9iKIBjHw-6feyP2gI",
+  "url": "https://dev.bungtemin.net/api/drive/1tpufW2HIpZlxkrU-tSeM_BHbINAy8Tcn",
   "tint": "#fff0e0",
   "brightness": 0.96
  }
