@@ -9,11 +9,15 @@ const QUIT_RP = -5;
 // RP = skor / 10 (dibulatkan). Poin urutan sengaja agak negatif agar RP tidak membengkak oleh poin kill.
 export const DEFAULT_MAP_RANK_BONUS = {
   sky_island: 6,
-  kutub_kristal: 4,
-  copper_lab: 3,
-  neon_nexus: 2,
-  rumah_adat: 2,
-  sawah_padi: 2,
+  kutub_kristal: 5,
+  copper_lab: 4,
+  neon_nexus: 3,
+  rumah_adat: 3,
+  sawah_padi: 3,
+  candy_lollipop: 1,
+  candi_nusantara: 1,
+  royal_gold: 1,
+  samudra_karang: 1,
 };
 
 export async function getMapRankBonus(mapId) {
@@ -34,7 +38,7 @@ export async function getMapRankBonus(mapId) {
       } catch {}
     }
   } catch {}
-  return DEFAULT_MAP_RANK_BONUS[id] || 0;
+  return DEFAULT_MAP_RANK_BONUS[id] ?? 1;
 }
 
 export const PLACE_SCORE = { 2: [20, -10], 3: [25, 5, -15], 4: [25, 10, -5, -15] };
