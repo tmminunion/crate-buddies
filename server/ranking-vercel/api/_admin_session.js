@@ -31,12 +31,6 @@ export function checkAdminCredentials(username, password) {
   return okUser && okPass;
 }
 
-export function checkAdminKey(key) {
-  const k = String(process.env.RANKING_ADMIN_KEY || "").trim();
-  if (!k || !key) return false;
-  return safeEqual(String(key).trim(), k);
-}
-
 export function signAdminSession(user) {
   const key = signingKey();
   if (!key) throw new Error("AUTH_SECRET belum dikonfigurasi");

@@ -1,6 +1,6 @@
 import { setCors } from "./_turso.js";
 import {
-  adminLoginConfigured, checkAdminCredentials, checkAdminKey,
+  adminLoginConfigured, checkAdminCredentials,
   signAdminSession, verifyAdminSession, sessionCookieHeader,
 } from "./_admin_session.js";
 
@@ -46,18 +46,17 @@ export async function handleAdminLogin(req, res) {
   if (locked(ip)) return res.status(429).json({ ok: false, error: "Terlalu banyak percobaan. Coba lagi 1 menit lagi." });
 
   let ok = false;
-  if (body.admin_key) ok = checkAdminKey(body.admin_key);
-  else if (adminLoginConfigured()) ok = checkAdminCredentials(body.username, body.password);
-  else return res.status(503).json({ ok: false, error: "Login belum aktif: set ADMIN_PASSWORD (dan AUTH_SECRET) di Vercel, atau masuk dengan Admin Key." });
+  if (adminLoginConfigured()) ok = checkAdminCredentials(body.username, body.password);
+  else return res.status(503).json({ ok: false, error: "Login belum aktif: set ADMIN_PASSWORD (dan AUTH_SECRET) di Vercel." });
 
   if (!ok) {
     noteFail(ip);
     await sleep(700);
-    return res.status(401).json({ ok: false, error: body.admin_key ? "Admin key salah." : "Username atau password salah." });
+    return res.status(401).json({ ok: false, error: "Username atau password salah." });
   }
   fails.delete(ip);
   try {
-    const user = body.admin_key ? "admin" : String(body.username || "admin").trim().toLowerCase();
+    const user = String(body.username || "admin").trim().toLowerCase();
     const { token } = signAdminSession(user);
     res.setHeader("Set-Cookie", sessionCookieHeader(token, undefined, isSecure(req)));
     return res.status(200).json({ ok: true, logged_in: true, user });

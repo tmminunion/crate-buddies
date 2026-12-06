@@ -1,4 +1,4 @@
-// Login panel admin (cookie sesi). Admin Key lama tetap bisa dipakai untuk masuk.
+// Login panel admin (username + password, cookie sesi).
 let panelStarted = false;
 const _origFetch = window.fetch.bind(window);
 
@@ -39,8 +39,7 @@ async function authCheck() {
     const d = await r.json();
     document.getElementById("credBox").hidden = !d.configured;
     if (d.logged_in) { showPanel(d.user); return; }
-    document.getElementById("keyBox").open = !d.configured;
-    showGate(d.configured ? "Masukkan username dan password admin." : "Login username belum aktif (ADMIN_PASSWORD belum diset). Masuk dengan Admin Key.");
+    showGate(d.configured ? "Masukkan username dan password admin." : "Login belum aktif: ADMIN_PASSWORD belum diset di server.");
   } catch (e) {
     showGate("Tidak bisa menghubungi server.", String(e && e.message || e));
   }
@@ -49,15 +48,13 @@ async function authCheck() {
 async function doLogin(ev) {
   if (ev) ev.preventDefault();
   const btn = document.getElementById("loginBtn");
-  const key = document.getElementById("loginKey").value.trim();
-  const body = key ? { admin_key: key } : { username: document.getElementById("loginUser").value, password: document.getElementById("loginPass").value };
+  const body = { username: document.getElementById("loginUser").value, password: document.getElementById("loginPass").value };
   btn.disabled = true;
   try {
     const r = await _origFetch("/api/admin?auth=1", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const d = await r.json();
     if (d.ok) {
       document.getElementById("loginPass").value = "";
-      document.getElementById("loginKey").value = "";
       showPanel(d.user);
     } else {
       showGate(document.getElementById("gateInfo").textContent, d.error || "Gagal masuk");
