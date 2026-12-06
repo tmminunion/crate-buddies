@@ -7,14 +7,16 @@ export const START_RP = 0; // pemula mulai dari 0
 const QUIT_RP = -5;
 // Skor match (sama untuk pemain & bot): poin urutan finis + 10 per kill - 5 per pion sendiri dimakan.
 // RP = skor / 10 (dibulatkan). Poin urutan sengaja agak negatif agar RP tidak membengkak oleh poin kill.
-export const PLACE_SCORE = { 2: [15, -25], 3: [20, 0, -30], 4: [20, 5, -20, -35] };
+export const PLACE_SCORE = { 2: [20, -10], 3: [25, 5, -15], 4: [25, 10, -5, -15] };
 export const KILL_SCORE = 10;
 export const DEATH_SCORE = 5;
 export const MATCH_RP_MAX = 30;
 export const MATCH_RP_MIN = -10;
-// Tier: lebar tiap tier dua kali lipat dari sebelumnya (10, 20, 40, 80, 160) -> Raja di 310
-export const TIERS = [[310, "Raja"], [150, "Patih"], [70, "Adipati"], [30, "Tumenggung"], [10, "Ksatria"]];
-export const SCALE_VERSION = "scale_v2";
+// Tier: lebar tiap tier dua kali lipat (50, 100, 200, 400, 800) -> Raja di 1550.
+// Hasil analisis simulasi (match ~15 mnt, musim 30 hari): pemain pro 8 jam/hari mencapai Raja di hari ~14,
+// bagus 5 jam di hari ~29, santai 2 jam ~Tumenggung, santai 1 jam ~Tumenggung di akhir musim.
+export const TIERS = [[1550, "Raja"], [750, "Patih"], [350, "Adipati"], [150, "Tumenggung"], [50, "Ksatria"]];
+export const SCALE_VERSION = "scale_v3";
 
 export function readGameId(req, body = {}) {
   return String(body.game_id || req.query?.game || req.headers?.["x-game-id"] || "").trim().toLowerCase().slice(0, 24);

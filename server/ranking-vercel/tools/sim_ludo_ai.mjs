@@ -6,11 +6,11 @@ const days = Number(process.argv[2] || 30);
 const rp = new Map(LUDO_AI.map((a) => [a.player_id, a.initial_rp]));
 const init = new Map(rp);
 const ids = [...rp.keys()];
-const perDay = 960; // batas atas: 1 tick/3 menit x 2 match x 4 pemain... kasar
+const perDay = 1152; // 144 tick/hari (10 mnt) x 2 match x 4 kursi
 for (let d = 1; d <= days; d++) {
   for (let m = 0; m < perDay / 4; m++) {
     const g = [...ids].sort(() => Math.random() - 0.5).slice(0, 4)
-      .map((id) => ({ id, perf: init.get(id) * 0.15 + Math.random() * 300 })).sort((a, b) => b.perf - a.perf);
+      .map((id) => ({ id, perf: init.get(id) * 0.03 + Math.random() * 300 })).sort((a, b) => b.perf - a.perf);
     const st = simStats(4);
     g.forEach((x, i) => rp.set(x.id, rp.get(x.id) + aiDeltaFor(x.id, rp.get(x.id), 4, i, st[i].captures, st[i].deaths)));
   }

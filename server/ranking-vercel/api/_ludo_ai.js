@@ -6,7 +6,7 @@ const A = ["Raja", "Ratu", "Naga", "Elang", "Macan", "Singa", "Panda", "Rubah", 
 const B = ["Dadu", "Emas", "Neon", "Turbo", "Petir", "Badai", "Api", "Salju", "Sakti", "Jagoan", "Kilat", "Hoki"];
 const FRAMES = ["cyan", "gold", "crimson", "emerald", "violet", "blaze"];
 // [jumlah, LP minimum, LP maksimum] dari tier tertinggi ke terendah
-const SPREAD = [[4, 310, 330], [10, 150, 309], [22, 70, 149], [36, 30, 69], [56, 10, 29], [16, 0, 9]];
+const SPREAD = [[4, 1550, 1700], [10, 750, 1549], [22, 350, 749], [36, 150, 349], [56, 50, 149], [16, 0, 49]];
 
 export const LUDO_AI = (() => {
   const lp = SPREAD.flatMap(([n, lo, hi]) => Array.from({ length: n }, (_, i) => lo + Math.round(((hi - lo) * i) / n)));
@@ -29,7 +29,7 @@ const AI_KNOWN = new Set(INITIAL.keys());
 // ---------------------------------------------------------------- RP AI: rumus SAMA dengan pemain (ludoDelta)
 // Hanya ada lantai 0 dan batas atas pengaman. Statistik kill/dimakan AI di simulasi latar belakang dibangkitkan acak.
 export const AI_MIN = 0;
-export const AI_MAX = 800;
+export const AI_MAX = 2200;
 export function forgetSeeded() { seeded.clear(); }
 
 export function aiDeltaFor(id, rp, n, idx, captures = 0, deaths = 0) {
@@ -51,8 +51,8 @@ export function simStats(n) {
 
 // SQL tier — HARUS sinkron dengan ludoTier() di _ludo_rank.js
 const tierCase = (e) =>
-  `CASE WHEN ${e} >= 310 THEN 'Raja' WHEN ${e} >= 150 THEN 'Patih' WHEN ${e} >= 70 THEN 'Adipati' ` +
-  `WHEN ${e} >= 30 THEN 'Tumenggung' WHEN ${e} >= 10 THEN 'Ksatria' ELSE 'Prajurit' END`;
+  `CASE WHEN ${e} >= 1550 THEN 'Raja' WHEN ${e} >= 750 THEN 'Patih' WHEN ${e} >= 350 THEN 'Adipati' ` +
+  `WHEN ${e} >= 150 THEN 'Tumenggung' WHEN ${e} >= 50 THEN 'Ksatria' ELSE 'Prajurit' END`;
 const NEW_RP = "MAX(?1, MIN(?2, rank_points + ?3))";
 export const UPDATE_AI_SQL =
   `UPDATE game_ranks SET rank_points = ${NEW_RP}, tier = ${tierCase(NEW_RP)}, wins = wins + ?4, ` +
@@ -309,9 +309,9 @@ export async function simulateLudoAi(seasonId, matches = 2, excludeIds = []) {
   await applyAiDeltas(seasonId, entries, new Date().toISOString());
 }
 
-// Pembatas GLOBAL di database (bukan hanya per instance): satu tick per 3 menit untuk seluruh server.
+// Pembatas GLOBAL di database (bukan hanya per instance): satu tick per 10 menit untuk seluruh server.
 // Klaim atomik lewat UPSERT bersyarat + RETURNING; instance yang kalah klaim tidak menjalankan apa pun.
-const TICK_MS = 180000;
+const TICK_MS = 600000;
 let lastTick = 0; // pencegah cepat tanpa DB
 let stateReady = false;
 export async function maybeTickLudoAi(seasonId) {
