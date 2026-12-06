@@ -111,41 +111,86 @@ export async function ensureLudoAi(seasonId) {
 }
 
 const AI_LEASE_SECONDS = 360; // 6 menit cooldown agar user bersamaan tidak kebagian bot yang sama
+const INACTIVE_GUEST_HOURS = Math.max(1, Number(process.env.LUDO_GUEST_BOT_INACTIVE_HOURS || 24));
 let leaseTableReady = false;
+
+function guestCutoffIso() {
+  return new Date(Date.now() - INACTIVE_GUEST_HOURS * 3600 * 1000).toISOString();
+}
 
 async function ensureLeaseTable() {
   if (leaseTableReady) return;
-  await queryTurso(
-    `CREATE TABLE IF NOT EXISTS ludo_ai_leases (
-       player_id TEXT PRIMARY KEY,
-       leased_until INTEGER NOT NULL
-     )`
-  );
+  await queryTursoBatch([
+    {
+      sql: `CREATE TABLE IF NOT EXISTS ludo_ai_leases (
+              player_id TEXT PRIMARY KEY,
+              leased_until INTEGER NOT NULL
+            )`,
+      args: [],
+    },
+    {
+      sql: `CREATE TABLE IF NOT EXISTS accounts (
+              google_sub TEXT PRIMARY KEY,
+              player_id TEXT NOT NULL UNIQUE,
+              email TEXT NOT NULL DEFAULT '',
+              name TEXT NOT NULL DEFAULT '',
+              created_at TEXT NOT NULL,
+              last_login_at TEXT NOT NULL
+            )`,
+      args: [],
+    },
+  ]);
   leaseTableReady = true;
 }
 
-// Lawan acak: utamakan AI berpoin rendah yang sedang tidak dipakai user lain (cooldown 6 menit)
+// Validasi lawan AI: boleh bot bawaan (AI_KNOWN) ATAU akun tamu tidak aktif (bukan akun Google di tabel accounts)
+async function validateOpponents(seasonId, ids) {
+  const unknown = ids.filter((id) => !AI_KNOWN.has(id));
+  if (!unknown.length) return true;
+  await ensureLeaseTable();
+  const rows = await queryTurso(
+    `SELECT g.player_id
+     FROM game_ranks g
+     JOIN players p ON p.player_id = g.player_id
+     LEFT JOIN accounts a ON a.player_id = g.player_id
+     WHERE g.game_id = ? AND g.season_id = ? AND a.player_id IS NULL
+       AND g.player_id IN (${unknown.map(() => "?").join(", ")})`,
+    [LUDO_GAME_ID, seasonId, ...unknown]
+  );
+  const validGuests = new Set(rows.map((r) => String(r.player_id)));
+  return unknown.every((id) => validGuests.has(id));
+}
+
+// Lawan acak: gabungkan AI bawaan + akun tamu yang tidak aktif (>= 24 jam), utamakan poin rendah & tidak sedang dipakai user lain
 export async function pickLudoOpponents(seasonId, playerId, count = 3) {
   await Promise.all([ensureLudoAi(seasonId), ensureLeaseTable()]);
   const nowSec = Math.floor(Date.now() / 1000);
+  const cutoff = guestCutoffIso();
   const rows = await queryTurso(
     `SELECT g.player_id, p.nickname, p.avatar_color, p.avatar_id, p.frame_id, g.rank_points, g.tier, g.wins, g.matches_played, p.total_xp,
-            COALESCE(l.leased_until, 0) AS leased_until
+            COALESCE(l.leased_until, 0) AS leased_until,
+            CASE WHEN g.player_id LIKE 'ai-bot-l%' THEN 0 ELSE 1 END AS is_guest_bot
      FROM game_ranks g
      JOIN players p ON p.player_id = g.player_id
      LEFT JOIN ludo_ai_leases l ON l.player_id = g.player_id
-     WHERE g.game_id = ? AND g.season_id = ? AND g.player_id LIKE 'ai-bot-l%'`,
-    [LUDO_GAME_ID, seasonId]
+     LEFT JOIN accounts a ON a.player_id = g.player_id
+     WHERE g.game_id = ? AND g.season_id = ? AND g.player_id != ?
+       AND (
+         g.player_id LIKE 'ai-bot-l%'
+         OR (g.player_id NOT LIKE 'ai-bot-%' AND a.player_id IS NULL AND p.updated_at < ?)
+       )`,
+    [LUDO_GAME_ID, seasonId, String(playerId || ""), cutoff]
   );
   const picked = rows
     .map((row) => {
       const busyPenalty = Number(row.leased_until || 0) > nowSec ? 100000 : 0;
-      return { row, score: busyPenalty + Number(row.rank_points ?? 0) + Math.random() * 180 };
+      const guestMix = Number(row.is_guest_bot || 0) === 1 ? -35 : 0;
+      return { row, score: busyPenalty + guestMix + Number(row.rank_points ?? 0) + Math.random() * 180 };
     })
     .sort((a, b) => a.score - b.score)
     .slice(0, count)
     .map(({ row }) => {
-      const { leased_until, ...clean } = row;
+      const { leased_until, is_guest_bot, ...clean } = row;
       return { ...clean, is_ai: true };
     });
 
@@ -172,8 +217,12 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
   const seats = [{ player_id: playerId, placement: body.placement, captures: body.kills, deaths: body.deaths },
     ...list.map((a) => ({ player_id: String(a?.player_id || ""), placement: a?.placement, captures: a?.kills, deaths: a?.deaths }))];
   const places = seats.map((s) => Number(s.placement)).sort((a, b) => a - b);
-  if (seats.length < 2 || !seats.slice(1).every((s) => AI_KNOWN.has(s.player_id)) ||
+  if (seats.length < 2 ||
       new Set(seats.map((s) => s.player_id)).size !== seats.length || !places.every((p, i) => p === i + 1)) {
+    return { ranked: false, reason: "data_lawan_tidak_sah" };
+  }
+  const oppValid = await validateOpponents(seasonId, seats.slice(1).map((s) => s.player_id));
+  if (!oppValid) {
     return { ranked: false, reason: "data_lawan_tidak_sah" };
   }
   // Batas kewajaran: maks 4 kill per menit (dan 48 per match) agar klien palsu tidak bisa farming RP
@@ -201,7 +250,7 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
   const aiTask = (async () => {
     const ranks = await readAiRanks(seasonId, aiSeats.map((s) => s.player_id));
     const entries = aiSeats.map((s) => {
-      const before = Number(ranks.get(s.player_id)?.rank_points ?? INITIAL.get(s.player_id));
+      const before = Number(ranks.get(s.player_id)?.rank_points ?? INITIAL.get(s.player_id) ?? START_RP);
       const place = Number(s.placement);
       return { id: s.player_id, placement: place, before, delta: aiDeltaFor(s.player_id, before, n, place - 1, s.captures, s.deaths), win: place === 1 };
     });
@@ -227,17 +276,30 @@ export async function applyLudoSolo(seasonId, playerId, body, nowIso) {
 // Match 4 pemain antar AI (2 query: 1 baca + 1 batch tulis). Kekuatan = LP AWAL (tetap), bukan LP sekarang,
 // agar yang kaya tidak makin sering menang. Unsur acak kuat agar terjadi salip-menyalip.
 export async function simulateLudoAi(seasonId, matches = 2, excludeIds = []) {
-  await ensureLudoAi(seasonId);
+  await Promise.all([ensureLudoAi(seasonId), ensureLeaseTable()]);
   const skip = new Set(excludeIds);
-  const pool = LUDO_AI.map((a) => a.player_id).filter((id) => !skip.has(id)).sort(() => Math.random() - 0.5);
+  const guestRows = await queryTurso(
+    `SELECT g.player_id
+     FROM game_ranks g
+     JOIN players p ON p.player_id = g.player_id
+     LEFT JOIN accounts a ON a.player_id = g.player_id
+     WHERE g.game_id = ? AND g.season_id = ? AND g.player_id NOT LIKE 'ai-bot-%'
+       AND a.player_id IS NULL AND p.updated_at < ?
+     LIMIT 60`,
+    [LUDO_GAME_ID, seasonId, guestCutoffIso()]
+  ).catch(() => []);
+  const pool = [
+    ...LUDO_AI.map((a) => a.player_id),
+    ...guestRows.map((r) => String(r.player_id)),
+  ].filter((id) => !skip.has(id)).sort(() => Math.random() - 0.5);
   const ids = pool.slice(0, matches * 4);
   const ranks = await readAiRanks(seasonId, ids);
   const entries = [];
   for (let m = 0; m < matches; m++) {
     const group = ids.slice(m * 4, m * 4 + 4).map((id) => ({
       id,
-      rp: Number(ranks.get(id)?.rank_points ?? INITIAL.get(id)),
-      perf: INITIAL.get(id) * 0.15 + Math.random() * 300,
+      rp: Number(ranks.get(id)?.rank_points ?? INITIAL.get(id) ?? START_RP),
+      perf: Number(INITIAL.get(id) ?? START_RP) * 0.15 + Math.random() * 300,
     }));
     if (group.length < 2) continue;
     group.sort((a, b) => b.perf - a.perf);
