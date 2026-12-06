@@ -40,3 +40,5 @@ Panel meminta login (cookie sesi HttpOnly 30 hari, ditandatangani dari `AUTH_SEC
 - Cadangan: tab "Masuk dengan Admin Key" menukar `RANKING_ADMIN_KEY` menjadi sesi.
 - Endpoint: `/api/admin?auth=1` (GET status, POST login/logout) — sengaja di dalam `admin.js` agar jumlah fungsi Vercel tidak bertambah.
 - Alat otomatis/MCP tetap memakai header `X-Admin-Key` seperti sebelumnya.
+
+<!-- redeploy: ADMIN_PASSWORD aktif -->
