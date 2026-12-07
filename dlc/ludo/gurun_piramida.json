@@ -1,0 +1,96 @@
+{
+ "id": "gurun_piramida",
+ "title": "Gurun Piramida",
+ "subtitle": "Gurun malam di bawah bintang, ubin batu pasir emas, bintang aman toska & monumen piramida di pusat",
+ "version": 1,
+ "environment": {
+  "sky_top": "#08081f",
+  "sky_horizon": "#8a4414",
+  "ground_bottom": "#1c1008",
+  "ambient_color": "#ffcf94",
+  "ambient_energy": 0.74,
+  "sun_color": "#ffb866",
+  "sun_energy": 0.95,
+  "fog_color": "#5a3216",
+  "fog_density": 0.004,
+  "saturation": 1.1,
+  "contrast": 1.06,
+  "lut_preset": "warm_sunset",
+  "fill_color": "#ff9d5c"
+ },
+ "board": {
+  "frame_color": "#4d2e14",
+  "trim_color": "#ffcb5c",
+  "tile_color": "#e3c48a",
+  "tile_alt_color": "#c79a5a",
+  "star_color": "#35d6c2",
+  "center_color": "#b9822f",
+  "crown_color": "#ffe49a",
+  "tile_height": 0.3,
+  "glow_intensity": 0.85,
+  "team_colors": [
+   "#ff5448",
+   "#3f8cff",
+   "#35c873",
+   "#ffc62e"
+  ],
+  "tile_style": "stone",
+  "yard_elevation": 0.44,
+  "center_style": "stupa",
+  "lounge_enabled": true,
+  "yard_deco": ""
+ },
+ "rules": {
+  "bonus_on_six": true,
+  "bonus_on_capture": true,
+  "safe_stars": [
+   0,
+   8,
+   13,
+   21,
+   26,
+   34,
+   39,
+   47
+  ]
+ },
+ "props": [
+  {
+   "type": "island",
+   "pos": [
+    0,
+    -1.65,
+    0
+   ],
+   "scale": [
+    19.0,
+    2.4,
+    19.0
+   ],
+   "color": "#6b4120",
+   "accent": "#ffcb5c"
+  },
+  {
+   "type": "ring",
+   "pos": [
+    0,
+    -0.35,
+    0
+   ],
+   "scale": [
+    10.8,
+    0.14,
+    10.8
+   ],
+   "color": "#35d6c2",
+   "accent": "#ffe49a"
+  }
+ ],
+ "backdrop": {
+  "mode": "quad",
+  "texture": "res://assets/ludo/bg_rumah_adat.jpg",
+  "url": "",
+  "tint": "#ffd6a0",
+  "brightness": 0.95
+ }
+}
