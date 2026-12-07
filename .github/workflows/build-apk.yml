@@ -141,6 +141,29 @@ jobs:
           touch android/build/.gdignore
           chmod +x android/build/gradlew 2>/dev/null || true
 
+          # Resolve AD_SERVICES_CONFIG manifest merger conflict between AdMob & Firebase Analytics
+          python3 - <<'PY'
+          from pathlib import Path
+          mf = Path("android/build/AndroidManifest.xml")
+          txt = mf.read_text(encoding="utf-8")
+          if "xmlns:tools=" not in txt:
+              txt = txt.replace(
+                  'xmlns:android="http://schemas.android.com/apk/res/android"',
+                  'xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"',
+                  1,
+              )
+          if "android.adservices.AD_SERVICES_CONFIG" not in txt:
+              prop = (
+                  '        <property\n'
+                  '            android:name="android.adservices.AD_SERVICES_CONFIG"\n'
+                  '            android:resource="@xml/gma_ad_services_config"\n'
+                  '            tools:replace="android:resource" />\n'
+              )
+              txt = txt.replace("</application>", prop + "    </application>", 1)
+          mf.write_text(txt, encoding="utf-8")
+          print("Patched android/build/AndroidManifest.xml with AD_SERVICES_CONFIG tools:replace")
+          PY
+
           cat <<EOF > ~/.config/godot/editor_settings-4.3.tres
           [gd_resource type="EditorSettings" format=3]
 
