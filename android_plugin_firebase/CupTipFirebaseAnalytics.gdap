@@ -1,0 +1,7 @@
+[config]
+name="CupTipFirebaseAnalytics"
+binary_type="local"
+binary="CupTipFirebaseAnalytics.aar"
+
+[dependencies]
+remote=["com.google.firebase:firebase-analytics:22.1.2"]

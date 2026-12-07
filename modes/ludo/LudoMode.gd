@@ -605,6 +605,16 @@ func start_mode(cfg: Dictionary) -> void:
 	_phase = "wait_roll"
 	_set_chat("%s: Ayo main Ludo 3D di %s!" % [PlayerProfile.player_name(), String(_board_def.get("title", _board_id))])
 	_refresh_hud()
+
+	var analytics_node: Node = get_node_or_null("/root/Analytics")
+	if analytics_node != null:
+		analytics_node.call("log_event", "ludo_match_start", {
+			"board_id": _board_id,
+			"difficulty": _difficulty,
+			"player_count": _player_count,
+			"is_mabar": _sync.is_online(),
+		})
+
 	_begin_turn()
 
 func _apply_exclusive_environment(ludo_env: Environment) -> void:
@@ -1920,6 +1930,17 @@ func _compute_ludo_placements(_winner_t: int = -1) -> Dictionary:
 	return placements
 
 func _finish_game(winner_t: int) -> void:
+	var analytics_node: Node = get_node_or_null("/root/Analytics")
+	if analytics_node != null:
+		var dur_s: int = int((Time.get_ticks_msec() - _match_start_ms) / 1000.0)
+		analytics_node.call("log_event", "ludo_match_end", {
+			"board_id": _board_id,
+			"difficulty": _difficulty,
+			"is_mabar": _sync.is_online(),
+			"duration_s": dur_s,
+			"result": "win" if winner_t == _human_team else "lose",
+		})
+
 	_roll_countdown_active = false
 	_pick_countdown_active = false
 	if _roll_btn != null:

@@ -230,6 +230,40 @@ jobs:
           PYEOF
           echo "Plugin CupTipAdMob aktif di preset Android AAB"
 
+      - name: Build plugin Firebase Analytics (Android)
+        id: firebase
+        continue-on-error: true
+        env:
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_SENDER_ID }}
+        run: |
+          set -e
+          # Tanpa secret, nilai -P jatuh ke bawaan "GANTI_..." di build.gradle: plugin tetap
+          # terkompilasi dan dibungkus ke APK/AAB, tapi CupTipFirebaseAnalytics.java mendeteksi
+          # placeholder itu dan diam (tidak pernah memanggil FirebaseApp.initializeApp). Jadi step
+          # ini aman dijalankan di setiap build, baik sebelum maupun sesudah kredensial dipasang.
+          (cd android_plugin_firebase && gradle --no-daemon --console=plain -q \
+            -PfirebaseApiKey="${FIREBASE_API_KEY}" \
+            -PfirebaseAppId="${FIREBASE_APP_ID}" \
+            -PfirebaseProjectId="${FIREBASE_PROJECT_ID}" \
+            -PfirebaseSenderId="${FIREBASE_SENDER_ID}" \
+            assembleRelease)
+          mkdir -p android/plugins
+          cp android_plugin_firebase/build/outputs/aar/*-release.aar android/plugins/CupTipFirebaseAnalytics.aar
+          cp android_plugin_firebase/CupTipFirebaseAnalytics.gdap android/plugins/
+          python3 - <<PYEOF
+          p = "export_presets.cfg"
+          s = open(p, encoding="utf-8").read()
+          key = "[preset.1.options]\n"
+          assert key in s
+          if "plugins/CupTipFirebaseAnalytics=true" not in s:
+              s = s.replace(key, key + "\nplugins/CupTipFirebaseAnalytics=true\n", 1)
+          open(p, "w", encoding="utf-8").write(s)
+          PYEOF
+          echo "Plugin CupTipFirebaseAnalytics aktif di preset Android AAB"
+
       - name: Import Assets & Export Android APK + Signed AAB
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

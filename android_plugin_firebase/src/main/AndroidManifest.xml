@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <meta-data
+            android:name="org.godotengine.plugin.v2.CupTipFirebaseAnalytics"
+            android:value="id.nufat.thecuptip.analytics.CupTipFirebaseAnalytics" />
+
+        <!-- Nilai proyek Firebase (lihat build.gradle manifestPlaceholders), dibaca di Java saat
+             runtime. Tidak memakai google-services.json / plugin com.google.gms.google-services,
+             supaya tidak perlu menyentuh template android/build yang dibuat ulang oleh Godot
+             setiap build CI. -->
+        <meta-data
+            android:name="id.nufat.thecuptip.firebase.API_KEY"
+            android:value="${firebaseApiKey}" />
+        <meta-data
+            android:name="id.nufat.thecuptip.firebase.APP_ID"
+            android:value="${firebaseAppId}" />
+        <meta-data
+            android:name="id.nufat.thecuptip.firebase.PROJECT_ID"
+            android:value="${firebaseProjectId}" />
+        <meta-data
+            android:name="id.nufat.thecuptip.firebase.SENDER_ID"
+            android:value="${firebaseSenderId}" />
+    </application>
+</manifest>

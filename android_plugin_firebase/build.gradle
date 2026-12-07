@@ -1,0 +1,34 @@
+plugins {
+    id 'com.android.library' version '8.7.3'
+}
+
+android {
+    namespace 'id.nufat.thecuptip.analytics'
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 24
+        // Nilai proyek Firebase disuntik lewat -P saat CI build (lihat build-apk.yml), dibaca
+        // runtime dari AndroidManifest meta-data di CupTipFirebaseAnalytics.java. Tanpa secret
+        // (build lokal/dev), nilai bawaan "GANTI_..." membuat plugin diam (tidak init Firebase,
+        // tidak crash) — aman dipakai di semua build sampai kredensial asli dipasang.
+        manifestPlaceholders = [
+            firebaseApiKey:    project.findProperty('firebaseApiKey')    ?: 'GANTI_FIREBASE_API_KEY',
+            firebaseAppId:     project.findProperty('firebaseAppId')     ?: 'GANTI_FIREBASE_APP_ID',
+            firebaseProjectId: project.findProperty('firebaseProjectId') ?: 'GANTI_FIREBASE_PROJECT_ID',
+            firebaseSenderId:  project.findProperty('firebaseSenderId')  ?: 'GANTI_FIREBASE_SENDER_ID',
+        ]
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Mesin Godot hanya dibutuhkan saat kompilasi; saat runtime disediakan oleh game.
+    compileOnly 'org.godotengine:godot:4.5.2.stable'
+    // SDK Firebase Analytics asli. Versi ini dipilih karena stabil & banyak dipakai (akhir 2024);
+    // boleh dinaikkan ke rilis terbaru kapan saja — cukup ubah angka ini dan di CupTipFirebaseAnalytics.gdap.
+    compileOnly 'com.google.firebase:firebase-analytics:22.1.2'
+}
