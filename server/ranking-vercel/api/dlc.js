@@ -2,7 +2,25 @@ import { isAdminAuthorized, queryTurso, setCors } from "./_turso.js";
 
 const VALID_KINDS = ["map", "track", "stadium", "ludo", "dice", "flag", "bgm", "pawn", "cosmetic", "pck", "config"];
 const VALID_UNLOCK_TYPES = ["free", "shop", "timed", "battlepass", "mission", "rank"];
+const VALID_QA_STATUSES = ["draft", "review", "published", "archived"];
 let dlcTableReady = false;
+
+function getExpectedQaKey() {
+  return String(process.env.LUDO_QA_KEY || "QA-LUDO-2026").trim();
+}
+
+function isQaKeyValid(req, body = {}) {
+  if (isAdminAuthorized(req, body)) return true;
+  const provided = String(
+    req?.headers?.["x-qa-key"] ||
+      req?.query?.qa_key ||
+      body?.qa_key ||
+      body?.code ||
+      ""
+  ).trim();
+  const expected = getExpectedQaKey();
+  return Boolean(provided && expected && provided.toLowerCase() === expected.toLowerCase());
+}
 
 const DLC_COLUMN_MIGRATIONS = [
   "ALTER TABLE dlc_packages ADD COLUMN unlock_type TEXT NOT NULL DEFAULT 'free'",
@@ -12,6 +30,9 @@ const DLC_COLUMN_MIGRATIONS = [
   "ALTER TABLE dlc_packages ADD COLUMN unlock_param TEXT DEFAULT ''",
   "ALTER TABLE dlc_packages ADD COLUMN target_games TEXT DEFAULT ''",
   "ALTER TABLE dlc_packages ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'",
+  "ALTER TABLE dlc_packages ADD COLUMN qa_status TEXT NOT NULL DEFAULT 'published'",
+  "ALTER TABLE dlc_packages ADD COLUMN qa_notes TEXT DEFAULT ''",
+  "ALTER TABLE dlc_packages ADD COLUMN qa_updated_at TEXT DEFAULT ''",
 ];
 
 function parseMetaJson(raw) {
@@ -58,6 +79,9 @@ async function ensureDlcTable() {
       unlock_param TEXT DEFAULT '',
       target_games TEXT DEFAULT '',
       meta_json TEXT NOT NULL DEFAULT '{}',
+      qa_status TEXT NOT NULL DEFAULT 'published',
+      qa_notes TEXT DEFAULT '',
+      qa_updated_at TEXT DEFAULT '',
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `);
@@ -90,13 +114,20 @@ export default async function handler(req, res) {
 
     if (req.method === "GET") {
       const includeAll = String(req.query?.all || "") === "1" && isAdminAuthorized(req, {});
+      const channel = String(req.query?.channel || "").trim().toLowerCase();
+      const isQaChannel = (channel === "review" || channel === "qa") && isQaKeyValid(req, {});
       const kind = String(req.query?.kind || "").trim().toLowerCase();
       const gameParam = String(req.query?.game || req.headers?.["x-game-id"] || "").trim().toLowerCase();
-      let sql = `SELECT id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, downloads, unlock_type, cost_vp, starts_at, ends_at, unlock_param, target_games, COALESCE(meta_json, '{}') AS meta_json, updated_at FROM dlc_packages`;
+      let sql = `SELECT id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, downloads, unlock_type, cost_vp, starts_at, ends_at, unlock_param, target_games, COALESCE(meta_json, '{}') AS meta_json, COALESCE(qa_status, 'published') AS qa_status, COALESCE(qa_notes, '') AS qa_notes, COALESCE(qa_updated_at, '') AS qa_updated_at, updated_at FROM dlc_packages`;
       const where = [];
       const args = [];
       if (!includeAll) {
         where.push(`active = 1`);
+        if (isQaChannel) {
+          where.push(`COALESCE(qa_status, 'published') IN ('published', 'review')`);
+        } else {
+          where.push(`COALESCE(qa_status, 'published') = 'published'`);
+        }
       }
       if (kind && VALID_KINDS.includes(kind)) {
         where.push(`kind = ?`);
@@ -115,13 +146,14 @@ export default async function handler(req, res) {
         ...r,
         meta: parseMetaJson(r.meta_json),
       }));
-      if (includeAll) {
+      if (includeAll || isQaChannel) {
         res.setHeader("Cache-Control", "no-store");
       } else {
         res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=300");
       }
       return res.status(200).json({
         ok: true,
+        channel: isQaChannel ? "review" : "published",
         server_unix: Math.floor(Date.now() / 1000),
         packages,
       });
@@ -139,9 +171,45 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, tracked: id });
       }
 
-      // 2. Manajemen paket DLC oleh Admin (upsert / delete)
+      // 1b. Verifikasi Kode Voucher QA Preview (publik — dari menu Shop -> Kode Voucher)
+      if (action === "verify_qa_voucher") {
+        const code = String(body.code || body.qa_key || "").trim();
+        if (!code) {
+          return res.status(200).json({ ok: false, qa_preview: false, error: "Masukkan kode voucher terlebih dahulu." });
+        }
+        if (isQaKeyValid(req, { code })) {
+          return res.status(200).json({
+            ok: true,
+            qa_preview: true,
+            channel: "review",
+            message: "Mode DLC Preview (QA) AKTIF! Semua DLC status Review siap diuji.",
+          });
+        }
+        return res.status(200).json({
+          ok: false,
+          qa_preview: false,
+          error: "Kode voucher tidak valid atau sudah kedaluwarsa.",
+        });
+      }
+
+      // 2. Manajemen paket DLC oleh Admin (upsert / set_qa_status / delete)
       if (!isAdminAuthorized(req, body)) {
         return res.status(401).json({ ok: false, error: "Akses admin ditolak: kirim X-Admin-Key yang valid." });
+      }
+
+      if (action === "set_qa_status") {
+        const id = sanitizeId(body.id);
+        const qaRaw = String(body.qa_status || "").trim().toLowerCase();
+        if (!id || !VALID_QA_STATUSES.includes(qaRaw)) {
+          return res.status(400).json({ ok: false, error: "id dan qa_status (draft|review|published|archived) wajib valid" });
+        }
+        const qaNotes = String(body.qa_notes ?? "").trim().slice(0, 300);
+        const nextActive = qaRaw === "archived" ? 0 : 1;
+        await queryTurso(
+          `UPDATE dlc_packages SET qa_status = ?, qa_notes = CASE WHEN ? != '' THEN ? ELSE qa_notes END, active = ?, qa_updated_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+          [qaRaw, qaNotes, qaNotes, nextActive, id]
+        );
+        return res.status(200).json({ ok: true, id, qa_status: qaRaw, active: nextActive });
       }
 
       if (action === "upsert") {
@@ -184,10 +252,13 @@ export default async function handler(req, res) {
         const endsAt = String(body.ends_at || "").trim().slice(0, 40);
         const unlockParam = String(body.unlock_param || "").trim().slice(0, 64);
         const targetGames = String(body.target_games || body.games || "").trim().toLowerCase().slice(0, 120);
+        const qaRaw = String(body.qa_status || "published").trim().toLowerCase();
+        const qaStatus = VALID_QA_STATUSES.includes(qaRaw) ? qaRaw : "published";
+        const qaNotes = String(body.qa_notes || "").trim().slice(0, 300);
 
         await queryTurso(
-          `INSERT INTO dlc_packages (id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, unlock_type, cost_vp, starts_at, ends_at, unlock_param, target_games, meta_json, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          `INSERT INTO dlc_packages (id, title, description, kind, version, url, thumb_url, sha256, size_bytes, required, min_app_version, active, unlock_type, cost_vp, starts_at, ends_at, unlock_param, target_games, meta_json, qa_status, qa_notes, qa_updated_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
            ON CONFLICT(id) DO UPDATE SET
              title = excluded.title,
              description = excluded.description,
@@ -207,8 +278,11 @@ export default async function handler(req, res) {
              unlock_param = excluded.unlock_param,
              target_games = excluded.target_games,
              meta_json = excluded.meta_json,
+             qa_status = excluded.qa_status,
+             qa_notes = excluded.qa_notes,
+             qa_updated_at = CURRENT_TIMESTAMP,
              updated_at = CURRENT_TIMESTAMP`,
-          [id, title, description, kind, version, url, thumbUrl, sha256, sizeBytes, required, minAppVersion, active, unlockType, costVp, startsAt, endsAt, unlockParam, targetGames, metaJson]
+          [id, title, description, kind, version, url, thumbUrl, sha256, sizeBytes, required, minAppVersion, active, unlockType, costVp, startsAt, endsAt, unlockParam, targetGames, metaJson, qaStatus, qaNotes]
         );
         return res.status(200).json({
           ok: true,
@@ -217,6 +291,7 @@ export default async function handler(req, res) {
           version,
           unlock_type: unlockType,
           cost_vp: costVp,
+          qa_status: qaStatus,
           meta: parseMetaJson(metaJson),
         });
       }
