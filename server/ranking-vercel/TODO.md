@@ -74,3 +74,9 @@ Detail ada di `PLAN.md`.
 - [x] Deploy Vercel dan cek endpoint live
 
 > Catatan deploy: Vercel melewati build bila commit terakhir dalam satu push tidak menyentuh server. Push perubahan server sebagai commit terakhir.
+
+
+## 6. Sistem QA DLC (`draft` → `review` → `published`) — Fase Q1 (Planned)
+- [ ] **Q1.1 Migrasi `dlc_packages` (`api/dlc.js`):** Tambah kolom `qa_status` (default `'published'` untuk paket lama aktif), `qa_notes`, dan `qa_updated_at`.
+- [ ] **Q1.2 Filter Channel di `GET /api/dlc`:** Publik hanya mendapat `qa_status = 'published'`; `?channel=review` + `qa_key` valid mendapat `('published', 'review')` dengan `Cache-Control: no-store`.
+- [ ] **Q1.3 Endpoint `set_qa_status` di `POST /api/dlc`:** Transisi status cepat (`draft → review → published → archived`) + catatan QA tanpa menimpa aset.
