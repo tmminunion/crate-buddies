@@ -296,18 +296,26 @@ func _on_ludo_bgm_manifest_done(result: int, code: int, _headers: PackedStringAr
 		if it is Dictionary:
 			existing_ids[_safe_id(String((it as Dictionary).get("id", "")))] = true
 	var added: int = 0
+	var queued_any: bool = false
 	for item in (raw_list as Array):
 		if not (item is Dictionary):
 			continue
 		var p: Dictionary = (item as Dictionary).duplicate(true)
 		var kind: String = String(p.get("kind", "")).strip_edges().to_lower()
-		if kind != "bgm" and kind != "dice":
+		# Sharing common dari ludo3d: bgm, dice, flag, ludo (pawn tetap eksklusif The Cup Tip universe)
+		if kind != "bgm" and kind != "dice" and kind != "flag" and kind != "ludo":
 			continue
 		var pid: String = _safe_id(String(p.get("id", "")))
 		if pid == "" or existing_ids.has(pid):
 			continue
-		# Pastikan DLC BGM & Dadu Ludo bersifat opsional (on-demand) di The Cup Tip
-		p["required"] = 0
+		if kind == "bgm":
+			# DLC BGM Ludo bersifat opsional (on-demand di Shop Music DLC)
+			p["required"] = 0
+		else:
+			# Papan ludo, dadu, & bendera ringan (<100KB) -> sinkron otomatis ke user://dlc/ agar langsung tersedia di LudoCatalog
+			var is_act: bool = int(p.get("active", 1)) == 1
+			if is_act and _enqueue_pkg_if_needed(p, false):
+				queued_any = true
 		packages.append(p)
 		existing_ids[pid] = true
 		added += 1
@@ -315,6 +323,8 @@ func _on_ludo_bgm_manifest_done(result: int, code: int, _headers: PackedStringAr
 		_save_local_manifest()
 		manifest_loaded.emit(packages)
 		dlc_updated.emit()
+	if queued_any:
+		_pump_downloads()
 
 
 func _enqueue_pkg_if_needed(pkg: Dictionary, force: bool) -> bool:
@@ -343,7 +353,8 @@ func _enqueue_pkg_if_needed(pkg: Dictionary, force: bool) -> bool:
 		queued = true
 
 	var thumb_url: String = String(pkg.get("thumb_url", "")).strip_edges()
-	if (kind == "map" or kind == "track" or kind == "stadium" or kind == "ludo" or kind == "dice" or kind == "flag") and thumb_url.begins_with("http"):
+	var skip_dup_thumb: bool = (kind == "flag" or kind == "dice") and thumb_url == url
+	if not skip_dup_thumb and (kind == "map" or kind == "track" or kind == "stadium" or kind == "ludo" or kind == "dice" or kind == "flag") and thumb_url.begins_with("http"):
 		var tdest: String = _thumb_path_for(pid)
 		var local_turl: String = String(rec.get("thumb_url", ""))
 		var needs_thumb: bool = force or local_ver < ver or local_turl != thumb_url or not FileAccess.file_exists(tdest)
