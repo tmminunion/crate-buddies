@@ -249,3 +249,13 @@ Masalah: `_record_ranking_match` mengirim kills/markas/boss = 0 dan 5 mode (BR, 
 - [x] LM7 Layar hasil (`ludo_end`) & ranking per klien (`<token>:<player_id>`)
 - [ ] LM8 Uji 2–4 HP
 
+## Phase 18: Sinkronisasi Penuh Mode Ludo dengan 3D Ludo (`~/3d-ludo`) — 9 Desember 2026
+- [x] Port seluruh gameplay, mode varian (`classic`, `powerup`, `reverse`, `meteor`, `skill_card`, `king_crown`), local PvP 1 HP, emote, & VFX dari `3d-ludo/modes/ludo/` (`LudoMode.gd`, `LudoBoardBuilder.gd`, `LudoCatalog.gd`, `LudoEmoteCatalog.gd`, `LudoVfx.gd`, `LudoLobby.gd`, `LudoMabar.gd`, `LudoSync.gd`).
+- [x] Sinkronkan seluruh 21 papan Ludo 3D (`modes/ludo/boards/*.json`) beserta seluruh aset visual (`assets/ludo/`, `assets/pawns/`, `assets/emotes/`, `assets/ui/toon/`, `assets/dice_presets/`).
+- [x] Port helper scripts (`PawnCatalog.gd`, `ToonKit.gd`, `ToonStyle.gd`, `ToonSkin.gd`, `LudoNet.gd`) & tambah kompatibilitas di `PlayerProfile.gd`, `TeamColors.gd`, `UiTheme.gd`, `Sfx.gd`, serta integrasi `/root/Analytics` di `LudoMode.gd`.
+- [x] Perbarui `export_presets.cfg` agar seluruh aset Ludo 3D (`.glb` pion, dadu, bendera, emote, UI toon) ikut terekspor ke APK/AAB.
+- [x] Validasi 21 JSON papan + 17 file GDScript via `gdtoolkit` parser (0 error) & cek 0 missing preloads.
+- [x] Optimasi ukuran APK (`assets/` 48 MB → 16 MB, hemat 67%): re-encode BGM MP3 ke 64 kbps, kompresi/resize tekstur Ludo/UI/Racing/Sub, hapus aset duplikat (`poster_*.jpg`, `ludo_lobby_pack.zip`, `bg_login.jpg`, `ludo_buddy.glb`), pangkas pion bundle ke `buddy_classic` + 6 pion 3D inti (`PawnCatalog.all_pawns()` otomatis filter pion yang file `.glb`-nya tersedia + tetap mendukung DLC), aktifkan `[importer_defaults]` Lossy WebP 0.78 di `project.godot`, & tambah `exclude_filter` di `export_presets.cfg`.
+- [x] Integrasi **DLC BGM Ludo → Shop Music The Cup Tip**: `DlcManager.gd` otomatis menarik & menggabungkan seluruh paket `kind == "bgm"` dari `/api/dlc?game=ludo3d` (opsional/on-demand, 0 MB tambah APK), `Sfx.gd` mendukung pemutar DLC BGM runtime + Playlist + Map BGM Ludo (`user://audio_settings.cfg`), & `WorkshopPage.gd` menambah tab **MUSIK** lengkap dengan kontrol mode `BAWAAN/PLAYLIST`, `NEXT ▶`, beli/unduh/putar, & tombol `+ PLAYLIST`.
+- [ ] Uji langsung di APK build CI (cek gameplay mode baru, 21 map 3D, pion, dadu, bendera, emote, & Shop Music DLC BGM).
+

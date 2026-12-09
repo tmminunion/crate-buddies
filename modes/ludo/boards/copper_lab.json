@@ -8,20 +8,20 @@
     "sky_horizon": "#1f1916",
     "ground_bottom": "#2a2422",
     "ambient_color": "#e8c8ae",
-    "ambient_energy": 0.54,
+    "ambient_energy": 0.42,
     "sun_color": "#ffe6cc",
     "sun_energy": 0.78,
     "fog_color": "#2f4466",
     "fog_density": 0.004,
-    "saturation": 1.0,
-    "contrast": 1.03,
+    "saturation": 1.05,
+    "contrast": 1.08,
     "lut_preset": "cyber_copper",
     "fill_color": "#c6e0ff"
   },
   "board": {
     "frame_color": "#3b2a22",
     "trim_color": "#ff923c",
-    "tile_color": "#e6ecf5",
+    "tile_color": "#c6cbd3",
     "tile_alt_color": "#d0dae8",
     "star_color": "#45e6ff",
     "center_color": "#543424",
@@ -36,12 +36,16 @@
     ],
     "tile_style": "metallic",
     "yard_elevation": 0.44,
-    "center_style": "blackhole",
-    "lounge_enabled": true
+    "safe_icon": "gear",
+    "center_style": "tesla_coil",
+    "lounge_enabled": true,
+    "yard_deco": "tesla_coil"
   },
   "rules": {
     "bonus_on_six": true,
     "bonus_on_capture": true,
+    "max_six_chain": 2,
+    "blockade": false,
     "safe_stars": [
       0,
       8,
@@ -51,7 +55,8 @@
       34,
       39,
       47
-    ]
+    ],
+    "blurb": "Bonus 6 hanya untuk lemparan pertama. 6 kedua tidak menambah giliran."
   },
   "props": [
     {
@@ -90,6 +95,6 @@
     "texture": "res://assets/ludo/bg_copper_lab.jpg",
     "url": "",
     "tint": "#ffffff",
-    "brightness": 0.96
+    "brightness": 0.9
   }
 }

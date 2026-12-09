@@ -1,0 +1,101 @@
+{
+  "id": "gurun_malam",
+  "title": "Gurun Malam",
+  "subtitle": "Bukit pasir bertingkat di bawah langit berbintang, dengan batu gurun dan cahaya bulan biru",
+  "version": 1,
+  "environment": {
+    "sky_top": "#050510",
+    "sky_horizon": "#1a1528",
+    "ground_bottom": "#2a2118",
+    "ambient_color": "#c8b8a0",
+    "ambient_energy": 0.36,
+    "sun_color": "#a8c8ff",
+    "sun_energy": 0.68,
+    "fog_color": "#1e1a28",
+    "fog_density": 0.0038,
+    "saturation": 1.04,
+    "contrast": 1.08,
+    "lut_preset": "arctic_aurora",
+    "fill_color": "#9eb8e0"
+  },
+  "board": {
+    "frame_color": "#3a2e22",
+    "trim_color": "#e8c878",
+    "tile_color": "#c4a878",
+    "tile_alt_color": "#a89068",
+    "star_color": "#f0d890",
+    "center_color": "#2e2418",
+    "crown_color": "#f0c860",
+    "tile_height": 0.28,
+    "glow_intensity": 0.48,
+    "team_colors": [
+      "#e85a4a",
+      "#4a8ae8",
+      "#3cb878",
+      "#e8b038"
+    ],
+    "tile_style": "stone",
+    "yard_elevation": 0.42,
+    "home_step_rise": 0.12,
+    "safe_icon": "crescent",
+    "center_style": "blackhole",
+    "yard_deco": "dunes",
+    "lounge_enabled": true
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "max_six_chain": 3,
+    "blockade": false,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ],
+    "blurb": "Gurun malam yang keras: makan lawan memberi giliran lagi."
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.75,
+        0
+      ],
+      "scale": [
+        19.0,
+        2.6,
+        19.0
+      ],
+      "color": "#3a2e1e",
+      "accent": "#e8c878"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.38,
+        0
+      ],
+      "scale": [
+        11.0,
+        0.11,
+        11.0
+      ],
+      "color": "#c8a060",
+      "accent": "#e8d090"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_gurun_malam.jpg",
+    "url": "",
+    "tint": "#a0b8d8",
+    "brightness": 0.62
+  }
+}

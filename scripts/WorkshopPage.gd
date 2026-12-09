@@ -35,6 +35,7 @@ const ITEM_CATS: Array = [
 	{"id": "celeb", "label": "SELEBRASI"},
 	{"id": "racing_gear", "label": "KART & ACC"},
 	{"id": "dlc", "label": "MAP / DLC"},
+	{"id": "bgm", "label": "MUSIK"},
 ]
 
 const CAR_META: Dictionary = {
@@ -74,6 +75,10 @@ var _page_next_btn: Button = null
 var _mode_btns: Dictionary = {}
 var _tab_btns: Dictionary = {}
 var _busy_item: String = ""
+var _bgm_bar: HBoxContainer = null
+var _bgm_mode_btn: Button = null
+var _bgm_next_btn: Button = null
+var _bgm_now_lbl: Label = null
 
 
 # =========================================================================
@@ -1095,6 +1100,41 @@ func _build_ui() -> void:
 		tabs.add_child(tb)
 		_tab_btns[cap_c] = tb
 
+	_bgm_bar = HBoxContainer.new()
+	_bgm_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bgm_bar.add_theme_constant_override("separation", 8)
+	_bgm_bar.visible = false
+	center_vb.add_child(_bgm_bar)
+
+	_bgm_mode_btn = CyberActionBtn.new("MODE: BAWAAN", NEON, "", Vector2(185, 34), 11, false)
+	_bgm_mode_btn.pressed.connect(func():
+		var sfx_m: Node = _find_sfx()
+		if sfx_m == null or not sfx_m.has_method("set_bgm_mode"):
+			return
+		var cur_m: String = String(sfx_m.call("get_bgm_mode")) if sfx_m.has_method("get_bgm_mode") else "map"
+		var next_m: String = "playlist" if cur_m != "playlist" else "map"
+		sfx_m.call("set_bgm_mode", next_m)
+		_set_status("Mode musik: %s" % ("PLAYLIST SAYA" if next_m == "playlist" else "BAWAAN MAP"), NEON)
+		_redraw_all()
+	)
+	_bgm_bar.add_child(_bgm_mode_btn)
+
+	_bgm_next_btn = CyberActionBtn.new("NEXT ▶", GOLD, "", Vector2(96, 34), 11, false)
+	_bgm_next_btn.pressed.connect(func():
+		var sfx_n: Node = _find_sfx()
+		if sfx_n != null and sfx_n.has_method("play_next_playlist_track"):
+			var rn: Dictionary = sfx_n.call("play_next_playlist_track") as Dictionary
+			_set_status("♪ Memutar: %s" % String(rn.get("title", "BGM")), EMERALD)
+			_redraw_all()
+	)
+	_bgm_bar.add_child(_bgm_next_btn)
+
+	_bgm_now_lbl = UiTheme.label("", 12, Color(0.84, 0.94, 1.0), 2)
+	_bgm_now_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bgm_now_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_bgm_now_lbl.clip_text = true
+	_bgm_bar.add_child(_bgm_now_lbl)
+
 	_grid_box = GridContainer.new()
 	_grid_box.columns = 3
 	_grid_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1194,6 +1234,11 @@ func _connect_signals() -> void:
 	var dlc: Node = get_node_or_null("/root/DlcManager")
 	if dlc != null and dlc.has_signal("dlc_updated") and not dlc.dlc_updated.is_connected(_redraw_all):
 		dlc.dlc_updated.connect(_redraw_all)
+	var sfx_sig: Node = _find_sfx()
+	if sfx_sig != null and sfx_sig.has_signal("bgm_track_changed"):
+		var cb_bgm := Callable(self, "_on_bgm_track_changed")
+		if not sfx_sig.is_connected("bgm_track_changed", cb_bgm):
+			sfx_sig.connect("bgm_track_changed", cb_bgm)
 
 func refresh() -> void:
 	_redraw_all()
@@ -1367,6 +1412,8 @@ func _collect_all_items(rc: Node, ld: Dictionary, srv_cat: Array) -> Array:
 			var p_badge: String = "ARENA / BR"
 			var p_col: Color = NEON
 			var p_ico: String = "🗺️"
+			if pkind == "bgm":
+				continue
 			if pkind == "track":
 				p_modes = ["racing"]
 				p_badge = "RACING ONLY"
@@ -1419,7 +1466,84 @@ func _collect_all_items(rc: Node, ld: Dictionary, srv_cat: Array) -> Array:
 				"lock_hint": String(li.get("hint", "")),
 				"lock_badge": String(li.get("badge", "")),
 			})
+
+	# Katalog Musik / DLC BGM (bawaan The Cup Tip + seluruh DLC BGM Ludo)
+	var sfx_cat: Node = _find_sfx()
+	if sfx_cat != null and sfx_cat.has_method("list_available_bgms"):
+		var cur_bgm: String = String(sfx_cat.get("active_bgm_id")) if "active_bgm_id" in sfx_cat else "default"
+		var bgm_list: Array = sfx_cat.call("list_available_bgms") as Array
+		for bi_v in bgm_list:
+			if not (bi_v is Dictionary):
+				continue
+			var bi: Dictionary = bi_v as Dictionary
+			var bid: String = String(bi.get("id", "")).strip_edges().to_lower()
+			if bid == "":
+				continue
+			var is_builtin_b: bool = bool(bi.get("builtin", false))
+			var binst: bool = bool(bi.get("installed", is_builtin_b))
+			var bli: Dictionary = bi.get("lock", {}) as Dictionary
+			var bunl: bool = true if is_builtin_b else bool(bli.get("unlocked", true))
+			var bcost: int = 0 if is_builtin_b else maxi(0, int(bli.get("cost_vp", 0)))
+			var in_pl: bool = bool(sfx_cat.call("is_in_playlist", bid)) if sfx_cat.has_method("is_in_playlist") else false
+			var bbadge: String = "BAWAAN" if is_builtin_b else ("TERUNDUH" if binst else "★ DLC MUSIK")
+			if in_pl:
+				bbadge += " · PL"
+			out.append({
+				"id": "bgm_" + bid,
+				"raw_bgm_id": bid,
+				"buy_id": "dlc_" + bid,
+				"kind": "bgm",
+				"slot": "bgm",
+				"cat": "bgm",
+				"modes": ["br", "tdm", "racing", "cupball", "other"],
+				"mode_badge": bbadge,
+				"mode_col": Color(0.46, 0.58, 1.0) if not is_builtin_b else EMERALD,
+				"title": String(bi.get("title", bid)),
+				"subtitle": String(bi.get("description", "Musik latar DLC yang bisa diputar di Lobi & Match.")),
+				"icon": "🎵",
+				"color": Color(0.42, 0.54, 1.0),
+				"accent": NEON,
+				"cost_vp": bcost,
+				"owned": bunl,
+				"equipped": (cur_bgm == bid),
+				"installed": binst,
+				"in_playlist": in_pl,
+				"can_equip": true,
+				"can_buy": (not bunl) and bool(bli.get("can_buy", false)),
+				"lock_hint": String(bli.get("hint", "")),
+				"lock_badge": String(bli.get("badge", "")),
+			})
 	return out
+
+func _find_sfx() -> Node:
+	var n: Node = get_node_or_null("/root/Sfx")
+	if n != null:
+		return n
+	if get_tree() != null and get_tree().root != null:
+		return get_tree().root.find_child("Sfx", true, false)
+	return null
+
+func _on_bgm_track_changed(_tid: String, _title: String) -> void:
+	_redraw_all()
+
+func _refresh_bgm_bar() -> void:
+	if _bgm_bar == null:
+		return
+	var is_bgm: bool = (_active_cat == "bgm")
+	_bgm_bar.visible = is_bgm
+	if not is_bgm:
+		return
+	var sfx_b: Node = _find_sfx()
+	var mode_s: String = String(sfx_b.call("get_bgm_mode")) if (sfx_b != null and sfx_b.has_method("get_bgm_mode")) else "map"
+	var pl_arr: Array = (sfx_b.call("get_bgm_playlist") as Array) if (sfx_b != null and sfx_b.has_method("get_bgm_playlist")) else []
+	var now_t: String = String(sfx_b.call("get_active_bgm_title")) if (sfx_b != null and sfx_b.has_method("get_active_bgm_title")) else "Bawaan"
+	if _bgm_mode_btn != null:
+		_bgm_mode_btn.text = ("PLAYLIST (%d)" % pl_arr.size()) if mode_s == "playlist" else "MODE: BAWAAN"
+		_bgm_mode_btn.queue_redraw()
+	if _bgm_next_btn != null:
+		_bgm_next_btn.visible = (mode_s == "playlist" and pl_arr.size() > 1)
+	if _bgm_now_lbl != null:
+		_bgm_now_lbl.text = "♪ %s" % now_t
 
 func _filter_items(all_items: Array) -> Array:
 	var out: Array = []
@@ -1438,6 +1562,17 @@ func _trigger_item_action(it: Dictionary) -> void:
 	var can_equip: bool = bool(it["can_equip"])
 	var title_s: String = String(it["title"])
 	if owned:
+		if String(it.get("kind", "")) == "bgm":
+			var sfx_eq: Node = _find_sfx()
+			var raw_b: String = String(it.get("raw_bgm_id", ""))
+			if sfx_eq != null and sfx_eq.has_method("set_active_bgm") and raw_b != "":
+				var ok_b: bool = bool(sfx_eq.call("set_active_bgm", raw_b))
+				if ok_b:
+					_set_status("♪ %s diputar! Musik latar diperbarui." % title_s, EMERALD)
+				else:
+					_set_status("⬇ Mengunduh %s... Akan diputar otomatis begitu selesai." % title_s, NEON)
+				_redraw_all()
+			return
 		if can_equip:
 			var slot_s: String = String(it["slot"])
 			var iid: String = String(it["id"])
@@ -1591,15 +1726,21 @@ func _redraw_all() -> void:
 				var btn_dis: bool = false
 				var btn_muted: bool = false
 				if equipped:
-					btn_txt = "DIPAKAI"
+					btn_txt = "DIPUTAR" if String(it.get("kind", "")) == "bgm" else "DIPAKAI"
 					btn_col = EMERALD
 					btn_dis = true
 					btn_muted = true
 				elif owned:
-					btn_txt = "PASANG" if bool(it["can_equip"]) else "TERBUKA"
-					btn_col = NEON if bool(it["can_equip"]) else EMERALD
-					btn_dis = not bool(it["can_equip"])
-					btn_muted = not bool(it["can_equip"])
+					if String(it.get("kind", "")) == "bgm":
+						btn_txt = "PUTAR" if bool(it.get("installed", true)) else "UNDUH"
+						btn_col = NEON if bool(it.get("installed", true)) else GOLD
+						btn_dis = false
+						btn_muted = false
+					else:
+						btn_txt = "PASANG" if bool(it["can_equip"]) else "TERBUKA"
+						btn_col = NEON if bool(it["can_equip"]) else EMERALD
+						btn_dis = not bool(it["can_equip"])
+						btn_muted = not bool(it["can_equip"])
 				elif _busy_item == buy_id:
 					btn_txt = "PROSES..."
 					btn_col = GOLD
@@ -1627,6 +1768,7 @@ func _redraw_all() -> void:
 				cvb.add_child(card_btn)
 
 	# Render Panel PREVIEW ITEM (Kanan)
+	_refresh_bgm_bar()
 	_render_preview_panel(selected_item, ld, vp_val)
 
 func _render_preview_panel(it: Dictionary, ld: Dictionary, vp_val: int) -> void:
@@ -1709,13 +1851,18 @@ func _render_preview_panel(it: Dictionary, ld: Dictionary, vp_val: int) -> void:
 		var cta_dis: bool = false
 		var cta_muted: bool = false
 		if equipped:
-			cta_txt = "SEDANG DIPAKAI"
+			cta_txt = "SEDANG DIPUTAR" if String(it.get("kind", "")) == "bgm" else "SEDANG DIPAKAI"
 			cta_col = EMERALD
 			cta_ico = "check"
 			cta_dis = true
 			cta_muted = true
 		elif owned:
-			if bool(it["can_equip"]):
+			if String(it.get("kind", "")) == "bgm":
+				var is_inst_b: bool = bool(it.get("installed", true))
+				cta_txt = "▶ PUTAR SEKARANG" if is_inst_b else "⬇ UNDUH & PUTAR"
+				cta_col = NEON if is_inst_b else GOLD
+				cta_ico = "check" if is_inst_b else ""
+			elif bool(it["can_equip"]):
 				cta_txt = "PASANG SEKARANG"
 				cta_col = NEON
 				cta_ico = "check"
@@ -1754,3 +1901,20 @@ func _render_preview_panel(it: Dictionary, ld: Dictionary, vp_val: int) -> void:
 		var cap_it: Dictionary = it
 		cta_b.pressed.connect(func(): _trigger_item_action(cap_it))
 		_preview_cta_wrap.add_child(cta_b)
+
+		if String(it.get("kind", "")) == "bgm" and owned:
+			var in_pl_p: bool = bool(it.get("in_playlist", false))
+			var pl_txt: String = "✓ DI PLAYLIST (HAPUS)" if in_pl_p else "+ TAMBAH KE PLAYLIST"
+			var pl_col: Color = EMERALD if in_pl_p else Color(0.46, 0.58, 1.0)
+			var pl_b := CyberActionBtn.new(pl_txt, pl_col, "", Vector2(0, 36), 12, false)
+			pl_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var cap_bid: String = String(it.get("raw_bgm_id", ""))
+			var cap_ttl: String = String(it.get("title", "Musik"))
+			pl_b.pressed.connect(func():
+				var sfx_pl: Node = _find_sfx()
+				if sfx_pl != null and sfx_pl.has_method("toggle_playlist_track") and cap_bid != "":
+					var added_pl: bool = bool(sfx_pl.call("toggle_playlist_track", cap_bid))
+					_set_status(("%s ditambahkan ke Playlist!" % cap_ttl) if added_pl else ("%s dihapus dari Playlist." % cap_ttl), EMERALD if added_pl else GOLD)
+					_redraw_all()
+			)
+			_preview_cta_wrap.add_child(pl_b)

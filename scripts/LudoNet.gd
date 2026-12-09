@@ -22,6 +22,9 @@ extends RefCounted
 #   ludo_end       host -> semua  {placements: [team,...]}
 
 signal ludo_packet(pkt: Dictionary)
+signal skin_received(team_idx: int, pawn_id: String, dice_id: String, flag_id: String)
+signal emote_received(team_idx: int, kind: String)
+signal gmode_received(state: Dictionary)
 
 const ROOM_CODE_LEN: int = 6   # kode room = 6 angka (sama dengan TDM); room Ludo dibedakan server lewat `mode=ludo`
 const T_ROLL_REQ: String = "ludo_roll_req"
@@ -30,8 +33,11 @@ const T_PICK_REQ: String = "ludo_pick_req"
 const T_PICK: String = "ludo_pick"
 const T_AI: String = "ludo_ai"
 const T_END: String = "ludo_end"
+const T_SKIN: String = "ludo_skin"
+const T_EMOTE: String = "ludo_emote"
+const T_GMODE: String = "ludo_gmode"
 
-const HOST_ONLY: Array = ["ludo_roll", "ludo_pick", "ludo_ai", "ludo_end"]   # hanya sah bila dikirim host
+const HOST_ONLY: Array = ["ludo_roll", "ludo_pick", "ludo_ai", "ludo_end", "ludo_gmode"]   # hanya sah bila dikirim host
 const GUEST_REQ: Array = ["ludo_roll_req", "ludo_pick_req"]                  # permintaan pemain; host yang memutuskan
 const MAX_QUEUE: int = 64
 
@@ -105,8 +111,12 @@ func peer_of_team(team: int) -> int:
 func send_roll_req(team: int) -> bool:
 	return _send({"t": T_ROLL_REQ, "team": team})
 
-func send_roll(team: int, val: int) -> bool:
-	return _send({"t": T_ROLL, "team": team, "val": val})
+func send_roll(team: int, val: int, idx: int = -1, proof: int = 0) -> bool:
+	var pkt: Dictionary = {"t": T_ROLL, "team": team, "val": val}
+	if idx >= 0:
+		pkt["idx"] = idx
+		pkt["proof"] = proof
+	return _send(pkt)
 
 func send_pick_req(team: int, pawn: int) -> bool:
 	return _send({"t": T_PICK_REQ, "team": team, "pawn": pawn})
@@ -119,6 +129,15 @@ func send_ai(team: int) -> bool:
 
 func send_end(placements: Array) -> bool:
 	return _send({"t": T_END, "placements": placements})
+
+func send_emote(team: int, kind: String) -> bool:
+	return _send({"t": T_EMOTE, "team": team, "kind": kind.strip_edges().substr(0, 32)})
+
+func send_skin(team: int, pawn_id: String, dice_id: String, flag_id: String = "") -> bool:
+	return _send({"t": T_SKIN, "team": team, "pawn_id": pawn_id.strip_edges().substr(0, 48), "dice_id": dice_id.strip_edges().substr(0, 48), "flag_id": flag_id.strip_edges().substr(0, 48)})
+
+func send_gmode(state: Dictionary) -> bool:
+	return _send({"t": T_GMODE, "state": state})
 
 func _send(pkt: Dictionary) -> bool:
 	if not is_online():
@@ -158,6 +177,12 @@ static func validate_shape(pkt: Dictionary) -> String:
 			for x in (pl as Array):
 				if not _int_in(x, 0, 3):
 					return "placements"
+		T_SKIN, T_EMOTE:
+			if not _int_in(pkt.get("team"), 0, 3):
+				return "team"
+		T_GMODE:
+			if not (pkt.get("state") is Dictionary):
+				return "state"
 		_:
 			return "t"
 	return ""
@@ -175,6 +200,8 @@ func is_authorized(pkt: Dictionary) -> bool:
 	if HOST_ONLY.has(t):
 		var hp: int = host_peer()
 		return hp > 0 and from_peer == hp
+	if t == T_SKIN or t == T_EMOTE:
+		return team_of_peer(from_peer) == int(pkt.get("team", -2))
 	if GUEST_REQ.has(t):
 		# permintaan hanya diproses host, dan pengirim harus pemilik tim yang disebut
 		if not is_host():
@@ -189,6 +216,15 @@ func _on_packet(pkt: Dictionary) -> void:
 		return
 	if validate_shape(pkt) != "" or not is_authorized(pkt):
 		dropped_invalid += 1
+		return
+	if t == T_SKIN:
+		skin_received.emit(int(pkt.get("team", -1)), String(pkt.get("pawn_id", "")), String(pkt.get("dice_id", "")), String(pkt.get("flag_id", "")))
+		return
+	if t == T_EMOTE:
+		emote_received.emit(int(pkt.get("team", -1)), String(pkt.get("kind", "")))
+		return
+	if t == T_GMODE:
+		gmode_received.emit(pkt.get("state", {}) as Dictionary)
 		return
 	if _queue.size() >= MAX_QUEUE:
 		_queue.pop_front()

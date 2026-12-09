@@ -1,0 +1,105 @@
+{
+  "id": "kastil_penyihir",
+  "title": "Kastil Penyihir",
+  "subtitle": "Kastil sihir di atas awan: lantai rune bercahaya, menara penyihir, dan kristal ajaib melayang di pusat",
+  "version": 1,
+  "environment": {
+    "sky_top": "#1c2272",
+    "sky_horizon": "#8a78ff",
+    "ground_bottom": "#14103f",
+    "ambient_color": "#d3d6ff",
+    "ambient_energy": 0.42,
+    "sun_color": "#ffe7a8",
+    "sun_energy": 0.78,
+    "fog_color": "#4a3cb0",
+    "fog_density": 0.0028,
+    "saturation": 1.09,
+    "contrast": 1.08,
+    "lut_preset": "cinematic_day",
+    "fill_color": "#a8b4ff"
+  },
+  "board": {
+    "frame_color": "#2b2478",
+    "trim_color": "#ffd35a",
+    "tile_color": "#cac7db",
+    "tile_alt_color": "#cdc6f7",
+    "star_color": "#ffd35a",
+    "center_color": "#2e2c86",
+    "crown_color": "#8ff0ff",
+    "tile_height": 0.26,
+    "glow_intensity": 1.0,
+    "team_colors": [
+      "#e8445a",
+      "#4a8bff",
+      "#3cc878",
+      "#ffc83a"
+    ],
+    "tile_style": "rune",
+    "yard_elevation": 0.42,
+    "home_step_rise": 0.1,
+    "safe_icon": "rune",
+    "center_style": "magic_crystal",
+    "yard_deco": "wizard_tower",
+    "lounge_enabled": true,
+    "elevation": {
+      "style": "rolling",
+      "amp": 0.34
+    }
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "max_six_chain": 3,
+    "blockade": false,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ],
+    "blurb": "Jalur sihir bergelombang: angka 6 dan makan pion memberi giliran lagi."
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.75,
+        0
+      ],
+      "scale": [
+        19.0,
+        2.6,
+        19.0
+      ],
+      "color": "#241f6a",
+      "accent": "#ffd35a"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.38,
+        0
+      ],
+      "scale": [
+        11.0,
+        0.11,
+        11.0
+      ],
+      "color": "#7a6cf0",
+      "accent": "#ffe08a"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_kastil_penyihir.jpg",
+    "url": "",
+    "tint": "#c8ccff",
+    "brightness": 0.78
+  }
+}

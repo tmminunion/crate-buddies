@@ -1,0 +1,116 @@
+{
+  "id": "kutub_kristal",
+  "title": "Gletser Aurora Kristal",
+  "subtitle": "Dataran es sebening kaca di bawah langit Aurora Borealis dengan obelisk kristal es melayang",
+  "version": 1,
+  "environment": {
+    "sky_top": "#07132c",
+    "sky_horizon": "#26688e",
+    "ground_bottom": "#0e2240",
+    "ambient_color": "#cdeeff",
+    "ambient_energy": 0.42,
+    "sun_color": "#dff6ff",
+    "sun_energy": 0.78,
+    "fog_color": "#2f6d92",
+    "fog_density": 0.0026,
+    "saturation": 1.07,
+    "contrast": 1.09,
+    "lut_preset": "arctic_aurora",
+    "fill_color": "#88f7d4"
+  },
+  "board": {
+    "frame_color": "#193c66",
+    "trim_color": "#64f4ff",
+    "tile_color": "#cdd6db",
+    "tile_alt_color": "#cce8fa",
+    "star_color": "#5effb8",
+    "center_color": "#1e4d7a",
+    "crown_color": "#7afcff",
+    "tile_height": 0.26,
+    "glow_intensity": 0.88,
+    "team_colors": [
+      "#ff4d79",
+      "#3898ff",
+      "#29e398",
+      "#ffd147"
+    ],
+    "tile_style": "ice",
+    "yard_elevation": 0.45,
+    "home_step_rise": 0.13,
+    "safe_icon": "snowflake",
+    "center_style": "ice_crystal",
+    "yard_deco": "ice_crystal",
+    "lounge_enabled": true
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": false,
+    "max_six_chain": 3,
+    "blockade": true,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ],
+    "blurb": "Benteng Es: dua pion sewarna membentuk blokade beku yang tak bisa dilewati lawan."
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.64,
+        0
+      ],
+      "scale": [
+        18.4,
+        2.25,
+        18.4
+      ],
+      "color": "#173a61",
+      "accent": "#64f4ff"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.35,
+        0
+      ],
+      "scale": [
+        10.7,
+        0.14,
+        10.7
+      ],
+      "color": "#64f4ff",
+      "accent": "#64f4ff"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -1.12,
+        0
+      ],
+      "scale": [
+        12.5,
+        0.12,
+        12.5
+      ],
+      "color": "#5effb8",
+      "accent": "#5effb8"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_kutub_kristal.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 0.9
+  }
+}

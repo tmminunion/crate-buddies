@@ -1,0 +1,101 @@
+{
+  "id": "sawah_padi",
+  "title": "Sawah Padi Nusantara",
+  "subtitle": "Saung bambu di tengah petak sawah bertingkat dengan padi menguning",
+  "version": 1,
+  "environment": {
+    "sky_top": "#4f9fe0",
+    "sky_horizon": "#ffe2a8",
+    "ground_bottom": "#3f5a2a",
+    "ambient_color": "#e6f0cc",
+    "ambient_energy": 0.44,
+    "sun_color": "#ffe6b0",
+    "sun_energy": 0.82,
+    "fog_color": "#cfe0b0",
+    "fog_density": 0.003,
+    "saturation": 1.06,
+    "contrast": 1.08,
+    "lut_preset": "warm_sunset",
+    "fill_color": "#cfe8ff"
+  },
+  "board": {
+    "frame_color": "#6e4a22",
+    "trim_color": "#e9c54a",
+    "tile_color": "#d8c58c",
+    "tile_alt_color": "#b9a668",
+    "star_color": "#ffd84d",
+    "center_color": "#5f8a32",
+    "crown_color": "#f4c84a",
+    "tile_height": 0.26,
+    "glow_intensity": 0.6,
+    "team_colors": [
+      "#d94848",
+      "#3a7fd4",
+      "#2fa866",
+      "#e8b138"
+    ],
+    "tile_style": "wood",
+    "yard_elevation": 0.46,
+    "home_step_rise": 0.14,
+    "safe_icon": "grain",
+    "center_style": "saung",
+    "yard_deco": "padi",
+    "lounge_enabled": true
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": false,
+    "max_six_chain": 3,
+    "blockade": false,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ],
+    "blurb": "Aturan klasik: 6 memberi giliran, makan tidak."
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.65,
+        0
+      ],
+      "scale": [
+        18.2,
+        2.2,
+        18.2
+      ],
+      "color": "#4a6b28",
+      "accent": "#e9c54a"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.35,
+        0
+      ],
+      "scale": [
+        10.6,
+        0.14,
+        10.6
+      ],
+      "color": "#6fc2c8",
+      "accent": "#6fc2c8"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_sawah_padi.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 0.96
+  }
+}

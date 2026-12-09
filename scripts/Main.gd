@@ -121,6 +121,7 @@ var _cam_snap: bool = true
 func _ready() -> void:
 	randomize()
 	_sfx = Node.new()
+	_sfx.name = "Sfx"
 	_sfx.set_script(SfxScript)
 	add_child(_sfx)
 
@@ -863,7 +864,9 @@ func _start_new_match(map_key: String, difficulty: String, color_idx: int = -1, 
 				"sfx_owner": self,
 			})
 			if _sfx != null:
-				if match_mode == "ludo" and _sfx.has_method("set_ludo_bgm_active"):
+				if match_mode == "ludo" and _sfx.has_method("set_ludo_map_bgm"):
+					_sfx.set_ludo_map_bgm(String(match_options.get("board_id", "")))
+				elif match_mode == "ludo" and _sfx.has_method("set_ludo_bgm_active"):
 					_sfx.set_ludo_bgm_active(true)
 				elif _sfx.has_method("set_bgm_active"):
 					_sfx.set_bgm_active(match_mode != "ludo")

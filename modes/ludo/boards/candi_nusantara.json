@@ -8,14 +8,14 @@
     "sky_horizon": "#17182b",
     "ground_bottom": "#1e1a24",
     "ambient_color": "#d6ccb8",
-    "ambient_energy": 0.58,
+    "ambient_energy": 0.42,
     "sun_color": "#ffe2b0",
-    "sun_energy": 0.86,
+    "sun_energy": 0.78,
     "fog_color": "#262030",
     "fog_density": 0.003,
-    "saturation": 1.0,
-    "contrast": 1.04,
-    "lut_preset": "royal_velvet",
+    "saturation": 1.05,
+    "contrast": 1.08,
+    "lut_preset": "warm_sunset",
     "fill_color": "#e8d9be"
   },
   "board": {
@@ -37,6 +37,10 @@
     "tile_style": "stone",
     "yard_elevation": 0.44,
     "home_step_rise": 0.22,
+    "elevation": {
+      "style": "pyramid",
+      "amp": 0.85
+    },
     "center_style": "stupa",
     "yard_deco": "stupa",
     "lounge_enabled": true
@@ -44,6 +48,8 @@
   "rules": {
     "bonus_on_six": true,
     "bonus_on_capture": true,
+    "max_six_chain": 3,
+    "blockade": false,
     "safe_stars": [
       0,
       8,
@@ -53,7 +59,8 @@
       34,
       39,
       47
-    ]
+    ],
+    "blurb": "Makan lawan memberi giliran lagi. Petak gapura tetap aman."
   },
   "props": [
     {
@@ -92,6 +99,6 @@
     "texture": "res://assets/ludo/bg_candi_nusantara.jpg",
     "url": "",
     "tint": "#ffffff",
-    "brightness": 0.96
+    "brightness": 0.9
   }
 }

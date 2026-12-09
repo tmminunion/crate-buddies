@@ -12,6 +12,9 @@ const PORTRAITS: Array = [
 	preload("res://assets/portraits/buddy_3.png"),
 ]
 
+static func get_portraits() -> Array:
+	return PORTRAITS
+
 const MAP_THUMBS: Dictionary = {
 	"island": preload("res://assets/maps/island.jpg"),
 	"canyon": preload("res://assets/maps/canyon.jpg"),

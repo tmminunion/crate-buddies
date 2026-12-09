@@ -1,0 +1,116 @@
+{
+  "id": "samudra_karang",
+  "title": "Laguna Karang Mutiara",
+  "subtitle": "Dasar laut tropis pirus jernih dengan kerang mutiara bercahaya & terumbu karang bioluminesensi",
+  "version": 1,
+  "environment": {
+    "sky_top": "#073b54",
+    "sky_horizon": "#1fb6c9",
+    "ground_bottom": "#08293c",
+    "ambient_color": "#b8f4ff",
+    "ambient_energy": 0.36,
+    "sun_color": "#d6fbff",
+    "sun_energy": 0.72,
+    "fog_color": "#168aad",
+    "fog_density": 0.0028,
+    "saturation": 1.08,
+    "contrast": 1.09,
+    "lut_preset": "aqua_reef",
+    "fill_color": "#8ce8ff"
+  },
+  "board": {
+    "frame_color": "#0e5a6f",
+    "trim_color": "#3df2e6",
+    "tile_color": "#b4e2ec",
+    "tile_alt_color": "#84cad9",
+    "star_color": "#ff7aa2",
+    "center_color": "#12748c",
+    "crown_color": "#fff2cc",
+    "tile_height": 0.26,
+    "glow_intensity": 0.24,
+    "team_colors": [
+      "#e03d5a",
+      "#1e7fe0",
+      "#1ab372",
+      "#e0a524"
+    ],
+    "tile_style": "coral",
+    "yard_elevation": 0.44,
+    "home_step_rise": 0.11,
+    "safe_icon": "pearl",
+    "center_style": "pearl_shell",
+    "yard_deco": "coral_reef",
+    "lounge_enabled": true
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "max_six_chain": 3,
+    "blockade": false,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ],
+    "blurb": "Arus Samudra: angka 6 dan makan pion lawan memberi giliran tambahan."
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.62,
+        0
+      ],
+      "scale": [
+        18.4,
+        2.2,
+        18.4
+      ],
+      "color": "#0d4f66",
+      "accent": "#3df2e6"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.34,
+        0
+      ],
+      "scale": [
+        10.7,
+        0.14,
+        10.7
+      ],
+      "color": "#3df2e6",
+      "accent": "#3df2e6"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -1.08,
+        0
+      ],
+      "scale": [
+        12.5,
+        0.12,
+        12.5
+      ],
+      "color": "#ff7aa2",
+      "accent": "#ff7aa2"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_samudra_karang.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 0.98
+  }
+}

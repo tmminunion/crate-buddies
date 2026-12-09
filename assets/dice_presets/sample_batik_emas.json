@@ -1,0 +1,12 @@
+{
+  "id": "batik_emas",
+  "title": "Batik Emas",
+  "base_color": "#D4AF37",
+  "pip_color": "#1A1410",
+  "metallic": 0.78,
+  "roughness": 0.22,
+  "emission_energy": 0.05,
+  "pip_emission": 0.35,
+  "show_pips": true,
+  "image": ""
+}

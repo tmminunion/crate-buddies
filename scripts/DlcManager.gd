@@ -25,6 +25,7 @@ var _server_time_offset: int = 0
 var _installed: Dictionary = {}        # pkg_id -> {version, sha256, kind, path, thumb_path}
 var _mounted_pcks: Dictionary = {}     # pkg_id -> true
 var _http_manifest: HTTPRequest = null
+var _http_ludo_bgm: HTTPRequest = null
 var _http_dl: HTTPRequest = null
 var _http_track: HTTPRequest = null
 
@@ -48,6 +49,12 @@ func _ready() -> void:
 	_http_manifest.accept_gzip = false
 	add_child(_http_manifest)
 	_http_manifest.request_completed.connect(_on_manifest_done)
+
+	_http_ludo_bgm = HTTPRequest.new()
+	_http_ludo_bgm.timeout = 18.0
+	_http_ludo_bgm.accept_gzip = false
+	add_child(_http_ludo_bgm)
+	_http_ludo_bgm.request_completed.connect(_on_ludo_bgm_manifest_done)
 
 	_http_dl = HTTPRequest.new()
 	_http_dl.timeout = 25.0
@@ -264,6 +271,50 @@ func _on_manifest_done(result: int, code: int, _headers: PackedStringArray, body
 	_sync_total = maxi(_sync_total, _sync_done + _dl_queue.size() + (0 if _dl_active.is_empty() else 1))
 	manifest_loaded.emit(packages)
 	_pump_downloads()
+	_request_ludo_bgm_manifest()
+
+
+func _request_ludo_bgm_manifest() -> void:
+	if _http_ludo_bgm == null:
+		return
+	_http_ludo_bgm.cancel_request()
+	var url: String = "%s/api/dlc?game=ludo3d" % api_base.rstrip("/")
+	_http_ludo_bgm.request(url)
+
+
+func _on_ludo_bgm_manifest_done(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if result != HTTPRequest.RESULT_SUCCESS or code != 200:
+		return
+	var parsed: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if not (parsed is Dictionary) or not bool((parsed as Dictionary).get("ok", false)):
+		return
+	var raw_list: Variant = (parsed as Dictionary).get("packages", [])
+	if not (raw_list is Array):
+		return
+	var existing_ids: Dictionary = {}
+	for it in packages:
+		if it is Dictionary:
+			existing_ids[_safe_id(String((it as Dictionary).get("id", "")))] = true
+	var added: int = 0
+	for item in (raw_list as Array):
+		if not (item is Dictionary):
+			continue
+		var p: Dictionary = (item as Dictionary).duplicate(true)
+		var kind: String = String(p.get("kind", "")).strip_edges().to_lower()
+		if kind != "bgm":
+			continue
+		var pid: String = _safe_id(String(p.get("id", "")))
+		if pid == "" or existing_ids.has(pid):
+			continue
+		# Pastikan DLC BGM Ludo bersifat opsional (on-demand) di The Cup Tip
+		p["required"] = 0
+		packages.append(p)
+		existing_ids[pid] = true
+		added += 1
+	if added > 0:
+		_save_local_manifest()
+		manifest_loaded.emit(packages)
+		dlc_updated.emit()
 
 
 func _enqueue_pkg_if_needed(pkg: Dictionary, force: bool) -> bool:
@@ -683,3 +734,55 @@ func get_startup_sync_status_text() -> String:
 	if not _dl_queue.is_empty():
 		return "Menyinkronkan paket DLC..."
 	return "DLC lokal siap"
+
+
+# ---------------------------------------------------------------- Helper DLC Backsound (kind == "bgm")
+func list_bgm_packages() -> Array:
+	var out: Array = []
+	for item in packages:
+		if not (item is Dictionary):
+			continue
+		var d: Dictionary = item as Dictionary
+		if String(d.get("kind", "")).strip_edges().to_lower() != "bgm":
+			continue
+		var pid: String = _safe_id(String(d.get("id", "")))
+		if pid == "":
+			continue
+		var li: Dictionary = get_lock_info(pid)
+		out.append({
+			"id": pid,
+			"title": String(d.get("title", pid)),
+			"description": String(d.get("description", "")),
+			"installed": is_installed(pid),
+			"path": get_bgm_path(pid),
+			"unlocked": bool(li.get("unlocked", true)),
+			"lock": li,
+		})
+	return out
+
+
+func get_bgm_path(pkg_id: String) -> String:
+	var sid: String = _safe_id(pkg_id)
+	if not _installed.has(sid):
+		return ""
+	var rec: Dictionary = _installed[sid] as Dictionary
+	if String(rec.get("kind", "")).strip_edges().to_lower() != "bgm":
+		return ""
+	var p: String = String(rec.get("path", ""))
+	if p != "" and FileAccess.file_exists(p):
+		return p
+	return ""
+
+
+func get_item_meta(item_id: String) -> Dictionary:
+	var sid: String = _safe_id(item_id)
+	for item in packages:
+		if item is Dictionary and _safe_id(String((item as Dictionary).get("id", ""))) == sid:
+			var raw_m: Variant = (item as Dictionary).get("meta_json", {})
+			if raw_m is Dictionary:
+				return raw_m as Dictionary
+			if raw_m is String and String(raw_m).strip_edges() != "":
+				var pm: Variant = JSON.parse_string(String(raw_m))
+				if pm is Dictionary:
+					return pm as Dictionary
+	return {}

@@ -18,6 +18,9 @@ const PALETTES: Array = [
 static func palette(idx: int) -> Dictionary:
 	return PALETTES[clampi(idx, 0, PALETTES.size() - 1)]
 
+static func color_at(idx: int) -> Color:
+	return palette(idx)["main"] as Color
+
 static func color_name(idx: int) -> String:
 	return NAMES[clampi(idx, 0, NAMES.size() - 1)]
 

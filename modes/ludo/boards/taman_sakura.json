@@ -1,0 +1,105 @@
+{
+  "id": "taman_sakura",
+  "title": "Taman Sakura Torii",
+  "subtitle": "Taman batu Zen berkilau kelopak sakura dengan Gerbang Torii & Pagoda Emas",
+  "version": 1,
+  "environment": {
+    "sky_top": "#4c6fa8",
+    "sky_horizon": "#ffdbe8",
+    "ground_bottom": "#2c3c34",
+    "ambient_color": "#ffeef4",
+    "ambient_energy": 0.42,
+    "sun_color": "#fff0e0",
+    "sun_energy": 0.78,
+    "fog_color": "#f0c8d8",
+    "fog_density": 0.0024,
+    "saturation": 1.07,
+    "contrast": 1.08,
+    "lut_preset": "cinematic_day",
+    "fill_color": "#ffc6db"
+  },
+  "board": {
+    "frame_color": "#4a3236",
+    "trim_color": "#e6403a",
+    "tile_color": "#cec8c4",
+    "tile_alt_color": "#ded0cc",
+    "star_color": "#e83c34",
+    "center_color": "#592828",
+    "crown_color": "#f5c445",
+    "tile_height": 0.26,
+    "glow_intensity": 0.7,
+    "team_colors": [
+      "#e24255",
+      "#3686ea",
+      "#34b870",
+      "#f2bc38"
+    ],
+    "tile_style": "stone",
+    "yard_elevation": 0.42,
+    "home_step_rise": 0.2,
+    "elevation": {
+      "style": "pyramid",
+      "amp": 0.5
+    },
+    "center_style": "pagoda",
+    "yard_deco": "sakura_tree",
+    "lounge_enabled": true
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "max_six_chain": 3,
+    "blockade": true,
+    "rank_bonus_rp": 4,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ],
+    "blurb": "Blokade x2 aktif! 2 pion setim menutup jalur. Petak Gerbang Torii aman."
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.65,
+        0
+      ],
+      "scale": [
+        18.5,
+        2.2,
+        18.5
+      ],
+      "color": "#3d5444",
+      "accent": "#ff9ebd"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.35,
+        0
+      ],
+      "scale": [
+        10.8,
+        0.14,
+        10.8
+      ],
+      "color": "#e84840",
+      "accent": "#ffb8cf"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_taman_sakura.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 0.9
+  }
+}

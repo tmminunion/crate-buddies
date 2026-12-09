@@ -39,6 +39,14 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=0
 
+[importer_defaults]
+
+texture={
+"compress/lossy_quality": 0.78,
+"compress/mode": 1,
+"mipmaps/generate": false
+}
+
 [input_devices]
 
 pointing/emulate_touch_from_mouse=true

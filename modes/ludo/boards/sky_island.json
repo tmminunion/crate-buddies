@@ -1,27 +1,27 @@
 {
   "id": "sky_island",
   "title": "Cyber Sky Island",
-  "subtitle": "Panggung langit futuristik dengan menara The Cup Tip",
+  "subtitle": "Panggung langit futuristik dengan menara 3D Ludo",
   "version": 1,
   "environment": {
     "sky_top": "#050914",
     "sky_horizon": "#0c1b36",
     "ground_bottom": "#4f6d9e",
     "ambient_color": "#c8dff8",
-    "ambient_energy": 0.58,
+    "ambient_energy": 0.42,
     "sun_color": "#fff4de",
-    "sun_energy": 0.82,
+    "sun_energy": 0.78,
     "fog_color": "#7ec4fa",
     "fog_density": 0.0028,
-    "saturation": 0.98,
-    "contrast": 1.02,
+    "saturation": 1.05,
+    "contrast": 1.08,
     "lut_preset": "cinematic_day",
     "fill_color": "#c4e2ff"
   },
   "board": {
     "frame_color": "#263e6e",
     "trim_color": "#48d8ff",
-    "tile_color": "#f0f4fc",
+    "tile_color": "#ced2d9",
     "tile_alt_color": "#dce6f7",
     "star_color": "#ffd24d",
     "center_color": "#274c96",
@@ -36,12 +36,16 @@
     ],
     "tile_style": "futuristic",
     "yard_elevation": 0.42,
-    "center_style": "blackhole",
-    "lounge_enabled": true
+    "safe_icon": "cloud",
+    "center_style": "sky_tower",
+    "lounge_enabled": true,
+    "yard_deco": "sky_tower"
   },
   "rules": {
-    "bonus_on_six": true,
+    "bonus_on_six": false,
     "bonus_on_capture": true,
+    "max_six_chain": 3,
+    "blockade": false,
     "safe_stars": [
       0,
       8,
@@ -51,7 +55,8 @@
       34,
       39,
       47
-    ]
+    ],
+    "blurb": "Angka 6 tetap jalan, tetapi tidak memberi lemparan tambahan."
   },
   "props": [
     {
@@ -90,6 +95,6 @@
     "texture": "res://assets/ludo/bg_sky_island.jpg",
     "url": "",
     "tint": "#ffffff",
-    "brightness": 0.98
+    "brightness": 0.9
   }
 }

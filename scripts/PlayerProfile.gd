@@ -10,6 +10,9 @@ const DEFAULT_NAME: String = "Cup Buddy"
 const DEFAULT_LEVEL: int = 1
 const DEFAULT_AVATAR: String = "av_01"
 const DEFAULT_FRAME: String = "cyan"
+const DEFAULT_PAWN: String = "buddy_classic"
+const DEFAULT_DICE: String = "classic"
+const DEFAULT_FLAG: String = "classic"
 const MAX_NAME: int = 14
 
 const LOCAL_PREFIXES: Array = [
@@ -196,3 +199,61 @@ static func rank_points() -> int:
 	if rc != null and "rank_points" in rc:
 		return maxi(0, int(rc.get("rank_points")))
 	return 0
+
+static func unlocked_boards() -> Array:
+	var raw = _cfg().get_value("unlocks", "boards", [])
+	return Array(raw) if raw is Array or raw is PackedStringArray else []
+
+static func is_board_unlocked(bid: String) -> bool:
+	var clean: String = bid.strip_edges().to_lower()
+	if clean == "":
+		return true
+	return unlocked_boards().has(clean)
+
+static func unlock_board(bid: String) -> void:
+	var clean: String = bid.strip_edges().to_lower()
+	if clean == "":
+		return
+	var c := _cfg()
+	var raw = c.get_value("unlocks", "boards", [])
+	var arr: Array = Array(raw) if raw is Array or raw is PackedStringArray else []
+	if not arr.has(clean):
+		arr.append(clean)
+		c.set_value("unlocks", "boards", arr)
+		c.save(PATH)
+
+static func pawn_id() -> String:
+	var v: String = String(_cfg().get_value("profile", "pawn_id", DEFAULT_PAWN)).strip_edges()
+	return v if v != "" else DEFAULT_PAWN
+
+static func set_pawn_id(pid: String) -> void:
+	var clean: String = pid.strip_edges()
+	if clean == "":
+		clean = DEFAULT_PAWN
+	var c := _cfg()
+	c.set_value("profile", "pawn_id", clean)
+	c.save(PATH)
+
+static func dice_id() -> String:
+	var v: String = String(_cfg().get_value("profile", "dice_id", DEFAULT_DICE)).strip_edges().to_lower()
+	return v if v != "" else DEFAULT_DICE
+
+static func set_dice_id(did: String) -> void:
+	var clean: String = did.strip_edges().to_lower()
+	if clean == "":
+		clean = DEFAULT_DICE
+	var c := _cfg()
+	c.set_value("profile", "dice_id", clean)
+	c.save(PATH)
+
+static func flag_id() -> String:
+	var v: String = String(_cfg().get_value("profile", "flag_id", DEFAULT_FLAG)).strip_edges().to_lower()
+	return v if v != "" else DEFAULT_FLAG
+
+static func set_flag_id(fid: String) -> void:
+	var clean: String = fid.strip_edges().to_lower()
+	if clean == "":
+		clean = DEFAULT_FLAG
+	var c := _cfg()
+	c.set_value("profile", "flag_id", clean)
+	c.save(PATH)

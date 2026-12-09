@@ -1,0 +1,105 @@
+{
+  "id": "hutan_naga",
+  "title": "Hutan Naga Kayangan",
+  "subtitle": "Rimba kayangan bercahaya: jalur akar pohon raksasa, lentera peri, dan naga zamrud melingkar di pusat",
+  "version": 1,
+  "environment": {
+    "sky_top": "#0d3a52",
+    "sky_horizon": "#7ee8bf",
+    "ground_bottom": "#0a2a22",
+    "ambient_color": "#d8ffe9",
+    "ambient_energy": 0.45,
+    "sun_color": "#fff0b0",
+    "sun_energy": 0.82,
+    "fog_color": "#1f8c6c",
+    "fog_density": 0.003,
+    "saturation": 1.09,
+    "contrast": 1.08,
+    "lut_preset": "cinematic_day",
+    "fill_color": "#a6f0c8"
+  },
+  "board": {
+    "frame_color": "#3c2a1a",
+    "trim_color": "#7dffb0",
+    "tile_color": "#a07c4e",
+    "tile_alt_color": "#7f6140",
+    "star_color": "#ffd35a",
+    "center_color": "#4a3522",
+    "crown_color": "#ffd35a",
+    "tile_height": 0.26,
+    "glow_intensity": 1.0,
+    "team_colors": [
+      "#e8445a",
+      "#4a8bff",
+      "#3cc878",
+      "#ffc83a"
+    ],
+    "tile_style": "root",
+    "yard_elevation": 0.42,
+    "home_step_rise": 0.1,
+    "safe_icon": "leaf",
+    "center_style": "dragon_coil",
+    "yard_deco": "fairy_lantern",
+    "lounge_enabled": true,
+    "elevation": {
+      "style": "rolling",
+      "amp": 0.3
+    }
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": true,
+    "max_six_chain": 3,
+    "blockade": false,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ],
+    "blurb": "Jalur akar bergelombang: angka 6 dan makan pion memberi giliran lagi."
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.75,
+        0
+      ],
+      "scale": [
+        19.0,
+        2.6,
+        19.0
+      ],
+      "color": "#2a3a1c",
+      "accent": "#7dffb0"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.38,
+        0
+      ],
+      "scale": [
+        11.0,
+        0.11,
+        11.0
+      ],
+      "color": "#4aa86a",
+      "accent": "#b8ffd0"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_hutan_naga.jpg",
+    "url": "",
+    "tint": "#d0ffe0",
+    "brightness": 0.78
+  }
+}

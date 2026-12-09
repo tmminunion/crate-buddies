@@ -1,0 +1,105 @@
+{
+  "id": "raja_ampat",
+  "title": "Raja Ampat Karst",
+  "subtitle": "Gugus pulau karst hijau tropis di atas laguna biru toska Nusantara",
+  "version": 1,
+  "environment": {
+    "sky_top": "#1c7ae0",
+    "sky_horizon": "#9ee8ff",
+    "ground_bottom": "#08546e",
+    "ambient_color": "#dff9ff",
+    "ambient_energy": 0.42,
+    "sun_color": "#fff6dc",
+    "sun_energy": 0.78,
+    "fog_color": "#7fd8f0",
+    "fog_density": 0.0022,
+    "saturation": 1.08,
+    "contrast": 1.08,
+    "lut_preset": "cinematic_day",
+    "fill_color": "#6ce6e0"
+  },
+  "board": {
+    "frame_color": "#1a5668",
+    "trim_color": "#2ce0c8",
+    "tile_color": "#cac4b5",
+    "tile_alt_color": "#d4ccb6",
+    "star_color": "#f5c23b",
+    "center_color": "#1d635e",
+    "crown_color": "#ffd042",
+    "tile_height": 0.26,
+    "glow_intensity": 0.72,
+    "team_colors": [
+      "#e84852",
+      "#2c82f0",
+      "#2cc06e",
+      "#f5be30"
+    ],
+    "tile_style": "stone",
+    "yard_elevation": 0.42,
+    "home_step_rise": 0.18,
+    "elevation": {
+      "style": "rolling",
+      "amp": 0.28
+    },
+    "center_style": "karst_tower",
+    "yard_deco": "karst_island",
+    "lounge_enabled": true
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": false,
+    "max_six_chain": 3,
+    "blockade": false,
+    "rank_bonus_rp": 3,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ],
+    "blurb": "Aturan klasik (+0 giliran saat makan). Petak kompas emas tetap aman."
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.65,
+        0
+      ],
+      "scale": [
+        18.5,
+        2.2,
+        18.5
+      ],
+      "color": "#0d6b7c",
+      "accent": "#34e8d2"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.35,
+        0
+      ],
+      "scale": [
+        10.8,
+        0.14,
+        10.8
+      ],
+      "color": "#2ae6ce",
+      "accent": "#ffd147"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_raja_ampat.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 0.9
+  }
+}

@@ -8,20 +8,20 @@
     "sky_horizon": "#23123a",
     "ground_bottom": "#2c1442",
     "ambient_color": "#f2d6f8",
-    "ambient_energy": 0.62,
+    "ambient_energy": 0.42,
     "sun_color": "#fff0f8",
-    "sun_energy": 0.84,
+    "sun_energy": 0.78,
     "fog_color": "#3a1b54",
     "fog_density": 0.003,
-    "saturation": 1.06,
-    "contrast": 1.03,
-    "lut_preset": "royal_velvet",
+    "saturation": 1.08,
+    "contrast": 1.08,
+    "lut_preset": "pastel_candy",
     "fill_color": "#ffd9f2"
   },
   "board": {
     "frame_color": "#582468",
     "trim_color": "#ff6bb5",
-    "tile_color": "#ffe6f3",
+    "tile_color": "#dbc6d1",
     "tile_alt_color": "#d9f4ff",
     "star_color": "#ffd94a",
     "center_color": "#9b3999",
@@ -37,6 +37,7 @@
     "tile_style": "candy",
     "yard_elevation": 0.44,
     "home_step_rise": 0.12,
+    "safe_icon": "heart",
     "center_style": "lollipop",
     "yard_deco": "lollipop",
     "lounge_enabled": true
@@ -44,6 +45,8 @@
   "rules": {
     "bonus_on_six": true,
     "bonus_on_capture": true,
+    "max_six_chain": 3,
+    "blockade": false,
     "safe_stars": [
       0,
       8,
@@ -53,7 +56,8 @@
       34,
       39,
       47
-    ]
+    ],
+    "blurb": "Ramai: angka 6 dan makan sama-sama memberi giliran."
   },
   "props": [
     {
@@ -92,6 +96,6 @@
     "texture": "res://assets/ludo/bg_candy_lollipop.jpg",
     "url": "",
     "tint": "#ffffff",
-    "brightness": 0.96
+    "brightness": 0.9
   }
 }

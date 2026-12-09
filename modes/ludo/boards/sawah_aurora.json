@@ -1,0 +1,101 @@
+{
+  "id": "sawah_aurora",
+  "title": "Sawah Aurora",
+  "subtitle": "Terasering padi di malam hari di bawah tirai aurora hijau-cyan dan ungu",
+  "version": 1,
+  "environment": {
+    "sky_top": "#08071a",
+    "sky_horizon": "#123848",
+    "ground_bottom": "#0f1c14",
+    "ambient_color": "#a8d4c8",
+    "ambient_energy": 0.38,
+    "sun_color": "#b8e8ff",
+    "sun_energy": 0.66,
+    "fog_color": "#1e3a3a",
+    "fog_density": 0.0055,
+    "saturation": 1.08,
+    "contrast": 1.08,
+    "lut_preset": "arctic_aurora",
+    "fill_color": "#7ee8d0"
+  },
+  "board": {
+    "frame_color": "#2a3d28",
+    "trim_color": "#4af0d0",
+    "tile_color": "#3a4a32",
+    "tile_alt_color": "#2e3c28",
+    "star_color": "#6ff8e0",
+    "center_color": "#1e2e22",
+    "crown_color": "#f0d878",
+    "tile_height": 0.27,
+    "glow_intensity": 0.92,
+    "team_colors": [
+      "#e85a5a",
+      "#4a9aff",
+      "#3ecf7a",
+      "#f0c040"
+    ],
+    "tile_style": "wood",
+    "yard_elevation": 0.48,
+    "home_step_rise": 0.15,
+    "safe_icon": "drop",
+    "center_style": "saung",
+    "yard_deco": "padi",
+    "lounge_enabled": true
+  },
+  "rules": {
+    "bonus_on_six": true,
+    "bonus_on_capture": false,
+    "max_six_chain": 3,
+    "blockade": false,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ],
+    "blurb": "Aturan klasik di bawah aurora: 6 memberi giliran, makan tidak."
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.7,
+        0
+      ],
+      "scale": [
+        18.4,
+        2.4,
+        18.4
+      ],
+      "color": "#1a2e1c",
+      "accent": "#5ce8c8"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.32,
+        0
+      ],
+      "scale": [
+        10.7,
+        0.12,
+        10.7
+      ],
+      "color": "#3ee8c0",
+      "accent": "#7ef0d0"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_sawah_aurora.jpg",
+    "url": "",
+    "tint": "#78c8e0",
+    "brightness": 0.58
+  }
+}

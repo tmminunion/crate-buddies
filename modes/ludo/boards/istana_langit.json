@@ -1,0 +1,105 @@
+{
+  "id": "istana_langit",
+  "title": "Istana Langit",
+  "subtitle": "Tangga kuil marmer-emas bertingkat menuju Puncak Mahkota di atas awan",
+  "version": 1,
+  "environment": {
+    "sky_top": "#175ec2",
+    "sky_horizon": "#6cb2ea",
+    "ground_bottom": "#6c9ed0",
+    "ambient_color": "#dce6f5",
+    "ambient_energy": 0.3,
+    "sun_color": "#fff2dc",
+    "sun_energy": 0.68,
+    "fog_color": "#7ec4fa",
+    "fog_density": 0.0028,
+    "saturation": 1.08,
+    "contrast": 1.1,
+    "lut_preset": "cinematic_day",
+    "fill_color": "#c4e2ff"
+  },
+  "board": {
+    "frame_color": "#d6ccb6",
+    "trim_color": "#d9a226",
+    "tile_color": "#e2cca0",
+    "tile_alt_color": "#c89c42",
+    "star_color": "#e5a61e",
+    "center_color": "#dfd3b8",
+    "crown_color": "#e5a820",
+    "tile_height": 0.24,
+    "glow_intensity": 0.18,
+    "team_colors": [
+      "#d9384e",
+      "#2572d6",
+      "#22a85c",
+      "#d9a21f"
+    ],
+    "tile_style": "futuristic",
+    "yard_elevation": 0.42,
+    "safe_icon": "sparkle4",
+    "center_style": "sky_tower",
+    "lounge_enabled": true,
+    "yard_deco": "sky_tower",
+    "home_step_rise": 0.27,
+    "elevation": {
+      "style": "pyramid",
+      "amp": 1.35
+    }
+  },
+  "rules": {
+    "bonus_on_six": false,
+    "bonus_on_capture": true,
+    "max_six_chain": 3,
+    "blockade": false,
+    "safe_stars": [
+      0,
+      8,
+      13,
+      21,
+      26,
+      34,
+      39,
+      47
+    ],
+    "blurb": "Angka 6 tetap jalan, tetapi tidak memberi lemparan tambahan."
+  },
+  "props": [
+    {
+      "type": "island",
+      "pos": [
+        0,
+        -1.6,
+        0
+      ],
+      "scale": [
+        17.8,
+        2.2,
+        17.8
+      ],
+      "color": "#324d82",
+      "accent": "#48d8ff"
+    },
+    {
+      "type": "ring",
+      "pos": [
+        0,
+        -0.35,
+        0
+      ],
+      "scale": [
+        10.6,
+        0.14,
+        10.6
+      ],
+      "color": "#48d8ff",
+      "accent": "#48d8ff"
+    }
+  ],
+  "backdrop": {
+    "mode": "quad",
+    "texture": "res://assets/ludo/bg_istana_langit.jpg",
+    "url": "",
+    "tint": "#ffffff",
+    "brightness": 0.88
+  }
+}

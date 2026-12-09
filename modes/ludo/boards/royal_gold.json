@@ -8,20 +8,20 @@
     "sky_horizon": "#1c1538",
     "ground_bottom": "#2c1e4a",
     "ambient_color": "#d4c2f2",
-    "ambient_energy": 0.56,
+    "ambient_energy": 0.42,
     "sun_color": "#ffebc0",
-    "sun_energy": 0.8,
+    "sun_energy": 0.78,
     "fog_color": "#3d2478",
     "fog_density": 0.0035,
-    "saturation": 1.0,
-    "contrast": 1.03,
+    "saturation": 1.05,
+    "contrast": 1.08,
     "lut_preset": "royal_velvet",
     "fill_color": "#dfd0ff"
   },
   "board": {
     "frame_color": "#2f2057",
     "trim_color": "#ffd24c",
-    "tile_color": "#eee8f8",
+    "tile_color": "#cdc8d5",
     "tile_alt_color": "#dad0ee",
     "star_color": "#ffd24c",
     "center_color": "#452682",
@@ -36,12 +36,16 @@
     ],
     "tile_style": "marble",
     "yard_elevation": 0.46,
-    "center_style": "blackhole",
-    "lounge_enabled": true
+    "safe_icon": "crown",
+    "center_style": "crown",
+    "lounge_enabled": true,
+    "yard_deco": "royal_pillar"
   },
   "rules": {
     "bonus_on_six": true,
     "bonus_on_capture": true,
+    "max_six_chain": 3,
+    "blockade": false,
     "safe_stars": [
       0,
       8,
@@ -51,7 +55,8 @@
       34,
       39,
       47
-    ]
+    ],
+    "blurb": "Makan dan angka 6 memberi giliran. Medali 1-3 tetap dihitung."
   },
   "props": [
     {
@@ -90,6 +95,6 @@
     "texture": "res://assets/ludo/bg_royal_gold.jpg",
     "url": "",
     "tint": "#ffffff",
-    "brightness": 0.96
+    "brightness": 0.9
   }
 }

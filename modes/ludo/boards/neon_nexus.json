@@ -8,20 +8,20 @@
     "sky_horizon": "#122142",
     "ground_bottom": "#1a1650",
     "ambient_color": "#a89cf5",
-    "ambient_energy": 0.62,
+    "ambient_energy": 0.42,
     "sun_color": "#c8b8ff",
     "sun_energy": 0.74,
     "fog_color": "#4a2a8a",
     "fog_density": 0.003,
-    "saturation": 1.04,
-    "contrast": 1.04,
-    "lut_preset": "royal_velvet",
+    "saturation": 1.05,
+    "contrast": 1.08,
+    "lut_preset": "neon_cyber",
     "fill_color": "#9ad8ff"
   },
   "board": {
-    "frame_color": "#1b1650",
+    "frame_color": "#2c2470",
     "trim_color": "#ff4fd8",
-    "tile_color": "#eceaff",
+    "tile_color": "#cbc9db",
     "tile_alt_color": "#d6d2f4",
     "star_color": "#4df3ff",
     "center_color": "#2a1470",
@@ -36,12 +36,16 @@
     ],
     "tile_style": "futuristic",
     "yard_elevation": 0.44,
+    "safe_icon": "hex",
     "center_style": "blackhole",
-    "lounge_enabled": true
+    "lounge_enabled": true,
+    "yard_deco": "neon_pylon"
   },
   "rules": {
     "bonus_on_six": true,
     "bonus_on_capture": true,
+    "max_six_chain": 3,
+    "blockade": true,
     "safe_stars": [
       0,
       8,
@@ -51,7 +55,8 @@
       34,
       39,
       47
-    ]
+    ],
+    "blurb": "Dua pion senada memblok petak. Lawan tidak bisa mendarat di situ."
   },
   "props": [
     {
@@ -105,6 +110,6 @@
     "texture": "res://assets/ludo/bg_neon_nexus.jpg",
     "url": "",
     "tint": "#ffffff",
-    "brightness": 1.0
+    "brightness": 0.9
   }
 }
