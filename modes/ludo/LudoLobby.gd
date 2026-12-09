@@ -88,6 +88,7 @@ var _board_title_lbl: Label = null
 var _board_sub_lbl: Label = null
 var _board_idx_lbl: Label = null
 var _board_thumb: TextureRect = null
+var _board_picker_overlay: ColorRect = null
 var _thumb_key: String = ""
 
 # HUD profil di header
@@ -344,10 +345,11 @@ func _build_sub_menu_view() -> Control:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 20)
 
-	# --- KOLOM KIRI: panggung 3D karakter + nama + warna pion ---
-	_rarity_pill = ToonKit.ToonPill.new("COMMON", Color(0.24, 0.56, 0.78), Color(1, 1, 1), 12)
-	_pawn_idx_lbl = UiTheme.label("1 / 6", 13, GOLD, 3)
-	var left := ToonKit.ToonPanel.new("KARAKTER & PION 3D", [_pawn_idx_lbl, _rarity_pill])
+	# --- KOLOM KIRI: panggung 3D karakter The Cup Tip + warna pion ---
+	_rarity_pill = ToonKit.ToonPill.new("THE CUP TIP", Color(0.24, 0.56, 0.78), Color(1, 1, 1), 12)
+	_pawn_idx_lbl = UiTheme.label("1 / 1", 13, GOLD, 3)
+	_pawn_idx_lbl.visible = false
+	var left := ToonKit.ToonPanel.new("KARAKTER THE CUP TIP", [_rarity_pill])
 	left.size_flags_stretch_ratio = 1.0
 	body.add_child(left)
 	ToonSkin.panel(left)
@@ -361,18 +363,10 @@ func _build_sub_menu_view() -> Control:
 	stage_row.add_theme_constant_override("separation", 8)
 	lcol.add_child(stage_row)
 
-	var prev_p := ToonSkin.icon_button("arrow_l", Vector2(50, 70))
-	prev_p.pressed.connect(func(): _pick_pawn_step(-1))
-	stage_row.add_child(prev_p)
-
 	_stage_frame = ToonKit.ToonStage.new()
 	_stage_frame.custom_minimum_size = Vector2(0, 220)
 	stage_row.add_child(_stage_frame)
 	_build_3d_stage_inside(_stage_frame)
-
-	var next_p := ToonSkin.icon_button("arrow_r", Vector2(50, 70))
-	next_p.pressed.connect(func(): _pick_pawn_step(1))
-	stage_row.add_child(next_p)
 
 	# Pil nama karakter + warna aktif
 	_stage_pill = ToonKit.ToonPill.new("BUDDY KLASIK · BIRU", ToonStyle.PANEL_DEEP, Color(1, 1, 1), 18)
@@ -420,9 +414,86 @@ func _build_sub_menu_view() -> Control:
 	body.add_child(right)
 	ToonSkin.panel(right)
 	var rcol: VBoxContainer = right.body
-	rcol.add_theme_constant_override("separation", 12)
+	rcol.add_theme_constant_override("separation", 8)
 
-	# 1. Pemilih MODE GAME (menggantikan Pilih Map — pilih map sudah di Lobi Utama)
+	# 0. Pemilih MAP / PAPAN LUDO (◀ [Thumbnail + Nama + SEMUA ▦] ▶)
+	var board_bar := HBoxContainer.new()
+	board_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	board_bar.add_theme_constant_override("separation", 8)
+	rcol.add_child(board_bar)
+
+	var prev_bd := ToonKit.btn("◀", "blue", 18, Vector2(46, 62))
+	prev_bd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ToonSkin.button(prev_bd, "btn_blue", 18.0, 18.0)
+	prev_bd.pressed.connect(func(): _step_board(-1))
+	board_bar.add_child(prev_bd)
+
+	var bd_box := PanelContainer.new()
+	bd_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bd_box.add_theme_stylebox_override("panel", ToonStyle.with_margins(ToonStyle.sbox(Color(0.04, 0.14, 0.44, 0.92), 20, Color(0.45, 0.82, 1.0, 0.55), 2), 8.0, 6.0, 10.0, 6.0))
+	board_bar.add_child(bd_box)
+
+	var bd_row := HBoxContainer.new()
+	bd_row.add_theme_constant_override("separation", 10)
+	bd_box.add_child(bd_row)
+
+	var bd_ring := PanelContainer.new()
+	bd_ring.custom_minimum_size = Vector2(54, 54)
+	bd_ring.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bd_ring.add_theme_stylebox_override("panel", ToonStyle.with_margins(ToonStyle.sbox(Color(0.08, 0.24, 0.58), 14, GOLD, 2, 2), 3.0, 3.0, 3.0, 3.0))
+	bd_row.add_child(bd_ring)
+
+	_board_thumb = TextureRect.new()
+	_board_thumb.custom_minimum_size = Vector2(46, 46)
+	_board_thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_board_thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bd_ring.add_child(_board_thumb)
+
+	var bdv := VBoxContainer.new()
+	bdv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bdv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bdv.add_theme_constant_override("separation", 1)
+	bd_row.add_child(bdv)
+
+	var bd_top := HBoxContainer.new()
+	bd_top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bd_top.add_theme_constant_override("separation", 6)
+	bdv.add_child(bd_top)
+
+	var bd_pick_lbl := UiTheme.label("Pilih Papan Ludo", 11, ToonStyle.TEXT_SOFT, 2)
+	bd_pick_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	bd_pick_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bd_top.add_child(bd_pick_lbl)
+
+	_board_idx_lbl = UiTheme.label("1 / 21", 11, ToonStyle.TEXT_SOFT, 2)
+	_board_idx_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	bd_top.add_child(_board_idx_lbl)
+
+	_board_title_lbl = UiTheme.label("PULAU LANGIT", 17, GOLD, 4)
+	_board_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_board_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_board_title_lbl.clip_text = true
+	_board_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	bdv.add_child(_board_title_lbl)
+
+	_board_sub_lbl = UiTheme.label("Papan Ludo 3D klasik", 11, ToonStyle.TEXT_SOFT, 2)
+	_board_sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_board_sub_lbl.clip_text = true
+	_board_sub_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	bdv.add_child(_board_sub_lbl)
+
+	var all_bd_btn := ToonKit.btn("SEMUA ▦", "gold", 12, Vector2(78, 44))
+	all_bd_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	all_bd_btn.pressed.connect(_open_board_picker_popup)
+	bd_row.add_child(all_bd_btn)
+
+	var next_bd := ToonKit.btn("▶", "blue", 18, Vector2(46, 62))
+	next_bd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ToonSkin.button(next_bd, "btn_blue", 18.0, 18.0)
+	next_bd.pressed.connect(func(): _step_board(1))
+	board_bar.add_child(next_bd)
+
+	# 1. Pemilih MODE GAME
 	var mode_bar := HBoxContainer.new()
 	mode_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mode_bar.add_theme_constant_override("separation", 8)
@@ -497,7 +568,7 @@ func _build_sub_menu_view() -> Control:
 	_tab_match_box = VBoxContainer.new()
 	_tab_match_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tab_match_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_tab_match_box.add_theme_constant_override("separation", 14)
+	_tab_match_box.add_theme_constant_override("separation", 10)
 	rcol.add_child(_tab_match_box)
 
 	_mode_opt = ToonKit.dropdown([[0, "OFFLINE · VS AI"], [2, "OFFLINE · MABAR 1 HP (PvP)"], [1, "ONLINE · MABAR"]])
@@ -644,6 +715,130 @@ func _rebuild_board_list() -> void:
 	_board_ids = LudoCatalog.list_board_ids()
 	if not _board_ids.has(_board_id) and not _board_ids.is_empty():
 		_board_id = String(_board_ids[0])
+
+func _step_board(dir: int) -> void:
+	if _net_active() and not MabarNet.is_host:
+		return
+	if _board_ids.is_empty():
+		_rebuild_board_list()
+	if _board_ids.is_empty():
+		return
+	var cur_i: int = maxi(0, _board_ids.find(_board_id))
+	var next_i: int = (cur_i + dir + _board_ids.size()) % _board_ids.size()
+	_select_board(String(_board_ids[next_i]))
+
+func _select_board(bid: String) -> void:
+	if bid == "":
+		return
+	_board_id = bid
+	_state["map"] = bid
+	_state["ludo_board"] = bid
+	_thumb_key = ""
+	_refresh_option_buttons()
+	if _net_active() and MabarNet.is_host:
+		MabarNet.send_packet({"t": "ludo_board_lobby", "board_id": _board_id})
+
+func _close_board_picker_popup() -> void:
+	if _board_picker_overlay != null and is_instance_valid(_board_picker_overlay):
+		_board_picker_overlay.queue_free()
+	_board_picker_overlay = null
+
+func _open_board_picker_popup() -> void:
+	if _net_active() and not MabarNet.is_host:
+		return
+	_close_board_picker_popup()
+	_rebuild_board_list()
+
+	_board_picker_overlay = ColorRect.new()
+	_board_picker_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_board_picker_overlay.color = Color(0.02, 0.05, 0.14, 0.80)
+	_board_picker_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_board_picker_overlay)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.add_theme_constant_override("margin_left", 42)
+	margin.add_theme_constant_override("margin_right", 42)
+	margin.add_theme_constant_override("margin_top", 28)
+	margin.add_theme_constant_override("margin_bottom", 28)
+	_board_picker_overlay.add_child(margin)
+
+	var close_btn := ToonKit.btn("TUTUP ✕", "red", 14, Vector2(104, 38))
+	close_btn.pressed.connect(_close_board_picker_popup)
+	var popup_panel := ToonKit.ToonPanel.new("PILIH PAPAN LUDO (%d MAP)" % _board_ids.size(), [close_btn])
+	popup_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	popup_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(popup_panel)
+	ToonSkin.panel(popup_panel)
+
+	var sc := ScrollContainer.new()
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	popup_panel.body.add_child(sc)
+
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	sc.add_child(grid)
+
+	for raw_id in _board_ids:
+		var bid: String = String(raw_id)
+		var is_sel: bool = (bid == _board_id)
+		var li: Dictionary = LudoCatalog.get_lock_info(bid)
+		var unlocked: bool = bool(li.get("unlocked", true))
+		var is_dlc: bool = LudoCatalog.is_dlc_board(bid)
+
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.custom_minimum_size = Vector2(0, 146)
+		var border_col: Color = GOLD if is_sel else (Color(0.38, 0.85, 1.0, 0.72) if is_dlc else Color(0.42, 0.65, 0.96, 0.45))
+		var bg_col: Color = Color(0.10, 0.28, 0.64, 0.96) if is_sel else Color(0.05, 0.14, 0.40, 0.92)
+		card.add_theme_stylebox_override("panel", ToonStyle.with_margins(ToonStyle.sbox(bg_col, 16, border_col, 3 if is_sel else 2), 6.0, 6.0, 6.0, 6.0))
+		grid.add_child(card)
+
+		var cv := VBoxContainer.new()
+		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cv.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		cv.add_theme_constant_override("separation", 4)
+		card.add_child(cv)
+
+		var th := TextureRect.new()
+		th.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		th.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		th.custom_minimum_size = Vector2(0, 82)
+		th.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		th.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		th.texture = _board_thumb_tex(bid)
+		cv.add_child(th)
+
+		var ttl: String = LudoCatalog.get_board_title(bid).to_upper()
+		if is_dlc:
+			ttl = "★ " + ttl
+		var nm_lbl := UiTheme.label(ttl, 12, GOLD if is_sel else Color(1, 1, 1), 3)
+		nm_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		nm_lbl.clip_text = true
+		nm_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		cv.add_child(nm_lbl)
+
+		var st_txt: String = "AKTIF ✓" if is_sel else (("DLC" if is_dlc else "GRATIS") if unlocked else String(li.get("badge", "TERKUNCI")))
+		var st_col: Color = Color(0.45, 1.0, 0.58) if is_sel else (Color(0.55, 0.88, 1.0) if unlocked else Color(1.0, 0.65, 0.42))
+		var st_lbl := UiTheme.label(st_txt, 10, st_col, 2)
+		st_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cv.add_child(st_lbl)
+
+		var click_btn := Button.new()
+		click_btn.flat = true
+		click_btn.focus_mode = Control.FOCUS_NONE
+		click_btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var cap_bid: String = bid
+		click_btn.pressed.connect(func():
+			_select_board(cap_bid)
+			_close_board_picker_popup()
+		)
+		card.add_child(click_btn)
 
 func _rebuild_pawn_buttons() -> void:
 	_pawn_list = PawnCatalog.all_pawns()
@@ -1392,6 +1587,7 @@ func _on_mabar_roster(peers: Array, _specs: int) -> void:
 		MabarNet.send_packet({"t": "ludo_color", "color": my_pc})
 		if MabarNet.is_host:
 			MabarNet.send_packet({"t": "ludo_gmode_lobby", "gameplay_mode": _gameplay_mode})
+			MabarNet.send_packet({"t": "ludo_board_lobby", "board_id": _board_id})
 	sync_state(_state)
 
 func _on_mabar_packet(pkt: Dictionary) -> void:
@@ -1403,6 +1599,15 @@ func _on_mabar_packet(pkt: Dictionary) -> void:
 			var gm: String = String(pkt.get("gameplay_mode", "classic")).strip_edges().to_lower()
 			if gm in ["classic", "powerup", "reverse", "meteor", "skill_card", "king_crown"]:
 				_gameplay_mode = gm
+				_refresh_option_buttons()
+	elif pt == "ludo_board_lobby":
+		if not MabarNet.is_host:
+			var bid: String = String(pkt.get("board_id", "")).strip_edges()
+			if bid != "":
+				_board_id = bid
+				_state["map"] = bid
+				_state["ludo_board"] = bid
+				_thumb_key = ""
 				_refresh_option_buttons()
 		return
 	if pt != "ludo_color":

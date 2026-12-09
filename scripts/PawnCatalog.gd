@@ -1097,6 +1097,23 @@ static func _get_dlc_manager() -> Node:
 	return null
 
 static func all_pawns() -> Array:
+	# Khusus The Cup Tip universe: hanya menggunakan karakter Buddy The Cup Tip (beda warna per tim)
+	var out: Array = []
+	if not CORE_PAWNS.is_empty():
+		var d: Dictionary = (CORE_PAWNS[0] as Dictionary).duplicate(true)
+		d["installed"] = true
+		d["unlock_type"] = "free"
+		d["unlock_cost"] = 0
+		d["unlock_hint"] = ""
+		d["locked"] = false
+		d["lock_badge"] = ""
+		d["can_buy"] = false
+		d["offset_y"] = 0.0
+		d["scale_override"] = false
+		out.append(d)
+	return out
+
+static func _all_pawns_legacy_unused() -> Array:
 	var out: Array = []
 	var seen: Dictionary = {}
 	var dlc: Node = _get_dlc_manager()
@@ -1552,14 +1569,5 @@ static func normalize_pawn_materials(root_node: Node, _emission_scale: float = 0
 				nm.roughness = min_rough
 			mi.set_surface_override_material(si, nm)
 
-static func pick_ai_pawn_id(seed_idx: int, exclude_id: String = "") -> String:
-	var pool: Array = []
-	for p in all_pawns():
-		var d: Dictionary = p as Dictionary
-		if bool(d.get("installed", false)):
-			var pid: String = String(d.get("id", ""))
-			if pid != "" and pid != exclude_id:
-				pool.append(pid)
-	if pool.is_empty():
-		return DEFAULT_PAWN_ID
-	return String(pool[absi(seed_idx) % pool.size()])
+static func pick_ai_pawn_id(_seed_idx: int, _exclude_id: String = "") -> String:
+	return DEFAULT_PAWN_ID
