@@ -301,12 +301,12 @@ func _on_ludo_bgm_manifest_done(result: int, code: int, _headers: PackedStringAr
 			continue
 		var p: Dictionary = (item as Dictionary).duplicate(true)
 		var kind: String = String(p.get("kind", "")).strip_edges().to_lower()
-		if kind != "bgm":
+		if kind != "bgm" and kind != "dice":
 			continue
 		var pid: String = _safe_id(String(p.get("id", "")))
 		if pid == "" or existing_ids.has(pid):
 			continue
-		# Pastikan DLC BGM Ludo bersifat opsional (on-demand) di The Cup Tip
+		# Pastikan DLC BGM & Dadu Ludo bersifat opsional (on-demand) di The Cup Tip
 		p["required"] = 0
 		packages.append(p)
 		existing_ids[pid] = true

@@ -642,10 +642,11 @@ func start_mode(cfg: Dictionary) -> void:
 	_gameplay_mode = String(opts.get("gameplay_mode", "classic")).strip_edges().to_lower()
 	if not (_gameplay_mode in ["classic", "powerup", "reverse", "meteor", "skill_card", "king_crown"]):
 		_gameplay_mode = "classic"
-	var prof_dice: String = PlayerProfile.dice_id()
-	_dice_id = String(opts.get("dice_id", prof_dice)).strip_edges().to_lower()
-	if _dice_id == "" or (_dice_id == "classic" and prof_dice != "" and prof_dice != "classic"):
-		_dice_id = prof_dice
+	var dice_pool: Array = LudoCatalog.list_dice_ids()
+	if not dice_pool.is_empty():
+		_dice_id = String(dice_pool[randi() % dice_pool.size()]).strip_edges().to_lower()
+	else:
+		_dice_id = "classic"
 	_flag_id = String(opts.get("flag_id", LudoCatalog.DEFAULT_FLAG_ID))
 	if _board_id == "sky":
 		_board_id = "sky_island"
@@ -1184,10 +1185,9 @@ func _setup_dice() -> void:
 	_team_dice_nodes.clear()
 	_team_dice_ids.clear()
 
-	var prof_did: String = PlayerProfile.dice_id()
-	if prof_did != "" and prof_did != "classic" and (_dice_id == "" or _dice_id == "classic"):
-		_dice_id = prof_did
 	var all_dice: Array = LudoCatalog.list_dice_ids()
+	if not all_dice.is_empty():
+		_dice_id = String(all_dice[randi() % all_dice.size()]).strip_edges().to_lower()
 	var used_dice: Dictionary = {_dice_id: true}
 	for ti in range(4):
 		var did: String = _dice_id if ti == _human_team else _pick_team_dice_id(ti, used_dice, all_dice)
